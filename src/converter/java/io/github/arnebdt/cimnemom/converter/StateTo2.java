@@ -11,7 +11,7 @@ final class StateTo2 extends Rules {
     private final Set<String> disconnected = new HashSet<>();
 
     StateTo2(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check) {
-        super(own, CgmesVersion.V2_4_15, dependencies, options, notes, check);
+        super(own, CgmesVersion.V2_4_15, dependencies, notes, check);
     }
 
     @Override

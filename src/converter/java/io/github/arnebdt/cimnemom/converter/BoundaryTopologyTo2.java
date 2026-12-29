@@ -9,7 +9,7 @@ final class BoundaryTopologyTo2 extends Rules {
     private final Restorer originals;
 
     BoundaryTopologyTo2(FileIndex boundary, Dependencies dependencies, Options options, Recorder notes, Restorer originals) {
-        super(boundary, CgmesVersion.V2_4_15, dependencies, options, notes, false);
+        super(boundary, CgmesVersion.V2_4_15, dependencies, notes, false);
         this.originals = originals;
     }
 

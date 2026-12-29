@@ -11,7 +11,7 @@ final class StateTo3 extends Rules {
     private final Set<String> written = new HashSet<>();
 
     StateTo3(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check) {
-        super(own, CgmesVersion.V3_0, dependencies, options, notes, check);
+        super(own, CgmesVersion.V3_0, dependencies, notes, check);
     }
 
     @Override

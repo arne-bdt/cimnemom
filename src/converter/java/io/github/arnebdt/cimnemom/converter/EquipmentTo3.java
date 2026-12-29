@@ -17,7 +17,7 @@ final class EquipmentTo3 extends Rules {
     private final Map<String, Integer> permanentLimits = new HashMap<>();
 
     EquipmentTo3(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check) {
-        super(own, CgmesVersion.V3_0, dependencies, options, notes, check);
+        super(own, CgmesVersion.V3_0, dependencies, notes, check);
         nodes = options.connectivityNodes() && !check ? new Nodes(this) : null;
     }
 

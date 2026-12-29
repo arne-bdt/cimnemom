@@ -144,8 +144,8 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <configuration>
           <compilerArgs>
-            <!-- Serialization is not used. The libraries cause the warnings of the other excluded groups. -->
-            <arg>-Xlint:all,-serial,-processing,-classfile,-rawtypes,-unchecked,-removal</arg>
+            <!-- Serialization is not used. A new version of a library can cause the warnings of the other excluded groups without a change of this code. -->
+            <arg>-Xlint:all,-serial,-processing,-classfile,-removal</arg>
             <arg>-Werror</arg>
           </compilerArgs>
         </configuration>

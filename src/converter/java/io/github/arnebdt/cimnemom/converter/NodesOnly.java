@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 // [impl->dsn~conversion-nodes~1]
 class NodesOnly extends Rules {
     NodesOnly(FileIndex own, Dependencies dependencies, Options options, Recorder notes) {
-        super(own, CgmesVersion.V3_0, dependencies, options, notes, false);
+        super(own, CgmesVersion.V3_0, dependencies, notes, false);
     }
 
     @Override

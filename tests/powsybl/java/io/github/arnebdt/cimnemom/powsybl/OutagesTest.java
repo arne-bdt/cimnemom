@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import com.powsybl.cgmes.conformity.Cgmes3Catalog;
 import com.powsybl.iidm.network.BoundaryLineFilter;
+import com.powsybl.iidm.network.Branch;
 import com.powsybl.iidm.network.Generator;
 import com.powsybl.iidm.network.Identifiable;
 import com.powsybl.iidm.network.Line;
@@ -123,7 +124,7 @@ class OutagesTest {
     void usesAllSetsOfLimitsWithoutASelection() {
         var all = EnumSet.allOf(Outages.Kind.class);
         var expected = examine(all, 0, 1);
-        for (var branch : network.getBranches()) {
+        for (Branch<?> branch : network.getBranches()) {
             branch.cancelSelectedOperationalLimitsGroup1();
             branch.cancelSelectedOperationalLimitsGroup2();
         }

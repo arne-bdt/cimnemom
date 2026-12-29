@@ -57,7 +57,7 @@ final class Limits {
     static Report of(Network network) {
         var limits = new Limits();
         // The two halves of a tie line are boundary lines, and each half has its own limits.
-        network.getBranchStream().filter(branch -> !(branch instanceof TieLine)).forEach(branch -> {
+        network.getBranchStream().filter(branch -> !(branch instanceof TieLine)).<Branch<?>>map(branch -> branch).forEach(branch -> {
             limits.examine(branch, branch.getTerminal1(), branch.getOperationalLimitsGroups1(), branch.getAllSelectedOperationalLimitsGroups(TwoSides.ONE));
             limits.examine(branch, branch.getTerminal2(), branch.getOperationalLimitsGroups2(), branch.getAllSelectedOperationalLimitsGroups(TwoSides.TWO));
         });
@@ -85,7 +85,7 @@ final class Limits {
      * Without a selection, {@link #of(Network)} uses all sets, thus the examination of outages must also use them.
      */
     static void selectAll(Network network) {
-        for (var branch : network.getBranches()) {
+        for (Branch<?> branch : network.getBranches()) {
             // The limits of a tie line are the limits of its two halves.
             if (branch instanceof TieLine) {
                 continue;

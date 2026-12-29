@@ -16,6 +16,7 @@ import com.powsybl.cgmes.model.CgmesNamespace;
 import com.powsybl.cgmes.model.CgmesSubset;
 import com.powsybl.cgmes.model.triplestore.CgmesModelTripleStore;
 import com.powsybl.commons.report.ReportNode;
+import com.powsybl.iidm.network.Generator;
 import com.powsybl.iidm.network.Network;
 import com.powsybl.iidm.network.NetworkFactory;
 import com.powsybl.iidm.network.extensions.ReferencePriorities;
@@ -225,7 +226,9 @@ public final class NmmNetworks {
                 config.createFictitiousSwitchesForDisconnectedTerminalsMode(FictitiousSwitchesCreationMode.NEVER);
             }
             // PowSyBl keeps the priority of a terminal that was out of service. Each update sets the priorities of all generators again.
-            loaded.network().getGenerators().forEach(generator -> generator.removeExtension(ReferencePriorities.class));
+            @SuppressWarnings("unchecked") // A class object has no type parameter.
+            var priorities = (Class<ReferencePriorities<Generator>>) (Class<?>) ReferencePriorities.class;
+            loaded.network().getGenerators().forEach(generator -> generator.removeExtension(priorities));
             try {
                 new Conversion(model, config).update(loaded.network(), messages);
             } finally {

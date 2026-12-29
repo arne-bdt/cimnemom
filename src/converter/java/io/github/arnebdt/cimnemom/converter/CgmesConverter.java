@@ -459,7 +459,7 @@ public final class CgmesConverter {
     /** The rule H6: the content of a TPBD goes into the TP files. */
     private static final class NoOutput extends Rules {
         NoOutput(FileIndex own, Dependencies dependencies, Options options, Recorder notes) {
-            super(own, CgmesVersion.V3_0, dependencies, options, notes, false);
+            super(own, CgmesVersion.V3_0, dependencies, notes, false);
         }
 
         @Override

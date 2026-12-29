@@ -7,7 +7,7 @@ import java.util.function.Consumer;
 // [impl->dsn~conversion-boundary~1]
 final class BoundaryTo3 extends Rules {
     BoundaryTo3(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check) {
-        super(own, CgmesVersion.V3_0, dependencies, options, notes, check);
+        super(own, CgmesVersion.V3_0, dependencies, notes, check);
     }
 
     /** The rule B4: only one of the two boundary files can keep its values. */

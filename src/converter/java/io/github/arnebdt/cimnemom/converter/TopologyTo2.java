@@ -14,7 +14,7 @@ final class TopologyTo2 extends Rules {
     private final java.util.Map<String, String> replaced = new java.util.HashMap<>();
 
     TopologyTo2(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check) {
-        super(own, CgmesVersion.V2_4_15, dependencies, options, notes, check);
+        super(own, CgmesVersion.V2_4_15, dependencies, notes, check);
         boundary = boundaryNodes();
     }
 

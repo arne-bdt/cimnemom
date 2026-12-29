@@ -14,7 +14,7 @@ final class TopologyTo3 extends Rules {
     private final Nodes nodes;
 
     TopologyTo3(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check) {
-        super(own, CgmesVersion.V3_0, dependencies, options, notes, check);
+        super(own, CgmesVersion.V3_0, dependencies, notes, check);
         nodes = options.connectivityNodes() && !check ? new Nodes(this) : null;
     }
 

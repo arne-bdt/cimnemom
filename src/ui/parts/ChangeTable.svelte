@@ -54,7 +54,9 @@
   // The search waits until the user stops to write.
   let searched = $state('')
   let timer
-  $effect(() => { searched = selection.search })
+  // A reload gives a new selection with the same content. The text of the user must stay.
+  const wanted = $derived(selection.search)
+  $effect(() => { searched = wanted })
   const search = (value) => {
     searched = value
     clearTimeout(timer)

@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 // [impl->dsn~conversion-boundary~1]
 final class BoundaryTo2 extends Rules {
     BoundaryTo2(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check) {
-        super(own, CgmesVersion.V2_4_15, dependencies, options, notes, check);
+        super(own, CgmesVersion.V2_4_15, dependencies, notes, check);
     }
 
     @Override

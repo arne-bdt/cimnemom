@@ -3,7 +3,6 @@
   import { LARGEST, problemText } from '../lib/calculations.js'
   import { LOADING, commonDay, durationOf, linePath, mostTicks, periodText, scaleOfLoading, ticksOf } from '../lib/criticaltimes.js'
   import { showTime } from '../lib/model.js'
-  import { showNumber } from '../lib/units.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The snippet actions gets the selected time. The source and the openText are words for the data that is not from a calculation. */

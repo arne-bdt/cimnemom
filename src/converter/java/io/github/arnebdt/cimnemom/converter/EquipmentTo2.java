@@ -34,7 +34,7 @@ final class EquipmentTo2 extends Rules {
     private final LimitSets.Found limitSets;
 
     EquipmentTo2(FileIndex own, Dependencies dependencies, Options options, Recorder notes, boolean check, Restorer originals) {
-        super(own, CgmesVersion.V2_4_15, dependencies, options, notes, check);
+        super(own, CgmesVersion.V2_4_15, dependencies, notes, check);
         this.originals = originals;
         this.boundary = boundaryNodes();
         for (var topology : topologyFiles) {

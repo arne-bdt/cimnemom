@@ -52,12 +52,12 @@ final class Items {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        for (var name : CLASSES.keySet()) {
+        for (var type : CLASSES.values()) {
             var ancestors = new HashSet<String>();
-            for (var item = CLASSES.get(name); item != null; item = CLASSES.get(item.parent())) {
+            for (var item = type; item != null; item = CLASSES.get(item.parent())) {
                 ancestors.add(item.name());
             }
-            ANCESTORS.put(name, ancestors);
+            ANCESTORS.put(type.name(), ancestors);
         }
     }
 

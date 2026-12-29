@@ -36,7 +36,6 @@ abstract class Rules {
     final FileIndex own;
     final CgmesVersion target;
     final Recorder notes;
-    final Options options;
     /** true for the calculation of the way back. It then writes no value that needs other files, and it gives no error. */
     final boolean check;
     /** The identifiers of the output. The rules themselves always use the identifiers of the source. */
@@ -50,10 +49,9 @@ abstract class Rules {
     final List<FileIndex> boundaryTopologyFiles;
     private final Set<String> made = new HashSet<>();
 
-    Rules(FileIndex own, CgmesVersion target, Dependencies dependencies, Options options, Recorder notes, boolean check) {
+    Rules(FileIndex own, CgmesVersion target, Dependencies dependencies, Recorder notes, boolean check) {
         this.own = own;
         this.target = target;
-        this.options = options;
         this.notes = notes;
         this.check = check;
         this.records = dependencies.records();

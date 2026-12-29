@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
 import com.powsybl.iidm.network.BoundaryLineFilter;
+import com.powsybl.iidm.network.Branch;
 import com.powsybl.iidm.network.LimitType;
 import com.powsybl.iidm.network.Network;
 import com.powsybl.iidm.network.Terminal;
@@ -98,7 +99,7 @@ final class Overloads {
     /** All flows of a network with a solution. */
     static Map<End, Double> values(Network network) {
         var values = new HashMap<End, Double>();
-        for (var branch : network.getBranches()) {
+        for (Branch<?> branch : network.getBranches()) {
             for (var side : TwoSides.values()) {
                 add(values, branch.getId(), side.toThreeSides(), branch.getTerminal(side));
             }
