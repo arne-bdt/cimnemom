@@ -22,7 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 // [utest->dsn~ordered-tasks~1]
-@Timeout(60)
+// The method join() does not stop after an interrupt. Thus the test needs its own thread.
+@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class OrderedTasksTest {
 
     private long free;
@@ -149,7 +150,8 @@ class OrderedTasksTest {
         var answer = new CompletableFuture<Integer>();
         var result = new ArrayList<Integer>();
         try (var tasks = new OrderedTasks<Integer>(part -> 1, result::add)) {
-            for (int i = 0; i < 20; i++) {
+            // With one more part, the method waits for the first one. The maximum depends on the number of processors.
+            for (int i = 0; i < OrderedTasks.MAX_OPEN; i++) {
                 tasks.add(1, answer::join, (data, stop) -> data);
             }
             GraphTasks.forEach(IntStream.range(0, 50).boxed().toList(), item -> { });
@@ -157,7 +159,7 @@ class OrderedTasksTest {
             answer.complete(7);
             tasks.finish();
         }
-        assertThat(result).hasSize(20).containsOnly(7);
+        assertThat(result).hasSize(OrderedTasks.MAX_OPEN).containsOnly(7);
     }
 
     /** For example, a user saves a large change during several exports. */
@@ -167,7 +169,7 @@ class OrderedTasksTest {
         var end = new CompletableFuture<Integer>();
         var started = new AtomicInteger();
         try (var tasks = new OrderedTasks<Integer>(part -> 1, part -> { })) {
-            for (int i = 0; i < 20; i++) {
+            for (int i = 0; i < OrderedTasks.MAX_OPEN; i++) {
                 tasks.add(1, stop -> {
                     started.incrementAndGet();
                     return end.join();
@@ -183,7 +185,7 @@ class OrderedTasksTest {
             end.complete(1);
             tasks.finish();
         }
-        assertThat(started).hasValue(20);
+        assertThat(started).hasValue(OrderedTasks.MAX_OPEN);
     }
 
     @Test
@@ -205,7 +207,7 @@ class OrderedTasksTest {
         var answer = new CompletableFuture<Integer>();
         var requests = new AtomicInteger();
         try (var tasks = new OrderedTasks<Integer>(part -> 1, part -> { })) {
-            for (int i = 0; i < 20; i++) {
+            for (int i = 0; i < OrderedTasks.MAX_OPEN; i++) {
                 tasks.add(1, () -> {
                     requests.incrementAndGet();
                     return answer.join();
