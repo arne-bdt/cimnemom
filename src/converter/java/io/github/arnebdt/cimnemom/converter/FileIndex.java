@@ -354,7 +354,7 @@ public final class FileIndex {
         private boolean boundary;
         /** true for EQ and EQBD. They define all their objects. */
         private boolean equipmentFile;
-        private boolean variables;
+        private ModelKind kind;
         private CgmesVersion version;
 
         Builder(String file) {
@@ -371,9 +371,8 @@ public final class FileIndex {
             this.header = header;
             // An unknown profile gives an error before the program reads a large file.
             var profile = ModelKind.of(header, file).iterator().next();
-            var kind = profile.kind();
+            kind = profile.kind();
             version = profile.version();
-            variables = kind == ModelKind.SV;
             boundary = kind == ModelKind.EQBD;
             equipmentFile = boundary || kind == ModelKind.EQ;
         }
@@ -393,8 +392,7 @@ public final class FileIndex {
                 defined.add(hash);
             } else {
                 described.add(hash);
-                // SV describes the converters of direct current, and it defines all results and islands.
-                if (equipmentFile || variables && !Items.isA(type, "cim:Equipment") || type.equals("cim:TopologicalNode") || type.equals("cim:DCTopologicalNode")) {
+                if (equipmentFile || isAddition(type) || type.equals("cim:TopologicalNode") || type.equals("cim:DCTopologicalNode")) {
                     definitions.add(hash);
                 }
             }
@@ -410,6 +408,12 @@ public final class FileIndex {
             } else {
                 other(object);
             }
+        }
+
+        /** SV and similar files define all objects of their profile. But SV describes the converters of direct current. */
+        private boolean isAddition(String type) {
+            var item = kind.isAddition() ? Items.type(type) : null;
+            return item != null && item.in(version).contains(kind.name()) && !Items.isA(type, "cim:Equipment");
         }
 
         private void limit(ModelObject object) {

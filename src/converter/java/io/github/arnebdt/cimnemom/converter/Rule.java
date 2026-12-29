@@ -19,7 +19,8 @@ public enum Rule {
     Z1, Z2,
     U1, U2, U3, U4, U5, U6,
     D1, D2, D3, D4,
-    S1, S2, S3, S4, S5, S6;
+    S1, S2, S3, S4, S5, S6,
+    Y1, Y2, Y3, Y4, Y5;
 
     /** The version of all rules together. Each change of a result increases it. It is a part of each new model identifier. */
     public static final int VERSION = 1;

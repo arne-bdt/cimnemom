@@ -535,6 +535,8 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R863 | 2026-12-29 | In 3.0, SV gets a state for each switch. It comes from SSH. To 2.4.15, a state is lost only if it is different from SSH. | 3.0 asks for it, and 2.4.15 has none. The official grids have equal values. This is an assumption (rule S2). | `dsn~conversion-results~1` |
 | R864 | 2026-12-29 | If two nodes of one boundary point become one node, a common SV keeps the first voltage. A different second one is in the report. | In a correct result, the two voltages are equal. A mean value would hide the error (rule S1). | `dsn~conversion-results~1` |
 | R865 | 2026-12-29 | An SV without EQ, TP or SSH converts with a warning. SSH and TP without EQ still give an error. | The values of SV need no other file. The converter only cannot examine the references, and does not know the switches. | `dsn~conversion-results~1` |
+| R866 | 2026-12-29 | If an object of a diagram has no place in the target version, only the reference is lost. The drawing stays, and a replaced object gets a new reference. | The reference is optional in both versions. A picture with a missing symbol would be a larger loss (rule Y4). | `dsn~conversion-diagrams~1` |
+| R867 | 2026-12-29 | A diagram with positive orientation keeps this value in 2.4.15, although 2.4.15 does not know it. The report contains a warning. | The other value would turn the picture upside down. New coordinates for each point would make the record as large as the file (rule Y2). | `dsn~conversion-diagrams~1` |
 
 ## Questions
 

@@ -187,6 +187,7 @@ final class HeaderRules {
             case TP -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.EQ)
                     : dependencies.all(ModelKind.SSH, null).isEmpty() ? Set.of(ModelKind.EQ, ModelKind.SSH) : Set.of(ModelKind.SSH);
             case SV -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.TP, ModelKind.TPBD, ModelKind.SSH) : Set.of(ModelKind.TP);
+            case DL -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.EQ, ModelKind.EQBD, ModelKind.TP, ModelKind.TPBD) : Set.of(ModelKind.EQ, ModelKind.TP);
         };
     }
 
@@ -222,6 +223,13 @@ final class HeaderRules {
     private List<FileIndex> named() {
         var allowed = allowed();
         var files = dependencies.files().stream().filter(file -> file != own && allowed.contains(file.kind)).toList();
+        if (kind.isPicture()) {
+            var found = files.stream().filter(file -> own.dependentOn().contains(file.model())).toList();
+            // One grid has the same picture for all hours, thus only EQ is necessary.
+            return found.stream().anyMatch(file -> file.kind == ModelKind.EQ) || own.authority().isEmpty() ? found
+                    : java.util.stream.Stream.concat(found.stream(), files.stream().filter(file -> file.kind == ModelKind.EQ
+                            && file.authority().equals(own.authority()))).toList();
+        }
         if (kind != ModelKind.SV) {
             return files;
         }
@@ -232,7 +240,12 @@ final class HeaderRules {
 
     /** @return false if a model that the header names got a new identifier. The original header is then not correct any more */
     boolean sameDependencies() {
-        return named().stream().allMatch(file -> {
+        var files = new LinkedHashSet<>(named());
+        if (kind.isPicture()) {
+            // In version 3.0, the header of a diagram does not name the boundary.
+            files.addAll(dependencies.all(ModelKind.EQBD, null));
+        }
+        return files.stream().allMatch(file -> {
             var given = dependencies.models().get(file.model());
             var records = dependencies.records().stream().filter(record -> record.target() != null && record.target().model().equals(file.model())).toList();
             return given == null || records.isEmpty() || records.stream().anyMatch(record -> record.source().model().equals(given));
@@ -241,14 +254,15 @@ final class HeaderRules {
 
     /** The rule H15: tells that EQ is not the one that the header names. The rule H10: tells that its new identifier is not known. */
     private void equipment() {
-        if (kind != ModelKind.SSH && kind != ModelKind.TP) {
+        if (kind != ModelKind.SSH && kind != ModelKind.TP && !kind.isPicture()) {
             return;
         }
-        var equipment = dependencies.all(ModelKind.EQ, null);
+        var equipment = named().stream().filter(file -> file.kind == ModelKind.EQ).toList();
+        equipment = kind.isPicture() ? equipment : dependencies.all(ModelKind.EQ, null);
         var given = dependencies.files().stream().map(FileIndex::model).toList();
         boolean named = dependencies.files().stream().filter(file -> file.kind == ModelKind.EQ || kind == ModelKind.TP && file.kind == ModelKind.SSH)
                 .anyMatch(file -> own.dependentOn().contains(file.model()));
-        if (!named && !equipment.isEmpty() && own.dependentOn().stream().anyMatch(model -> !given.contains(model))) {
+        if (!named && !kind.isPicture() && !equipment.isEmpty() && own.dependentOn().stream().anyMatch(model -> !given.contains(model))) {
             notes.item(Rule.H15, EntryKind.WARNING, "The header names an EQ that is not in the given files. The conversion used a different EQ, "
                     + "thus the values of the equipment and of the limits can be incorrect", own.model(), Header.DEPENDENT_ON,
                     own.dependentOn().stream().filter(model -> !given.contains(model)).findFirst().orElseThrow(), equipment.getFirst().model());

@@ -127,8 +127,10 @@ public final class CgmesConverter {
                     found = 2;
                 } else {
                     var header = new Header("", candidate.header());
-                    found = (!kind.isAddition() || !file.authority().isEmpty()) && header.value(Header.AUTHORITY).equals(file.authority()) && (kind == ModelKind.EQ || kind == ModelKind.EQBD
-                            || HeaderRules.comparable(header.value(Header.SCENARIO_TIME)).equals(file.time())) ? 1 : 0;
+                    // One grid can have several diagrams, thus their file names must also be equal.
+                    boolean same = kind.isPicture() ? candidate.file().equals(file.name()) : kind != ModelKind.SV || !file.authority().isEmpty();
+                    found = same && header.value(Header.AUTHORITY).equals(file.authority()) && (kind == ModelKind.EQ || kind == ModelKind.EQBD
+                            || kind.isPicture() || HeaderRules.comparable(header.value(Header.SCENARIO_TIME)).equals(file.time())) ? 1 : 0;
                 }
                 if (found > quality) {
                     quality = found;
@@ -151,6 +153,7 @@ public final class CgmesConverter {
                     case EQBD -> new BoundaryTo3(own, files, options, recorder, check);
                     case TPBD -> new NoOutput(own, files, options, recorder);
                     case SV -> new VariablesTo3(own, files, recorder, check, restorer);
+                    case DL -> new Diagrams(own, to, files, recorder, check);
                 };
             }
             if (kind == ModelKind.TPBD) {
@@ -162,6 +165,7 @@ public final class CgmesConverter {
                 case TP -> new TopologyTo2(own, files, options, recorder, check);
                 case EQBD -> new BoundaryTo2(own, files, options, recorder, check);
                 case SV -> new VariablesTo2(own, files, recorder, check);
+                case DL -> new Diagrams(own, to, files, recorder, check);
                 case TPBD -> throw new ConversionException(Rule.H9, own.name(), "version 3.0 has no TPBD");
             };
         }

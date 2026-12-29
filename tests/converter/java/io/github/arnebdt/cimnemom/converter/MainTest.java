@@ -51,7 +51,7 @@ class MainTest {
         assertThat(out).contains("EQ A_EQ.xml: 1 lost").contains("conversion-report.txt");
         assertThat(err).isEmpty();
         assertThat(names(directory)).containsExactly("next");
-        assertThat(names(directory.resolve("next"))).hasSize(13).contains("A_EQ.xml", "conversion-record.json", "conversion-report.txt");
+        assertThat(names(directory.resolve("next"))).hasSize(14).contains("A_EQ.xml", "conversion-record.json", "conversion-report.txt");
         assertThat(run("convert", "--to", "2.4.15", "--record", path("next/conversion-record.json"), "--output", path("back"), path("next"))).isZero();
         assertThat(Files.readString(directory.resolve("back/A_EQ.xml"))).contains("rdf:ID=\"_A_VL110\"").contains("<cim:GeneratingUnit.initialP>41<");
         assertThat(run("report", path("next/conversion-record.json"))).isZero();
@@ -68,7 +68,7 @@ class MainTest {
             }
         }
         assertThat(run("convert", "--to", "3.0", "--nodes", "--output", path("a/b/next"), archive.toString())).isZero();
-        assertThat(names(directory.resolve("a/b/next"))).hasSize(13);
+        assertThat(names(directory.resolve("a/b/next"))).hasSize(14);
         assertThat(names(directory)).containsExactly("a", "grid.zip");
     }
 

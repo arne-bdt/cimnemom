@@ -185,14 +185,21 @@ public final class Delivery {
             models.put(record.source().model(), record.target().model());
             records.add(record);
         }
-        additions();
+        additions(variants, given);
     }
 
-    /** SV refers to TP and SSH, thus their new identifiers must be known. */
-    private void additions() throws IOException {
+    /** SV refers to TP and SSH, and a diagram to EQ, thus their new identifiers must be known. */
+    private void additions(List<Variant> variants, List<Map<String, String>> given) throws IOException {
         var tasks = new ArrayList<Future<ConversionRecord>>();
         for (var variables : all(ModelKind.SV)) {
             tasks.add(submit(variables, variableFiles(variables), Map.of()));
+        }
+        // The files about places belong to no hour. They get all files, because a diagram can show more than one grid.
+        var needed = java.util.stream.Stream.of(ModelKind.EQ, ModelKind.EQBD, ModelKind.TP, ModelKind.TPBD).flatMap(kind -> all(kind).stream()).toList();
+        for (var kind : ModelKind.values()) {
+            for (var picture : kind.isPicture() ? all(kind) : List.<FileIndex>of()) {
+                tasks.add(submit(picture, needed, given(variants, given, picture)));
+            }
         }
         for (var task : tasks) {
             records.add(result(task));

@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * The objects that the conversion of EQ, TP or the boundary removes or replaces. The files with results refer to them, but
- * these files cannot see the conversion of the other ones (rule S1).
+ * these files cannot see the conversion of the other ones (rules S1 and Y4).
  */
 // [impl->dsn~conversion-results~1]
 final class References {
@@ -25,6 +25,9 @@ final class References {
             unusedNodes(rules);
         } else {
             mergedNodes(rules);
+            if (rules.own.kind.isPicture()) {
+                madeObjects(rules);
+            }
         }
         for (var files : java.util.List.of(rules.equipmentFiles, rules.boundaryFiles)) {
             files.forEach(file -> file.oneVersion.forEach(id -> changed.putIfAbsent(id, null)));
@@ -43,6 +46,35 @@ final class References {
                 unused.removeAll(topology.topologicalNodes.keySet());
             }
             unused.forEach(node -> changed.put(node, null));
+            if (rules.own.kind.isPicture()) {
+                // The boundary point itself is in the output, and a picture can show it.
+                file.nodeOf.forEach((point, node) -> {
+                    if (unused.contains(node)) {
+                        changed.put(node, point);
+                    }
+                });
+            }
+        }
+    }
+
+    /** The rules T3, T6 and B1: a picture of version 3.0 can show objects that only a rule made. */
+    private void madeObjects(Rules rules) {
+        for (var topology : rules.topologyFiles) {
+            topology.nodeOf.forEach((node, topological) -> {
+                if (node.equals(Identifiers.derived(Rule.T3, topological))) {
+                    changed.put(node, topological);
+                }
+            });
+        }
+        for (var file : rules.equipmentFiles) {
+            file.equipment.forEach((id, equipment) -> {
+                if (equipment.type().equals("cim:ACLineSegment") && Identifiers.derived(Rule.T6, id).equals(equipment.container())) {
+                    changed.put(equipment.container(), id);
+                }
+            });
+        }
+        for (var file : rules.boundaryFiles) {
+            file.boundaryPoints.forEach((node, point) -> changed.put(point.id, node));
         }
     }
 

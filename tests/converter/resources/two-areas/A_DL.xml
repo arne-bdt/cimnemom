@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small grid for the tests of the converter. It is not a real grid. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#">
+  <md:FullModel rdf:about="urn:uuid:aaaaaaaa-0000-4000-8000-000000000005">
+    <md:Model.created>2026-01-01T12:00:00</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T10:30:00</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.description>Test grid of two areas</md:Model.description>
+    <md:Model.modelingAuthoritySet>http://example.org/A</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://entsoe.eu/CIM/DiagramLayout/3/1</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:aaaaaaaa-0000-4000-8000-000000000001"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:aaaaaaaa-0000-4000-8000-000000000003"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:11111111-0000-4000-8000-000000000001"/>
+  </md:FullModel>
+  <cim:Diagram rdf:ID="_A_D">
+    <cim:IdentifiedObject.name>Area A</cim:IdentifiedObject.name>
+    <cim:Diagram.DiagramStyle rdf:resource="#_A_DS"/>
+    <cim:Diagram.x1InitialView>0</cim:Diagram.x1InitialView>
+    <cim:Diagram.y1InitialView>0</cim:Diagram.y1InitialView>
+    <cim:Diagram.x2InitialView>200.0</cim:Diagram.x2InitialView>
+    <cim:Diagram.y2InitialView>100</cim:Diagram.y2InitialView>
+    <cim:Diagram.orientation rdf:resource="http://iec.ch/TC57/2013/CIM-schema-cim16#OrientationKind.negative"/>
+  </cim:Diagram>
+  <cim:DiagramStyle rdf:ID="_A_DS">
+    <cim:IdentifiedObject.name>bus-branch</cim:IdentifiedObject.name>
+  </cim:DiagramStyle>
+  <cim:DiagramObjectStyle rdf:ID="_A_OS">
+    <cim:IdentifiedObject.name>line</cim:IdentifiedObject.name>
+  </cim:DiagramObjectStyle>
+  <cim:DiagramObject rdf:ID="_A_DO1">
+    <cim:IdentifiedObject.name>A_TN1</cim:IdentifiedObject.name>
+    <cim:DiagramObject.Diagram rdf:resource="#_A_D"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_A_TN1"/>
+    <cim:DiagramObject.DiagramObjectStyle rdf:resource="#_A_OS"/>
+    <cim:DiagramObject.drawingOrder>1</cim:DiagramObject.drawingOrder>
+    <cim:DiagramObject.isPolygon>false</cim:DiagramObject.isPolygon>
+    <cim:DiagramObject.rotation>0</cim:DiagramObject.rotation>
+    <cim:DiagramObject.offsetX>0</cim:DiagramObject.offsetX>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_A_DO1_P1">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_A_DO1"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>10</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>10.00</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObjectPoint rdf:ID="_A_DO1_P2">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_A_DO1"/>
+    <cim:DiagramObjectPoint.sequenceNumber>2</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>10</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>50.00</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_A_DO2">
+    <cim:IdentifiedObject.name>BD_TN</cim:IdentifiedObject.name>
+    <cim:DiagramObject.Diagram rdf:resource="#_A_D"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_BD_TN"/>
+    <cim:DiagramObject.DiagramObjectStyle rdf:resource="#_A_OS"/>
+    <cim:DiagramObject.drawingOrder>2</cim:DiagramObject.drawingOrder>
+    <cim:DiagramObject.isPolygon>false</cim:DiagramObject.isPolygon>
+    <cim:DiagramObject.rotation>0</cim:DiagramObject.rotation>
+    <cim:DiagramObject.offsetX>0</cim:DiagramObject.offsetX>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_A_DO2_P1">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_A_DO2"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>90</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>30.00</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_A_DO3">
+    <cim:IdentifiedObject.name>BD_TN_DC</cim:IdentifiedObject.name>
+    <cim:DiagramObject.Diagram rdf:resource="#_A_D"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_BD_TN_DC"/>
+    <cim:DiagramObject.DiagramObjectStyle rdf:resource="#_A_OS"/>
+    <cim:DiagramObject.drawingOrder>3</cim:DiagramObject.drawingOrder>
+    <cim:DiagramObject.isPolygon>false</cim:DiagramObject.isPolygon>
+    <cim:DiagramObject.rotation>0</cim:DiagramObject.rotation>
+    <cim:DiagramObject.offsetX>0</cim:DiagramObject.offsetX>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_A_DO3_P1">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_A_DO3"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>95</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>60.00</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_A_DO4">
+    <cim:IdentifiedObject.name>A_SW</cim:IdentifiedObject.name>
+    <cim:DiagramObject.Diagram rdf:resource="#_A_D"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_A_SW"/>
+    <cim:DiagramObject.DiagramObjectStyle rdf:resource="#_A_OS"/>
+    <cim:DiagramObject.drawingOrder>4</cim:DiagramObject.drawingOrder>
+    <cim:DiagramObject.isPolygon>false</cim:DiagramObject.isPolygon>
+    <cim:DiagramObject.rotation>0</cim:DiagramObject.rotation>
+    <cim:DiagramObject.offsetX>0</cim:DiagramObject.offsetX>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_A_DO4_P1">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_A_DO4"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>20</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>30.00</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:TextDiagramObject rdf:ID="_A_TX">
+    <cim:IdentifiedObject.name>title</cim:IdentifiedObject.name>
+    <cim:DiagramObject.Diagram rdf:resource="#_A_D"/>
+    <cim:TextDiagramObject.text>Area A &amp; border</cim:TextDiagramObject.text>
+  </cim:TextDiagramObject>
+  <cim:VisibilityLayer rdf:ID="_A_LA">
+    <cim:IdentifiedObject.name>all</cim:IdentifiedObject.name>
+    <cim:VisibilityLayer.drawingOrder>1</cim:VisibilityLayer.drawingOrder>
+    <cim:VisibilityLayer.VisibleObjects rdf:resource="#_A_DO1"/>
+    <cim:VisibilityLayer.VisibleObjects rdf:resource="#_A_DO2"/>
+    <cim:VisibilityLayer.VisibleObjects rdf:resource="#_A_DO3"/>
+    <cim:VisibilityLayer.VisibleObjects rdf:resource="#_A_DO4"/>
+  </cim:VisibilityLayer>
+</rdf:RDF>
