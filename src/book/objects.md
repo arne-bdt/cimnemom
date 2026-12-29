@@ -22,12 +22,19 @@ Containers give a model its order. The largest box is at the top:
 
 | Level | Class | Here |
 |---|---|---|
-| Region | `cim:SubGeographicalRegion` | ZON_TYPNÄT_50 |
+| Region | `cim:GeographicalRegion` | Svedala |
+| Sub-region | `cim:SubGeographicalRegion` | ZON_TYPNÄT_50 |
 | Substation | `cim:Substation` | HAMMARVATTNET ST3 |
 | Voltage level | `cim:VoltageLevel` | HAMMARVATT_5_ST3 |
 | Equipment | `cim:Breaker` and others | FS50-ST3_L1-S |
 
-Look at the result again. One thing from the diagram is missing: the transformer. It connects two voltage levels, so it cannot sit in one of them. It sits directly in the substation. Lines have a similar problem. They connect two substations, so they get a container of their own, a `cim:Line`.
+Is the largest box a country? Not exactly. It stands for the grid of **one operator**, and each operator sends exactly one. If several operators share a country, each of them has its own region. These regions can have the same name, but never the same identifier.
+
+The operator usually decides how to divide its region into sub-regions. There are exceptions: a direct-current link to another grid gets its own sub-region. So does each part of a grid that is not synchronous with the rest, because the merging process must tell them apart.
+
+You will not find the top box in the equipment file of Svedala. The sub-regions only point to it. All operators must agree on these regions, so they are in a separate file with [common data](./boundaries).
+
+Look at the result of the query again. One thing from the diagram is missing: the transformer. It connects two voltage levels, so it cannot sit in one of them. It sits directly in the substation. Lines have a similar problem. They connect two substations, so they get a container of their own, a `cim:Line`.
 
 Boxes tell you where a thing *is*. They do not tell you what it is *connected to*. This is a different question, with its [own page](./terminals).
 
@@ -35,7 +42,7 @@ Boxes tell you where a thing *is*. They do not tell you what it is *connected to
 
 <cim-example src="svedala-classes.rq"></cim-example>
 
-38 classes are enough for the equipment of a whole country. CIM knows many more, but nobody uses all of them.
+38 classes are enough for the equipment of a whole transmission grid. CIM knows many more, but nobody uses all of them.
 
 The winner is not the breaker and not the line. It is `cim:Terminal`, with 3,536 objects. It must be important, and we have not even mentioned it yet.
 
@@ -43,6 +50,6 @@ The winner is not the breaker and not the line. It is `cim:Terminal`, with 3,536
 Change `"HAMMARVATTNET ST3"` in the first query to `"STORFORS AT131"`. How many busbars does it have?
 :::
 
-*Sources: IEC 61970-301 for the classes; the descriptions in the CGMES 3.0 vocabularies.*
+*Sources: IEC 61970-301 for the classes; the descriptions in the CGMES 3.0 vocabularies. For the regions: the CGMES 3.0 rule C:600:EQ:GeographicalRegion:EQ__4; ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4; ENTSO-E Boundary and Common Data Exchange Specification, version 1.0.0.*
 
 Next: [Terminals and nodes](./terminals)
