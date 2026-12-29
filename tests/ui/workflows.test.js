@@ -78,6 +78,14 @@ describe('the start of a workflow', () => {
     expect(workflows.firstValues(item, ['a'])).toEqual({ limit: '0.001', isFast: false, grids: [], owner: 'a', note: '' })
     expect(workflows.firstValues(item, ['a', 'b']).owner).toBe('')
   })
+  it('takes the inputs of a run that the user wants to correct, one time', () => {
+    workflows.proposeInputs({ dataset: 'd', workflow: 'n', inputs: { limit: 2, isFast: true, grids: ['x'], owner: 'wrong' } })
+    const { dataset, workflow, inputs } = workflows.takeProposal()
+    expect([dataset, workflow, workflows.takeProposal()]).toEqual(['d', 'n', null])
+    expect(workflows.firstValues(item, ['a'], inputs)).toEqual({ limit: '2', isFast: true, grids: ['x'], owner: 'wrong', note: '' })
+    // The definition can have different types now.
+    expect(workflows.firstValues(item, ['a'], { limit: ['x'], isFast: 'yes', grids: 'x', owner: false, note: 7, other: 1 })).toEqual({ limit: '0.001', isFast: false, grids: [], owner: 'a', note: '7' })
+  })
   it('names what is missing and sends the correct types', () => {
     const values = { limit: '', isFast: false, grids: [], owner: ' ', note: 'x' }
     expect(workflows.missingInputs(item, values)).toBe('Missing: Limit, grids, Owner.')
@@ -122,6 +130,9 @@ describe('the runs', () => {
     expect([may(run('1', 'RUNNING'), ['EDIT']), may(run('1', 'QUEUED'), ['EDIT'], 'max'), may(run('1', 'QUEUED'), ['CONFIGURE'], 'ada'), may(run('1', 'DONE'), ['EDIT', 'CONFIGURE']), may(run('1', 'RUNNING'), ['READ'])]).toEqual([true, false, true, false, false])
     // Without a login, the service leaves out the person.
     expect(may(run('1', 'RUNNING', { person: undefined }), ['EDIT'], null)).toBe(true)
+    // A different person continued the run.
+    const continued = run('1', 'RUNNING', { person: 'max', starter: 'mona' })
+    expect([may(continued, ['EDIT']), may(continued, ['EDIT'], 'max'), may(continued, ['EDIT'], 'ben')]).toEqual([true, true, false])
   })
   it('tell the reason of their status', () => {
     expect(workflows.causeOf(run('1', 'FAILED', { reason: 'Rules: wrong' }))).toBe('Rules: wrong')
@@ -134,6 +145,7 @@ describe('the runs', () => {
   it('have a place, a person and a duration', () => {
     expect([workflows.placeText(run('1', 'DONE')), workflows.placeText(run('1', 'DONE', { branch: 'b' }))]).toEqual(['d', 'd, branch b'])
     expect([workflows.starterText(run('1', 'DONE')), workflows.starterText(run('1', 'DONE', { person: undefined, source: 'm' }))]).toEqual(['mona', 'with a new scenario from m'])
+    expect([workflows.starterText(run('1', 'DONE', { person: 'max', starter: 'mona', source: 'm' })), workflows.starterText(run('1', 'DONE', { starter: 'mona' }))]).toEqual(['mona, continued by max, with a new scenario from m', 'mona'])
     expect(workflows.durationOf({ started: '2026-01-01T00:00:00Z', ended: '2026-01-01T01:01:20Z' }, '')).toBe('1:01:20')
     expect(workflows.durationOf({ started: '2026-01-01T00:00:00Z' }, '2026-01-01T00:00:05Z')).toBe('0:00:05')
     // The clock of the browser can be late.
@@ -142,6 +154,11 @@ describe('the runs', () => {
   })
   it('tell a screen reader which ones ended', () => {
     expect(workflows.endsOf([run('1', 'RUNNING'), run('2', 'RUNNING'), run('3', 'DONE')], [run('1', 'DONE'), run('2', 'RUNNING'), run('3', 'DONE'), run('4', 'DONE')])).toBe('T, d: successful.')
+  })
+  it('show the titles of their inputs', () => {
+    expect(workflows.inputTexts({ inputs: { a: 'http://x.example/n', b: [1, true] }, inputTitles: { a: 'Authority of the result' } })).toEqual([{ name: 'a', title: 'Authority of the result', text: 'x.example/n' }, { name: 'b', title: 'b', text: '1, true' }])
+    // Only the person who started the run sees them.
+    expect(workflows.inputTexts({})).toEqual([])
   })
   it('send only the selected filters', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('[]')))
@@ -179,13 +196,14 @@ describe('the steps of a run', () => {
   it('tell their numbers', () => {
     expect(workflows.resultText({ validations: 2, violations: 0, warnings: 1284, infos: 0 })).toBe('2 validations, 0 violations, 1,284 warnings')
     expect(workflows.resultText({ times: 672, calculated: 671, violatedLimits: 1, highestLoading: 126.72 })).toBe('671 of 672 scenario times with a result, 1 violated limit, highest loading 126.7 %')
+    expect(workflows.resultText({ limited: true })).toBe('examined only the data that the person of the run can read')
     expect(workflows.resultText(undefined)).toBe('')
     expect([workflows.attemptText(step('a', 'DONE')), workflows.attemptText({ attempt: 0 }), workflows.attemptText({ attempt: 3, failures: 1, interruptions: 2 })]).toEqual(['1', '', '1 failure, 2 interruptions'])
   })
   it('have a history with the names of the definition', () => {
     const steps = [step('a', 'DONE')]
-    expect([{ type: 'STEP_STARTED', step: 'a' }, { type: 'STEP_DONE', step: 'a', statusName: 'Data copied' }, { type: 'RUN_CONTINUED', step: 'a' }, { type: 'RUN_CONTINUED' }, { type: 'RUN_DONE', statusName: 'Complete' }, { type: 'NEW_TYPE' }].map((entry) => workflows.entryText(entry, steps)))
-      .toEqual(['A: started', 'A: Data copied', 'Continued from the step A', 'Continued', 'Complete', 'NEW_TYPE'])
+    expect([{ type: 'STEP_STARTED', step: 'a' }, { type: 'STEP_DONE', step: 'a', statusName: 'Data copied' }, { type: 'RUN_CONTINUED', step: 'a' }, { type: 'RUN_CONTINUED' }, { type: 'RUN_DONE', statusName: 'Complete' }, { type: 'STEP_NOT_COMPLETE', step: 'a' }, { type: 'NEW_TYPE' }].map((entry) => workflows.entryText(entry, steps)))
+      .toEqual(['A: started', 'A: Data copied', 'Continued from the step A', 'Continued', 'Complete', 'A: some actions after the commit are missing', 'NEW_TYPE'])
     expect(workflows.endName({ status: 'DONE', history: [{ type: 'RUN_FAILED', statusName: 'Bad' }, { type: 'RUN_DONE', statusName: 'Good' }] })).toBe('Good')
     expect(workflows.endName({ status: 'RUNNING', history: [{ type: 'RUN_FAILED', statusName: 'Bad' }] })).toBe('')
   })

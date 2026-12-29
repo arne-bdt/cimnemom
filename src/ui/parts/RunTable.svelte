@@ -26,6 +26,6 @@
       <td class="text">{workflows.placeText(run)}</td>
       <td><Time time={run.created} /></td>
       <td class="number">{workflows.durationOf(run, now)}</td>
-      {#if hasPersons}<td>{run.person ?? ''}</td>{/if}</tr>
+      {#if hasPersons}<td>{workflows.starterOf(run)}</td>{/if}</tr>
   {/each}
 </Table>

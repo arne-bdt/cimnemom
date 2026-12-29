@@ -338,6 +338,8 @@ A run stops at the first step that fails, and it tells you why. Usually, the dat
 
 Correct the data and select "Continue". The steps that were complete stay complete, and the others use your corrected data. Do you want to repeat a step that was successful? "Do again" starts it, together with everything after it. Before anything starts, you see the list of these steps.
 
+"Continue" keeps what you entered at the start. If you chose the wrong authority, select "Start a new run with different inputs" instead. The form still contains your old values, and the scenario stays the same.
+
 "All runs" shows the runs of all datasets that you can see. You can cancel your own runs there. The data of the complete steps stays.
 
 ## Send it to somebody

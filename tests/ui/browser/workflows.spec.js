@@ -86,6 +86,7 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog', { name: 'Continue the run?' })
     await expect(dialog.getByRole('listitem')).toHaveText(['Rules of the profiles'])
+    await expect(dialog).toContainText('To change an input or to use a newer definition, start a new run.')
     await dialog.getByRole('button', { name: 'Continue', exact: true }).focus()
     await page.keyboard.press('Enter')
     await expect(page.locator('.facts')).toContainText('successful', { timeout: 60_000 })
@@ -105,12 +106,26 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     await button('Make the scenario').click()
     await expect(heading('Prepare a scenario for the power flow')).toBeVisible()
     await expect(page.locator('.facts')).toContainText('successful: Scenario complete', { timeout: 180_000 })
+    await expect(page.locator('.facts')).toContainText('Authority of the result')
     await expect(page.locator('.facts')).toContainText('svedala.sd/CGMES')
     await expect(row('Steps', 'Copy of the data')).toContainText('Master data copied')
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText(/1 of 1 scenario time with a result, \d+ violated limits?, highest loading [\d.]+ %/)
     await expect(page.getByRole('link', { name: 'Show the commit of Power flow' })).toBeVisible()
     await page.getByRole('link', { name: 'Show the calculation of Power flow' }).click()
     await expect(page.getByText('The power flow has a solution.')).toBeVisible()
+  })
+  await test.step('correct an input after a failure with a new run in the same scenario', async () => {
+    const answer = await page.request.post(`/${scenario}/runs`, { data: { workflow: 'prepare-scenario', inputs: { authority: 'http://wrong.example' } } })
+    const { id } = await answer.json()
+    await page.goto(`/?dataset=${scenario}&view=run&run=${id}`)
+    await expect(page.locator('.facts')).toContainText('failed: Scenario not complete', { timeout: 180_000 })
+    await page.getByRole('link', { name: 'Start a new run with different inputs' }).click()
+    // The form contains the old input, and the user corrects it.
+    await expect(page.getByLabel('Authority of the result')).toHaveValue('http://wrong.example')
+    await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
+    await button('Start the workflow').click()
+    await expect(page.locator('.facts')).toContainText('successful: Scenario complete', { timeout: 180_000 })
+    await expect(row('Steps', 'Copy of the data')).toContainText('Master data copied')
   })
   await test.step('see only the workflows for scenarios there', async () => {
     await area('Workflows')
@@ -120,9 +135,9 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     await expect(table('Workflows for master data')).toBeHidden()
     await page.getByRole('link', { name: 'All runs' }).click()
     await page.locator('#runs-dataset').selectOption(scenario)
-    await expect(table('Runs').getByRole('row')).toHaveCount(2)
+    await expect(table('Runs').getByRole('row')).toHaveCount(4)
     await expect(table('Runs')).toContainText('3 of 3')
-    await page.getByLabel('Status', { exact: true }).selectOption('FAILED')
+    await page.getByLabel('Status', { exact: true }).selectOption('STOPPED')
     await expect(page.getByText('No run has these properties.')).toBeVisible()
   })
   await test.step('a modeler sees neither the definitions nor the workflows for the other type', async () => {
@@ -193,6 +208,13 @@ test('a user can cancel a run and sees when the service does not answer', async 
   await expect(page.locator('.facts')).toContainText('stopped')
   await expect(page.getByRole('status').filter({ hasText: /^Run: stopped/ })).toHaveCount(1)
   await expect(button('Continue …')).toBeVisible()
+
+  // A run that waits tells which one has the branch.
+  const first = { id: other.id, title: 'Older run' }
+  run = { ...base, status: 'QUEUED', started: undefined, current: [], inputs: {}, history: [], waitsFor: first, steps: [step('copy', 'Copy', 'service/COPY', 'WAITING', [], { attempt: 0 })] }
+  await page.reload()
+  await expect(page.getByText('A different run operates on the branch main.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Show the run "Older run"' })).toHaveAttribute('href', new RegExp(other.id))
   expect(problems).toEqual([])
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await page.request.delete(`/datasets/${dataset}`)

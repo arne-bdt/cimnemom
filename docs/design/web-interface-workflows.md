@@ -27,11 +27,11 @@ Needs: impl, utest
 
 Status: approved
 
-"All runs" shows one row for each run: workflow, status with its reason, number of complete steps, dataset, branch, start, duration and person. For an open run, the reason is the present step, or the branch for which the run waits. Filters select the dataset and the status. The own open runs come first, then the other open runs. "Cancel" asks for a confirmation that names the run.
+"All runs" shows one row for each run: workflow, status with its reason, number of complete steps, dataset, branch, start, duration and person. For an open run, the reason is the present step, or the branch for which the run waits. On its own page, a run that waits also has a link to the run before it, if the user can see that one. Filters select the dataset and the status. The own open runs come first, then the other open runs. "Cancel" asks for a confirmation that names the run.
 
 The page of a run shows its status, its person and the table of the steps. Each status has a symbol and a text. If a step waits, the row shows the text of the service or the time of the next attempt. The links go to the commit, to the reports of the examined commit, or to the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
 
-After a failure or a cancel, "Continue" starts the open steps. A complete step also has "Do again", except for the copy. This is also possible after a successful run. The page first shows the steps that then start again.
+After a failure or a cancel, "Continue" starts the open steps. A complete step also has "Do again", except for the copy. This is also possible after a successful run. The page first shows the steps that then start again. It also tells that the inputs stay the same. If the run failed and its data exists, a link opens the start form of the same workflow with the old inputs. Thus a user can correct an incorrect input without a new scenario.
 
 The page asks for the run each 2 seconds until it does not change, and only while the window is visible. It does not use the long request of the service, because the progress of a step makes no entry in the history. If the service does not answer, the page keeps the last state, tells its time, and tries again. A live region tells each new status to a screen reader.
 

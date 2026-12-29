@@ -20,6 +20,9 @@
   const task = new Task(() => { turn++ }, 'The data changed. Try again.')
   let turn = $state(0)
   let edited = $state.raw(null)
+  /** The inputs of a run that the user wants to correct */
+  const proposal = workflows.takeProposal()
+  const oldInputs = ({ name }) => proposal?.workflow === name && proposal.dataset === data.dataset ? proposal.inputs : {}
   let branch = $state('')
   /** What happened to each file: { file, name, title, problems } */
   let results = $state.raw([])
@@ -124,7 +127,7 @@
           {#if reason}<p role="status">{reason}{#if type === 'MASTER_DATA' && workflows.forNewScenario(answer).includes(item)}{' '}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'scenarios' })}>Make a scenario</a>{/if}</p>
           {:else if !may('EDIT')}<p role="status">You do not have the right to start a workflow.</p>
           {:else}
-            {const values = $derived(edited ?? workflows.firstValues(item, authorities))}
+            {const values = $derived(edited ?? workflows.firstValues(item, authorities, oldInputs(item)))}
             {const missing = $derived(workflows.missingInputs(item, values))}
             <form class="context" onsubmit={(event) => { event.preventDefault(); if (!missing && !task.text) start(item, values) }}>
               {#if branches.length > 1}

@@ -60,7 +60,8 @@
   })
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, dataset: run.dataset, at: run.branch === 'main' ? '' : `branch=${run.branch}`, into: '', mas: [], scenarioTime: '', start: '', version: '', ...change })
   const definitionLink = $derived(run && model.writeSelection({ ...selection, ...model.NO_DETAILS, dataset: run.source, view: 'workflows', group: run.workflow, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '' }))
-  const inputs = $derived(Object.entries(run?.inputs ?? {}))
+  /** The definition of a scenario is also in the scenario. There, the copy is complete, thus the user needs no new scenario. */
+  const newRun = $derived(run && link({ view: 'workflows', group: run.workflow }))
   const spoken = $derived(run ? [`Run: ${workflows.statusOf(run.status).text}`, ...run.steps.filter(({ status }) => !['WAITING', 'SKIPPED'].includes(status)).map((step) => `${step.title}: ${step.statusName ?? workflows.statusOf(step.status).text}`)].join('. ') : '')
 </script>
 
@@ -84,13 +85,13 @@
     <div><dt>Start</dt><dd><Time time={run.created} /></dd></div>
     {#if run.started}<div><dt>Duration</dt><dd>{workflows.durationOf(run, now)}</dd></div>{/if}
     {#if workflows.starterText(run)}<div><dt>Started by</dt><dd>{workflows.starterText(run)}</dd></div>{/if}
-    {#each inputs as [input, value] (input)}<div><dt>Input {input}</dt><dd>{[value].flat().map((item) => typeof item === 'string' ? model.showAuthority(item) : `${item}`).join(', ')}</dd></div>{/each}
+    {#each workflows.inputTexts(run) as { name: input, title, text } (input)}<div><dt>{title}</dt><dd>{text}</dd></div>{/each}
   </dl>
-  {#if run.reason}<p class={['problem', run.status === 'FAILED' && 'failure']}>{run.reason}</p>{:else if run.status === 'QUEUED'}<p class="problem">{cause} This run starts after it.</p>{/if}
+  {#if run.reason}<p class={['problem', run.status === 'FAILED' && 'failure']}>{run.reason}</p>{:else if run.status === 'QUEUED'}<p class="problem">{cause} This run starts after it.{#if run.waitsFor}{' '}<a href={link({ view: 'run', run: run.waitsFor.id })}>Show the run "{run.waitsFor.title}"</a>{/if}</p>{/if}
   {#if workflows.isOpen(run) || workflows.mayContinue(run) || task.text}<div class="row centered">
     {#if workflows.mayCancel(run, getSession())}<Button size="small" kind="danger-tertiary" disabled={Boolean(task.text)} on:click={() => { canceled = run }}>Cancel the run …</Button>{/if}
     {#if workflows.mayContinue(run) && may('EDIT')}<Button size="small" disabled={Boolean(task.text)} on:click={() => { again = { from: '' } }}>Continue …</Button>
-      {#if run.status === 'FAILED'}<span class="reason">First correct the reason. The steps then use the newest data.</span>{/if}{/if}
+      {#if run.status === 'FAILED'}<span class="reason">If the data has an error, correct it first. The steps then use the newest data, but the same inputs.{#if workflows.hasData(run) && run.inputs}{' '}<a href={newRun} onclick={() => workflows.proposeInputs(run)}>Start a new run with different inputs</a>{/if}</span>{/if}{/if}
     {#if task.text}<InlineLoading description={`${task.text} …`} />{/if}
   </div>{/if}
 
@@ -125,6 +126,6 @@
     on:click:button--secondary={() => { again = null }} on:close={() => { again = null }} on:submit={() => { const chosen = again; again = null; if (chosen) act('Continue the run', () => workflows.continueRun(run, chosen.from)) }}>
     <p>These steps start again with the newest data:</p>
     <ul>{#each again ? workflows.stepsAgain(run, again.from) : [] as step (step.id)}<li>{step.title}</li>{/each}</ul>
-    <p>The run uses its own copy of the definition{getSession().login ? ', and your permissions' : ''}. To use a newer definition, start a new run.</p>
+    <p>The run uses the same inputs and its own copy of the definition{getSession().login ? ', and your permissions' : ''}. To change an input or to use a newer definition, start a new run.</p>
   </Modal>
 {/if}

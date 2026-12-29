@@ -103,10 +103,19 @@ export const deleteWorkflow = (base, name, author) => change(`${base}/workflows/
 
 /** The inputs that select the authority of a result. The page offers the authorities of the data for them. */
 export const authorityInputs = (item) => new Set(stepsOf(item).map(({ resultAuthority }) => resultAuthority?.input).filter(Boolean))
-/** The content of the form at the start: the defaults, and the authority if there is only one. */
-export function firstValues(item, authorities = []) {
+/** A run whose inputs the user wants to correct. The next form for its workflow takes them. */
+let proposal = null
+export const proposeInputs = ({ dataset, workflow, inputs }) => { proposal = { dataset, workflow, inputs: inputs ?? {} } }
+export const takeProposal = () => { const taken = proposal; proposal = null; return taken }
+/** The definition can have different inputs now. */
+const isUsable = (type, value) => value !== undefined && (type === 'AUTHORITIES' ? Array.isArray(value) : type === 'BOOLEAN' ? typeof value === 'boolean' : ['string', 'number'].includes(typeof value))
+/**
+ * The content of the form at the start: the defaults, and the authority if there is only one.
+ * @param old the inputs of an earlier run. They come first.
+ */
+export function firstValues(item, authorities = [], old = {}) {
   const forAuthority = authorityInputs(item)
-  return Object.fromEntries(inputsOf(item).map(({ name, type, default: value }) => [name, type === 'BOOLEAN' ? value ?? false : type === 'AUTHORITIES' ? value ?? [] : value !== undefined ? `${value}`
+  return Object.fromEntries(inputsOf(item).map(({ name, type, default: usual }) => [name, isUsable(type, old[name]) ? old[name] : usual, type]).map(([name, value, type]) => [name, type === 'BOOLEAN' ? value ?? false : type === 'AUTHORITIES' ? value ?? [] : value !== undefined ? `${value}`
     : forAuthority.has(name) && authorities.length === 1 ? authorities[0] : '']))
 }
 /** Why the value cannot be correct, or an empty text. */
@@ -166,7 +175,7 @@ export const isOpen = ({ status }) => status === 'QUEUED' || status === 'RUNNING
 /** After the end, the server can still close an old attempt. Then the page continues to ask. */
 export const isChanging = (run) => isOpen(run) || run.steps.some(({ progress }) => progress)
 /** Without a login, there is only one person. */
-export const isOwn = (run, session) => (run.person ?? null) === (session.user ?? null)
+export const isOwn = (run, session) => [run.person ?? null, run.starter ?? null].includes(session.user ?? null)
 export const mayCancel = (run, session) => isOpen(run) && (session.rights.includes('CONFIGURE') || session.rights.includes('EDIT') && isOwn(run, session))
 /** First the own open runs, then the other open ones. The service supplies the runs from new to old. */
 export const sortRuns = (runs, session) => runs.toSorted((a, b) => (isOpen(b) + (isOpen(b) && isOwn(b, session))) - (isOpen(a) + (isOpen(a) && isOwn(a, session))))
@@ -177,17 +186,23 @@ export function causeOf(run) {
   return run.status === 'RUNNING' ? run.current.join(', ') : ''
 }
 export const placeText = ({ dataset, branch }) => branch === 'main' ? dataset : `${dataset}, branch ${branch}`
+/** The person who started the run. "Continue" can change the other person, whose permissions apply. */
+export const starterOf = ({ starter, person }) => starter ?? person ?? ''
 /** Who started the run, and how. */
-export const starterText = ({ person, dataset, source }) => [person, dataset === source ? '' : `with a new scenario from ${source}`].filter(Boolean).join(', ')
+export const starterText = (run) => [starterOf(run), run.person && run.person !== starterOf(run) ? `continued by ${run.person}` : '', placeOfStart(run)].filter(Boolean).join(', ')
+const placeOfStart = ({ dataset, source }) => dataset === source ? '' : `with a new scenario from ${source}`
 /** @param now the time of the last answer, for a run or a step that continues */
 export const durationOf = ({ started, ended }, now) => started ? durationText(Math.max(0, Date.parse(ended ?? now) - Date.parse(started))) : ''
 /** The runs that ended after the last answer, for a screen reader. */
 export const endsOf = (before, after) => after.filter((run) => !isOpen(run) && before.some((old) => old.id === run.id && isOpen(old))).map((run) => `${run.title}, ${placeText(run)}: ${statusOf(run.status).text}.`).join(' ')
 
+/** The inputs with their titles from the definition. */
+export const inputTexts = ({ inputs, inputTitles }) => Object.entries(inputs ?? {}).map(([name, value]) => ({ name, title: inputTitles?.[name] ?? name, text: [value].flat().map((item) => typeof item === 'string' ? showAuthority(item) : `${item}`).join(', ') }))
+
 /** The scenario of the run, after the copy. Before it, the dataset does not exist or is empty. */
 export const hasData = (run) => run.dataset === run.source || run.steps.some(({ task, status }) => task === 'service/COPY' && status === 'DONE')
 
-const RESULTS = [['validations', (count) => counted(count, 'validation')], ['violations', (count) => counted(count, 'violation')], ['warnings', (count) => count ? counted(count, 'warning') : ''], ['infos', (count) => count ? counted(count, 'info', 'infos') : ''],
+const RESULTS = [['limited', () => 'examined only the data that the person of the run can read'], ['validations', (count) => counted(count, 'validation')], ['violations', (count) => counted(count, 'violation')], ['warnings', (count) => count ? counted(count, 'warning') : ''], ['infos', (count) => count ? counted(count, 'info', 'infos') : ''],
   ['calculated', (count, { times }) => `${count.toLocaleString('en')} of ${counted(times, 'scenario time')} with a result`], ['violatedLimits', (count) => counted(count, 'violated limit')],
   ['highestLoading', (percent) => `highest loading ${percent.toLocaleString('en', { maximumFractionDigits: 1 })} %`], ['outagesWithProblem', (count) => `${counted(count, 'outage')} with a problem`], ['places', (count) => counted(count, 'examined place')]]
 /** The numbers of a step in one text. */
@@ -212,7 +227,7 @@ export const mayContinue = (run) => ['FAILED', 'STOPPED'].includes(run.status) &
 export const mayRepeat = (run, step) => !isOpen(run) && Boolean(run.started) && step.status === 'DONE' && step.task !== 'service/COPY'
 
 const ENTRIES = { RUN_CREATED: 'Start requested', RUN_STARTED: 'The run started', RUN_CONTINUED: 'Continued', RUN_DONE: 'The run was successful', RUN_FAILED: 'The run failed', RUN_STOPPED: 'The run was stopped', STEP_STARTED: 'started', STEP_DONE: 'successful', STEP_FAILED: 'failed',
-  ATTEMPT_FAILED: 'attempt not successful', STEP_CLOSED: 'old attempt closed' }
+  ATTEMPT_FAILED: 'attempt not successful', STEP_CLOSED: 'old attempt closed', STEP_NOT_COMPLETE: 'some actions after the commit are missing' }
 /** One entry of the history. The definition can give a name to the end of a step or of the run. */
 export function entryText({ type, step, statusName }, steps) {
   const text = statusName ?? ENTRIES[type] ?? type
