@@ -63,7 +63,7 @@ Needs: impl, utest
 
 Status: approved
 
-The form for a new scenario contains the field "After the copy". Its values are "Nothing" and the workflows of the source with the trigger `NEW_SCENARIO`. If there is exactly one, the page selects it. The page shows the inputs of the selected workflow next to the field. Without such a workflow, the form has no such field.
+The form for a new scenario contains the field "After the copy". Its values are "Nothing" and the workflows of the source with the trigger `NEW_SCENARIO`. If there is exactly one, the page selects it. The page shows the inputs of the selected workflow next to the field. Without such a workflow, the form has no such field. The form shows after the list of the datasets and the workflows are complete. Otherwise the button moves, and the browser can ignore a click.
 
 After the start, the page opens the run. While a run operates on a scenario, each page of this scenario shows a notice with a link to the run. The notice tells that a workflow changes the data. A user can edit the data during this time. The page asks for such runs when it opens, and each 15 seconds while there is one. For a run in master data, there is no notice, because its tasks change no data.
 

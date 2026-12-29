@@ -16,4 +16,4 @@
 
 <button type="button" class={isIcon ? 'about' : 'term'} aria-expanded={isOpen} aria-label={isIcon ? `About ${text}` : undefined}
   onclick={(event) => { event.preventDefault(); event.stopPropagation(); terms.toggle(event.currentTarget, { iri }) }}
-  onpointerenter={(event) => event.pointerType === 'mouse' && terms.hover(event.currentTarget, { iri })} onpointerleave={() => terms.leave()}>{isIcon ? 'i' : text}</button>{#if unit && !isIcon}<span class="unit">{' '}in {unit}</span>{/if}{#if profile}<Profile of={profile} />{/if}
+  onpointermove={(event) => event.pointerType === 'mouse' && terms.hover(event.currentTarget, { iri })} onpointerleave={() => terms.leave()}>{isIcon ? 'i' : text}</button>{#if unit && !isIcon}<span class="unit">{' '}in {unit}</span>{/if}{#if profile}<Profile of={profile} />{/if}

@@ -95,6 +95,23 @@ test('a user can examine master data and prepare a scenario with workflows', asy
     await expect(table('History')).toContainText('Rules of the profiles: The master data has errors')
     await expect(table('History')).toContainText('Continued')
   })
+  await test.step('the form for a scenario shows only after the list above it', async () => {
+    for (const slow of [/\/scenario$/, /\/workflows(\?|$)/]) {
+      let release
+      const gate = new Promise((resolve) => { release = resolve })
+      const isAsked = page.waitForRequest(slow)
+      await page.route(slow, async (route) => { await gate; await route.continue() })
+      await page.goto(`/?dataset=${dataset}&view=scenarios`)
+      await isAsked
+      await expect(heading('Scenarios')).toBeVisible()
+      await expect(page.getByRole('heading', { name: `New scenario from ${dataset}` })).toBeVisible()
+      await expect(button('Make the scenario')).toHaveCount(0)
+      release()
+      await expect(button('Make the scenario')).toBeVisible()
+      await expect(table('Datasets')).toBeVisible()
+      await page.unroute(slow)
+    }
+  })
   await test.step('make a scenario with a workflow', async () => {
     await area('Scenarios')
     // The source has only one workflow for this. Thus the page selects it.

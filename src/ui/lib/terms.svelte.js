@@ -25,6 +25,8 @@ export class Terms {
   #wanted = new Set()
   #request = null
   #timer = 0
+  /** The place below the pointer whose card opens soon */
+  #next = null
 
   /** Use the schemas of a version. A name keeps its description if the version stays the same. */
   use(data, parameters) {
@@ -74,21 +76,24 @@ export class Terms {
 
   // [impl->dsn~ui-preview~1]
   // The card opens after a short time below the pointer, or immediately if the user selects the name.
+  /** Call this for each movement of the pointer. If only the page moves below the pointer, a card must not cover the content. */
   hover(anchor, content) {
-    if (this.card?.isPinned) return
-    clearTimeout(this.#timer)
-    this.#timer = setTimeout(() => { this.card = { anchor, ...content, isPinned: false } }, HOVER)
+    if (this.card?.isPinned || this.#next === anchor) return
+    this.stay()
+    if (this.card?.anchor === anchor) return
+    this.#next = anchor
+    this.#timer = setTimeout(() => { this.#next = null; this.card = { anchor, ...content, isPinned: false } }, HOVER)
   }
   toggle(anchor, content) {
-    clearTimeout(this.#timer)
+    this.stay()
     this.card = this.card?.isPinned && this.card.anchor === anchor ? null : { anchor, ...content, isPinned: true }
   }
-  stay() { clearTimeout(this.#timer) }
+  stay() { clearTimeout(this.#timer); this.#next = null }
   leave() {
-    clearTimeout(this.#timer)
+    this.stay()
     if (this.card && !this.card.isPinned) this.#timer = setTimeout(() => { this.card = null }, LEAVE)
   }
-  close() { clearTimeout(this.#timer); this.card = null }
+  close() { this.stay(); this.card = null }
 }
 
 const KEY = 'terms'

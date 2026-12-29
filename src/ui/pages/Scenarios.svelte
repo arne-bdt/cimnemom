@@ -34,16 +34,20 @@
   const input = $derived({ name: name.trim(), ...times, mas, omit })
 
   // [impl->dsn~ui-scenario-workflow~1]
-  /** The workflows that can continue after the copy. The page does not wait for them. */
+  /** The workflows that can continue after the copy */
   let offered = $state.raw([])
   let offerProblem = $state.raw(null)
   /** The name of a workflow, or an empty text for "Nothing". Null: the user selected nothing. */
   let selected = $state.raw(null)
   let edited = $state.raw({})
+  /** The form shows only after the content above and in it. If the button moves during a click, the browser ignores the click. */
+  let hasList = $state(false)
+  let hasOffers = $state(false)
   const keys = workflows.makeKeys()
   $effect(() => {
     const [{ base }, request] = [data, new AbortController()]
     workflows.readWorkflows(base, request.signal).then((answer) => { offered = workflows.forNewScenario(answer); offerProblem = null }, (error) => { if (!request.signal.aborted) { offered = []; offerProblem = error } })
+      .finally(() => { if (!request.signal.aborted) hasOffers = true })
     return () => request.abort()
   })
   const workflow = $derived(selected === '' ? null : offered.find(({ name }) => name === selected) ?? (offered.length === 1 ? offered[0] : null))
@@ -54,7 +58,7 @@
   const load = $derived.by(() => {
     const { datasets } = data
     return async () => {
-      const answers = await inParallel(datasets.map((dataset) => () => read(`/${encodeURIComponent(dataset)}/scenario`)))
+      const answers = await inParallel(datasets.map((dataset) => () => read(`/${encodeURIComponent(dataset)}/scenario`))).finally(() => { hasList = true })
       return datasets.map((dataset, i) => ({ dataset, scenario: answers[i].value ?? null, isLoaded: answers[i].error?.code !== 'not_loaded' }))
     }
   })
@@ -157,6 +161,8 @@
     <p>Save your changes first. A scenario needs a saved version.</p>
   {:else if !data.entries.length}
     <p>This dataset contains no models.</p>
+  {:else if !hasList || !hasOffers}
+    <InlineLoading description="Loading …" />
   {:else}
     <p>A scenario is a separate copy of the data for a period. It contains the version "{versionName(selection.at || 'branch=main', titles)}".</p>
     <form class="context" onsubmit={make}>

@@ -115,7 +115,7 @@ Needs: impl, utest
 
 Status: approved
 
-The card of a link shows the name, the type and the first seven [usual properties](#usual-columns). It opens after the pointer is on the link for a short time. The page reads the values only then. Previews in the same context use the same information about the context.
+The card of a link shows the name, the type and the first seven [usual properties](#usual-columns). It opens a short time after the user moves the pointer to the link. If only the page moves below the pointer, no card opens, because it can cover the content. The page reads the values only then. Previews in the same context use the same information about the context.
 
 Covers:
 - `req~ui-preview~1`

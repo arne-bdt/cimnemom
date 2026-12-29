@@ -199,6 +199,22 @@ describe('the card of a name', () => {
     vi.advanceTimersByTime(250)
     expect(terms.card).toBeNull()
   })
+  it('stays the same while the pointer moves on the name', () => {
+    const terms = new Terms()
+    terms.hover('a', { iri: 'urn:A' })
+    vi.advanceTimersByTime(200)
+    terms.hover('a', { iri: 'urn:A' })
+    vi.advanceTimersByTime(150)
+    const { card } = terms
+    expect(card).not.toBeNull()
+    terms.leave()
+    terms.hover('a', { iri: 'urn:A' })
+    vi.advanceTimersByTime(1000)
+    expect(terms.card).toBe(card)
+    terms.hover('b', { iri: 'urn:B' })
+    vi.advanceTimersByTime(350)
+    expect(terms.card.anchor).toBe('b')
+  })
   it('does not open if the pointer only crosses the name', () => {
     const terms = new Terms()
     terms.hover('a', {})

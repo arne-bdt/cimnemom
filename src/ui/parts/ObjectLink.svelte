@@ -11,4 +11,4 @@
 <!-- An object that only a preview contains has no page. -->
 {#if object.isPlanned}{text || object.name || localName(object.iri)}
 {:else}<a href={writeSelection({ ...selection, ...NO_DETAILS, view: 'object', object: object.iri })} class={{ label: !object.name && object.label }}
-  onpointerenter={(event) => event.pointerType === 'mouse' && show(event)} onpointerleave={() => terms.leave()}>{text || object.name || object.label || localName(object.iri)}</a>{/if}
+  onpointermove={(event) => event.pointerType === 'mouse' && show(event)} onpointerleave={() => terms.leave()}>{text || object.name || object.label || localName(object.iri)}</a>{/if}

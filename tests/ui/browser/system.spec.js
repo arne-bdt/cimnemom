@@ -199,6 +199,23 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await table('Values from the profile EQ').getByRole('link', { name: 'North 110' }).hover()
     await expect(page.getByRole('group', { name: 'Preview', exact: true })).toContainText('Voltage level')
     await page.mouse.move(0, 0)
+    await expect(page.getByRole('group', { name: 'Preview', exact: true })).toHaveCount(0)
+  })
+  await test.step('no card covers the content if only the page moves below the pointer', async () => {
+    const link = table('Values from the profile EQ').getByRole('link', { name: 'North 110' })
+    await link.scrollIntoViewIfNeeded()
+    const { x, y, width, height } = await link.boundingBox()
+    const move = (distance) => page.evaluate((value) => { document.querySelector('main').style.translate = value }, distance)
+    await move('0 200px')
+    await page.mouse.move(x + width / 2, y + height / 2)
+    await move('')
+    expect(await link.evaluate((element, point) => element.contains(document.elementFromPoint(...point)), [x + width / 2, y + height / 2])).toBe(true)
+    // The card opens after 350 ms.
+    await page.waitForTimeout(1000)
+    await expect(page.getByRole('group', { name: 'Preview', exact: true })).toHaveCount(0)
+    await page.mouse.move(x + width / 2 + 1, y + height / 2)
+    await expect(page.getByRole('group', { name: 'Preview', exact: true })).toBeVisible()
+    await page.mouse.move(0, 0)
   })
   // [utest->dsn~official-data~2]
   await test.step('mark the data as official', async () => {
