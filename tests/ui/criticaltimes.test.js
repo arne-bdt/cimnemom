@@ -86,6 +86,11 @@ describe('the critical times', () => {
     // Different reasons are different periods.
     expect(critical.criticalTimes([run(0, [], 5), run(60, 'x'), run(120, 'x'), run(180, 'y')]).failed.map(({ reason, times }) => [reason, times.length])).toEqual([['x', 2], ['y', 1]])
   })
+  it('count a result that the service did not store, and tell this', () => {
+    const found = critical.criticalTimes([run(0, [], 80), { ...run(60, [problem('a', 105)], 105), status: 'FAILED', problem: 'The storage failed.' }])
+    expect([found.solved, found.violated, found.failed]).toEqual([2, 1, []])
+    expect(found.unstored.map((item) => [critical.periodText(item, '2030-01-01', 'UTC'), item.reason])).toEqual([['01:00 to 02:00', 'The storage failed.']])
+  })
   it('tell the number of times if they are far apart', () => {
     const found = critical.criticalTimes([run(0, [problem('a', 105)], 105), run(540, [problem('a', 109)], 109), run(1440, [], 60)])
     expect(periods(found)).toEqual([['00:00', 105], ['09:00', 109]])
@@ -128,8 +133,21 @@ describe('the axis of the times', () => {
     expect(labels(96, 15)).toEqual(labels(24, 60))
     // A week in quarter hours
     expect(labels(672, 15)).toHaveLength(7)
-    expect(labels(672, 15, 4)).toEqual(['2030-01-01 00:00', '2030-01-03 00:00', '2030-01-05 00:00', '2030-01-07 00:00'])
+    // The page is narrow. A label with its date must not go beyond the end.
+    expect(labels(672, 15, 4)).toEqual(['2030-01-01 00:00', '2030-01-03 00:00', '2030-01-05 00:00'])
+    expect(labels(672, 15, 3)).toEqual(['2030-01-01 00:00', '2030-01-04 00:00'])
+    expect([20, 280, 350, 976, 3000].map(critical.mostTicks)).toEqual([1, 2, 3, 8, 8])
     expect(labels(2, 15)).toEqual(['2030-01-01 00:00'])
+  })
+  it('works for a week of quarter hours with 40 objects', () => {
+    // Each object has a problem for two hours on each day. One time has no solution.
+    const runs = Array.from({ length: 672 }, (_, i) => i === 100 ? run(i * 15, 'x') : run(i * 15, Array.from({ length: 40 }, (_, o) => problem(`o${o}`, 101 + o)).filter((_, o) => i % 96 >= o && i % 96 < o + 8), 90))
+    const found = critical.criticalTimes(runs)
+    expect([found.objects.length, found.solved, found.gaps.length]).toEqual([40, 167.75, 0])
+    // The time without a solution is 01:00 on the second day. It divides the period of the object o4.
+    const [first, last] = ['o4', 'o39'].map((name) => found.objects.find((item) => item.name === name))
+    expect([first, last].map((item) => [item.duration, item.periods.length])).toEqual([[13.75, 7], [14, 7]])
+    expect([found.times.at(-1).x + found.times.at(-1).width, found.violated]).toEqual([expect.closeTo(100, 6), 7 * 47 / 4 - 0.25])
   })
   it('leaves out the long periods between the times', () => {
     const [first, second] = critical.criticalTimes([run('2026-01-01T00:30:00Z', [], 80), run('2030-01-01T00:30:00Z', [], 80)]).times

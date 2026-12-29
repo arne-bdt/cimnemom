@@ -288,14 +288,17 @@
     {#if outages}<Outages runs={shown.runs} linkOf={inputs} {drawing} />{/if}
     {#if capacities}<Capacities places={capacities} isMany={shown.runs.length > 1} hasMore={calculations.hasMorePlaces(shown.runs)} linkOf={inputs} />{/if}
     {#if critical}
+      <!-- The selection of a time belongs to one calculation. -->
+      {#key shown.id}
       <CriticalTimes {critical} linkOf={linkOfResult} onopen={() => remember(shown)}>
         {#snippet actions({ run: item, time })}{#if isStored && item.status === 'DONE'}
           <Button size="small" kind="tertiary" on:click={() => open(shown, item, 'objects')}>Open the result<span class="hidden">{` at ${model.showTime(time)}`}</span></Button>
           <Button size="small" kind="ghost" on:click={() => { remember(shown); navigate(drawingOf(shown, item)) }}>Show on a diagram</Button>
         {/if}{/snippet}
       </CriticalTimes>
+      {/key}
     {/if}
     <Violations runs={shown.runs} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} drawing={calculations.isReport(shown) || isStored ? drawing : null} linkOf={linkOfResult} hasPeriods={Boolean(critical)} />
-    {#if progress.all > 1}<TimeResults calculation={shown} {critical} columns={values.different} onopen={(item) => open(shown, item, 'objects')} oncompare={(item) => compare(shown, item)} />{/if}
+    {#if progress.all > 1}{#key shown.id}<TimeResults calculation={shown} {critical} columns={values.different} onopen={(item) => open(shown, item, 'objects')} oncompare={(item) => compare(shown, item)} />{/key}{/if}
   </section>
 {/if}

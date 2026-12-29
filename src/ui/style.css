@@ -437,7 +437,7 @@ details.selection > .filter { margin-top: .5rem; }
 .loading-line { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); max-width: 80rem; padding-top: .5rem; }
 .loading-line > .time-axis { grid-column: 2; }
 .numbers { position: relative; font-size: .75rem; color: var(--cds-text-secondary); }
-.numbers span { position: absolute; right: .5rem; transform: translateY(50%); }
+.numbers > * { position: absolute; right: .5rem; transform: translateY(50%); }
 .plot { position: relative; height: 11rem; overflow: hidden; touch-action: pan-y; cursor: crosshair; }
 .plot:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 2px; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -445,7 +445,7 @@ details.selection > .filter { margin-top: .5rem; }
 .plot .grid { stroke: var(--cds-border-subtle-01); }
 .plot .limit { stroke: var(--missing); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .plot path { stroke: var(--cds-link-primary); stroke-width: 2; stroke-linejoin: round; }
-.limit-label { position: absolute; left: .25rem; padding: 0 .25rem; font-size: .75rem; font-weight: 600; background: var(--cds-background); }
+.numbers strong { font-weight: 600; color: var(--missing); }
 .cursor { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--cds-text-primary); }
 /* The pointer shows the values of its time. A click selects the time. */
 .cursor.hovered { border-left-style: solid; border-color: var(--cds-text-secondary); }
@@ -467,8 +467,16 @@ details.selection > .filter { margin-top: .5rem; }
 .violated-times .periods li { display: inline-block; margin-right: 1rem; white-space: nowrap; }
 .periods-header { display: block; flex: 1; }
 .violated-times .bx--table-header-label:has(.periods-header) { width: 100%; }
-.selected-time { font-size: .95rem; font-variant-numeric: tabular-nums; }
+.selected-time { margin-top: .5rem; font-size: .95rem; font-variant-numeric: tabular-nums; }
 .signs { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-bottom: .75rem; }
 .signs > li > span { display: inline-block; width: 1.6rem; height: 1.2rem; line-height: 1.2rem; vertical-align: middle; }
 .scroll th time { white-space: nowrap; }
-@media (max-width: 42rem) { .loading-line .time-axis > span:nth-child(even) { display: none; } }
+.narrow-only { display: none; }
+/* The table of the violated limits below also contains the problem, the worst value and its time. Thus the bars are visible without a movement of the table. */
+@media (max-width: 42rem) {
+  .violated-times .scroll :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(4)) { display: none; }
+  .violated-times .periods { min-width: 9rem; }
+  .violated-times .periods li { white-space: normal; }
+  .violated-times .scroll .bx--table-header-label, .periods-header > span:first-child { white-space: normal; }
+  .violated-times .narrow-only { display: block; font-weight: 400; }
+}

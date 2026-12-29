@@ -1,5 +1,5 @@
 import { LARGEST, figuresOf, limitsOfRuns, valueOfRun } from './calculations.js'
-import { showTime } from './model.js'
+import { showTime, zoneOfBrowser } from './model.js'
 import { showNumber } from './units.js'
 
 /** The critical times of a power flow with many times. All data comes from the runs that the page already has. */
@@ -91,7 +91,9 @@ export function criticalTimes(runs) {
     worst: worstFirst(times)[0], highest: times.reduce((a, b) => (b.loading ?? -1) > (a?.loading ?? -1) ? b : a, null),
     solved: hasHours ? hoursOf(solved) : solved.length, violated: hasHours ? hoursOf(violated) : violated.length,
     gaps: hasHours ? times.flatMap((item, i) => item.hasGap ? [{ from: new Date(starts[i] + item.length).toISOString(), until: times[i + 1].time }] : []) : [],
-    failed: periodsWithout(times, 'failed', ({ run }) => run.problem ?? ''), open: periodsWithout(times, 'open'), unexamined: periodsWithout(times, 'unexamined') }
+    failed: periodsOf(times, ({ state }) => state === 'failed', reasonOf), open: periodsOf(times, ({ state }) => state === 'open'), unexamined: periodsOf(times, ({ state }) => state === 'unexamined'),
+    // The module already sent the values before the service stored them. Thus they count, but nobody can open them.
+    unstored: periodsOf(times, ({ state, run }) => run.status === 'FAILED' && state !== 'failed', reasonOf) }
 }
 /** A gap between the times is narrow, because a study can contain times that are years apart. */
 function place(times) {
@@ -106,9 +108,10 @@ function place(times) {
     x += width(time) + (time.hasGap ? gap : 0)
   }
 }
-/** The periods with one state. Times with a different reason are different periods. */
-function periodsWithout(times, state, reasonOf = () => '') {
-  return groupsOf(times, (time) => time.state === state).flatMap((group) => {
+const reasonOf = ({ run }) => run.problem ?? ''
+/** The periods that agree with the test. Times with a different reason are different periods. */
+function periodsOf(times, test, reasonOf = () => '') {
+  return groupsOf(times, test).flatMap((group) => {
     const parts = []
     for (const time of group) {
       if (parts.length && reasonOf(parts.at(-1)[0]) === reasonOf(time)) parts.at(-1).push(time)
@@ -153,7 +156,7 @@ export function commonDay(times, zone) {
   return days.size === 1 ? [...days][0] : ''
 }
 /** For example "06:30 to 11:00". A date is only there if it is different from the date before it. The end of a day is 24:00. */
-export function periodText({ from, until, last = from }, day = '', zone = undefined) {
+export function periodText({ from, until, last = from }, day = '', zone = zoneOfBrowser()) {
   const short = (time, before) => dayOf(time, zone) === before ? showTime(time, zone).slice(11) : showTime(time, zone)
   if (!until) return from === last ? short(from, day) : `${short(from, day)} to ${short(last, dayOf(from, zone))}`
   const isMidnight = showTime(until, zone).slice(11) === '00:00' && dayOf(new Date(Date.parse(until) - 1).toISOString(), zone) === dayOf(from, zone)
@@ -161,20 +164,24 @@ export function periodText({ from, until, last = from }, day = '', zone = undefi
 }
 
 const STEPS = [1, 2, 3, 4, 6, 12, 24]
-/** The labels of the axis: the first time in each part of a day, or of each day. Labels that are too near to the one before, or to the end, are absent. */
-export function ticksOf(times, most, zone) {
+/** The labels of the axis: the first time in each part of a day, or of each day. Labels that are too near to the one before, or to the end, are absent. Each label needs a part of 1 / most, with its date. */
+export function ticksOf(times, most, zone = zoneOfBrowser()) {
   const shown = times.map(({ time, x }) => ({ time, x, day: dayOf(time, zone), clock: showTime(time, zone).slice(11) }))
   const firstOf = (hours) => shown.filter((item, i) => { const part = ({ day, clock }) => `${day} ${Math.floor(Number(clock.slice(0, 2)) / hours)}`; return !i || part(item) !== part(shown[i - 1]) })
   const hours = STEPS.find((step) => firstOf(step).length <= most)
   const found = firstOf(hours ?? 24)
   const every = Math.ceil(found.length / most)
   const ticks = []
-  for (const item of found.filter((_, i) => i % every === 0)) if (!ticks.length || item.x - ticks.at(-1).x >= 80 / most && item.x <= 100 - 40 / most) ticks.push(item)
+  for (const item of found.filter((_, i) => i % every === 0)) if (!ticks.length || item.x - ticks.at(-1).x >= 80 / most && item.x <= 100 - 76 / most) ticks.push(item)
   return ticks.map(({ x, day, clock }, i) => ({ x, clock, day: day === ticks[i - 1]?.day ? '' : day }))
 }
 
 const SIZES = [10, 20, 25, 50]
-/** The numbers at the side of the diagram. The limit has a label of its own, thus no number is near it. */
+/** The width of a label with its date, in pixels, and the largest number of labels. */
+const [LABEL, MOST] = [100, 8]
+export const mostTicks = (width) => Math.min(MOST, Math.max(1, Math.floor(width / LABEL)))
+
+/** The numbers at the side of the diagram. The limit has its own number, thus no other number is near it. */
 export function scaleOfLoading(highest) {
   const top = Math.max(120, highest * 1.05)
   let factor = 1

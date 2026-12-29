@@ -397,6 +397,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R719 | 2026-12-28 | You decided: the work on the views over time starts with the critical times. The agent wrote and approved the items for this step. | You agreed to the concept. | `req~critical-times~1`, `dsn~ui-critical-times~1` |
 | R720 | 2026-12-28 | A time counts until the next one, and for one hour at most. If all times are more than one hour apart, the page tells the number of times and no duration. | The result contains only the scenario times. A state at 10:30 tells nothing about 19:30, and missing times must not make a duration longer. | `dsn~ui-critical-times~1` |
 | R721 | 2026-12-28 | The key figures of each time stay in rows and start with the worst time. The concept showed them in columns. | A table with rows needs no limit for the number of times, and the reasons of failures and the buttons have a place. | `dsn~ui-critical-times~1` |
+| R722 | 2026-12-29 | If a module calculated a time but the service did not store the result, the values count in the critical times. The page tells the period and the reason. | The violated limits are real. Without the text, the user would search for a time without a result. | `dsn~ui-critical-times~1` |
 
 ## Questions
 

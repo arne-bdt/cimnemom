@@ -1983,6 +1983,45 @@ test('a user can find the critical times of a calculation', async ({ page, brows
   expect(problems).toEqual([])
 })
 
+// [utest->dsn~ui-critical-times~1]
+test('the critical times of invented results', async ({ page }) => {
+  const { problems, table } = start(page, 'invented')
+  const id = '01234567-89ab-7def-8123-456789abcdef'
+  /** One run for each hour. The parameters are the values of the loading. */
+  const calculation = (name, runs) => ({ id: name, change: 1, dataset: 'grid', branch: 'temporary-x', commit: id, from: 'main', status: 'DONE', created: '2029-12-28T13:05:00Z', message: '',
+    request: { module: 'a', function: 'POWER_FLOW', authorities: [], authority: '', parameters: {}, scenarioTimes: runs.map((run) => run.scenarioTime) }, runs })
+  const run = (hour, loading, change) => ({ id: `${hour}`, scenarioTime: `2030-01-0${1 + Math.floor(hour / 24)}T${String(hour % 24).padStart(2, '0')}:00:00Z`, status: 'DONE', problem: null, ...change, result: { converged: true, milliseconds: {}, values: [{ name: 'Violated limits', value: loading > 100 ? '1' : '0' }, { name: 'Highest loading', value: `${loading}`, unit: '%' }],
+    violations: loading > 100 ? [{ object: 'urn:a', name: 'Line Glenbrook – Stonebridge', kind: 'OVERLOAD', value: loading, limit: 100, unit: 'A', percent: loading, permittedSeconds: null }] : [] } })
+  // Each second hour has an overload, thus the first calculation has many periods.
+  const all = [calculation('1', Array.from({ length: 48 }, (_, hour) => run(hour, hour % 2 ? 101 + hour : 80))), calculation('2', [run(0, 90), run(1, 105, { status: 'FAILED', problem: 'The store is full.' }), run(2, 95)])]
+  await page.route((address) => !/\.(js|css|svg)$/.test(address.pathname) && address.pathname !== '/', (route) => {
+    const path = new URL(route.request().url()).pathname
+    const answers = { '/datasets': ['grid'], '/session': { login: false, rights: ['READ', 'EDIT', 'MANAGE'], roles: [], grants: [], protectedBranches: [] }, '/grid/version/refs': [{ type: 'branch', name: 'main', id }], '/grid/calculations': all, '/grid/version/context': { models: [], missing: [], leftOut: [] } }
+    return route.fulfill({ json: answers[path] ?? (path.endsWith('/context') ? { models: [], missing: [], leftOut: [] } : path.endsWith('/sparql') ? { head: { vars: [] }, results: { bindings: [] } } : []) })
+  })
+  await page.goto('/?dataset=grid&view=calculation&calculation=1')
+  const line = page.getByRole('slider', { name: 'Time in the diagram' })
+  await expect(line).toHaveAttribute('aria-valuetext', '2030-01-03 00:00: highest loading 148.0 %, 1 violated limit')
+  const row = table('Objects with a violated limit').getByRole('row').nth(1)
+  await row.getByText('24 periods').click()
+  await expect(row.getByRole('listitem')).toHaveCount(24)
+  await expect(row.getByRole('listitem').first()).toHaveText('2030-01-01 02:00 to 03:00: 102.0')
+  await line.press('Home')
+  await expect(page.getByText('Selected time 2030-01-01 01:00')).toBeVisible()
+  // The selection does not go to a different calculation, although it has the same time.
+  await page.evaluate(() => { history.pushState(null, '', '/?dataset=grid&view=calculation&calculation=2'); dispatchEvent(new PopStateEvent('popstate')) })
+  await expect(page.getByText('Worst time 2030-01-01 02:00: highest loading 105.0 %, 1 violated limit')).toBeVisible()
+  await expect(page.getByText('Calculated, but not stored: 02:00 to 03:00. The store is full.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Open the result at/ })).toHaveCount(0)
+  // On a narrow screen, the bars are visible without a movement of the table.
+  await page.setViewportSize({ width: 390, height: 800 })
+  await row.locator('.bar-of-time').scrollIntoViewIfNeeded()
+  const { x, width } = await row.locator('.bars').boundingBox()
+  expect(x + width).toBeLessThanOrEqual(390)
+  await expect(row.getByRole('rowheader')).toContainText('Overload')
+  expect(problems).toEqual([])
+})
+
 // [utest->dsn~ui-calculation~9]
 test('a calculation of a branch that is not loaded tells the reason', async ({ page }) => {
   await page.route('**/datasets', (route) => route.fulfill({ json: ['asleep'] }))

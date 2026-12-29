@@ -43,13 +43,24 @@ export function contextParameters(selection) {
 
 // [impl->dsn~ui-local-time~2]
 const formats = new Map()
-const zoneOfBrowser = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+/** A page can show the same time hundreds of times, for example the periods of a week, and its conversion is slow. */
+const known = new Map()
+const MAX_KNOWN = 10_000
+export const zoneOfBrowser = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** The bar of the page shows the time zone one time, for all times of the page. */
 export const zoneName = (zone = zoneOfBrowser()) => zone.replaceAll('_', ' ')
 
 /** The parts of a time: the date, the time and the difference from UTC. */
 function partsOf(time, zone) {
+  const key = `${zone} ${time}`
+  if (!known.has(key)) {
+    if (known.size >= MAX_KNOWN) known.clear()
+    known.set(key, findParts(time, zone))
+  }
+  return known.get(key)
+}
+function findParts(time, zone) {
   if (!formats.has(zone)) formats.set(zone, new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', timeZoneName: 'longOffset',
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }))
   const part = Object.fromEntries(formats.get(zone).formatToParts(new Date(time)).map(({ type, value }) => [type, value]))

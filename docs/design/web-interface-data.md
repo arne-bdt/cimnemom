@@ -386,15 +386,16 @@ After a power flow for more than one time, the page "Calculations" shows when th
 
 The calculation uses UTC. Thus a day with a change of the clocks has 23 or 25 hours. The page names each gap. Without other information, one hour between quarter hours looks like three missing times. Then the duration is too short, and not too long.
 
-**Line:** each time of the result contains the highest loading of all equipment, also without a violated limit. The line has steps, because a value applies until the next time. It has no part for a time without a value. The diagram also shows the limit of 100 %. A click or the arrow keys select a time. The text below the diagram tells its values, and two buttons open the result at this time. At first, the worst time is selected.
+**Line:** each time of the result contains the highest loading of all equipment, also without a violated limit. The line has steps, because a value applies until the next time. It has no part for a time without a value. The diagram also shows the limit of 100 %. A click or the arrow keys select a time. The text below the diagram tells its values, and two buttons open the result at this time. At first, the worst time is selected. The selection applies only to one calculation.
 
-**Bars:** each violated limit has one row with its worst value, its worst time, its duration and one bar for each period. The start, the end and the worst value of each period are also there as text. A period ends at a gap and at a time without a result. The first 20 rows are visible.
+**Bars:** each violated limit has one row with its worst value, its worst time, its duration and one bar for each period. The start, the end and the worst value of each period are also there as text. A period ends at a gap and at a time without a result. The first 20 rows are visible. On a narrow screen, the columns for the worst value and its time are absent, because the table of the violated limits also contains them.
 
 **What the result does not tell:**
 
 | Case | What the page shows |
 |---|---|
 | No result | An area with the sign "–", the period and the reason |
+| Calculated, but the service did not store the result | The values count. A text tells the period and the reason, and the buttons are absent |
 | Not yet calculated, or stopped | An area with the sign "…" |
 | The module did not examine the limits | An area with the sign "?" |
 | The time has more violated limits than its [list](power-flow.md#interface-of-a-module) | An area with the sign "?" for each object that is not in the list. The numbers have the sign "≥", and a text tells that the bars are not complete |

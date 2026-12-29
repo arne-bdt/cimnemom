@@ -1,7 +1,7 @@
 <script>
   import { Button } from 'carbon-components-svelte'
   import { LARGEST, problemText } from '../lib/calculations.js'
-  import { LOADING, commonDay, durationOf, linePath, periodText, scaleOfLoading, ticksOf } from '../lib/criticaltimes.js'
+  import { LOADING, commonDay, durationOf, linePath, mostTicks, periodText, scaleOfLoading, ticksOf } from '../lib/criticaltimes.js'
   import { showTime } from '../lib/model.js'
   import { showNumber } from '../lib/units.js'
   import Table from './Table.svelte'
@@ -40,6 +40,9 @@
     return times.findLast((item) => item.x <= x) ?? times[0]
   }
   let isAll = $state(false)
+  let opened = $state.raw({})
+  /** The width of the two axes. It controls the number of the labels. */
+  let [plotWidth, barWidth] = $state([800, 300])
   const rows = $derived(isAll ? critical.objects : critical.objects.slice(0, FIRST))
 </script>
 
@@ -48,21 +51,25 @@
 {/snippet}
 {#snippet withoutValue()}{#each areas as { x, width, sign, kind } (x)}<span class={['area', kind]} style:left={`${x}%`} style:width={`${width}%`}>{sign}</span>{/each}{/snippet}
 
-{#if critical.failed.length}
+{#snippet reasons(title, periods)}
+  {#each periods.slice(0, FEW) as period (period.from)}<li><strong class="missing">{title}:</strong> {text(period)}{period.reason ? `. ${period.reason}` : ''}</li>{/each}
+  {#if periods.length > FEW}<li>{title}: {periods.length - FEW} more periods. The table of the times contains all reasons.</li>{/if}
+{/snippet}
+{#if critical.failed.length || critical.unstored.length}
   <ul class="facts-list">
-    {#each critical.failed.slice(0, FEW) as period (period.from)}<li><strong class="missing">No result:</strong> {text(period)}{period.reason ? `. ${period.reason}` : ''}</li>{/each}
-    {#if critical.failed.length > FEW}<li>{critical.failed.length - FEW} more periods have no result. The table of the times contains all reasons.</li>{/if}
+    {@render reasons('No result', critical.failed)}
+    {@render reasons('Calculated, but not stored', critical.unstored)}
   </ul>
 {/if}
 
 <h3>Highest loading over time (%)</h3>
 {#if !hasLoading}<p>The result contains no loading. Possibly no equipment has a flow and a limit.</p>
 {:else}
-  <p class="quiet">The line shows the equipment with the highest loading at each time, also without a violated limit. It does not show voltages.{day ? ` All times are on ${day}.` : ''}</p>
+  <p class="quiet">The line shows the equipment with the highest loading at each time, also without a violated limit. The dashed line is the limit. The diagram does not show voltages.{day ? ` All times are on ${day}.` : ''}</p>
   <div class="loading-line">
-    <div class="numbers" aria-hidden="true">{#each scale.ticks as value (value)}<span style:bottom={`${100 * value / scale.end}%`}>{value}</span>{/each}</div>
+    <div class="numbers" aria-hidden="true">{#each scale.ticks as value (value)}<span style:bottom={`${100 * value / scale.end}%`}>{value}</span>{/each}<strong style:bottom={`${10000 / scale.end}%`}>100</strong></div>
     <!-- The keys and a click select a time. The text below the diagram then tells its values. -->
-    <div class="plot" role="slider" tabindex="0" aria-label="Time in the diagram" aria-valuemin="1" aria-valuemax={times.length} aria-valuenow={place + 1} aria-valuetext={describe(current)} onkeydown={move} onclick={(event) => { chosen = timeAt(event).time }}
+    <div class="plot" bind:clientWidth={plotWidth} role="slider" tabindex="0" aria-label="Time in the diagram" aria-valuemin="1" aria-valuemax={times.length} aria-valuenow={place + 1} aria-valuetext={describe(current)} onkeydown={move} onclick={(event) => { chosen = timeAt(event).time }}
       onpointermove={(event) => { if (event.pointerType === 'mouse') hovered = timeAt(event) }} onpointerleave={() => { hovered = null }}>
       {@render withoutValue()}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -70,15 +77,14 @@
         <line class="limit" x1="0" x2="100" y1={100 - 10000 / scale.end} y2={100 - 10000 / scale.end} />
         <path d={linePath(times, scale.end)} />
       </svg>
-      <span class="limit-label" style:bottom={`${10000 / scale.end}%`}>Limit 100</span>
       <span class="cursor" style:left={`${current.x + current.width / 2}%`}></span>
       {#if current.loading !== null}<span class="dot" style:left={`${current.x + current.width / 2}%`} style:bottom={`${100 * current.loading / scale.end}%`}></span>{/if}
       {#if hovered}<span class="cursor hovered" style:left={`${hovered.x + hovered.width / 2}%`}></span><span class={['hover-text', hovered.x > 50 && 'left']} style:left={`${hovered.x + hovered.width / 2}%`} aria-hidden="true">{describe(hovered)}</span>{/if}
     </div>
-    {@render axis(8)}
+    {@render axis(mostTicks(plotWidth))}
   </div>
 {/if}
-<div class="row centered selected-time"><span><strong>{chosen && chosen !== critical.worst.time ? 'Selected time' : 'Worst time'}</strong> {describe(current)}</span>{@render actions?.(current)}</div>
+<div class="row centered selected-time"><span><strong>{!hasLoading && !critical.solved || chosen && chosen !== critical.worst.time ? 'Selected time' : 'Worst time'}</strong> {describe(current)}</span>{@render actions?.(current)}</div>
 
 <h3>Objects with a violated limit</h3>
 {#if !critical.objects.length}<p class={{ good: critical.solved > 0 }}>{critical.solved > 0 ? 'No limit is violated at the times with a result.' : 'The module did not examine the limits.'}</p>
@@ -89,27 +95,29 @@
     <Table label="Objects with a violated limit" columns={['Object', 'Problem', { text: 'Worst value (%)', isNumber: true }, 'Worst time', { text: critical.hasHours ? 'Duration (h)' : 'Number of times', isNumber: true }, { header: periodsHeader }]}>
       {#each rows as item (item.kind + item.object)}
         {const address = $derived(linkOf(item))}
-        <tr><th scope="row">{#if address}<a href={address} onclick={onopen}>{item.name}</a>{:else}{item.name}{/if}</th><td>{problemText(item)}</td><td class="number">{item.percent.toFixed(1)}</td><td><Time time={item.time} /></td><td class="number">{durationOf(item)}</td>
+        <tr><th scope="row">{#if address}<a href={address} onclick={onopen}>{item.name}</a>{:else}{item.name}{/if}<span class="narrow-only">{problemText(item)}</span></th><td>{problemText(item)}</td><td class="number">{item.percent.toFixed(1)}</td><td><Time time={item.time} /></td><td class="number">{durationOf(item)}</td>
           <td class="periods">
             <div class="bars" aria-hidden="true">{@render withoutValue()}
               {#each item.unknown as { x, width } (x)}<span class="area unknown" style:left={`${x}%`} style:width={`${width}%`}>?</span>{/each}
               {#each item.periods as period (period.x)}<span class="bar-of-time" style:left={`${period.x}%`} style:width={`${period.width}%`} title={`${text(period)}: ${period.percent.toFixed(1)} %`}>!</span>{/each}</div>
             {#snippet list(periods)}<ul>{#each periods as period (period.from)}<li>{text(period)}: {period.percent.toFixed(1)}</li>{/each}</ul>{/snippet}
-            {#if item.periods.length <= FEW}{@render list(item.periods)}{:else}<details><summary>{item.periods.length} periods</summary>{@render list(item.periods)}</details>{/if}
+            {#if item.periods.length <= FEW}{@render list(item.periods)}{:else}{const id = $derived(item.kind + item.object)}
+              <!-- Many objects can have hundreds of periods. Thus the text is only there when the user opens it. -->
+              <details ontoggle={(event) => { opened = { ...opened, [id]: event.currentTarget.open } }}><summary>{item.periods.length} periods</summary>{#if opened[id]}{@render list(item.periods)}{/if}</details>{/if}
           </td></tr>
       {/each}
     </Table>
   </div>
   {#if critical.objects.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {critical.objects.length}</Button>{/if}
 {/if}
-<ul class="signs quiet">
+{#if hasLoading || critical.objects.length}<ul class="signs quiet">
   {#if critical.objects.length}<li><span class="bar-of-time">!</span> violated limit</li>{/if}
   {#if critical.failed.length}<li><span class="area no-result">–</span> no result</li>{/if}
   {#if critical.open.length}<li><span class="area open">…</span> not calculated</li>{/if}
   {#if hasUnknown}<li><span class="area unknown">?</span> not known</li>{/if}
-</ul>
+</ul>{/if}
 {#if critical.hasHours}<p class="quiet">A time counts until the next one, for one hour at most. The last time counts as long as the time before it.</p>
 {:else}<p class="quiet">All times are more than one hour apart. Thus the page tells the number of times, and not a duration.</p>{/if}
 {#if critical.gaps.length}<p class="quiet">The calculation contains no times for: {critical.gaps.slice(0, FEW).map(text).join('; ')}{critical.gaps.length > FEW ? `; and ${critical.gaps.length - FEW} more periods` : ''}. They do not count, and they are a narrow space in the diagram.</p>{/if}
 
-{#snippet periodsHeader()}<span class="periods-header"><span>Periods, with the worst value in %</span>{@render axis(3)}</span>{/snippet}
+{#snippet periodsHeader()}<span class="periods-header" bind:clientWidth={barWidth}><span>Periods, with the worst value in %</span>{@render axis(mostTicks(barWidth))}</span>{/snippet}
