@@ -14,7 +14,7 @@ const COLLECTIONS = ['src/ui/lib/{imports,terms}.svelte.js', 'src/ui/pages/{Draw
 const FIELDS = ['src/ui/pages/{Many,Objects}.svelte', 'src/ui/parts/ChangeTable.svelte']
 
 export default [
-  { ignores: ['dist/**', '**/node_modules/**', 'resources/**', 'src/book/.vitepress/cache/**', 'tests/nmm/resources/**'] },
+  { ignores: ['backups/', 'dist/**', '**/node_modules/**', 'resources/**', 'src/book/.vitepress/cache/**', 'tests/nmm/resources/**'] },
   js.configs.recommended,
   ...svelte.configs.recommended,
   {
