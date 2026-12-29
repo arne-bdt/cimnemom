@@ -327,17 +327,24 @@ class DeliveryTest {
         assertThat(next.files()).doesNotContainKey("copy.xml");
     }
 
-    /** One EQ, SSH and TP of version 3.0 with only the boundary, as the official grids for one operator. TP has no node for the boundary point. */
+    /** Complete files of version 3.0 for one hour. As in the official grids for one operator, TP has no node for the boundary point. */
+    private static Map<String, String> withoutBoundaryNodes() throws IOException {
+        var files = new TreeMap<>(convert(twoAreas(), V3, Options.EXCHANGE, List.of(), 4).files());
+        files.keySet().removeIf(name -> name.endsWith("_2.xml"));
+        var node = Identifiers.uuid("BD_TN");
+        for (var name : List.of("A_TP.xml", "B_TP.xml")) {
+            var topology = files.get(name).replaceAll("(?s)  <cim:TopologicalNode rdf:ID=\"_" + node + "\">.*?</cim:TopologicalNode>\n", "")
+                    .replaceAll("(?s)  <cim:(Terminal|ConnectivityNode) rdf:about=\"[^\"]*\">\\s*<[^>]*#_" + node + "\"/>\\s*</cim:\\w+>\n", "");
+            assertThat(topology).doesNotContain(node).isNotEqualTo(files.get(name));
+            files.put(name, topology);
+        }
+        return files;
+    }
+
     @Test
     void b5_oneGridOfVersion3WithoutANodeForTheBoundaryPoint() throws IOException {
-        var all = convert(twoAreas(), V3, Options.EXCHANGE, List.of(), 4);
-        var files = new TreeMap<>(all.files());
-        files.keySet().removeIf(name -> name.startsWith("B_") || name.endsWith("_2.xml"));
-        var node = Identifiers.uuid("BD_TN");
-        var topology = files.get("A_TP.xml").replaceAll("(?s)  <cim:TopologicalNode rdf:ID=\"_" + node + "\">.*?</cim:TopologicalNode>\n", "")
-                .replaceAll("(?s)  <cim:(Terminal|ConnectivityNode) rdf:about=\"[^\"]*\">\\s*<[^>]*#_" + node + "\"/>\\s*</cim:\\w+>\n", "");
-        assertThat(topology).doesNotContain(node).isNotEqualTo(files.get("A_TP.xml"));
-        files.put("A_TP.xml", topology);
+        var files = withoutBoundaryNodes();
+        files.keySet().removeIf(name -> name.startsWith("B_"));
         var one = new Output(files, List.of(), Map.of(), Map.of());
 
         var old = convert(one.sources(), V2, List.of());
@@ -348,5 +355,19 @@ class DeliveryTest {
         }
         var again = convert(old.sources(), V3, Options.EXCHANGE, old.records(), 4);
         assertThat(content(again.sources())).isEqualTo(content(one.sources()));
+    }
+
+    /** The new node has the base voltage of the first grid. The original files of the second one must return, too. */
+    @Test
+    void b5_twoGridsWithDifferentBaseVoltagesAtTheBoundaryPoint() throws IOException {
+        var line = "<cim:ConductingEquipment.BaseVoltage rdf:resource=\"#_";
+        var two = new Output(withoutBoundaryNodes(), List.of(), Map.of(), Map.of())
+                .with("B_EQ.xml", line + Identifiers.uuid("BV110"), line + Identifiers.uuid("B_BV20"));
+
+        var old = convert(two.sources(), V2, List.of());
+        var made = old.objects("BD_EQ_TPBD.xml").get(Identifiers.uuid("BD_CN")).get("cim:ConnectivityNode.TopologicalNode").getFirst();
+        assertThat(old.objects("BD_EQ_TPBD.xml").get(made).get("cim:TopologicalNode.BaseVoltage")).containsExactly(Identifiers.uuid("BV110"));
+        var again = convert(old.sources(), V3, Options.EXCHANGE, old.records(), 4);
+        assertThat(content(again.sources())).isEqualTo(content(two.sources()));
     }
 }

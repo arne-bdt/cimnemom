@@ -72,7 +72,7 @@ final class Restorer {
         }
         if (entry.type() == null) {
             // Only the rules give this object. If a user changed it, it stays.
-            if (sameStatements(object.properties, entry.computed())) {
+            if (sameStatements(object.properties, entry.computed()) || sameBoundaryNode(object, entry)) {
                 notes.fact(Rule.H16, EntryKind.CHANGED, "The source of the record does not contain the object");
                 return;
             }
@@ -130,6 +130,18 @@ final class Restorer {
             notes.fact(Rule.H16, EntryKind.CHANGED, "An object comes from the record");
             out.accept(new ModelObject(entry.type(), entry.object(), entry.defined(), properties));
         }
+    }
+
+    /**
+     * The rule B5: a new node of a boundary point has the base voltage of the first grid with a line there. The record of a
+     * different grid can contain a different one. The source had no such node, thus nothing is lost.
+     */
+    private static boolean sameBoundaryNode(ModelObject object, ConversionRecord.Restore entry) {
+        return object.type.equals("cim:TopologicalNode") && sameStatements(withoutVoltage(object.properties), withoutVoltage(entry.computed()));
+    }
+
+    private static List<Property> withoutVoltage(List<Property> properties) {
+        return properties.stream().filter(property -> !property.name().equals("cim:TopologicalNode.BaseVoltage")).toList();
     }
 
     private static List<Property> named(List<Property> properties, String name) {
