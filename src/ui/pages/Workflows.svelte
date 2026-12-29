@@ -83,7 +83,7 @@
 
 {#snippet problemTable(label, list)}
   <Table {label} columns={[...list.length > 1 ? ['File'] : [], 'Step', 'Problem']}>
-    {#each list as { file, definition, problems }}{#each problems as { step, text }}
+    {#each list as { file, definition, problems }, number (number)}{#each problems as { step, text }, line (line)}
       <tr>{#if list.length > 1}<th scope="row">{file}</th><td>{workflows.stepText(step, definition)}</td>{:else}<th scope="row">{workflows.stepText(step, definition)}</th>{/if}<td class="text wide">{text}</td></tr>
     {/each}{/each}
   </Table>

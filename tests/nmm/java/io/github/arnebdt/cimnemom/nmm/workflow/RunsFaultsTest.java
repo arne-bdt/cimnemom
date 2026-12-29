@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,6 +24,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.testcontainers.DockerClientFactory;
 import tools.jackson.databind.JsonNode;
 
@@ -222,6 +226,26 @@ class RunsFaultsTest extends EngineTestBase {
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
         clean.countDown();
         assertClosed();
+    }
+
+    /** The connection ends during the actions after a commit. The log tells the cause, and the server does the actions again. */
+    // [utest->dsn~workflow-cancel~1]
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void theClosingTriesAgainAfterALostConnection(CapturedOutput output) throws Exception {
+        outage = new IOException("no answer");
+        tasks.put("a", call -> {
+            saveOne(call);
+            client.runs.cancel(call.attempt().runId(), "ada");
+            throw new AwayException();
+        });
+        new Engine(2).start();
+        var id = start(ONE, "grid");
+        waitUntil(() -> output.getAll().contains("tries again: java.lang.IllegalStateException: The connection ended."));
+        assertThat(completed).isEmpty();
+        outage = null;
+        assertClosed();
+        assertThat(completed).containsExactly("workflow/" + id + "/a/0");
     }
 
     /** The commit was faster than the cancel, and the actions that follow it are missing. */

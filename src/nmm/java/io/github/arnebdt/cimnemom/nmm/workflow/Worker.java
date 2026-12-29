@@ -407,7 +407,7 @@ class Worker implements Runs.Listener {
         } catch (Exception e) {
             if (e instanceof DatabaseException error && Sql.isTemporary(error) || work.isTemporary(e)) {
                 // The next repetition does it.
-                throw (RuntimeException) e;
+                throw e instanceof RuntimeException problem ? problem : new IllegalStateException("The connection ended.", e);
             }
             LOG.warn("The actions after the commit of {} failed.", closing.operation(), e);
             return text;

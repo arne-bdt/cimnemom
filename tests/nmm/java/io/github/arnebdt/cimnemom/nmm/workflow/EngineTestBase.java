@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -121,16 +122,20 @@ abstract class EngineTestBase {
         }
 
         @Override
-        public void complete(Call call, UUID commit) {
+        public void complete(Call call, UUID commit) throws Exception {
             if (store.isAway) {
                 throw new AwayException();
+            }
+            var error = outage;
+            if (error != null) {
+                throw error;
             }
             call.protect(() -> completed.add(call.attempt().operation()));
         }
 
         @Override
         public boolean isTemporary(Exception error) {
-            return error instanceof AwayException;
+            return error instanceof AwayException || error instanceof IOException;
         }
 
         @Override
@@ -152,6 +157,8 @@ abstract class EngineTestBase {
     final List<String> started = new CopyOnWriteArrayList<>();
     /** The steps whose last actions occurred after their end. */
     final List<String> completed = new CopyOnWriteArrayList<>();
+    /** The error of the actions after a commit, or null. The other functions of the store operate. */
+    volatile Exception outage;
     volatile Consumer<String> beforeClean = dataset -> { };
     final List<Engine> engines = new ArrayList<>();
     /** It changes and reads the runs, but it does no steps. */

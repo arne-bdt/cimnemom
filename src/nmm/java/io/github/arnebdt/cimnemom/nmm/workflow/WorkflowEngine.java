@@ -23,7 +23,7 @@ class WorkflowEngine implements SmartLifecycle {
     private final Runs runs;
     private final Duration retention;
     private final Worker worker;
-    private ScheduledExecutorService cleaner;
+    private volatile ScheduledExecutorService cleaner;
 
     WorkflowEngine(Runs runs, Work work, NmmSettings settings) {
         this.runs = runs;
@@ -59,7 +59,11 @@ class WorkflowEngine implements SmartLifecycle {
     /** All beans still operate. Thus the server can give its steps back, and an attempt can delete its branch. */
     @Override
     public void stop() {
-        cleaner.shutdownNow();
+        // The process can stop during its start.
+        var present = cleaner;
+        if (present != null) {
+            present.shutdownNow();
+        }
         worker.stop();
     }
 
