@@ -10,8 +10,8 @@ import com.powsybl.iidm.network.Switch;
 import com.powsybl.loadflow.LoadFlow;
 import com.powsybl.triplestore.api.PropertyBag;
 import com.powsybl.triplestore.api.PropertyBags;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -86,7 +86,7 @@ class ServiceStatusTest {
     }
 
     private static NmmNetworks service(String dataset) {
-        return new NmmNetworks(new NmmClient(HttpClient.newHttpClient(), URI.create(SERVICES.address()), dataset, null, Duration.ofMinutes(1)));
+        return new NmmNetworks(new NmmClient(new ServiceClient(), URI.create(SERVICES.address()), dataset, null, Duration.ofMinutes(1)));
     }
 
     private static String demo() throws Exception {

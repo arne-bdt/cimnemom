@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.powsybl;
 import com.powsybl.commons.datasource.ReadOnlyDataSource;
 import io.github.arnebdt.cimnemom.nmm.NmmApplication;
 import io.github.arnebdt.cimnemom.store.StoreApplication;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -30,7 +31,7 @@ final class TestServices implements AutoCloseable {
             "actuate.web.servlet.ManagementWebSecurityAutoConfiguration", "web.servlet.SecurityFilterAutoConfiguration",
             "web.servlet.ServletWebSecurityAutoConfiguration").map(name -> "org.springframework.boot.security.autoconfigure." + name).collect(Collectors.joining(","));
 
-    private final HttpClient http = HttpClient.newHttpClient();
+    private final HttpClient http = new ServiceClient();
     private ConfigurableApplicationContext store;
     private ConfigurableApplicationContext nmm;
     private ConfigurableApplicationContext module;

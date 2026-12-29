@@ -1,10 +1,10 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -45,7 +45,7 @@ class NmmClientTest {
             exchange.close();
         });
         server.start();
-        client = new NmmClient(HttpClient.newHttpClient(), URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "d", null, Duration.ofSeconds(20));
+        client = new NmmClient(new ServiceClient(), URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "d", null, Duration.ofSeconds(20));
     }
 
     @AfterEach

@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.calculation;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -152,7 +153,7 @@ public class ModuleClient {
 
     ModuleClient(NmmSettings settings, RestClient.Builder builder) {
         addresses = settings.modules();
-        var http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).proxy(HttpClient.Builder.NO_PROXY).build();
+        var http = new ServiceClient(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).proxy(HttpClient.Builder.NO_PROXY));
         quick = client(builder, http, SHORT);
         patient = client(builder, http, LONG);
     }

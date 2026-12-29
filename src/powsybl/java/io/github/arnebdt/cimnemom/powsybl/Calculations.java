@@ -17,6 +17,7 @@ import com.powsybl.na.network.impl.Networks;
 import com.powsybl.openloadflow.OpenLoadFlowParameters;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import io.github.arnebdt.cimnemom.web.Tasks;
 import java.net.http.HttpClient;
 import java.time.Instant;
@@ -112,7 +113,7 @@ class Calculations implements DisposableBean {
     private final Semaphore waiting;
     /** The results that wait, for each branch. A branch without an entry has no upload. */
     private final Map<String, List<Waiting>> uploads = new ConcurrentHashMap<>();
-    private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+    private final HttpClient http = new ServiceClient();
     private final Tasks<State> states = new Tasks<>(state -> state.status().isDone(), state -> state.result() == null ? 0 : state.result().size(), MAX_ENTRIES);
     private final Map<UUID, Future<?>> running = new ConcurrentHashMap<>();
 

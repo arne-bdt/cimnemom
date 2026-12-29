@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Report;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Status;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.version.Uuid7;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -65,7 +66,7 @@ class StoreFailureTest extends GridTestBase {
     }
 
     private static final Failure NONE = (exchange, path) -> false;
-    private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+    private static final HttpClient HTTP = new ServiceClient();
     private static volatile Failure failure = NONE;
 
     @Autowired

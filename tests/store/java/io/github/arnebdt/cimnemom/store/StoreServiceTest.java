@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.version.MissingGraphException;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
 import io.github.arnebdt.cimnemom.web.Access.Rule;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.net.URI;
@@ -46,7 +47,7 @@ class StoreServiceTest {
     /** The error of the next changes in the database, or null. */
     private static volatile RuntimeException failure;
 
-    private final HttpClient client = HttpClient.newHttpClient();
+    private final HttpClient client = new ServiceClient();
     private String dataset;
     /** The permissions of the user, or null if the other service does not limit the request. */
     private String access;

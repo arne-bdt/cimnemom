@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -37,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class CalculationTest {
 
     private static final String BALANCE = "Distributed active power";
-    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final HttpClient HTTP = new ServiceClient();
     private static final TestServices SERVICES = new TestServices();
     private static String dataset;
 

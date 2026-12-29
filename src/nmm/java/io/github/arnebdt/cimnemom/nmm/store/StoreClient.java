@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import io.github.arnebdt.cimnemom.web.ServiceKey;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
@@ -27,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -51,7 +51,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Sends requests to the store. It uses only the public interface of the store. */
-// [impl->dsn~store-client~1]
+// [impl->dsn~store-client~2]
 @Component
 public class StoreClient {
 
@@ -146,8 +146,7 @@ public class StoreClient {
     public StoreClient(NmmSettings settings, RestClient.Builder builder) {
         address = settings.storeUrl();
         key = ServiceKey.of(settings.storeSecret());
-        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
-                .proxy(HttpClient.Builder.NO_PROXY).executor(Executors.newVirtualThreadPerTaskExecutor()).build());
+        var factory = new JdkClientHttpRequestFactory(new ServiceClient(HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)));
         factory.setReadTimeout(settings.storeTimeout());
         client = builder.requestFactory(factory).build();
     }

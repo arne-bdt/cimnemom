@@ -12,6 +12,7 @@ import com.powsybl.loadflow.LoadFlow;
 import com.powsybl.triplestore.api.PropertyBags;
 import com.powsybl.triplestore.impl.rdf4j.TripleStoreRDF4J;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
@@ -39,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** The network from the NMM service is the same as the network from the files. */
 class NmmNetworksTest {
 
-    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final HttpClient HTTP = new ServiceClient();
     private static final TestServices SERVICES = new TestServices();
     private static String address;
 

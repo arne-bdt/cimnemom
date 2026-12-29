@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.store.StoreApplication;
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -35,7 +36,7 @@ abstract class ServerTestBase {
     private static ConfigurableApplicationContext store;
     @LocalServerPort
     int port;
-    final HttpClient client = HttpClient.newHttpClient();
+    final HttpClient client = new ServiceClient();
     String dataset;
     /** The access token of the user, or null. */
     String token;

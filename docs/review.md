@@ -425,6 +425,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R753 | 2026-12-29 | The step VT8 is complete without a change of the modules. | The data already contains all loadings, and not only the 50 highest ones. | [Concept](studies/time-axis.md#steps) |
 | R754 | 2026-12-29 | The page tells "no limit is violated" only if each limit has a value and the user can read all data. Otherwise it tells how many objects it did not compare. | Without this rule, the text about satisfied limits was green although the results of one grid were outdated. Then 150 of 172 objects had no value. | `req~grid-state~1`, `dsn~ui-state~1` |
 | R755 | 2026-12-29 | If a newer SV contains a different node for a terminal, the voltage of the old node does not count. | After a calculation for two grids, the lowest or highest voltage of 81 voltage levels came from the old results of one grid. | `dsn~ui-state~1` |
+| R756 | 2026-12-29 | Between the services, each request that is not `GET` or `HEAD` gets a new connection. The service does not repeat a request. | The HTTP client of Java 25 can lose the answer of a request that the server did. Java 26 contains the correction, but Java 25 has no backport. A repetition could do a write two times. The disadvantage: each of these requests needs some milliseconds more. Remove `ServiceClient` after an update to a Java version with the correction. | `dsn~store-client~2` |
 
 ## Questions
 

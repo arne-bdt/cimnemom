@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.powsybl;
 
+import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.util.zip.ZipOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.Deflater;
@@ -117,6 +118,7 @@ public final class NmmClient {
     private final Duration timeout;
 
     /**
+     * @param http    use a {@link ServiceClient}, because other clients can lose the answer of a write
      * @param service the address of the service, for example https://nmm.example.org
      * @param token   gives the access token for each request, or null if the service has no login
      */
