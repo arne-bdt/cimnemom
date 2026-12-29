@@ -13,6 +13,7 @@
 - `npm run test:ui`: run the browser tests of the web interface. They need the complete system. With `CIMNEMOM_LOGIN=http://localhost:8180`, they also test the login of `compose.login.yaml`.
 - `mvn package -pl src/converter`: build only the [converter](docs/design/conversion.md#command) between CGMES 2.4.15 and 3.0.
 - `mvn test`, then `npm run test:jena`: run the Java tests and compare the book examples with Apache Jena. This needs Java 25, Maven and Docker.
+- `npm run lint`: examine the JavaScript code with ESLint. `mvn compile spotbugs:check`: examine the Java code with SpotBugs. [Static analysis](docs/arc42/08-concepts.md#static-analysis) tells what to do with a finding.
 - `julia --project=src/sparlectra --threads=3,1 tests/sparlectra/runtests.jl`: run the tests of the Sparlectra module. This needs Julia 1.12.
 - `docker compose up --build --wait`: start the complete system. The [README](README.md) contains the preparation.
 - `python tools/coverage_report.py run`: run the tests with their coverage and compare it with the [limits](docs/arc42/08-concepts.md#test-coverage). `check` shows the last run. `missing TEXT` prints the lines without a test. `raise` increases the limits.

@@ -30,3 +30,7 @@ The values do not include these parts:
 - The shell scripts, and the Python programs in `tests/` and `.claude/skills/`.
 
 A high value does not prove that a test examines the result.
+
+## Static analysis
+
+Four tools examine the code, and each finding stops CI. The Java compiler shows its warnings as errors (`-Xlint` and `-Werror` in `pom.xml`), in each build. The workflow `static-analysis` has one job for each of the other tools: ESLint for `.js` and `.svelte` files, SpotBugs for Java, and CodeQL. CodeQL follows the data of a request through the Java code. Its job reads the result file and fails if the file contains a result. Correct a finding, and add a test if it is an error. If it is not an error, add an exception with a reason for the smallest possible part. The exceptions are in `eslint.config.js`, in `tools/java/spotbugs-exclude.xml`, and for CodeQL in the workflow file. No tool examines the format of the code.

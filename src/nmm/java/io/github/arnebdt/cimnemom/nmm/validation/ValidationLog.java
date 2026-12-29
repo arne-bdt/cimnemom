@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -88,8 +89,8 @@ public interface ValidationLog {
                   @JsonInclude(JsonInclude.Include.NON_NULL) Boolean needsValidation) {
 
         public Report {
-            changed = changed == null ? 0 : changed;
-            off = off == null ? 0 : off;
+            changed = Objects.requireNonNullElse(changed, 0);
+            off = Objects.requireNonNullElse(off, 0);
         }
 
         /** The report without the authorities and the scenario time. */

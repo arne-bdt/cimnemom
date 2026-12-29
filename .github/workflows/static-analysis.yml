@@ -1,0 +1,69 @@
+# Examine the code without its execution. Each finding stops its job. The jobs operate at the same time and have no secrets.
+# The compiler of Java also stops at a warning, in each workflow that builds the Java modules.
+name: static-analysis
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  eslint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+  spotbugs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - run: mvn -B -q compile spotbugs:check
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # The results are also in the tab "Security".
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: java-kotlin
+          build-mode: none
+          tools: linked # The version of the action. Thus new rules come only with a change of this file.
+          config: |
+            query-filters:
+              # AccessFilter rejects the requests of other web pages.
+              - exclude: { id: java/spring-disabled-csrf-protection }
+              # The answers contain the messages of the program intentionally.
+              - exclude: { id: java/error-message-exposure }
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          output: ${{ runner.temp }}/codeql
+      # Without this step, a result is only in the tab "Security", and the job ends without an error.
+      - name: Stop at a result
+        shell: bash # This shell also stops if jq finds no file or an incorrect one.
+        run: |
+          jq -r '.runs[].results[] | "\(.locations[0].physicalLocation | "\(.artifactLocation.uri):\(.region.startLine)") \(.ruleId): \(.message.text)"' "$RUNNER_TEMP"/codeql/*.sarif | tee "$RUNNER_TEMP/results.txt"
+          test ! -s "$RUNNER_TEMP/results.txt"

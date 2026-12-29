@@ -78,7 +78,7 @@
       <div aria-live="polite">
         <Table label="Quality gates" columns={['Gate', 'Status', 'Results', 'Data', 'Examined']}>
           {#each overview.gates as gate (gate.name)}
-            {#each gate.scopes as scope, i (`${scope.mas} ${scope.scenarioTime}`)}
+            {#each gate.scopes as scope (`${scope.mas} ${scope.scenarioTime}`)}
               <tr><th scope="row"><a href={link({ view: 'rules', group: gate.name })}>{nameOfRule(gate)}</a></th><td><GateStatus status={scope.status} /></td>
                 <td class="text">{gates.detailOf(scope, gate.severity)}{#if scope.models?.length}{' '}<a href={link({ view: 'context', at, mas: scope.mas, scenarioTime: scope.scenarioTime ?? '' })}>Show the context</a>{/if}{#if scope.report}{' '}<a href={reportOf(gate, scope)}>{scope.status === 'OUT_OF_DATE' ? 'Old report' : 'Report'}<span class="hidden"> of {nameOfRule(gate)}, {placeOf(scope)}</span></a>{/if}
                   {#if gates.canRepeat(scope) || !scope.mas.length && gates.isOpen(scope)}<Button size="small" kind="ghost" disabled={isStarting} aria-label={`Validate again: ${nameOfRule(gate)}, ${placeOf(scope)}`} on:click={() => start([{ gate, scope }])}>{gates.canRepeat(scope) ? 'Validate again' : 'Validate'}</Button>{/if}</td>

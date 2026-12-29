@@ -123,3 +123,4 @@ java -Dserver.port=8090 -jar tools/.cache/structurizr.war local docs/architectur
 - `tests/nmm/resources/profiles/` and `tests/nmm/resources/shapes/` contain descriptions of profiles and SHACL files for the tests, from the [CGMES-AP](https://github.com/entsoe/CGMES-AP) of ENTSO-E, Apache License 2.0. The license and the notice are in the same directories.
 - `lib/` contains a changed build of [OpenCGMES](https://github.com/SOPTIM/OpenCGMES), Apache License 2.0. [Its README](lib/README.md) contains the source and the changes.
 - `setup` downloads [OpenFastTrace](https://github.com/itsallcode/openfasttrace), GPL-3.0 license, and [Structurizr](https://structurizr.com/). They are not part of this repository.
+- Maven downloads [SpotBugs](https://spotbugs.github.io/), LGPL-2.1 license, and GitHub Actions downloads [CodeQL](https://codeql.github.com/). They only examine the code and are not part of this repository.

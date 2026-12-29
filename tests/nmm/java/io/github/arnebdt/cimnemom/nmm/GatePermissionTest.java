@@ -65,7 +65,7 @@ class GatePermissionTest extends PermissionTestBase {
         json(update(BOSS, "target", insert(OPEN, "7")));
 
         // BOSS has all rights without RULES and GRANT.
-        try (var ignored = TestRights.add(Role.MODEL_MANAGER, Right.CONFIGURE)) {
+        try (var _ = TestRights.add(Role.MODEL_MANAGER, Right.CONFIGURE)) {
             assertThat(json(as(BOSS, "GET", "/session", null)).get("rights").toString()).contains("CONFIGURE", "APPROVE", "EDIT").doesNotContain("RULES");
             putShapes(BOSS);
             for (var branch : List.of("main", "work")) {

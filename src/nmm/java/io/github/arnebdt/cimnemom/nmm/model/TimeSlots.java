@@ -199,8 +199,8 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
             if (isLater != isLater(other, time)) {
                 return isLater ? -1 : 1;
             }
-            var order = Comparator.comparing(WorkingData::start, Comparator.nullsFirst(Comparator.naturalOrder())).compare(one, other);
-            return isLater ? -order : order;
+            var order = Comparator.comparing(WorkingData::start, Comparator.nullsFirst(Comparator.<Instant>naturalOrder()));
+            return isLater ? order.compare(other, one) : order.compare(one, other);
         };
     }
 
