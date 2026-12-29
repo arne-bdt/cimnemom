@@ -383,6 +383,21 @@ Logging.with_logger(Logging.NullLogger()) do
         @test objects(triples(Results.document(network, state, header))) == objects(statements)
     end
 
+    @testset "Settings" begin
+        # [utest->dsn~settings~2]
+        mktempdir() do directory
+            file = joinpath(directory, "sparlectra.toml")
+            none = Dict{String,String}()
+            @test Settings(none; file).timeout == 300
+            write(file, "timeout = 60\ncalculations = 5\nnmm-url = \"http://nmm:1/\"\n")
+            @test Settings(none; file) == Settings("http://nmm:1", 60, 5, 8083)
+            # A variable has priority.
+            @test Settings(Dict("SPARLECTRA_TIMEOUT" => "61"); file) == Settings("http://nmm:1", 61, 5, 8083)
+            @test_throws "The setting SPARLECTRA_TIMEOUT (timeout in $file) has the value 0. It must be from 1 to 86400." Settings(Dict("SPARLECTRA_TIMEOUT" => "0"); file)
+            @test_throws "has the value many. It must be from 0 to 10000." Settings(Dict("SPARLECTRA_CALCULATIONS" => "many"); file)
+        end
+    end
+
     @testset "Interface" begin
         # [utest->dsn~calculation-module-interface~7]
         nmm, nmm_address, received = Example.service()

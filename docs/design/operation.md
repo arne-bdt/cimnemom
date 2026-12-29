@@ -54,14 +54,21 @@ Covers:
 - `req~container-images~1`
 
 ### Settings and Passwords
-`dsn~settings~1`
+`dsn~settings~2`
 
 Status: approved
 
-Spring Boot converts an environment variable such as `STORE_DATABASE_URL` to the setting `store.database.url`. Each file in `/run/secrets` is one setting. The name of the file is the name of the setting.
+A setting comes from an environment variable, from a file, or from the default in the program. The page [settings of the services](../server-settings.md#write-a-setting) contains the sequence of the sources and all settings.
+
+The working directory of the images is `/app`. Thus Spring Boot reads `/app/config/store.properties` without more work. The packaged file of each service also imports `config/common.properties`. The module for Sparlectra reads `config/sparlectra.toml` with its own function. `compose.yaml` connects the folder `config` read-only. Git ignores the files in it.
+
+A variable with an empty value has priority over the files. Thus `compose.yaml` supplies an optional variable only if the operator sets it.
 
 Covers:
 - `req~settings~1`
+- `req~limit-settings~1`
+
+Needs: impl, utest
 
 ### Backup
 `dsn~backup~1`

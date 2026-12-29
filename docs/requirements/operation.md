@@ -73,6 +73,25 @@ Covers:
 
 Needs: dsn
 
+### Each Limit Has a Setting
+`req~limit-settings~1`
+
+Status: approved
+
+The administrator must be able to change each limit of a service in a configuration file. This includes sizes, times, and the numbers of threads and requests.
+
+- Each limit has a default. The documentation contains the default and the permitted values.
+- A service must not start with an incorrect value. The message must contain the setting, the value and the permitted values.
+- A limit that protects a service must not have a value for "no limit".
+- At its start, a service must write its effective limits into the log. The log must not contain passwords.
+
+Rationale: The computers of the users have different sizes. Without a setting, a user must change the program.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
 ### Backup
 `req~backup~1`
 

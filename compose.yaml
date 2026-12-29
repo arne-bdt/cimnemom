@@ -9,6 +9,9 @@ x-service: &service
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   stop_grace_period: 40s
+  # The files of the administrator with the settings, for example store.properties. The folder can be empty.
+  # [impl->dsn~settings~2]
+  volumes: ["${CIMNEMOM_CONFIG:-./config}:/app/config:ro"]
 
 services:
   database:
@@ -40,7 +43,7 @@ services:
       ACCESS_ALLOWED_HOSTS: store
       STORE_FILES_DIRECTORY: /graphs
     # Only a cache. The store makes the files again if you delete the volume.
-    volumes: ["graphs:/graphs"]
+    volumes: ["graphs:/graphs", "${CIMNEMOM_CONFIG:-./config}:/app/config:ro"]
     # The store accepts only requests with a key that the two services calculate from this secret.
     # [impl->dsn~store-key~1]
     secrets:
@@ -59,14 +62,15 @@ services:
       NMM_DATABASE_USER: cimnemom
       NMM_MAP_DIRECTORY: /map
       # Profiles whose data stays in the system if a user does not select it for an export, for example TSM,OR
-      NMM_INTERNAL_PROFILES: ${NMM_INTERNAL_PROFILES:-}
+      # A variable without a value here comes from the shell or from the file .env. If it is not there, the files in "config" apply.
+      NMM_INTERNAL_PROFILES:
       # Each module for calculations has a name and an address. More than one module can operate at the same time.
       NMM_MODULES_POWSYBL: http://powsybl:8082
       # The modules use the first name.
       ACCESS_ALLOWED_HOSTS: nmm${ACCESS_ALLOWED_HOSTS:+,${ACCESS_ALLOWED_HOSTS}}
       # The host and the port of a syslog server for the security log, for example logs.example.org:514
-      SECURITY_LOG_SYSLOG: ${SECURITY_LOG_SYSLOG:-}
-    volumes: ["map:/map:ro"]
+      SECURITY_LOG_SYSLOG:
+    volumes: ["map:/map:ro", "${CIMNEMOM_CONFIG:-./config}:/app/config:ro"]
     secrets:
       - {source: database-password, target: nmm.database.password}
       - {source: database-password, target: nmm.store-secret}

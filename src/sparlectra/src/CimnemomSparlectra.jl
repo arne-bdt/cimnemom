@@ -9,6 +9,7 @@ import KLU
 import Logging
 import PrecompileTools
 import Sparlectra
+import TOML
 import UUIDs
 
 include("jelly.jl")
@@ -37,10 +38,22 @@ struct Settings
     port::Int
 end
 
-function Settings(variables = ENV)
-    amount = parse(Int, get(variables, "SPARLECTRA_CALCULATIONS", "0"))
-    return Settings(rstrip(get(variables, "SPARLECTRA_NMM_URL", "http://localhost:8080"), '/'), parse(Int, get(variables, "SPARLECTRA_TIMEOUT", "300")),
-        amount > 0 ? amount : max(2, Threads.nthreads(:default) ÷ 3), parse(Int, get(variables, "SPARLECTRA_PORT", "8083")))
+"A setting comes from the environment variable, for example SPARLECTRA_TIMEOUT, or from the file, for example `timeout = 300`. The variable has priority."
+# [impl->dsn~settings~2]
+function Settings(variables = ENV; file = joinpath("config", "sparlectra.toml"))
+    values = isfile(file) ? TOML.parsefile(file) : Dict{String,Any}()
+    variable(name) = "SPARLECTRA_" * replace(uppercase(name), '-' => '_')
+    setting(name, default) = string(get(variables, variable(name), get(values, name, default)))
+    function number(name, default, range)
+        text = setting(name, default)
+        value = tryparse(Int, text)
+        value !== nothing && value in range ||
+            throw(ArgumentError("The setting $(variable(name)) ($name in $file) has the value $text. It must be from $(first(range)) to $(last(range))."))
+        return value
+    end
+    amount = number("calculations", 0, 0:10_000)
+    return Settings(rstrip(setting("nmm-url", "http://localhost:8080"), '/'), number("timeout", 300, 1:86_400), amount > 0 ? amount : max(2, Threads.nthreads(:default) ÷ 3),
+        number("port", 8083, 0:65_535))
 end
 
 const DESCRIPTION = (title = "Sparlectra", version = "Sparlectra $(pkgversion(Sparlectra)), Julia $VERSION", functions = ["POWER_FLOW", "OUTAGES"], parameters = DESCRIPTIONS)
@@ -114,7 +127,7 @@ end
 function serve(settings::Settings = Settings())
     prepare()
     server = HTTP.serve!(handler(Engine(settings.calculations), settings), "0.0.0.0", settings.port)
-    @info "The Sparlectra module operates." port = settings.port calculations = settings.calculations
+    @info "The Sparlectra module operates." port = settings.port calculations = settings.calculations timeout = settings.timeout threads = Threads.nthreads(:default)
     return server
 end
 

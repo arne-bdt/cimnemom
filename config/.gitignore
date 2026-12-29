@@ -1,0 +1,4 @@
+# The files of the administrator stay on this computer. They are not a part of the project.
+*
+!.gitignore
+!README.md

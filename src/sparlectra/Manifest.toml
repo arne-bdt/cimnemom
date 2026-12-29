@@ -2,7 +2,7 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "8bac2b2a70c562bac581d1c1f2beb1f1c1ad8616"
+project_hash = "2383c51aa668368521ecfbe416536332f273dc94"
 
 [[deps.AnalyticLoadFlow]]
 deps = ["LinearAlgebra", "Logging", "PrecompileTools", "Printf", "SparseArrays"]
