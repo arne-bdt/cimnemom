@@ -104,6 +104,9 @@ public final class FileIndex {
     /** The objects of SSH and TP that a different file defines. */
     private final long[] described;
 
+    /** The locations with one or more points. Only for GL. */
+    private final long[] located;
+
     // EQ
     final Map<String, Equipment> equipment;
     final Map<String, Terminal> terminals;
@@ -165,6 +168,7 @@ public final class FileIndex {
                 ? Arrays.stream(builder.described.sorted()).filter(hash -> Arrays.binarySearch(defined, hash) < 0).toArray() : new long[0];
         this.repeated = builder.defined.size + builder.described.size
                 - (int) LongStream.concat(Arrays.stream(definitions), Arrays.stream(builder.described.sorted())).distinct().count();
+        this.located = builder.located.sorted();
         this.equipment = builder.equipment;
         this.terminals = builder.terminals;
         terminals.values().removeIf(terminal -> terminal.equipment() == null);
@@ -264,6 +268,11 @@ public final class FileIndex {
         return onlyDescribed.length > 0 && Arrays.binarySearch(onlyDescribed, Hash.of(id)) >= 0;
     }
 
+    /** @return true if a point of a GL belongs to the location */
+    boolean hasPoint(String location) {
+        return Arrays.binarySearch(located, Hash.of(location)) >= 0;
+    }
+
     int onlyDescribed() {
         return onlyDescribed.length;
     }
@@ -325,6 +334,7 @@ public final class FileIndex {
         private final Hashes defined = new Hashes();
         private final Hashes described = new Hashes();
         private final Hashes definitions = new Hashes();
+        private final Hashes located = new Hashes();
         private final Map<String, Equipment> equipment = new LinkedHashMap<>();
         private final Map<String, Terminal> terminals = new LinkedHashMap<>();
         private final Map<String, Limit> limits = new LinkedHashMap<>();
@@ -517,6 +527,11 @@ public final class FileIndex {
                         object.value("cim:RegulatingControl.mode"), object.value("cim:RegulatingControl.Terminal"),
                         object.value("cim:RegulatingControl.targetValue"),
                         object.value("cim:RegulatingControl.targetValueUnitMultiplier")));
+                case "cim:PositionPoint" -> {
+                    if (object.has("cim:PositionPoint.Location")) {
+                        located.add(Hash.of(object.value("cim:PositionPoint.Location")));
+                    }
+                }
                 case "cim:ControlArea" -> controlAreas.put(object.id, object.value("cim:IdentifiedObject.name"));
                 case "cim:ConnectivityNode" -> {
                     if (boundary) {

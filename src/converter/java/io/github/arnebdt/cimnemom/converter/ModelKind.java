@@ -7,7 +7,7 @@ import java.util.Set;
 
 /** The kinds of files that the converter knows, and the IRIs of their profiles (rules H4 to H9). */
 public enum ModelKind {
-    EQ, SSH, TP, EQBD, TPBD, SV, DL;
+    EQ, SSH, TP, EQBD, TPBD, SV, DL, GL;
 
     /** One IRI of a profile. The part tells the difference between the three profiles of EQ. */
     record Profile(CgmesVersion version, ModelKind kind, String part) {
@@ -20,14 +20,13 @@ public enum ModelKind {
             old("SteadyStateHypothesis/1/1", SSH, "SSH"), old("Topology/4/1", TP, "TP"),
             old("EquipmentBoundary/3/1", EQBD, "EQBD"), old("EquipmentBoundaryOperation/3/1", EQBD, "EQBDOP"),
             old("TopologyBoundary/3/1", TPBD, "TPBD"), old("StateVariables/4/1", SV, "SV"),
-            old("DiagramLayout/3/1", DL, "DL"),
+            old("DiagramLayout/3/1", DL, "DL"), old("GeographicalLocation/2/1", GL, "GL"),
             next("CoreEquipment-EU/3.0", EQ, "EQ"), next("Operation-EU/3.0", EQ, "OP"), next("ShortCircuit-EU/3.0", EQ, "SC"),
             next("SteadyStateHypothesis-EU/3.0", SSH, "SSH"), next("Topology-EU/3.0", TP, "TP"),
             next("EquipmentBoundary-EU/3.0", EQBD, "EQBD"), next("StateVariables-EU/3.0", SV, "SV"),
-            next("DiagramLayout-EU/3.0", DL, "DL"));
+            next("DiagramLayout-EU/3.0", DL, "DL"), next("GeographicalLocation-EU/3.0", GL, "GL"));
     /** Files with these profiles are correct, but the converter has no rules for them yet. */
-    static final List<String> UNSUPPORTED = List.of(OLD + "GeographicalLocation/",
-            OLD + "Dynamics/", NEW + "GeographicalLocation-EU/", NEW + "Dynamics-EU/");
+    static final List<String> UNSUPPORTED = List.of(OLD + "Dynamics/", NEW + "Dynamics-EU/");
 
     private static Map.Entry<String, Profile> old(String name, ModelKind kind, String part) {
         return Map.entry(OLD + name, new Profile(CgmesVersion.V2_4_15, kind, part));
@@ -44,7 +43,7 @@ public enum ModelKind {
 
     /** @return true for the files about places. They belong to EQ, and not to one hour */
     boolean isPicture() {
-        return this == DL;
+        return this == DL || this == GL;
     }
 
     static String iri(CgmesVersion version, String part) {

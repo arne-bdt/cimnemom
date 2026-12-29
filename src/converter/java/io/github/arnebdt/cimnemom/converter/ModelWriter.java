@@ -81,6 +81,12 @@ final class ModelWriter {
                 out.write("</");
                 out.write(element);
                 out.write(">\n");
+            } else if (property.kind() == Property.Kind.XML) {
+                out.write('>');
+                out.write(property.value());
+                out.write("</");
+                out.write(element);
+                out.write(">\n");
             } else {
                 out.write(" rdf:resource=\"");
                 escape(resource(property, header), true);
@@ -112,6 +118,10 @@ final class ModelWriter {
     }
 
     private void escape(String text, boolean attribute) throws IOException {
+        escape(out, text, attribute);
+    }
+
+    static void escape(Writer out, String text, boolean attribute) throws IOException {
         int start = 0;
         for (int i = 0; i < text.length(); i++) {
             var replacement = switch (text.charAt(i)) {

@@ -154,6 +154,7 @@ public final class CgmesConverter {
                     case TPBD -> new NoOutput(own, files, options, recorder);
                     case SV -> new VariablesTo3(own, files, recorder, check, restorer);
                     case DL -> new Diagrams(own, to, files, recorder, check);
+                    case GL -> new Locations(own, to, files, recorder, check);
                 };
             }
             if (kind == ModelKind.TPBD) {
@@ -166,6 +167,7 @@ public final class CgmesConverter {
                 case EQBD -> new BoundaryTo2(own, files, options, recorder, check);
                 case SV -> new VariablesTo2(own, files, recorder, check);
                 case DL -> new Diagrams(own, to, files, recorder, check);
+                case GL -> new Locations(own, to, files, recorder, check);
                 case TPBD -> throw new ConversionException(Rule.H9, own.name(), "version 3.0 has no TPBD");
             };
         }

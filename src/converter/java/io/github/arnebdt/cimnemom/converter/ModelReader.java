@@ -172,7 +172,11 @@ final class ModelReader {
         String text = "";
         while (xml.next() != XMLStreamConstants.END_ELEMENT) {
             if (xml.getEventType() == XMLStreamConstants.START_ELEMENT) {
-                throw damaged(xml, "an element in the property " + name);
+                var item = Items.property(name);
+                if (item == null || item.rule() != Rule.C4 || resource != null || attribute != null || !(more == null ? text : more.toString()).isBlank()) {
+                    throw damaged(xml, "an element in the property " + name);
+                }
+                return new Property(name, Property.Kind.XML, elements(xml, name), null);
             }
             if (xml.isCharacters()) {
                 if (text.isEmpty() && more == null) {
@@ -210,6 +214,45 @@ final class ModelReader {
             }
         }
         return new Property(name, Property.Kind.IRI, resource, null);
+    }
+
+    /** Reads the elements of an address as they are (rule C4). The names get the prefixes of the output. */
+    private String elements(XMLStreamReader xml, String property) throws XMLStreamException {
+        var out = new java.io.StringWriter();
+        var open = new java.util.ArrayDeque<String>();
+        var text = new StringBuilder();
+        boolean leaf = true;
+        try {
+            for (int event = xml.getEventType(); event != XMLStreamConstants.END_ELEMENT || !open.isEmpty(); event = xml.next()) {
+                if (event == XMLStreamConstants.START_ELEMENT) {
+                    var name = xml.getNamespaceURI() == null ? "" : name(xml.getNamespaceURI(), xml.getLocalName(), false);
+                    if (!name.startsWith("cim:") && !name.startsWith("eu:") || xml.getAttributeCount() > 0 || !text.toString().isBlank()) {
+                        throw damaged(xml, "the content of the property " + property + " is not possible in CIMXML");
+                    }
+                    text.setLength(0);
+                    open.push(name);
+                    out.write("<" + name + ">");
+                    leaf = true;
+                } else if (event == XMLStreamConstants.END_ELEMENT) {
+                    if (leaf) {
+                        ModelWriter.escape(out, text.toString(), false);
+                    } else if (!text.toString().isBlank()) {
+                        throw damaged(xml, "a text between the elements of the property " + property);
+                    }
+                    text.setLength(0);
+                    out.write("</" + open.pop() + ">");
+                    leaf = false;
+                } else if (xml.isCharacters()) {
+                    text.append(xml.getText());
+                }
+            }
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        if (!text.toString().isBlank()) {
+            throw damaged(xml, "a text between the elements of the property " + property);
+        }
+        return out.toString();
     }
 
     private String name(String namespace, String local, boolean type) throws XMLStreamException {

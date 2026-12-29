@@ -1,4 +1,4 @@
-# The classes, properties and enumeration values of the profiles EQ, OP, SC, SSH, TP, EQBD, TPBD, SV and DL, and the rule of each.
+# The classes, properties and enumeration values of the profiles EQ, OP, SC, SSH, TP, EQBD, TPBD, SV, DL and GL, and the rule of each.
 # A class has the profiles in which it can have objects. "abstract" means that no profile permits objects.
 # kind	name	parent	2.4.15	3.0	rule
 class	cim:ACDCConverter	cim:ConductingEquipment	abstract	abstract	D1
@@ -42,6 +42,7 @@ class	cim:Connector	cim:ConductingEquipment	abstract	abstract	M6
 class	cim:Control	cim:IOPoint	abstract	abstract	M6
 class	cim:ControlArea	cim:PowerSystemResource	EQ SSH	EQ SSH	M1
 class	cim:ControlAreaGeneratingUnit	cim:IdentifiedObject	EQ	EQ	M1
+class	cim:CoordinateSystem	cim:IdentifiedObject	GL	GL	M1
 class	cim:CsConverter	cim:ACDCConverter	EQ SSH SV	EQ SSH SV	D1
 class	cim:CurrentLimit	cim:OperationalLimit	EQ	EQ SSH	L1
 class	cim:CurrentTransformer	cim:Sensor	-	EQ	E13
@@ -115,6 +116,7 @@ class	cim:LoadArea	cim:EnergyArea	OP	EQ	P1
 class	cim:LoadBreakSwitch	cim:ProtectedSwitch	EQ SSH	EQ SSH	M1
 class	cim:LoadGroup	cim:IdentifiedObject	abstract	abstract	M6
 class	cim:LoadResponseCharacteristic	cim:IdentifiedObject	EQ	EQ	M1
+class	cim:Location	cim:IdentifiedObject	GL	GL	M1
 class	cim:Measurement	cim:IdentifiedObject	abstract	abstract	M6
 class	cim:MeasurementValue	cim:IOPoint	abstract	abstract	M6
 class	cim:MeasurementValueQuality	cim:Quality61850	OP	OP	M1
@@ -140,6 +142,7 @@ class	cim:PhaseTapChangerTable	cim:IdentifiedObject	EQ	EQ	M1
 class	cim:PhaseTapChangerTablePoint	cim:TapChangerTablePoint	EQ	EQ	M1
 class	cim:PhaseTapChangerTabular	cim:PhaseTapChanger	EQ SSH	EQ SSH	M1
 class	cim:PhotoVoltaicUnit	cim:PowerElectronicsUnit	-	EQ	G5
+class	cim:PositionPoint	-	GL	GL	M1
 class	cim:PostLineSensor	cim:Sensor	-	EQ	E13
 class	cim:PotentialTransformer	cim:Sensor	-	EQ	E13
 class	cim:PowerElectronicsConnection	cim:RegulatingCondEq	-	EQ SSH	G5
@@ -166,6 +169,7 @@ class	cim:Season	cim:IdentifiedObject	OP	EQ	P1
 class	cim:SeasonDayTypeSchedule	cim:RegularIntervalSchedule	abstract	abstract	M6
 class	cim:Sensor	cim:AuxiliaryEquipment	-	abstract	E13
 class	cim:SeriesCompensator	cim:ConductingEquipment	EQ	EQ SC	M1
+class	cim:ServiceLocation	cim:WorkLocation	-	GL	C3
 class	cim:SetPoint	cim:AnalogControl	OP	OP	M1
 class	cim:ShuntCompensator	cim:RegulatingCondEq	abstract	abstract	M6
 class	cim:SolarGeneratingUnit	cim:GeneratingUnit	EQ SSH	EQ SSH	M1
@@ -207,6 +211,7 @@ class	cim:VsCapabilityCurve	cim:Curve	EQ	EQ	D1
 class	cim:VsConverter	cim:ACDCConverter	EQ SSH SV	EQ SSH SV	D1
 class	cim:WaveTrap	cim:AuxiliaryEquipment	-	EQ	E13
 class	cim:WindGeneratingUnit	cim:GeneratingUnit	EQ SSH	EQ SSH	M1
+class	cim:WorkLocation	cim:Location	-	abstract	C3
 class	eu:BoundaryPoint	cim:PowerSystemResource	-	EQ EQBD	B1
 class	eu:EnergySchedulingType	cim:IdentifiedObject	EQ EQBD	-	G3
 class	eu:SolarPowerPlant	cim:PowerSystemResource	-	EQ	G2
@@ -310,6 +315,7 @@ property	cim:ControlArea.pTolerance	-	SSH	SSH	M1
 property	cim:ControlArea.type	-	EQ	EQ	M1
 property	cim:ControlAreaGeneratingUnit.ControlArea	-	EQ	EQ	M1
 property	cim:ControlAreaGeneratingUnit.GeneratingUnit	-	EQ	EQ	M1
+property	cim:CoordinateSystem.crsUrn	-	GL	GL	C2
 property	cim:CsConverter.alpha	-	SV	SV	D1
 property	cim:CsConverter.gamma	-	SV	SV	D1
 property	cim:CsConverter.maxAlpha	-	EQ	EQ	D1
@@ -491,8 +497,8 @@ property	cim:HydroPowerPlant.hydroPlantStorageType	-	EQ	EQ	M1
 property	cim:HydroPump.HydroPowerPlant	-	EQ	EQ	M1
 property	cim:HydroPump.RotatingMachine	-	EQ	EQ	M1
 property	cim:IdentifiedObject.description	-	EQ TP EQBD TPBD	EQ OP TP EQBD DL	M4
-property	cim:IdentifiedObject.mRID	-	EQ SSH TP EQBD TPBD SV DL	EQ OP SC SSH TP EQBD SV DL	I4
-property	cim:IdentifiedObject.name	-	EQ SSH TP EQBD TPBD SV DL	EQ OP TP EQBD SV DL	M5
+property	cim:IdentifiedObject.mRID	-	EQ SSH TP EQBD TPBD SV DL GL	EQ OP SC SSH TP EQBD SV DL GL	I4
+property	cim:IdentifiedObject.name	-	EQ SSH TP EQBD TPBD SV DL GL	EQ OP TP EQBD SV DL GL	M5
 property	cim:LimitSet.isPercentageLimits	-	OP	OP	M1
 property	cim:Line.Region	-	EQ EQBD	EQ EQBD	M1
 property	cim:LinearShuntCompensator.b0PerSection	-	SC	SC	M1
@@ -511,6 +517,9 @@ property	cim:LoadResponseCharacteristic.qConstantImpedance	-	EQ	EQ	R14
 property	cim:LoadResponseCharacteristic.qConstantPower	-	EQ	EQ	R14
 property	cim:LoadResponseCharacteristic.qFrequencyExponent	-	EQ	EQ	R14
 property	cim:LoadResponseCharacteristic.qVoltageExponent	-	EQ	EQ	R14
+property	cim:Location.CoordinateSystem	-	GL	GL	M1
+property	cim:Location.PowerSystemResources	-	GL	GL	C5
+property	cim:Location.mainAddress	-	-	GL	C4
 property	cim:Measurement.PowerSystemResource	-	OP	OP	M1
 property	cim:Measurement.Terminal	-	OP	OP	M1
 property	cim:Measurement.measurementType	-	OP	OP	M1
@@ -567,6 +576,11 @@ property	cim:PhaseTapChangerNonLinear.xMin	-	EQ	EQ	R15
 property	cim:PhaseTapChangerTablePoint.PhaseTapChangerTable	-	EQ	EQ	M1
 property	cim:PhaseTapChangerTablePoint.angle	-	EQ	EQ	R15
 property	cim:PhaseTapChangerTabular.PhaseTapChangerTable	-	EQ	EQ	R12
+property	cim:PositionPoint.Location	-	GL	GL	M1
+property	cim:PositionPoint.sequenceNumber	-	GL	GL	M1
+property	cim:PositionPoint.xPosition	-	GL	GL	M1
+property	cim:PositionPoint.yPosition	-	GL	GL	M1
+property	cim:PositionPoint.zPosition	-	GL	GL	M1
 property	cim:PowerElectronicsConnection.PowerElectronicsUnit	-	-	EQ	G5
 property	cim:PowerElectronicsConnection.maxQ	-	-	EQ	G5
 property	cim:PowerElectronicsConnection.minQ	-	-	EQ	G5

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A small grid for the tests of the converter. It is not a real grid. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+         xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#">
+  <md:FullModel rdf:about="urn:uuid:aaaaaaaa-0000-4000-8000-000000000006">
+    <md:Model.created>2026-01-01T12:00:00</md:Model.created>
+    <md:Model.scenarioTime>2026-01-01T10:30:00</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+    <md:Model.description>Test grid of two areas</md:Model.description>
+    <md:Model.modelingAuthoritySet>http://example.org/A</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://entsoe.eu/CIM/GeographicalLocation/2/1</md:Model.profile>
+    <md:Model.DependentOn rdf:resource="urn:uuid:aaaaaaaa-0000-4000-8000-000000000001"/>
+    <md:Model.DependentOn rdf:resource="urn:uuid:11111111-0000-4000-8000-000000000001"/>
+  </md:FullModel>
+  <cim:CoordinateSystem rdf:ID="_A_CS">
+    <cim:IdentifiedObject.name>WGS84</cim:IdentifiedObject.name>
+    <cim:CoordinateSystem.crsUrn>urn:ogc:def:uom:EPSG::4326</cim:CoordinateSystem.crsUrn>
+  </cim:CoordinateSystem>
+  <cim:Location rdf:ID="_A_LO1">
+    <cim:IdentifiedObject.name>A_LO1</cim:IdentifiedObject.name>
+    <cim:Location.CoordinateSystem rdf:resource="#_A_CS"/>
+    <cim:Location.PowerSystemResources rdf:resource="#_A_S"/>
+  </cim:Location>
+  <cim:PositionPoint rdf:ID="_A_LO1_P1">
+    <cim:PositionPoint.Location rdf:resource="#_A_LO1"/>
+    <cim:PositionPoint.sequenceNumber>1</cim:PositionPoint.sequenceNumber>
+    <cim:PositionPoint.xPosition>8.5000</cim:PositionPoint.xPosition>
+    <cim:PositionPoint.yPosition>50.1</cim:PositionPoint.yPosition>
+  </cim:PositionPoint>
+  <cim:Location rdf:ID="_A_LO2">
+    <cim:IdentifiedObject.name>A_LO2</cim:IdentifiedObject.name>
+    <cim:Location.CoordinateSystem rdf:resource="#_A_CS"/>
+    <cim:Location.PowerSystemResources rdf:resource="#_BD_L"/>
+  </cim:Location>
+  <cim:PositionPoint rdf:ID="_A_LO2_P1">
+    <cim:PositionPoint.Location rdf:resource="#_A_LO2"/>
+    <cim:PositionPoint.sequenceNumber>1</cim:PositionPoint.sequenceNumber>
+    <cim:PositionPoint.xPosition>8.6</cim:PositionPoint.xPosition>
+    <cim:PositionPoint.yPosition>50.2</cim:PositionPoint.yPosition>
+  </cim:PositionPoint>
+  <cim:PositionPoint rdf:ID="_A_LO2_P2">
+    <cim:PositionPoint.Location rdf:resource="#_A_LO2"/>
+    <cim:PositionPoint.sequenceNumber>2</cim:PositionPoint.sequenceNumber>
+    <cim:PositionPoint.xPosition>8.70</cim:PositionPoint.xPosition>
+    <cim:PositionPoint.yPosition>50.25</cim:PositionPoint.yPosition>
+  </cim:PositionPoint>
+</rdf:RDF>

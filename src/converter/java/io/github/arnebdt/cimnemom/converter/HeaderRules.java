@@ -187,6 +187,7 @@ final class HeaderRules {
             case TP -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.EQ)
                     : dependencies.all(ModelKind.SSH, null).isEmpty() ? Set.of(ModelKind.EQ, ModelKind.SSH) : Set.of(ModelKind.SSH);
             case SV -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.TP, ModelKind.TPBD, ModelKind.SSH) : Set.of(ModelKind.TP);
+            case GL -> Set.of(ModelKind.EQ, ModelKind.EQBD);
             case DL -> target == CgmesVersion.V2_4_15 ? Set.of(ModelKind.EQ, ModelKind.EQBD, ModelKind.TP, ModelKind.TPBD) : Set.of(ModelKind.EQ, ModelKind.TP);
         };
     }

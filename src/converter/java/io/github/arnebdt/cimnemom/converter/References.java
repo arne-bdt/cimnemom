@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * The objects that the conversion of EQ, TP or the boundary removes or replaces. The files with results refer to them, but
- * these files cannot see the conversion of the other ones (rules S1 and Y4).
+ * these files cannot see the conversion of the other ones (rules S1, Y4 and C5).
  */
 // [impl->dsn~conversion-results~1]
 final class References {

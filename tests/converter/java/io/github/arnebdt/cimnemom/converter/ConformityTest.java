@@ -112,7 +112,9 @@ class ConformityTest {
         var version = version(grid);
         var next = convert(grid, version.other(), List.of());
         assertThat(next.result().records()).flatMap(ConversionRecord::entries).noneMatch(entry -> entry.kind() == EntryKind.UNKNOWN);
-        assertThat(next.result().records()).extracting(ConversionRecord::kind).containsAll(ADDITIONS);
+        // MiniGrid has no GL.
+        assertThat(next.result().records()).extracting(ConversionRecord::kind).containsAll(ADDITIONS.stream()
+                .filter(kind -> grid.stream().anyMatch(source -> source.name().contains("_" + kind))).toList());
         var known = next.result().records().stream().map(ConversionRecord::file).toList();
         var sources = grid.stream().filter(source -> known.contains(source.name())).toList();
         assertThat(sources).hasSize(grid.size() - next.result().skipped().size() - next.result().copies().size());

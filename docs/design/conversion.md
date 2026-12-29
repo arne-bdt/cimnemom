@@ -118,6 +118,20 @@ Covers:
 
 Needs: impl, utest
 
+### Rules for the Geographical Data
+`dsn~conversion-locations~1`
+
+Status: approved
+
+The class `Locations` converts GL in both directions. Its references follow the same rules as those of a [diagram](#rules-for-the-diagrams).
+
+An address is the only property of all profiles that contains other elements. The reader keeps these elements as one text. Thus the record contains the complete address, and the way back writes it again.
+
+Covers:
+- `req~conversion~2`
+
+Needs: impl, utest
+
 ### Rules for the Boundary
 `dsn~conversion-boundary~1`
 
@@ -181,9 +195,9 @@ The class `CgmesConverter` converts one file with its dependencies. The header o
 | TPBD 2.4.15 | EQBD, and the TP and EQ of all grids |
 | SV 3.0 | SV, TP, SSH, EQ and TPBD |
 | SV 2.4.15 | SV, SSH, EQ, EQBD, and the TP of all grids |
-| DL | DL, EQ, EQBD, TP and TPBD, for the references |
+| DL and GL | The file, EQ, EQBD, TP and TPBD, for the references |
 
-Without EQ, SSH and TP give an error. Without the boundary, the record contains a warning (rule H15). SV and DL also give only a warning.
+Without EQ, SSH and TP give an error. Without the boundary, the record contains a warning (rule H15). SV, DL and GL also give only a warning.
 
 The new identifier of an EQ in version 2.4.15 also depends on its SSH, and with connectivity nodes on its TP. A caller that converts single files must thus put this identifier into `Dependencies.models` for SSH and TP. It comes from the result of the conversion of EQ, or from `CgmesConverter.targetModel`. Without it, the record contains an entry of the kind `missing` (rule H10).
 
@@ -197,7 +211,7 @@ Needs: impl, utest
 
 Status: approved
 
-The class `Delivery` converts all files of a delivery. It finds the dependencies in `Model.DependentOn`. If the header does not name them, it uses the authority and the scenario time. If more than one EQ is then possible, it stops (rule H15). An SV can belong to more than one grid. If it has no authority, it belongs to all TP files of its time. SV converts after TP and SSH, because its header contains their new identifiers. DL gets the EQ, TP and boundary files of the complete delivery. The class converts the files in parallel, and the result does not depend on the number of threads.
+The class `Delivery` converts all files of a delivery. It finds the dependencies in `Model.DependentOn`. If the header does not name them, it uses the authority and the scenario time. If more than one EQ is then possible, it stops (rule H15). An SV can belong to more than one grid. If it has no authority, it belongs to all TP files of its time. SV converts after TP and SSH, because its header contains their new identifiers. DL and GL get the EQ, TP and boundary files of the complete delivery. The class converts the files in parallel, and the result does not depend on the number of threads.
 
 To 2.4.15, the hours of one grid can have different limits. Hours with equal numbers then get one EQ together. Each SSH refers to the EQ of its hour.
 

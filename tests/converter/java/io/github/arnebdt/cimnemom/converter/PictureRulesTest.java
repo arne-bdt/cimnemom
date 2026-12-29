@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 /** The rules for the files that show the places of the objects. */
 // [utest->dsn~conversion-diagrams~1]
+// [utest->dsn~conversion-locations~1]
 class PictureRulesTest {
     private static final String SHOWS = "cim:DiagramObject.IdentifiedObject";
 
@@ -97,6 +98,77 @@ class PictureRulesTest {
         var again = back(old.file(), V3, old.record());
         assertThat(Map.of("d1", again.value("d1", SHOWS), "d2", again.value("d2", SHOWS), "d3", again.value("d3", SHOWS), "d4", again.value("d4", SHOWS)))
                 .isEqualTo(Map.of("d1", line, "d2", node, "d3", id("p"), "d4", id("s")));
+    }
+
+    @Test
+    void c1_c2_c3_pointsAndCoordinateSystem() {
+        var place = file(V2, ModelKind.GL, object("cim:CoordinateSystem c", "cim:CoordinateSystem.crsUrn urn:ogc:def:uom:EPSG::4326"),
+                object("cim:CoordinateSystem d", "cim:CoordinateSystem.crsUrn urn:ogc:def:crs:EPSG::25832"),
+                object("cim:Location l", "cim:Location.CoordinateSystem #c"), object("cim:Location m", "cim:Location.CoordinateSystem #c"),
+                object("cim:PositionPoint p", "cim:PositionPoint.Location #l", "cim:PositionPoint.xPosition 8.500"));
+        var next = convert(place, V3);
+        assertThat(next.value("c", "cim:CoordinateSystem.crsUrn")).isEqualTo("urn:ogc:def:crs:EPSG::4326");
+        assertThat(next.value("d", "cim:CoordinateSystem.crsUrn")).isEqualTo("urn:ogc:def:crs:EPSG::25832");
+        assertThat(next.value("p", "cim:PositionPoint.xPosition")).isEqualTo("8.500");
+        assertThat(next.count(Rule.C1, EntryKind.MISSING)).isEqualTo(1);
+        assertThat(next.count(Rule.C2, EntryKind.CHANGED)).isEqualTo(1);
+        assertThat(back(next.file(), V2, next.record()).value("c", "cim:CoordinateSystem.crsUrn")).isEqualTo("urn:ogc:def:uom:EPSG::4326");
+
+        var service = file(V3, ModelKind.GL, object("cim:ServiceLocation s", "cim:Location.PowerSystemResources #x"),
+                object("cim:PositionPoint p", "cim:PositionPoint.Location #s"));
+        var old = convert(service, V2);
+        assertThat(old.value("s", "type")).isEqualTo("cim:Location");
+        assertThat(old.count(Rule.C3, EntryKind.CHANGED)).isEqualTo(1);
+        assertThat(old.count(Rule.C1, EntryKind.MISSING)).isZero();
+        assertThat(back(old.file(), V3, old.record()).value("s", "type")).isEqualTo("cim:ServiceLocation");
+    }
+
+    private static final String ADDRESS = "<cim:StreetAddress><cim:StreetAddress.postalCode>12&amp;3</cim:StreetAddress.postalCode><cim:StreetAddress.townDetail>"
+            + "<cim:TownDetail><cim:TownDetail.name>A &lt;town&gt;</cim:TownDetail.name></cim:TownDetail></cim:StreetAddress.townDetail></cim:StreetAddress>";
+
+    private static FileIndex address(String content) {
+        return file(V3, ModelKind.GL, object("cim:Location l", "cim:Location.mainAddress @").replace("@", content));
+    }
+
+    /** An address has elements in elements. All other properties have only a text or a reference. */
+    @Test
+    void c4_anAddressIsLostAndReturnsFromTheRecord() {
+        var old = convert(address("\n  " + ADDRESS + "\n  "), V2);
+        assertThat(old.value("l", "cim:Location.mainAddress")).isNull();
+        assertThat(old.record().entries()).anySatisfy(entry -> {
+            assertThat(entry.rule()).isEqualTo(Rule.C4);
+            assertThat(entry.kind()).isEqualTo(EntryKind.LOST);
+            assertThat(entry.items().getFirst().before()).isEqualTo(ADDRESS);
+        });
+        var again = back(old.file(), V3, old.record());
+        assertThat(again.text()).contains("<cim:Location.mainAddress>" + ADDRESS + "</cim:Location.mainAddress>");
+        assertThat(again.value("l", "cim:Location.mainAddress")).isEqualTo("12&3A <town>");
+        assertThat(convert(Options.EXCHANGE, again.file(), V3, Dependencies.NONE).text()).contains(ADDRESS);
+        // An address without elements is a usual text.
+        assertThat(convert(address("x"), V2).count(Rule.C4, EntryKind.LOST)).isEqualTo(1);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"x<cim:StreetAddress/>", "<cim:StreetAddress/>x", "<cim:StreetAddress rdf:ID=\"a\"/>",
+        "<own:StreetAddress/>", "<StreetAddress/>", "<cim:StreetAddress>x<cim:StreetAddress.poBox/></cim:StreetAddress>",
+        "<cim:StreetAddress><cim:StreetAddress.poBox/>x</cim:StreetAddress>"})
+    void c4_aDamagedAddressGivesAnError(String content) {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> address(content)).hasMessageContaining("Location.mainAddress").hasMessageContaining("line ");
+    }
+
+    @Test
+    void c5_theReferenceOfAPlaceFollowsTheObject() {
+        var line = Identifiers.derived(Rule.T6, id("l"));
+        var equipment = Cim.index("EQ", Cim.document(V3, Cim.header("EQ", Cim.profile(V3, ModelKind.EQ)), object("cim:SurgeArrester s"),
+                object("cim:ACLineSegment l", "cim:Equipment.EquipmentContainer #@line"), object("cim:Line @line")).replace(id("@line"), line));
+        var place = Cim.index("GL", Cim.document(V3, Cim.header("GL", Cim.profile(V3, ModelKind.GL)), object("cim:Location a", "cim:Location.PowerSystemResources #@line"),
+                object("cim:Location b", "cim:Location.PowerSystemResources #s")).replace(id("@line"), line));
+        var old = convert(place, V2, equipment);
+        assertThat(old.value("a", "cim:Location.PowerSystemResources")).isEqualTo(id("l"));
+        assertThat(old.value("b", "cim:Location.PowerSystemResources")).isNull();
+        assertThat(old.count(Rule.C5, EntryKind.CHANGED)).isEqualTo(1);
+        assertThat(old.count(Rule.C5, EntryKind.LOST)).isEqualTo(1);
+        assertThat(back(old.file(), V3, old.record()).value("a", "cim:Location.PowerSystemResources")).isEqualTo(line);
     }
 
     @Test

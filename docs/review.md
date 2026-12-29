@@ -537,6 +537,8 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R865 | 2026-12-29 | An SV without EQ, TP or SSH converts with a warning. SSH and TP without EQ still give an error. | The values of SV need no other file. The converter only cannot examine the references, and does not know the switches. | `dsn~conversion-results~1` |
 | R866 | 2026-12-29 | If an object of a diagram has no place in the target version, only the reference is lost. The drawing stays, and a replaced object gets a new reference. | The reference is optional in both versions. A picture with a missing symbol would be a larger loss (rule Y4). | `dsn~conversion-diagrams~1` |
 | R867 | 2026-12-29 | A diagram with positive orientation keeps this value in 2.4.15, although 2.4.15 does not know it. The report contains a warning. | The other value would turn the picture upside down. New coordinates for each point would make the record as large as the file (rule Y2). | `dsn~conversion-diagrams~1` |
+| R868 | 2026-12-29 | The record keeps an address of 3.0 as one text with its elements. The converter gives an error if an address contains something else than elements of CIM and texts. | 2.4.15 has no address. The way back must return it, and no other property has this form (rule C4). | `dsn~conversion-locations~1` |
+| R869 | 2026-12-29 | The converter replaces `uom` by `crs` in the code of a coordinate system, but it calculates no new coordinates. | The definition of 2.4.15 has an example with an incorrect form. The number of the system is the same (rule C2). | `dsn~conversion-locations~1` |
 
 ## Questions
 

@@ -102,13 +102,13 @@ class DeliveryTest {
     @ValueSource(booleans = {false, true})
     void fromVersion2To3AndBackGivesTheSameFiles(boolean nodes) throws IOException {
         var next = convert(twoAreas(), V3, nodes ? Options.EXCHANGE : Options.WORKING_DATA, List.of(), 4);
-        assertThat(next.files()).containsOnlyKeys("BD_EQ.xml", "A_EQ.xml", "A_SSH.xml", "A_SSH_2.xml", "A_TP.xml", "A_TP_2.xml", "A_SV.xml", "AB_SV.xml", "A_DL.xml",
+        assertThat(next.files()).containsOnlyKeys("BD_EQ.xml", "A_EQ.xml", "A_SSH.xml", "A_SSH_2.xml", "A_TP.xml", "A_TP_2.xml", "A_SV.xml", "AB_SV.xml", "A_DL.xml", "A_GL.xml",
                 "B_EQ.xml", "B_SSH.xml", "B_TP.xml");
         assertThat(next.files().values()).noneMatch(text -> text.contains("CIM-schema-cim16") || text.contains("SchemaExtension/3/1"));
         assertThat(next.files().get("A_EQ.xml").contains("cim:ConnectivityNode ")).isEqualTo(nodes);
 
         var back = convert(next.sources(), V2, next.records());
-        assertThat(back.files()).hasSize(13).containsKey("BD_TP.xml");
+        assertThat(back.files()).hasSize(14).containsKey("BD_TP.xml");
         assertThat(content(back.sources())).isEqualTo(content(twoAreas()));
     }
 
@@ -116,7 +116,7 @@ class DeliveryTest {
     void withoutARecordOnlyIdentifiersAndLostValuesAreDifferent() throws IOException {
         var next = convert(twoAreas(), V3, List.of());
         var back = convert(next.sources(), V2, List.of());
-        assertThat(back.files()).hasSize(13).containsKey("BD_EQ_TPBD.xml");
+        assertThat(back.files()).hasSize(14).containsKey("BD_EQ_TPBD.xml");
         var again = convert(back.sources(), V3, List.of());
         for (var file : List.of("A_EQ.xml", "A_SSH.xml", "A_SSH_2.xml", "A_TP.xml", "B_EQ.xml", "B_SSH.xml", "BD_EQ.xml", "A_SV.xml", "AB_SV.xml")) {
             assertThat(again.objects(file)).as(file).isEqualTo(next.objects(file));
@@ -177,7 +177,7 @@ class DeliveryTest {
     void l6_hoursWithDifferentLimitsNeedMoreThanOneEq() throws IOException {
         var next = convert(twoAreas(), V3, List.of()).with("A_SSH_2.xml", ">720</cim:CurrentLimit.value>", ">650</cim:CurrentLimit.value>");
         var back = convert(next.sources(), V2, next.records());
-        assertThat(back.files()).hasSize(14).containsKeys("A_EQ.xml", "A_EQ_2.xml");
+        assertThat(back.files()).hasSize(15).containsKeys("A_EQ.xml", "A_EQ_2.xml");
         assertThat(back.objects("A_EQ.xml").get("A_CL2").get("cim:CurrentLimit.value")).containsExactly("720");
         assertThat(back.objects("A_EQ_2.xml").get("A_CL2").get("cim:CurrentLimit.value")).containsExactly("650");
         assertThat(back.header("A_EQ.xml").get("id")).containsExactly("aaaaaaaa-0000-4000-8000-000000000001");
