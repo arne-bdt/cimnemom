@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.settings.WorkSettings;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.DriverManager;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +25,7 @@ import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import io.github.arnebdt.cimnemom.version.Selector;
 import java.time.Clock;
 import java.time.Duration;
@@ -112,6 +116,44 @@ class PostgresVersionStoreTest extends VersionStoreTest {
             }
         }
         return changes;
+    }
+
+    /** The additions and deletions of all contents in the database. The sequence of the statements in the binary data has no meaning. */
+    private Set<List<Set<Triple>>> data() {
+        return database.read(connection -> {
+            try (var rows = connection.createStatement().executeQuery("SELECT data, removed FROM content")) {
+                var all = new HashSet<List<Set<Triple>>>();
+                while (rows.next()) {
+                    var removed = rows.getBytes(2);
+                    all.add(List.of(Blobs.readTriples(rows.getBytes(1)), removed == null ? Set.of() : Blobs.readTriples(removed)));
+                }
+                return all;
+            }
+        });
+    }
+
+    // [utest->dsn~graph-tasks~2]
+    @Test
+    void theNumberOfThreadsDoesNotChangeTheResult() {
+        var results = new ArrayList<Set<List<Set<Triple>>>>();
+        try {
+            for (int threads : new int[] {1, 2, 64}) {
+                GraphTasks.configure(new WorkSettings(threads, null, null, null, null, null));
+                close();
+                // More threads than connections
+                var one = new VersionStore(logs().create("one"), Clock.systemUTC());
+                one.commit("main", null, INFO, state -> hours(0, 12));
+                one.commit("main", null, INFO, state -> hours(12, 13));
+                results.add(data());
+                var again = new VersionStore(newLogs().open("one"), Clock.systemUTC());
+                var state = again.state(Selector.DEFAULT);
+                hours(0, 13).graphs().forEach((name, change) -> assertThat(Set.copyOf(state.graph(name).find().toList())).isEqualTo(change.additions()));
+            }
+        } finally {
+            GraphTasks.configure(WorkSettings.defaults());
+        }
+        assertThat(results.getFirst()).hasSize(13);
+        assertThat(results).allMatch(results.getFirst()::equals);
     }
 
     // [utest->dsn~content-base~1]

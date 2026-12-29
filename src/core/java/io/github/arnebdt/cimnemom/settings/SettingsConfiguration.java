@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.settings;
 
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import java.lang.reflect.InvocationTargetException;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -11,11 +12,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.convert.DurationStyle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
-import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.env.Environment;
 import org.springframework.util.unit.DataSize;
 
@@ -36,7 +37,7 @@ public class SettingsConfiguration {
     private static final String SESSION = "server.servlet.session.timeout";
     private static final String STOP = "spring.lifecycle.timeout-per-shutdown-phase";
 
-    /** This occurs before the service makes its objects. Thus no port is open. */
+    /** This occurs before the service makes its other objects. Thus no port is open. */
     @Bean
     static BeanFactoryPostProcessor serverLimits(Environment environment) {
         return factory -> {
@@ -46,6 +47,10 @@ public class SettingsConfiguration {
             Range.number(PARAMETERS, environment.getProperty(PARAMETERS, Integer.class), 1, Integer.MAX_VALUE);
             Range.time(SESSION, time(environment, SESSION), Duration.ofSeconds(1), Duration.ofDays(365));
             Range.time(STOP, time(environment, STOP), Range.SHORT, Range.DAY);
+            var work = Binder.get(environment).bindOrCreate("work", WorkSettings.class);
+            // The threads must have their number before an object uses them.
+            GraphTasks.configure(work);
+            factory.registerSingleton("workSettings", work);
         };
     }
 
@@ -57,12 +62,17 @@ public class SettingsConfiguration {
         var values = new ArrayList<String>();
         values.add("processors=" + Runtime.getRuntime().availableProcessors());
         values.add("java-memory=" + Range.text(Range.javaMemory()));
-        records.forEach(settings -> addLimits(values, AnnotationUtils.getAnnotation(settings.getClass(), ConfigurationProperties.class).value(), (Record) settings));
+        records.forEach(settings -> addLimits(values, settings.getClass().getAnnotation(ConfigurationProperties.class).value(), (Record) settings));
         var environment = context.getEnvironment();
         SIZES.forEach(name -> add(values, name, environment.getProperty(name, DataSize.class)));
         add(values, PARAMETERS, environment.getProperty(PARAMETERS, Integer.class));
         List.of(SESSION, STOP).forEach(name -> add(values, name, time(environment, name)));
         LOG.info("The limits of this service: {}.", String.join(", ", values));
+        long memory = records.stream().filter(Compared.class::isInstance).mapToLong(settings -> ((Compared) settings).memory().toBytes()).sum();
+        if (memory > Range.javaMemory().toBytes() / 4 * 3) {
+            LOG.warn("The limits store.unsaved-limit, nmm.import-memory and work.result-memory of this service have a sum of {}. Together, they must not be more than three "
+                    + "quarters of the Java memory of {}. Otherwise the service possibly has no free memory.", Range.text(DataSize.ofBytes(memory)), Range.text(Range.javaMemory()));
+        }
         var swallow = environment.getProperty(SWALLOW, DataSize.class);
         var update = environment.getProperty(UPDATE, DataSize.class);
         if (swallow != null && update != null && swallow.compareTo(update) < 0) {

@@ -43,6 +43,18 @@ A service does not start with a value that is not in the permitted range. The me
 | `*.database.pool` | store, NMM | The number of connections to the database at the same time | `10` | 1 to 10000 |
 | `*.database.timeout` | store, NMM | The time limit for one statement in the database | `5m` | 1ms to 1d |
 
+## Threads and memory for large graphs
+
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `work.threads` | store, NMM | The number of threads that read, compare and write large graphs | the number of processors, but not more than 8 | 1 to 10000 |
+| `work.background-threads` | store, NMM | The number of more threads for work that no user waits for, for example the save in the background | half of the processors, but not more than `work.threads` | 1 to `work.threads` |
+| `work.free-threads` | store, NMM | The number of threads that one task leaves free for the other ones | `1` | 0 to `work.threads` |
+| `work.requests` | store, NMM | The number of requests to the store that are open at the same time, for all exports together | the value of `work.threads` | 1 to 10000 |
+| `work.result-memory` | store, NMM | The memory for results that wait for the result before them | a quarter of the Java memory | 1B to the Java memory |
+| `work.tuning.open-parts` | store, NMM | The number of results that can wait. Usually, do not change this value. | 4 times `work.threads` | 1 to 1000000 |
+| `work.tuning.locks` | store | The number of locks for the files of graphs and for their contents. Usually, do not change this value. | 8 times `work.threads`, but not less than 64 | 1 to 1000000 |
+
 ## Store
 
 | Setting | Service | Meaning | Default | Permitted |

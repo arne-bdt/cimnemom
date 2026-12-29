@@ -97,6 +97,11 @@ public record NmmSettings(
     }
 
     @Override
+    public DataSize memory() {
+        return importMemory;
+    }
+
+    @Override
     public List<String> disagreements() {
         return calculationTimeout.compareTo(storeTimeout) >= 0 ? List.of()
                 : List.of("The setting nmm.calculation-timeout is shorter than nmm.store-timeout. Then a calculation can fail while the store still answers.");

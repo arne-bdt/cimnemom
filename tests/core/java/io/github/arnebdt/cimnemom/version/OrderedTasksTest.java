@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.arnebdt.cimnemom.settings.WorkSettings;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -16,30 +17,44 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.ValueSource;
 
-// [utest->dsn~ordered-tasks~1]
+// [utest->dsn~ordered-tasks~2]
 // The method join() does not stop after an interrupt. Thus the test needs its own thread.
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+@ParameterizedClass(name = "{0} threads")
+@ValueSource(ints = {1, 2, 8, 64})
 class OrderedTasksTest {
 
+    @Parameter
+    private int threads;
     private long free;
+
+    @AfterAll
+    static void useDefaults() {
+        GraphTasks.configure(WorkSettings.defaults());
+    }
 
     @BeforeEach
     void remember() {
-        free = OrderedTasks.FREE.get();
+        GraphTasks.configure(new WorkSettings(threads, null, null, null, null, null));
+        free = GraphTasks.group().free.get();
     }
 
     /** Each test must give all memory back, also after an error. */
     @AfterEach
     void allMemoryIsFree() throws Exception {
-        for (int i = 0; i < 1000 && OrderedTasks.FREE.get() != free; i++) {
+        for (int i = 0; i < 1000 && GraphTasks.group().free.get() != free; i++) {
             Thread.sleep(10);
         }
-        assertThat(OrderedTasks.FREE).hasValue(free);
+        assertThat(GraphTasks.group().free).hasValue(free);
     }
 
     @Test
@@ -77,7 +92,7 @@ class OrderedTasksTest {
             tasks.finish();
         }
         assertThat(used).hasValue(1000);
-        assertThat(most.get()).isLessThanOrEqualTo(OrderedTasks.MAX_OPEN);
+        assertThat(most.get()).isLessThanOrEqualTo(GraphTasks.settings().tuning().openParts());
     }
 
     @Test
@@ -140,8 +155,8 @@ class OrderedTasksTest {
         }, task -> Thread.ofVirtual().start(task))).toList();
         results.forEach(CompletableFuture::join);
         assertThat(received).hasValue(160);
-        assertThat(requests.most.get()).isLessThanOrEqualTo(GraphTasks.COUNT);
-        assertThat(work.most.get()).isLessThanOrEqualTo(GraphTasks.MAX_PARTS);
+        assertThat(requests.most.get()).isLessThanOrEqualTo(GraphTasks.settings().requests());
+        assertThat(work.most.get()).isLessThanOrEqualTo(GraphTasks.settings().parts());
     }
 
     /** A slow answer of a different process must not stop the work of others. */
@@ -150,8 +165,8 @@ class OrderedTasksTest {
         var answer = new CompletableFuture<Integer>();
         var result = new ArrayList<Integer>();
         try (var tasks = new OrderedTasks<Integer>(part -> 1, result::add)) {
-            // With one more part, the method waits for the first one. The maximum depends on the number of processors.
-            for (int i = 0; i < OrderedTasks.MAX_OPEN; i++) {
+            // With one more part, the method waits for the first one. The settings contain the maximum.
+            for (int i = 0; i < GraphTasks.settings().tuning().openParts(); i++) {
                 tasks.add(1, answer::join, (data, stop) -> data);
             }
             GraphTasks.forEach(IntStream.range(0, 50).boxed().toList(), item -> { });
@@ -159,33 +174,33 @@ class OrderedTasksTest {
             answer.complete(7);
             tasks.finish();
         }
-        assertThat(result).hasSize(OrderedTasks.MAX_OPEN).containsOnly(7);
+        assertThat(result).hasSize(GraphTasks.settings().tuning().openParts()).containsOnly(7);
     }
 
     /** For example, a user saves a large change during several exports. */
     @Test
     void oneThreadStaysFreeForOtherWork() throws Exception {
-        assumeTrue(GraphTasks.COUNT > 1);
+        assumeTrue(threads > 1);
         var end = new CompletableFuture<Integer>();
         var started = new AtomicInteger();
         try (var tasks = new OrderedTasks<Integer>(part -> 1, part -> { })) {
-            for (int i = 0; i < OrderedTasks.MAX_OPEN; i++) {
+            for (int i = 0; i < GraphTasks.settings().tuning().openParts(); i++) {
                 tasks.add(1, stop -> {
                     started.incrementAndGet();
                     return end.join();
                 });
             }
-            for (int i = 0; i < 1000 && started.get() < GraphTasks.MAX_PARTS; i++) {
+            for (int i = 0; i < 1000 && started.get() < GraphTasks.settings().parts(); i++) {
                 pause(10);
             }
             var done = new AtomicInteger();
             GraphTasks.forEach(IntStream.range(0, 50).boxed().toList(), item -> done.incrementAndGet());
             assertThat(done).hasValue(50);
-            assertThat(started).hasValue(GraphTasks.MAX_PARTS);
+            assertThat(started).hasValue(GraphTasks.settings().parts());
             end.complete(1);
             tasks.finish();
         }
-        assertThat(started).hasValue(OrderedTasks.MAX_OPEN);
+        assertThat(started).hasValue(GraphTasks.settings().tuning().openParts());
     }
 
     @Test
@@ -207,19 +222,19 @@ class OrderedTasksTest {
         var answer = new CompletableFuture<Integer>();
         var requests = new AtomicInteger();
         try (var tasks = new OrderedTasks<Integer>(part -> 1, part -> { })) {
-            for (int i = 0; i < OrderedTasks.MAX_OPEN; i++) {
+            for (int i = 0; i < GraphTasks.settings().tuning().openParts(); i++) {
                 tasks.add(1, () -> {
                     requests.incrementAndGet();
                     return answer.join();
                 }, (data, stop) -> data);
             }
-            for (int i = 0; i < 1000 && requests.get() < GraphTasks.COUNT; i++) {
+            for (int i = 0; i < 1000 && requests.get() < GraphTasks.settings().requests(); i++) {
                 pause(10);
             }
         }
         answer.complete(7);
         allMemoryIsFree();
-        assertThat(requests).hasValue(GraphTasks.COUNT);
+        assertThat(requests).hasValue(GraphTasks.settings().requests());
     }
 
     @Test

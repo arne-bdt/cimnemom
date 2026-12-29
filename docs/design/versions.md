@@ -330,11 +330,11 @@ Covers:
 Needs: impl, utest
 
 ### Work on Many Graphs
-`dsn~graph-tasks~1`
+`dsn~graph-tasks~2`
 
 Status: approved
 
-When the store loads data, or when a large commit changes many graphs, up to eight threads work on different graphs. All datasets share these threads. The first graph of each series comes before the other graphs, because it can become their base. If one graph causes an error, the operation fails as a unit.
+When the store loads data, or when a large commit changes many graphs, many threads work on different graphs. All datasets share these threads. The settings [`work.*`](../server-settings.md#threads-and-memory-for-large-graphs) contain their number. A service reads them before its first use of the threads. The number of threads does not change the result. The first graph of each series comes before the other graphs, because it can become their base. If one graph causes an error, the operation fails as a unit.
 
 Covers:
 - `req~read-version~1`
@@ -343,17 +343,17 @@ Covers:
 Needs: impl, utest
 
 ### Parts of One Result
-`dsn~ordered-tasks~1`
+`dsn~ordered-tasks~2`
 
 Status: approved
 
-A service can make the parts of a large answer at the same time. It uses the same eight threads as for the [work on many graphs](#work-on-many-graphs). Thus the parts of all answers and this work have one limit together.
+A service can make the parts of a large answer at the same time. It uses the same threads as for the [work on many graphs](#work-on-many-graphs). Thus the parts of all answers and this work have one limit together.
 
-- **Sequence:** only the thread of the request sends the parts, always in their sequence. A slow client thus never stops one of the eight threads.
-- **Memory:** each part reserves its approximate memory before it starts. After its end, it keeps only the memory of its result. All answers share one quarter of the Java memory, and one answer has 32 open parts at most. If there is no free memory, an answer makes only its next part. Thus two answers never wait for each other.
+- **Sequence:** only the thread of the request sends the parts, always in their sequence. A slow client thus never stops one of the common threads.
+- **Memory:** each part reserves its approximate memory before it starts. After its end, it keeps only the memory of its result. All answers share the memory in `work.result-memory`, and one answer has as many open parts as `work.tuning.open-parts` permits. If there is no free memory, an answer makes only its next part. Thus two answers never wait for each other.
 - **Error or lost connection:** the first error in the sequence is the result. The other parts stop when they write their next bytes.
-- **Data from the store:** a part first reads the data that it needs from the store. This step does not use one of the eight threads. Thus a slow store does not stop other work. All answers together have eight open requests at most. When the data is complete, one of the eight threads makes the part.
-- **Other work:** seven threads at most make parts at the same time. One thread stays free, thus a large change does not wait for the exports. But this change possibly has only one thread until they end. It also becomes slower, because the exports use most of the processors. If the computer has only one processor, there is no free thread.
+- **Data from the store:** a part first reads the data that it needs from the store. This step does not use one of the common threads. Thus a slow store does not stop other work. The setting `work.requests` limits the open requests of all answers together. When the data is complete, one of the common threads makes the part.
+- **Other work:** parts do not use the number of threads in `work.free-threads`. The default is one. Thus a large change does not wait for the exports. But this change possibly has only one thread until they end. It also becomes slower, because the exports use most of the processors. With only one thread, there is no free thread.
 - **Traces:** if the operator uses OpenTelemetry, the requests of the parts to the store have their own traces.
 
 Covers:
@@ -426,7 +426,7 @@ The decision is in [ADR 33](../adr/0033-save-imports-in-the-background.md). `POS
 
 Before the commit becomes visible, the store examines all new values: the characters of each IRI, the language tags and the datatypes. An incorrect value gives the status 400, as without the parameter. This examination does not hold the lock of the dataset. Without it, the save would find the value later, and would then discard this commit and also the later imports of other users.
 
-Each dataset has one queue. A thread takes the first commit, encodes its graphs, reads them again and compares them. Then it writes the event and all contents in one transaction. Thus the database never contains a part of a commit. The encoding uses a maximum of half of the processors. The thread does not hold the lock of the dataset during this work.
+Each dataset has one queue. A thread takes the first commit, encodes its graphs, reads them again and compares them. Then it writes the event and all contents in one transaction. Thus the database never contains a part of a commit. The encoding uses the threads in `work.background-threads`. The thread does not hold the lock of the dataset during this work.
 
 **Changes during a save:**
 
@@ -442,7 +442,7 @@ Each dataset has one queue. A thread takes the first commit, encodes its graphs,
 
 Thus only a commit with `save=background` can have an unsaved parent. While a request waits for the empty queue, later commits with the parameter wait behind it. The store compares the expected commit before the wait and again after it. A request waits for a maximum of one minute, also for space in the queue. Then it gets the status 503 and the code `busy`, and nothing changed.
 
-**Limit.** The unsaved commits of all datasets need a maximum of one quarter of the Java memory. The store estimates 160 bytes for each statement. If the queue is full, a new commit waits for space. It does not hold the lock of the dataset during this wait, because the end of a save needs this lock. The setting is `store.unsaved-limit`. A larger commit is possible if the queue is empty.
+**Limit.** The unsaved commits of all datasets need a maximum of the memory in `store.unsaved-limit`. The store estimates 160 bytes for each statement. If the queue is full, a new commit waits for space. It does not hold the lock of the dataset during this wait, because the end of a save needs this lock. The setting is `store.unsaved-limit`. A larger commit is possible if the queue is empty.
 
 **The database cannot save data now.** This includes a lost connection, a full disk, a read-only server during a failover, a time limit and a deadlock. The store tries again after 1 second, then after longer times up to 30 seconds. It does not stop to try. If the connection broke during a transaction, the store first reads the events. Thus it finds a commit that the database accepted. Two types of errors have a limit of five attempts:
 

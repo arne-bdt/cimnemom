@@ -68,7 +68,7 @@ public final class GraphFiles implements AutoCloseable {
     private final int minTriples;
     private final long protection;
     private final FileChannel lock;
-    private final Object[] locks = IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
+    private final Object[] locks = IntStream.range(0, GraphTasks.settings().tuning().locks()).mapToObj(i -> new Object()).toArray();
     /** The files, from the least recently opened one. Use it only with the lock of this object. */
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private long total;

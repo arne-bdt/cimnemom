@@ -42,6 +42,11 @@ public final class Range {
         return examine(name, value, minimum, maximum, String::valueOf);
     }
 
+    /** @return the value, or the default if the value is null */
+    public static Integer number(String name, Integer value, int standard, int minimum, int maximum) {
+        return number(name, value == null ? Integer.valueOf(standard) : value, minimum, maximum);
+    }
+
     /** @return the value, or null if the value is null */
     public static Duration time(String name, Duration value, Duration minimum, Duration maximum) {
         return examine(name, value, minimum, maximum, Range::text);

@@ -76,7 +76,7 @@ final class Contents {
     /** The contents whose data does not have the correct hash value. */
     private final Set<Long> damaged = ConcurrentHashMap.newKeySet();
     /** Two threads must not read the same large graph at the same time. */
-    private final Object[] locks = IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
+    private final Object[] locks = IntStream.range(0, GraphTasks.settings().tuning().locks()).mapToObj(i -> new Object()).toArray();
 
     Contents(Database database, GraphFiles files) {
         this.database = database;

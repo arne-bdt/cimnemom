@@ -17,13 +17,8 @@ import java.util.function.ToLongFunction;
  *
  * @param <T> a part of the result
  */
-// [impl->dsn~ordered-tasks~1]
+// [impl->dsn~ordered-tasks~2]
 public final class OrderedTasks<T> implements AutoCloseable {
-
-    /** The memory that is free for parts before the receiver needs them. It is negative if many results need their next part. */
-    static final AtomicLong FREE = new AtomicLong(Runtime.getRuntime().maxMemory() / 4);
-    /** The maximum number of parts that are open. A large part must not stop the small parts after it. */
-    static final int MAX_OPEN = 4 * GraphTasks.COUNT;
 
     /** Uses one part. */
     public interface Receiver<T> {
@@ -46,6 +41,8 @@ public final class OrderedTasks<T> implements AutoCloseable {
     private record Open<T>(AtomicLong bytes, CompletableFuture<T> part) {
     }
 
+    /** All results in the process share the free memory of the group. A result gives its memory back to the group that it has from its start. */
+    private final GraphTasks.Group group = GraphTasks.group();
     private final ToLongFunction<T> size;
     private final Receiver<T> receiver;
     private final ArrayDeque<Open<T>> open = new ArrayDeque<>();
@@ -81,9 +78,9 @@ public final class OrderedTasks<T> implements AutoCloseable {
         }, data -> make(used, stop -> work.make(data, stop)))));
     }
 
-    /** If there is not sufficient memory, the receiver gets earlier parts first. */
+    /** If there is not sufficient memory, the receiver gets earlier parts first. A large part must not stop the small parts after it, thus many can be open. */
     private AtomicLong reserve(long bytes) throws IOException {
-        while (!open.isEmpty() && (open.size() >= MAX_OPEN || open.getFirst().part().isDone() || FREE.get() < bytes)) {
+        while (!open.isEmpty() && (open.size() >= group.settings.tuning().openParts() || open.getFirst().part().isDone() || group.free.get() < bytes)) {
             receive();
         }
         var used = new AtomicLong();
@@ -98,8 +95,8 @@ public final class OrderedTasks<T> implements AutoCloseable {
         return part;
     }
 
-    private static void use(AtomicLong bytes, long next) {
-        FREE.addAndGet(bytes.getAndSet(next) - next);
+    private void use(AtomicLong bytes, long next) {
+        group.free.addAndGet(bytes.getAndSet(next) - next);
     }
 
     private void stop() {

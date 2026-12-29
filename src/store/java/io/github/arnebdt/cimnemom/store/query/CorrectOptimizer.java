@@ -162,7 +162,7 @@ public final class CorrectOptimizer extends OptimizerStd {
 
     /** Test if an expression compares two different variables. */
     private static boolean isJoin(Expr expression) {
-        return (expression instanceof E_Equals || expression instanceof E_SameTerm) && expression instanceof ExprFunction2 pair
+        return expression instanceof ExprFunction2 pair && (pair instanceof E_Equals || pair instanceof E_SameTerm)
                 && pair.getArg1().isVariable() && pair.getArg2().isVariable() && !pair.getArg1().equals(pair.getArg2());
     }
 

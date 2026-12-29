@@ -53,8 +53,8 @@ public record StoreSettings(
     }
 
     @Override
-    public List<String> disagreements() {
-        return List.of();
+    public DataSize memory() {
+        return unsavedLimit;
     }
 
     /**
