@@ -4,7 +4,7 @@
   import { internalOf, may } from '../lib/access.js'
   import { MAX_STATEMENTS, describeChanges, possibleGaps } from '../lib/changes.js'
   import * as csv from '../lib/csv.js'
-  import { NO_OTHERS, deletionProblem, deletionRule, lockedText, messageEnd, othersText, readOthers } from '../lib/deletion.js'
+  import { NO_OTHERS, deletionProblem, deletionRule, keptResults, lockedText, messageEnd, othersText, readOthers, withoutResults } from '../lib/deletion.js'
   import { changeable, defaultTarget, targetsFor } from '../lib/edit.js'
   import { save } from '../lib/files.js'
   import { NO_FILTER } from '../lib/model.js'
@@ -94,7 +94,7 @@
       const names = csv.namesIn(entries)
       task.text = 'Examine the values'
       await tick()
-      const settings = { classes: context.classes, named: names.length ? await readNamed(context, names) : new Map(), choices: await source.readChoices(all), fields: source.fields, hasComma }
+      const settings = { classes: context.classes, named: names.length ? await readNamed(context, names) : new Map(), choices: await source.readChoices(all), fields: source.fields, hasComma, results: keptResults(data.session, context.report.models) }
       const plan = csv.planOf(entries, settings)
       notes = csv.describe([...problems, ...plan.problems])
       if (notes.length) return
@@ -134,7 +134,7 @@
     const others = deleted.length ? await readOthers(data, context.report, selection.mas, deleted) : NO_OTHERS
     const described = changes.length <= MAX_STATEMENTS ? csv.withNewObjects(await describeChanges(data, changes, { before: context.report.commit, first: 'before' }), now) : null
     const { targets, hasMore } = described ? possibleGaps(described.objects, changes) : { targets: [], hasMore: false }
-    const gaps = targets.length ? await readBrokenLinks(context, targets, changes) : NO_GAPS
+    const gaps = targets.length ? await readBrokenLinks(deleted.length ? withoutResults(context, settings.results) : context, targets, changes) : NO_GAPS
     await terms.load([...new Set([...missing.keys(), ...described ? changes.map(({ property }) => property) : []])])
     preview = { homes, changes, counts, missing, described, gaps, hasMore, deleted, others }
   }

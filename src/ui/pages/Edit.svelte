@@ -204,13 +204,17 @@
         {/if}
         {#if form.missing.length}<p class="problem" role="status">The schema makes these values necessary: {form.missing.map((field) => labels.get(field.property)).join(', ')}. You can add them later.</p>{/if}
         {#if problem && !isDeleting}<Problem error={problem} title="Your values were not added" />{/if}
+        {const kept = $derived(deletion.keptResults(data.session, result.models))}
+        {const deletable = $derived(result.facts.filter(({ graph }) => !kept.has(graph)))}
+        {const isLocked = $derived(form.list.some((section) => section.isLocked && !kept.has(section.graph)))}
         {const reason = $derived(form.problemCount ? `Correct ${counted(form.problemCount, 'value')} first.` : form.allChanges.length ? '' : isNew ? 'Select the working data for the new object first.' : 'You changed no value.')}
         <div class="row">
           <Button disabled={isBusy || form.problemCount > 0 || !form.allChanges.length} on:click={() => send(result, form.allChanges, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}${form.series.changes.length ? ' and its series' : ''}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Add to your changes'}</Button>
           <Button kind="secondary" disabled={isBusy} on:click={() => { clear(); navigate(isNew ? { ...model.NO_DETAILS, view: 'objects', type: selection.type } : { view: 'object' }) }}>Cancel</Button>
-          {#if !isNew && !isDeleting && !form.list.some((section) => section.isLocked)}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { problem = null; isDeleting = true }}>Delete the object …</Button>{/if}
+          {#if !isNew && !isDeleting && !isLocked && deletable.length}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { problem = null; isDeleting = true }}>Delete the object …</Button>{/if}
           {#if reason}<p class="reason" role="status">{reason}</p>{/if}
-          {#if !isNew && form.list.some((section) => section.isLocked)}<p class="reason">You cannot delete the object, because internal data also contains it.</p>{/if}
+          {#if !isNew && isLocked}<p class="reason">You cannot delete the object, because internal data also contains it.</p>
+          {:else if !isNew && !deletable.length}<p class="reason">You cannot delete the object, because only results of calculations contain it.</p>{/if}
         </div>
         {#if isDeleting}
           {const own = $derived(form.series.isLocked || !isWithTargets ? [] : result.series.targets)}
@@ -221,14 +225,14 @@
           {:then others}
           {const locked = $derived(deletion.lockedText(others))}
           <InlineNotification kind="warning" lowContrast hideCloseButton title={`Delete ${result.name || 'this object'}?`}
-            subtitle={locked || `This deletes its ${counted(result.facts.filter(({ property }) => property !== TYPE).length, 'value')} in ${counted(new Set(result.facts.map((fact) => fact.graph)).size, 'graph')} of this context. ${deletion.othersText(others)}${others.isStudy ? ' ' : ''}${links ? `${counted(links, 'link')} to this object ${links === 1 ? 'stays, and it is' : 'stay, and they are'} then incorrect.` : own.length ? 'No other object refers to it after that.' : 'No other object refers to it.'}`} />
+            subtitle={locked || `This deletes its ${counted(deletable.filter(({ property }) => property !== TYPE).length, 'value')} in ${counted(new Set(deletable.map((fact) => fact.graph)).size, 'graph')} of this context. ${deletion.othersText(others)}${others.isStudy ? ' ' : ''}${links ? `${counted(links, 'link')} to this object ${links === 1 ? 'stays, and it is' : 'stay, and they are'} then incorrect.` : own.length ? 'No other object refers to it after that.' : 'No other object refers to it.'}`} />
           {#if result.series.targets.length}
             {#if form.series.isLocked}<p class="locked" role="status">{counted(result.series.targets.length, 'target')} of time series for this object {result.series.targets.length === 1 ? 'stays' : 'stay'}. {whoChangesProfile([form.series.profile])}</p>
             {:else}<Checkbox bind:checked={isWithTargets} labelText={`Also delete the ${result.series.targets.length === 1 ? 'target' : `${result.series.targets.length} targets`} of time series for this object`} />{/if}
           {/if}
           {#if problem}<Problem error={problem} title="The object was not deleted" />{/if}
           <div class="row">
-            <Button kind="danger" disabled={isBusy || Boolean(locked)} on:click={() => send(result, [...result.facts.map((fact) => ({ ...fact, isAdded: false, subject: form.object })), ...own.flatMap(connected.removalOf)], `Delete ${localName(result.type)} ${result.name}${own.length ? ' and its series' : ''}${deletion.messageEnd(others)}`, { view: 'changes' }, others)}>Delete</Button>
+            <Button kind="danger" disabled={isBusy || Boolean(locked)} on:click={() => send(result, [...deletable.map((fact) => ({ ...fact, isAdded: false, subject: form.object })), ...own.flatMap(connected.removalOf)], `Delete ${localName(result.type)} ${result.name}${own.length ? ' and its series' : ''}${deletion.messageEnd(others)}`, { view: 'changes' }, others)}>Delete</Button>
             <Button kind="secondary" on:click={() => { problem = null; isDeleting = false }}>Keep the object</Button>
           </div>
           {:catch error}

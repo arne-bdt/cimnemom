@@ -19,11 +19,11 @@ Covers:
 Needs: dsn
 
 ### Deletion at All Times of a Study
-`req~ui-study-deletion~1`
+`req~ui-study-deletion~2`
 
 Status: approved
 
-If a user deletes an object in a study, the web interface must also delete its values at all other times of the study. All of this must be one commit. "Study" is the new name of a [scenario](../glossary.md).
+If a user deletes an object in a study, the web interface must also delete its values at all other times of the study. All of this must be one commit. The results of calculations must stay without a change at all times, also at the selected time. The system must then show them as out of date. "Study" is the new name of a [scenario](../glossary.md).
 
 Before the deletion and before the user saves, the web interface must show the number of these values and times. One undo must bring back everything.
 

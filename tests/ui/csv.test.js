@@ -43,6 +43,11 @@ function read(text, { type = LOAD, hasComma = false } = {}) {
   const plan = csv.planOf(entries, { classes, fields, named, choices, hasComma })
   return { ...plan, entries, notes: csv.describe([...problems, ...plan.problems]) }
 }
+/** What the deletion of a load changes if some data comes from a calculation */
+const deleteWith = (results) => {
+  const { entries } = csv.readEntries(csv.readFile(`Identifier,Action\n${A},delete`), { rows, patterns, type: LOAD, columns, newIdentifier: () => '' })
+  return csv.planOf(entries, { classes, fields, named, choices, hasComma: false, results: new Set(results) })
+}
 const short = (changes) => changes.map((c) => `${c.isAdded ? 'A' : 'D'} ${c.graph.split(':')[2]} ${c.subject.slice(9, 10)} ${c.property.split('#')[1].replace(/^.*\./, '')} ${c.value.value.replace(CIM, '')}`)
 const equal = { added: 0, changed: 0, deleted: 0, equal: 2, values: 0 }
 
@@ -165,5 +170,17 @@ describe('the import of a CSV file', () => {
     const update = updateOf(read('Identifier,IdentifiedObject.name\n,new').changes)
     expect(update.split(id(1)).length).toBe(2)
     expect(newRow(LOAD, OTHER, { ...settings, models: [...models, { graph: 'cgmes:model:EQ', data: OTHER, mas: 'south' }] }).sections.map(({ graph }) => graph)).toEqual([OTHER])
+  })
+})
+
+// [utest->dsn~ui-study-deletion~2]
+describe('a deletion with a CSV file in a study', () => {
+  it('does not change the results of a calculation', () => {
+    const { changes, counts, problems } = deleteWith([SSH])
+    expect([new Set(changes.map(({ graph }) => graph)), counts.deleted, problems]).toEqual([new Set([EQ]), 1, []])
+    expect(new Set(deleteWith([]).changes.map(({ graph }) => graph))).toEqual(new Set([EQ, SSH]))
+  })
+  it('is an error if only results contain the object', () => {
+    expect(csv.describe(deleteWith([EQ, SSH]).problems)).toEqual(['Line 2, column "Action": Only results of calculations contain this object. The deletion does not change them.'])
   })
 })

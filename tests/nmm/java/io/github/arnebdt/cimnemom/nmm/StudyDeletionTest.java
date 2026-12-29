@@ -103,7 +103,7 @@ class StudyDeletionTest extends PermissionTestBase {
         grant(entries(entries.toArray(String[]::new)));
     }
 
-    // [utest->dsn~ui-study-deletion~1]
+    // [utest->dsn~ui-study-deletion~2]
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 168})
     void oneCommitDeletesTheObjectAtAllTimesAndAnUndoBringsItBack(int hours) throws Exception {
@@ -131,7 +131,7 @@ class StudyDeletionTest extends PermissionTestBase {
         assertThat(statements(BOSS)).isEqualTo(before);
     }
 
-    // [utest->dsn~ui-study-deletion~1]
+    // [utest->dsn~ui-study-deletion~2]
     @Test
     void aMissingPermissionForOneGraphStopsTheCompleteDeletion() throws Exception {
         grantAll("SSH", "[\"READ\",\"UPDATE\",\"CREATE\"]");
@@ -145,7 +145,7 @@ class StudyDeletionTest extends PermissionTestBase {
         assertThat(statements(BOSS)).isEqualTo(before);
     }
 
-    // [utest->dsn~ui-study-deletion~1]
+    // [utest->dsn~ui-study-deletion~2]
     @Test
     void aUserLearnsNothingAboutHiddenData() throws Exception {
         grantAll(null, null);
@@ -163,7 +163,7 @@ class StudyDeletionTest extends PermissionTestBase {
         assertDenied(as(MANAGER, "POST", "/" + dataset + "/update?branch=main", deletion(3).replace("SSH", "SSI"), "Content-Type", "application/sparql-update"));
     }
 
-    // [utest->dsn~ui-study-deletion~1]
+    // [utest->dsn~ui-study-deletion~2]
     @Test
     void aLaterCommitStopsTheDeletion() throws Exception {
         grantAll(null, null);
@@ -178,7 +178,7 @@ class StudyDeletionTest extends PermissionTestBase {
         return statements(BOSS).stream().filter(line -> line.contains("<cgmes:model:EQ:") || line.contains("<cgmes:model:SSH:")).toList();
     }
 
-    // [utest->dsn~ui-study-deletion~1]
+    // [utest->dsn~ui-study-deletion~2]
     @ParameterizedTest
     @ValueSource(strings = {"", "?difference=true", "?difference=true&from=first"})
     void anExportAfterTheDeletionContainsNoRestOfTheObject(String form) throws Exception {
@@ -206,7 +206,7 @@ class StudyDeletionTest extends PermissionTestBase {
     }
 
     /** A study has no protected branch. But each user who saves the deletion needs the permission for all of its data. */
-    // [utest->dsn~ui-study-deletion~1]
+    // [utest->dsn~ui-study-deletion~2]
     @Test
     void aMergeOfTheDeletionNeedsThePermissionForEachProfile() throws Exception {
         grantAll("SSH", "[\"READ\",\"UPDATE\",\"CREATE\"]");
@@ -221,7 +221,7 @@ class StudyDeletionTest extends PermissionTestBase {
     }
 
     /** The web interface asks the user about both cases, because the result must not contain values without their object. */
-    // [utest->dsn~ui-study-deletion~1]
+    // [utest->dsn~ui-study-deletion~2]
     @Test
     void aMergeFindsAChangeAtADifferentTimeButNotANewObjectThere() throws Exception {
         grantAll(null, null);
@@ -238,6 +238,62 @@ class StudyDeletionTest extends PermissionTestBase {
         json(update(BOSS, "main", "INSERT DATA { GRAPH <" + graph("SSH", 2) + "> { <" + BREAKER + "> <urn:p> 1 } }"));
         json(merge(BOSS, "close", "main"));
         assertThat(inputs().stream().filter(line -> line.contains(BREAKER))).singleElement().asString().contains(graph("SSH", 2));
+    }
+
+    private JsonNode contextOf(int hour) throws Exception {
+        return json(as(BOSS, "GET", "/" + dataset + "/context?scenarioTime=" + time(hour), null));
+    }
+
+    private List<String> results() throws Exception {
+        return statements(BOSS).stream().filter(line -> line.contains("<cgmes:model:TP:") || line.contains("<cgmes:model:SV:")).toList();
+    }
+
+    /** The user looks at the hour with the results. They stay, and nobody sees them as current. */
+    // [utest->dsn~ui-study-deletion~2]
+    @Test
+    void theResultsAtTheSelectedTimeAreOutOfDate() throws Exception {
+        grantAll(null, null);
+        study(3);
+        var sv = graph("SV", 1);
+        assertThat(contextOf(1).get("models").toString()).contains(sv, graph("TP", 1));
+        var results = results();
+        assertThat(results).anyMatch(line -> line.contains(BREAKER));
+        var commit = json(delete(BOSS, 3, head()));
+        assertThat(results()).isEqualTo(results);
+        assertThat(contextOf(1).get("models").toString()).doesNotContain(sv, graph("TP", 1));
+        assertThat(contextOf(1).get("leftOut").toString()).contains(sv, graph("TP", 1));
+        assertThat(entry(sv).get("data").get("outdated").asBoolean()).isTrue();
+        // The undo brings back the revisions of the inputs. The results were made for exactly this data.
+        json(as(BOSS, "POST", "/" + dataset + "/version/revert", "{\"branch\":\"main\",\"commit\":\"" + commit.get("id").asString() + "\"}", "Content-Type", JSON));
+        assertThat(results()).isEqualTo(results);
+        assertThat(entry(sv).get("data").get("outdated").asBoolean()).isFalse();
+        assertThat(contextOf(1).get("models").toString()).contains(sv, graph("TP", 1));
+
+        // The button on the page with the changes sends the opposite statements. This makes new revisions of the inputs.
+        var inputs = inputs();
+        json(delete(BOSS, 3, head()));
+        var opposite = inputs.stream().filter(line -> line.startsWith("<" + BREAKER + ">")).map(line -> line.replaceFirst(" <(cgmes:model:[^>]*)> \\.$", " | $1"))
+                .map(line -> line.split(" \\| ")).map(parts -> "GRAPH <" + parts[1] + "> { " + parts[0] + " }").collect(Collectors.joining("\n", "INSERT DATA {\n", "\n}"));
+        json(update(BOSS, "main", opposite));
+        assertThat(inputs()).isEqualTo(inputs);
+        assertThat(results()).isEqualTo(results);
+        assertThat(entry(sv).get("data").get("outdated").asBoolean()).isTrue();
+    }
+
+    // [utest->dsn~ui-study-deletion~2]
+    @Test
+    void aNewResultInTheTargetBranchIsNoConflict() throws Exception {
+        grantAll(null, null);
+        study(3);
+        assertThat(as(BOSS, "POST", "/" + dataset + "/version/branches", "{\"name\":\"close\",\"from\":\"main\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        json(as(BOSS, "POST", "/" + dataset + "/update?branch=close", deletion(3), "Content-Type", "application/sparql-update"));
+        token = BOSS;
+        load(model(id('9'), "StateVariables", NORTH, time(1).toString(), 2, "sv new", TP, SSH2));
+        assertThat(contextOf(1).get("models").toString()).contains(graph("SV", 1));
+        json(merge(BOSS, "close", "main"));
+        assertThat(results().toString()).contains("sv new");
+        assertThat(entry(graph("SV", 1)).get("data").get("outdated").asBoolean()).isTrue();
+        assertThat(contextOf(1).get("models").toString()).doesNotContain(graph("SV", 1));
     }
 
     /** The names of the graphs with a conflict */

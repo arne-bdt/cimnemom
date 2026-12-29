@@ -186,9 +186,10 @@ function cleanText(text, field, { named, allowedFor, hasComma }) {
  * @param named   the objects for each name: a map from the name to { iri, type }
  * @param choices the values of each enumeration
  * @param fields  the result of readFields for each type
+ * @param results the names of the results that a deletion does not change
  * @returns { changes, problems, counts, missing }. The member "missing" has the necessary properties without a value, with the number of new objects.
  */
-export function planOf(entries, { classes, fields, named, choices, hasComma }) {
+export function planOf(entries, { classes, fields, named, choices, hasComma, results = new Set() }) {
   const ranges = new Map()
   const allowedFor = (range) => ranges.get(range) ?? ranges.set(range, new Set(withSubclasses(classes, range))).get(range)
   const problems = []
@@ -223,7 +224,12 @@ export function planOf(entries, { classes, fields, named, choices, hasComma }) {
   const found = tableChanges(kept, texts, choices)
   for (const [cell, text] of found.problems) problems.push({ ...places.get(cell), text })
   // All values of the object disappear, as with the button in the form.
-  const changes = [...deleted.flatMap(({ row }) => row.facts.map((fact) => ({ ...fact, isAdded: false, subject: row.object }))), ...found.changes]
+  const removals = deleted.flatMap(({ line, row }) => {
+    const facts = row.facts.filter(({ graph }) => !results.has(graph))
+    if (!facts.length) problems.push({ line, column: ACTION, text: 'Only results of calculations contain this object. The deletion does not change them.' })
+    return facts.map((fact) => ({ ...fact, isAdded: false, subject: row.object }))
+  })
+  const changes = [...removals, ...found.changes]
   const added = kept.filter(({ isNew }) => isNew).length
   const changed = new Set(found.changes.map(({ subject }) => subject)).size - added
   return { changes, problems, missing, counts: { added, changed, deleted: deleted.length, equal: kept.length - added - changed, values } }

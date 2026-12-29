@@ -174,7 +174,7 @@ export function termsOf(field, entered) {
 /** The input of the user is different from the data. */
 export const isDifferent = (field, input) => field.kind !== 'fixed' && JSON.stringify([input].flat().filter(Boolean)) !== JSON.stringify(field.before.map(({ value }) => value).filter(Boolean))
 
-// [impl->dsn~ui-form-changes~2]
+// [impl->dsn~ui-form-changes~3]
 /**
  * The statements to delete and to add. If a different profile repeats the old value, it gets the new value too.
  *

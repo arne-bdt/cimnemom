@@ -48,7 +48,7 @@ Covers:
 Needs: impl, utest
 
 ### Changes of a Form
-`dsn~ui-form-changes~2`
+`dsn~ui-form-changes~3`
 
 Status: approved
 
@@ -56,7 +56,7 @@ The page calculates the statements to delete and to add, and sends them as one S
 
 A changed value goes to the graph that shows the property in the form. If a different graph of the context repeats the old value, this graph also gets the new value. If it contains a different value, it stays, because the page shows this contradiction to the user.
 
-If the user deletes an object, the page deletes its values in all graphs of the context. In a study, it also deletes the [values at the other times](#deletion-at-all-times-of-a-study). In all other datasets, these values stay. The [series in the form](web-interface-series.md#series-in-the-form-of-an-object) contain the rule for targets of time series.
+If the user deletes an object, the page deletes its values in all graphs of the context. In a study, the [results of calculations](#deletion-at-all-times-of-a-study) stay, and the page also deletes the values at the other times. In all other datasets, the values at the other times stay, and the results in the context change. The [series in the form](web-interface-series.md#series-in-the-form-of-an-object) contain the rule for targets of time series.
 
 Covers:
 - `req~ui-edit~1`
@@ -64,30 +64,35 @@ Covers:
 Needs: impl, utest
 
 ### Deletion at All Times of a Study
-`dsn~ui-study-deletion~1`
+`dsn~ui-study-deletion~2`
 
 Status: approved
 
 The [content of the dataset](scenarios.md#mark-for-official-data) tells if it is a study. The service calls it `SCENARIO`. The form of an object and the import of a [CSV file](#csv-files) use the same functions.
 
-| Data outside of the selected context | Effect of the deletion |
+| Data | Effect of the deletion |
 |---|---|
+| Inputs in the selected context | All values of the object disappear |
 | Inputs at other times, for example the SSH of each hour, and an [input topology](contexts.md#role-of-a-topology) | The statements disappear whose subject is the deleted object |
 | Inputs without a time of their own, for example a second EQ | The same |
-| Results, for example SV | They stay |
+| Results at all times, for example SV. Also those in the selected context | They stay |
 | Data of an authority that the user did not select in the context | It stays, as at the selected time |
 
-**Results:** a changed result would get [new links](contexts.md#update-of-the-revision) to the newest inputs. The service would then use it as a correct result. Without a change, the service marks it as outdated, and the contexts leave it out. The next calculation replaces it. The page tells the user that these results stay.
+**Results:** a changed result would get [new links](contexts.md#update-of-the-revision) to the newest inputs. The service would then use it as a correct result. Without a change, the service marks it as outdated, and the contexts leave it out. The next calculation replaces it. The page tells the user that these results stay. The number of the deleted values does not contain them. A new result in the target branch gives no conflict in a merge. After the merge, it is also out of date.
+
+**Results after an undo:** the [undo of a commit](web-interface-history.md#undo-of-a-saved-commit) brings back the revisions of the inputs. Thus the results are current again, if no other input changed. "Undo" next to an object on the page with the changes makes a new revision. The results then stay out of date until the next calculation.
+
+If only results contain an object, for example a calculated topological node, the user cannot delete it. The next calculation would make it again. The form gives the reason, and the import of a CSV file gives an error for this line.
 
 **Links:** links of other objects to the deleted object stay. The page tells their number at the selected time only.
 
 1. After "Delete the object …", the page reads the number of the values in each graph. The queries use the commit of the context. One query contains 100 graphs and 1,000 objects at most.
 2. The question contains the number of the values and of the other times. An example is "It also deletes 334 values of SSH at 167 other times of the study." The class of the object is not a value. If there are none, the page tells this also. If the data belongs to more than one authority, the text names the authority of each profile. Two authorities can use the same identifier.
-3. "Delete" sends one SPARQL update. The first part contains the exact statements of the context. The second part is a rule for the objects and the graphs of step 1. For thousands of objects and a week, the exact statements would be too many. The header `If-Match` contains the commit of step 1. Thus the rule deletes exactly the counted values, and the service makes one commit.
+3. "Delete" sends one SPARQL update. The first part contains the exact statements of the inputs in the context. The second part is a rule for the objects and the graphs of step 1. For thousands of objects and a week, the exact statements would be too many. The header `If-Match` contains the commit of step 1. Thus the rule deletes exactly the counted values, and the service makes one commit.
 
 The [table of the changes](web-interface-history.md#table-of-the-changes) starts with a line about deleted objects, if they were in more than one graph. An example is "1 object is deleted, with 336 values at 168 times and 2 values for all times." The table contains one row for each graph. "Undo" next to the object takes back all of them. If there are [too many changes](web-interface-history.md#limits-of-the-table), the page shows the message of each commit in place of the table. Thus the message of a deletion also contains the number of the values and of the other times.
 
-The preview of a CSV file shows the same sentence as the form. Its table contains only the changes at the selected time.
+The preview of a CSV file shows the same sentence as the form. Its table contains only the changes at the selected time. The preview does not examine links in results, because they are out of date after the deletion.
 
 **Last object of a graph:** if a deletion empties a graph, the service also [deletes the information](contexts.md#update-of-the-revision) about this data, for example its time. "Undo" on the page with the changes brings back this information together with the object. Otherwise, the service rejects the undo.
 
@@ -111,7 +116,7 @@ The preview of a CSV file shows the same sentence as the form. Its table contain
 **Permissions:** the service examines [each object in each graph](login.md#permissions-for-graphs), and rejects the complete update if one permission is absent. The page then names the authority, the profile and the time of this data. The [list of the models](contexts.md#interface-for-contexts) contains no data that the user cannot read. Thus such values stay, and no text tells about them. For an [internal profile](login.md#internal-profiles) that the user cannot change, the page gives the reason before the deletion.
 
 Covers:
-- `req~ui-study-deletion~1`
+- `req~ui-study-deletion~2`
 
 Needs: impl, utest
 

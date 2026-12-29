@@ -76,7 +76,7 @@ function start(page) {
 }
 const isLocal = async (page) => !(await (await page.request.get('/session')).json()).login
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 for (const hours of [1, 2, 168]) {
   test(`a deletion in a study concerns all of its ${hours} times`, async ({ page, browserName }) => {
     test.skip(!await isLocal(page), 'This test needs a system without a login.')
@@ -145,7 +145,7 @@ for (const hours of [1, 2, 168]) {
   })
 }
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 test('a deletion without the permission or outside of a study', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(120_000)
@@ -187,7 +187,7 @@ async function changeMain(page, dataset, update) {
 const graphOf = (lines, profile, owner, hour) => lines.map((line) => /<(cgmes:model:[^>]+)> \.$/.exec(line)[1]).find((graph) => graph.startsWith(`cgmes:model:${profile}:`) && graph.includes(owner) && graph.endsWith(timeOf(hour).replace(/[-:]/g, '')))
 const CIM = 'http://iec.ch/TC57/CIM100#'
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 test('a deletion with data of two authorities, and an undo that brings back a complete graph', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(120_000)
@@ -213,7 +213,7 @@ test('a deletion with data of two authorities, and an undo that brings back a co
   for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)
 })
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 test('new values of a deleted object in the target branch', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(180_000)

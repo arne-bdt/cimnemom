@@ -211,7 +211,7 @@ export const sendChanges = (base, branch, changes, { rule = '', ...options } = {
 
 /** Only a blank node has a name without a scheme. */
 const termOf = (value) => /^[a-z][a-z0-9+.-]*:/i.test(value) ? iri(value) : `_:${value}`
-// [impl->dsn~ui-study-deletion~1]
+// [impl->dsn~ui-study-deletion~2]
 /**
  * If the last object of a graph disappears, the service also deletes the information about this data, for example its time.
  * An update that brings back objects of such a graph must also bring back this information. Otherwise, the service rejects it.

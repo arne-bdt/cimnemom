@@ -242,7 +242,7 @@ A **scenario** is a separate copy of the data for a period. It is a dataset of i
 
 Change what you like. The scenario has no effect on its source, and new data in the source has no effect on the scenario. "Compare" shows what you changed since the start, or what is different in a second scenario. On the page "Compare", you find this below "Scenarios".
 
-If you delete an object in a scenario, its values disappear at all other times too, for example its power in each hour. Before you select "Delete", the page shows how many values and times this concerns. One "Undo" brings everything back. The results of old calculations stay, but the server knows that they are out of date.
+If you delete an object in a scenario, its values disappear at all other times too, for example its power in each hour. Before you select "Delete", the page shows how many values and times this concerns. One "Undo" brings everything back. The results of calculations stay, also those at the selected time, but the server knows that they are out of date. Calculate again to get new ones.
 
 So when do you use what?
 

@@ -109,7 +109,7 @@
     conflicts = { ...found, commit: mine.commit, information: { mine: mine.information, theirs: theirs.information }, names: new Map([...described.names, ...await readVisible(described, own.map(({ value }) => value), described.objects)]) }
     answers = {}
   }
-  // [impl->dsn~ui-study-deletion~1]
+  // [impl->dsn~ui-study-deletion~2]
   const removeRests = () => run('Delete the values', async () => {
     const wanted = rests
     rests = null

@@ -127,7 +127,7 @@ test('a user finds the largest object without a series and connects it', async (
 })
 
 // [utest->dsn~ui-series-form~1]
-// [utest->dsn~ui-form-changes~2]
+// [utest->dsn~ui-form-changes~3]
 test('a user changes an object and its series in one commit', async ({ page, browserName }) => {
   test.skip((await (await page.request.get('/session')).json()).login, 'This test needs a system without a login.')
   test.setTimeout(120_000)

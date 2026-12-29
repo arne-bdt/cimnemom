@@ -11,7 +11,7 @@
   const count = $derived(rests.objects.length)
 </script>
 
-<!-- [impl->dsn~ui-study-deletion~1] -->
+<!-- [impl->dsn~ui-study-deletion~2] -->
 <section class="problem">
   <h2>Values without an object</h2>
   <p>{count === 1 ? 'A deleted object still has' : `Some of the ${counted(count, 'deleted object')} still have`} {restsText(rests)} of the study. {rests.isBehind ? `The branch ${into} changed after the start of these changes. ` : ''}Without the object, these values are an error in each export and each calculation.</p>

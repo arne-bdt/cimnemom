@@ -18,7 +18,16 @@ export const NO_OTHERS = { isStudy: false, graphs: [], values: 0, times: 0, prof
 /** Only a study has values for each time that belong to one state of the grid. The service calls such a dataset a scenario. */
 const isStudy = (session) => session?.content === 'SCENARIO'
 
-// [impl->dsn~ui-study-deletion~1]
+// [impl->dsn~ui-study-deletion~2]
+/**
+ * The names of the results in the context of a study. A deletion does not change them. With a change, they would get links to the newest inputs,
+ * and the service would show them as current. Without a change, it shows them as out of date.
+ */
+export const keptResults = (session, models) => new Set(isStudy(session) ? models.filter(({ result }) => result).map(({ data }) => data) : [])
+/** The context for the examination of a deletion. Its results are out of date after the deletion, thus their links are not important. */
+export const withoutResults = (context, kept) => kept.size ? { ...context, graphs: [...new Set(context.report.models.filter(({ data }) => !kept.has(data)).map(({ graph }) => graph))] } : context
+
+// [impl->dsn~ui-study-deletion~2]
 /**
  * The working data of a study that the selected context does not contain.
  * If the user selected some authorities, only their data is in the list. This is the same limit as for the context.
@@ -73,7 +82,7 @@ export async function readOthers({ base, entries, commit, session }, report, aut
   const { inputs, results } = otherData(all, report.models, authorities)
   const counts = await countIn(base, report.commit, objects, inputs.map(({ data }) => data.data), signal)
   const found = describe(counts, all, report.models.map(({ data }) => data))
-  return { isStudy: true, ...found, hasResults: results.length > 0, locked: found.profiles.filter((profile) => !mayChangeProfile(profile)) }
+  return { isStudy: true, ...found, hasResults: results.length > 0 || keptResults(session, report.models).size > 0, locked: found.profiles.filter((profile) => !mayChangeProfile(profile)) }
 }
 
 /**
@@ -105,7 +114,7 @@ export const messageEnd = (others) => others.graphs.length ? `, with ${valuesTex
 /** The sentence before the deletion. In a dataset that is not a study, it is empty. */
 export function othersText(others, count = 1) {
   if (!others.isStudy) return ''
-  const results = others.hasResults ? ' The results of calculations at other times stay, and they are then out of date.' : ''
+  const results = others.hasResults ? ' The results of calculations stay at all times, and they are then out of date.' : ''
   if (!others.graphs.length) return `The study has no more values of ${count === 1 ? 'this object' : 'these objects'} at other times.${results}`
   return `It also deletes ${valuesText(others)} of the study.${results}`
 }

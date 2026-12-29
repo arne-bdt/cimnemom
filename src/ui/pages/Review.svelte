@@ -69,7 +69,7 @@
     enteredTitle = null
     comment = ''
   })
-  // [impl->dsn~ui-study-deletion~1]
+  // [impl->dsn~ui-study-deletion~2]
   const removeRests = (content) => run(() => deleteRests(data.base, { branch, into: INTO }, content.rests, { author: readAuthor() }).catch((error) => { throw deletionProblem(error, data.entries) }))
   const mergeDirectly = (title) => run(async () => {
     const { commit } = await merge(data.base, INTO, branch, { author: readAuthor(), message: title.trim() || `Merge the branch ${branch}` })

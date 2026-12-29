@@ -33,7 +33,7 @@ function serve(graphs, more = {}) {
 const others = (entries, { hour = 0, authorities = [], content } = {}) => deletion.readOthers(page(entries, content), contextOf(entries, hour), authorities, [LOAD])
 afterEach(() => { vi.unstubAllGlobals(); setSession(null) })
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 describe('the values at the other times of a study', () => {
   it.each([[1, 0, 0], [2, 2, 1], [168, 334, 167], [672, 1342, 671]])('for %i times are %i values at %i other times', async (hours, values, times) => {
     const entries = study(hours)
@@ -62,7 +62,24 @@ describe('the values at the other times of a study', () => {
     serve(entries.map(({ data }) => data.data))
     const found = await others(entries)
     expect(found).toMatchObject({ graphs: [nameOf('SSH', 1)], hasResults: true })
-    expect(deletion.othersText(found)).toMatch(/of SSH at 1 other time of the study\. The results of calculations at other times stay, and they are then out of date\.$/)
+    expect(deletion.othersText(found)).toMatch(/of SSH at 1 other time of the study\. The results of calculations stay at all times, and they are then out of date\.$/)
+  })
+  // [utest->dsn~ui-study-deletion~2]
+  it('do not contain the results at the selected time', async () => {
+    const entries = [...study(1), entry('SV', 0, { result: true }), entry('TP', 0)]
+    serve(entries.map(({ data }) => data.data))
+    const context = contextOf(entries)
+    const models = context.models.map((item) => ({ ...item, graph: item.data.split(':').slice(0, 3).join(':'), result: item.data === nameOf('SV', 0) }))
+    const found = await deletion.readOthers(page(entries), { ...context, models }, [], [LOAD])
+    expect(found).toMatchObject({ graphs: [], hasResults: true })
+    expect(deletion.othersText(found)).toBe('The study has no more values of this object at other times. The results of calculations stay at all times, and they are then out of date.')
+    const kept = deletion.keptResults({ content: 'SCENARIO' }, models)
+    expect([...kept]).toEqual([nameOf('SV', 0)])
+    const open = { report: { models }, graphs: models.map(({ graph }) => graph) }
+    expect(deletion.withoutResults(open, kept).graphs).toEqual(['cgmes:model:EQ', 'cgmes:model:SSH', 'cgmes:model:TP'])
+    // In a different dataset, the deletion changes the results as before.
+    for (const session of [{ content: 'OFFICIAL' }, null]) expect(deletion.keptResults(session, models).size).toBe(0)
+    expect(deletion.withoutResults(open, new Set())).toBe(open)
   })
   it('contain an input topology, and each profile has its own times', async () => {
     const entries = [...study(3), entry('TP', 0), entry('TP', 2)]
@@ -106,7 +123,7 @@ describe('the values at the other times of a study', () => {
   })
 })
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 describe('the update for a deletion', () => {
   it('contains the values of the context and one rule for the other times', async () => {
     const requests = serve([], { '/update': { id: 'c2' } })
@@ -120,7 +137,7 @@ describe('the update for a deletion', () => {
   })
 })
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 describe('a rejected deletion', () => {
   const entries = study(2)
   const rejected = (text, code = 'forbidden') => deletion.deletionProblem(Object.assign(new Error(text), { code }), entries)
@@ -137,7 +154,7 @@ describe('a rejected deletion', () => {
   })
 })
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 describe('the text about deleted objects', () => {
   const deleted = (item, iri = LOAD, home = EQ.data.data) => ({ iri, graph: item.data.data, home, state: 'deleted',
     properties: [{ property: TYPE, before: [{}], after: [] }, { property: 'urn:p', before: [{}], after: [] }, { property: 'urn:q', before: [{}], after: [] }] })
@@ -164,7 +181,7 @@ describe('the text about deleted objects', () => {
   })
 })
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 describe('the information about data without an object', () => {
   const lost = { isAdded: false, graph: 'cgmes:model-info:SSH:north:x', subject: 'cgmes:model:SSH:north:x', property: 'urn:time', value: { type: 'literal', value: 'a"b', datatype: 'urn:t' } }
   const back = [{ isAdded: true, graph: 'cgmes:model:SSH:north:x', subject: LOAD, property: TYPE, value: { type: 'uri', value: 'urn:load' } }]
@@ -181,7 +198,7 @@ describe('the information about data without an object', () => {
   })
 })
 
-// [utest->dsn~ui-study-deletion~1]
+// [utest->dsn~ui-study-deletion~2]
 describe('the values of a deleted object after a merge', () => {
   const [EQ1, SSH] = [EQ.data.data, (hour) => nameOf('SSH', hour)]
   const OTHER = LOAD.replace(/1$/, '2')

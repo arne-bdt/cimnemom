@@ -100,7 +100,7 @@ export const linesOf = (objects, places, mode) => partsOf(countsOf(objects), (gr
   return { data, text, period: !times.length ? '' : own.length === 1 ? showPeriod(times[0]) : `at ${own.length} times ${showPeriod({ from: start, until: end })}` }
 })
 
-// [impl->dsn~ui-study-deletion~1]
+// [impl->dsn~ui-study-deletion~2]
 /**
  * How many values and times the deleted objects concern, or an empty text. For one graph, the other lines are sufficient.
  * An object is deleted if the profile that creates it does not contain it now.
