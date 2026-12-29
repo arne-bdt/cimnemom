@@ -309,4 +309,28 @@ class StoreServiceTest {
         assertThat(edit.statusCode()).isEqualTo(201);
         assertProblem(send("GET", commits + "/" + json(edit).get("id").asString() + "/saving", null, null), 400, "invalid");
     }
+
+    /** The object urn:s2 has no value for urn:v. Thus no comparison with this value agrees. */
+    // [utest->dsn~correct-filters~1]
+    @Test
+    void aComparisonWithoutAValueFindsNothing() throws Exception {
+        update("main", "INSERT DATA { GRAPH <" + OPEN + "> { <urn:s1> a <urn:T> ; <urn:v> <urn:o1> . <urn:s2> a <urn:T> . <urn:o1> <urn:k> 1 . <urn:o2> <urn:k> 2 } }");
+        var optional = "?s a <urn:T> OPTIONAL { ?s <urn:v> ?v } OPTIONAL { ?x <urn:k> ?y FILTER(?x = ?v) }";
+        var union = "{ ?a <urn:v> ?x } UNION { ?b <urn:k> ?y } FILTER(?a = ?b)";
+        var branch = json(version("POST", "branches", "{\"temporary\":true}")).get("name").asString();
+        for (var name : List.of("main", branch)) {
+            assertThat(select("SELECT ?s ?x { GRAPH <" + OPEN + "> { " + optional + " } } ORDER BY ?s", "SPARQL-VC-Branch", name)).isEqualTo("s,x urn:s1,urn:o1 urn:s2,");
+            assertThat(select("SELECT * { GRAPH <" + OPEN + "> { " + union + " } GRAPH ?g { } }", "SPARQL-VC-Branch", name)).isEqualTo("a,x,b,y,g");
+        }
+
+        var shape = "PREFIX sh: <http://www.w3.org/ns/shacl#> <urn:shape> a sh:NodeShape ; sh:targetClass <urn:T> ; sh:sparql [ sh:select "
+                + "\"SELECT $this ?value { " + optional.replace("?s ", "$this ") + " FILTER(BOUND(?x)) BIND(?x AS ?value) }\" ] .";
+        var report = send("POST", "/" + dataset + "/shacl?graph=" + OPEN, "text/turtle", shape, "Accept", "application/n-triples");
+        assertThat(report.statusCode()).as(report.body()).isEqualTo(200);
+        assertThat(report.body()).contains("focusNode> <urn:s1>").doesNotContain("focusNode> <urn:s2>");
+
+        update("main", "WITH <" + OPEN + "> INSERT { ?s <urn:found> ?x } WHERE { " + optional + " }");
+        update("main", "INSERT { GRAPH <" + OPEN + "> { ?a <urn:found> ?b } } WHERE { GRAPH <" + OPEN + "> { " + union + " } GRAPH ?g { } }; INSERT DATA { <urn:end> a <urn:T> }");
+        assertThat(select("SELECT ?s ?x { GRAPH <" + OPEN + "> { ?s <urn:found> ?x } }")).isEqualTo("s,x urn:s1,urn:o1");
+    }
 }

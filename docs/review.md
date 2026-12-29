@@ -544,6 +544,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R872 | 2026-12-29 | One TP for more than one grid belongs to the EQ and SSH of each grid. An SV also uses the SSH of a grid that its header does not name. | The official merged grids of 3.0 have one TP. Before, the converter used only the first EQ. A merged bus-branch grid gave an error, and the header of the TP did not name the other EQ (rule H15). | `dsn~conversion-delivery~2` |
 | R873 | 2026-12-29 | In 3.0, GL names the boundary only if it has no EQ. | The official rule permits two profiles, and one EQ can have both. EQ itself names the boundary. The official files of 3.0 also name only EQ (rule H11). | `dsn~conversion-header~2` |
 | R874 | 2026-12-29 | A diagram of 3.0 that shows a copy of a limit gets a reference to the limit of the complete equipment. If 2.4.15 does not know the kind of the limit or of the fuel, the reference is lost with a message. | Before, the reference stayed without its object, and the report did not tell it (rule Y4). | `dsn~conversion-diagrams~1` |
+| R875 | 2026-12-29 | Two steps of the optimizer of Apache Jena give wrong rows. The store permits them only if the result is correct, and does not switch them off completely. The agent approved this item. | You decided to correct the results. Without the steps, a usual filter needs more than 400 times the time. A comparison with 300,000 random queries found two more errors of the same steps, and this change prevents them. | `dsn~correct-filters~1` |
 
 ## Questions
 

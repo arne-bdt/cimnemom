@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
 import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
+import io.github.arnebdt.cimnemom.store.query.CorrectOptimizer;
 import io.github.arnebdt.cimnemom.store.query.Functions;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import io.github.arnebdt.cimnemom.web.BodyLimits;
@@ -41,6 +42,7 @@ public class StoreApplication {
         ARQ.init();
         ARQ.globalServiceAllowed = false;
         Functions.restrict();
+        CorrectOptimizer.install();
     }
 
     /** The settings are in store.properties. Thus a test can start more than one service in one process. */

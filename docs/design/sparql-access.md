@@ -51,6 +51,39 @@ Covers:
 
 Needs: impl, utest
 
+### Comparison of Two Variables
+`dsn~correct-filters~1`
+
+Status: approved
+
+Before Apache Jena executes a query, it can replace `FILTER(?a = ?b)` with a join. This is much faster. But Jena 6.4.0 also does this if one of the variables has no value. The result then contains rows that the filter must delete ([report](https://github.com/apache/jena/issues/4499)). This occurs for a filter in `OPTIONAL` and for a filter after `UNION`.
+
+The store permits this step only if all these conditions are true:
+
+- The two variables have a value in each solution.
+- One of them is never a literal, or the filter uses `sameTerm`. The numbers 1 and 1.0 are equal, but a join does not find them.
+- No other filter inside the pattern uses one of them, and no part with `OPTIONAL` is the only place of one of them.
+- The pattern contains no query inside, no `BIND` and no `VALUES`.
+
+In all other cases, Jena compares each pair of solutions. This applies to queries, updates and SHACL rules with SPARQL. A test compares 5,000 random queries with the slow reference engine of Jena.
+
+No query of cimnemom, of PowSyBl or of the book compares two variables with `=`. Thus their time stays the same. These are queries of a user with the grid Svedala (median, 2026-12-29):
+
+| Query | Jena | Without the step | cimnemom |
+|---|---|---|---|
+| Terminals and lines, `FILTER(?x = ?l)` | 0.6 ms | 259 ms | 0.5 ms |
+| Breakers and their state in a different graph | 2.2 ms | 488 ms | 1.8 ms |
+| Terminals with `OPTIONAL` and a filter for the line | 10 ms | 156 ms | 9 ms |
+| The same, but the compared value can be absent | 22 ms | 139 ms | 168 ms |
+
+To make the last query faster, use the same variable in the two places, and no filter.
+
+Covers:
+- `req~sparql-query~1`
+- `req~sparql-update~1`
+
+Needs: impl, utest
+
 ### Shared Results
 `dsn~shared-results~1`
 
