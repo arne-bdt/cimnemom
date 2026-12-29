@@ -107,7 +107,7 @@ class SavingImportsTest {
         var saved = saving();
         var open = saving();
         var lost = saving();
-        List.of(saved, open, lost).forEach(saving -> log.start(saving, null, List.of("m" + saving.commit()), List.of()));
+        List.of(saved, open, lost).forEach(saving -> log.start(saving, List.of("m" + saving.commit()), List.of()));
         answers.put(saved.commit(), "SAVED");
         answers.put(open.commit(), "SAVING");
         var service = service(log);
@@ -138,7 +138,7 @@ class SavingImportsTest {
     void anImportDuringTheStartIsNotLost() throws Exception {
         var service = service(log);
         var saving = saving();
-        service.start(saving, null, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of());
         service.continueAfterStart();
         assertThat(events.poll(500, TimeUnit.MILLISECONDS)).isNull();
         assertThat(result(saving)).isEqualTo(Result.SAVING);
@@ -155,7 +155,7 @@ class SavingImportsTest {
         var saving = saving();
         answers.put(saving.commit(), "NONE");
         var service = service(log);
-        service.start(saving, null, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of());
         service.follow(saving);
         assertThat(next().state()).isEqualTo(SavingState.SAVING);
         assertThat(events.poll(800, TimeUnit.MILLISECONDS)).isNull();
@@ -188,9 +188,9 @@ class SavingImportsTest {
         }
 
         @Override
-        public void start(Saving saving, String detail, List<String> models, List<Register.Entry> entries) {
+        public void start(Saving saving, List<String> models, List<Register.Entry> entries) {
             // The transaction is complete, but its answer is lost.
-            log.start(saving, detail, models, entries);
+            log.start(saving, models, entries);
             fail();
         }
 
@@ -229,7 +229,7 @@ class SavingImportsTest {
         var service = service(new Broken(log, failures));
         var saving = saving();
         answers.put(saving.commit(), "SAVED");
-        service.start(saving, null, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of());
         failures.set(2);
         service.follow(saving);
         assertThat(next().state()).isEqualTo(SavingState.SAVING);
@@ -247,7 +247,7 @@ class SavingImportsTest {
         var service = service(new Broken(log, failures));
         var saving = saving();
         answers.put(saving.commit(), "SAVED");
-        service.start(saving, null, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of());
         failures.set(1003);
         service.follow(saving);
         assertThat(next().state()).isEqualTo(SavingState.SAVING);
@@ -256,7 +256,7 @@ class SavingImportsTest {
         assertThat(service.isUnsaved(saving.commit())).isFalse();
         var second = saving();
         failures.set(1001);
-        assertThatThrownBy(() -> service.start(second, null, List.of("m2"), List.of())).isInstanceOf(OutOfMemoryError.class);
+        assertThatThrownBy(() -> service.start(second, List.of("m2"), List.of())).isInstanceOf(OutOfMemoryError.class);
         assertThat(service.isUnsaved(second.commit())).isFalse();
         assertThat(result(second)).isNull();
     }
@@ -269,7 +269,7 @@ class SavingImportsTest {
         var deleted = saving();
         var lost = saving();
         for (var saving : List.of(deleted, lost)) {
-            service.start(saving, null, List.of("m" + saving.commit()), List.of());
+            service.start(saving, List.of("m" + saving.commit()), List.of());
         }
         assertThat(service.duringDeletion("GRID", () -> {
             service.follow(deleted);
@@ -296,14 +296,14 @@ class SavingImportsTest {
         var failures = new AtomicInteger(3);
         var service = service(new Broken(log, failures));
         var saving = saving();
-        assertThatThrownBy(() -> service.start(saving, null, List.of("m1"), List.of())).isInstanceOf(Database.DatabaseException.class);
+        assertThatThrownBy(() -> service.start(saving, List.of("m1"), List.of())).isInstanceOf(Database.DatabaseException.class);
         // The database also did not delete the row. Later, the store tells that it does not know the commit.
         assertThat(next().state()).isEqualTo(SavingState.SAVING);
         assertThatThrownBy(() -> service.requireSaved(saving.commit())).isInstanceOf(VersionException.class).hasMessageContaining("could not save");
         assertThat(next().state()).isEqualTo(SavingState.FAILED);
         assertThat(result(saving)).isEqualTo(Result.FAILED);
         var cancelled = saving();
-        service.start(cancelled, null, List.of("m2"), List.of());
+        service.start(cancelled, List.of("m2"), List.of());
         service.cancel(cancelled);
         assertThat(service.isUnsaved(cancelled.commit())).isFalse();
         assertThat(result(cancelled)).isNull();
@@ -315,7 +315,7 @@ class SavingImportsTest {
         var saving = saving();
         var service = new SavingImports(log, null, event -> { }, Duration.ofMillis(50));
         services.add(service);
-        service.start(saving, null, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of());
         assertThatThrownBy(() -> service.requireSaved(saving.commit())).isInstanceOf(StoreException.class).hasMessageContaining("busy");
         assertThatThrownBy(() -> service.await(saving.commit())).isInstanceOf(StoreException.class);
         assertThat(service.state("grid", saving.commit(), null, Duration.ofMillis(10)).state()).isEqualTo(SavingState.SAVING);

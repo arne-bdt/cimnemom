@@ -90,8 +90,7 @@ export async function runSteps(steps, report) {
   for (const [text, step] of steps) {
     report(text, results)
     try {
-      const result = await step()
-      results.push({ isDone: true, text, ...(typeof result === 'object' ? result : { detail: result }) })
+      results.push({ isDone: true, text, detail: await step() })
     } catch (error) {
       results.push({ isDone: false, text, detail: error.message })
       for (const [skipped] of steps.slice(results.length)) results.push({ isDone: false, text: skipped, detail: 'This step did not start.' })
@@ -102,11 +101,8 @@ export async function runSteps(steps, report) {
   return results
 }
 
-/** The result of an import. New data does not always contain the changes of the branch, and the user must know it. */
-export const describeImport = (commit) => {
-  const detail = commit ? `Commit ${commit.id.slice(-8)}: ${commit.message}` : 'There was nothing to change.'
-  return commit?.changesLeftOut ? { detail: `${detail}. ${commit.changesLeftOut}`, isWarning: true } : { detail }
-}
+/** The result of an import */
+export const describeImport = (commit) => commit ? `Commit ${commit.id.slice(-8)}: ${commit.message}` : 'There was nothing to change.'
 
 /** Let the browser save a text as a file. */
 export function save(name, content, type) {

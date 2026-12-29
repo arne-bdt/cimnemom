@@ -28,6 +28,20 @@ Covers:
 
 Needs: dsn
 
+### An Import Overrides
+`req~import-overrides~1`
+
+Status: approved
+
+When a client imports newer data into a branch, this data must apply. This is also the case if it does not contain the changes that a user made in the data before it. The server must keep the changes in the history. The user documentation must explain how a user keeps such changes: in a branch or a project, with the imports in the parent branch.
+
+Rationale: The project owner decided this. To track the changes of users is complex and not always reliable, and it can make the imports slower.
+
+Covers:
+- `feat~model-exchange~1`
+
+Needs: dsn
+
 ### Import a Difference Model
 `req~import-difference~2`
 

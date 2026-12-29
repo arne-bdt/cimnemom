@@ -19,7 +19,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 const readable = (id) => async () => ({ commit: { id, message: id }, isSaved: false })
 const statesOf = (imports) => imports.files.map(({ name, state }) => `${name} ${state}`)
 
-// [utest->dsn~ui-import-saving~1]
+// [utest->dsn~ui-import-saving~2]
 describe('the answer to an import', () => {
   it('tells if the data is saved, or only readable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(answerJson({ id: 'c1' }, 202)).mockResolvedValueOnce(answerJson({ id: 'c2' }, 201)).mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(answerJson({ id: 'c3' }, 201)))
@@ -37,7 +37,7 @@ describe('the answer to an import', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~1]
+// [utest->dsn~ui-import-saving~2]
 describe('the files of an import', () => {
   it('go one after the other, and the next one does not wait for the save', async () => {
     const imports = new Imports()
@@ -113,7 +113,7 @@ describe('the files of an import', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~1]
+// [utest->dsn~ui-import-saving~2]
 describe('the text for the user', () => {
   const text = (...states) => saving.sentenceOf(states.map((state) => ({ state })))
   it('tells if the user can close the window and delete the files', () => {
@@ -127,7 +127,7 @@ describe('the text for the user', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~1]
+// [utest->dsn~ui-import-saving~2]
 describe('the imports that the server lost', () => {
   const NOW = Date.parse('2026-01-10T00:00:00Z')
   const entry = (result, models, rest) => ({ type: 'IMPORT', result, commit: 'c', author: 'anna', time: '2026-01-09T00:00:00Z', models, ...rest })
@@ -153,7 +153,7 @@ describe('the imports that the server lost', () => {
   })
 })
 
-// [utest->dsn~ui-import-saving~1]
+// [utest->dsn~ui-import-saving~2]
 describe('an open save', () => {
   it('is the oldest one in the list', () => {
     expect(saving.openImport([{ id: 3, result: 'SAVING' }, { id: 2, result: 'SAVING' }, { id: 1, result: 'DONE' }])).toMatchObject({ id: 2 })

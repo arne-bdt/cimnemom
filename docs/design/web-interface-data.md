@@ -230,7 +230,7 @@ Covers:
 Needs: impl, utest
 
 ### State of an Import on the Pages
-`dsn~ui-import-saving~1`
+`dsn~ui-import-saving~2`
 
 Status: approved
 
@@ -250,8 +250,6 @@ Each file has one of these states:
 | Not sent | A file before it has a problem |
 
 A sentence above the table tells the number of the saved files. It also tells what the user must do: keep the window open, keep the files, or send files again. The states stay while the user looks at other pages of the same window. After a failed save, the page loads its data again, because the branch is at an earlier commit.
-
-If the new data [does not contain some changes](model-exchange.md#changes-that-newer-data-does-not-contain) of the branch, the file has a warning with the text of the service. The list of the last exchanges also contains this text.
 
 For the state, the page sends one request at a time for each branch, and starts with the oldest commit. If the service does not answer, the file keeps its state, and the page tries again.
 

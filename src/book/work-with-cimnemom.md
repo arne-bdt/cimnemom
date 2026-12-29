@@ -54,6 +54,15 @@ Sometimes a save fails, for example if the server stops at the wrong moment. The
 
 What if two colleagues each send a [difference](./differences), and both started from the same version? With the usual rule "the last file wins", the work of the first one disappears without a message. Here, the server stops the second file. Select "Combine the changes", and you see what the file contains. "Save" puts the two together. Only if both changed the same value, you must decide.
 
+**An import overrides.** Did you correct a line in `main`, and then the next delivery arrives without your correction? The new data applies, and your correction is only in the history. The server does not warn you. So do not make your own changes where the deliveries arrive. Work in this sequence:
+
+1. Make your changes in a branch of their own. A [project](#plan-the-grid-of-the-future) is the best choice.
+2. Import new data into the parent branch, which is usually `main`.
+3. In the project, select "Use the newest data of the parent". This puts your changes on top of the new data. If both sides changed the same value, you decide.
+4. Merge the project into the parent. Now the newest data contains your changes.
+
+Why a project, and not only a branch? A model has a scenario time. Without a project, a change stays at the time of the data that you changed. Suppose you correct the EQ of Monday in your branch, and `main` gets an EQ for Tuesday. After the merge, your correction is in the EQ of Monday, but not in the one of Tuesday. Only the update of a project moves it. There is a [plan for master data without times](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md), and then this difference will disappear.
+
 No data for tomorrow yet? At the end of the page "Models", you can copy the inputs of one time to a new scenario time. The loads of today are a good start for tomorrow.
 
 ## Find and understand data

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { change } from '../../src/ui/lib/api.js'
 import { newerOf } from '../../src/ui/lib/view.js'
 import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
 import { describeImport, exportPath, importPath, loadPath, receiversOf, runSteps, startsOf, typeOf, describeFile, SCENARIO_FORMS, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
@@ -230,21 +229,10 @@ describe('the files', () => {
   })
 })
 
-// [utest->dsn~ui-files~3]
-describe('the result of an import', () => {
-  const commit = { id: '01234567-89ab-7def-8123-456789abcdef', message: 'Import a.xml' }
-  it('is a warning if the new data does not contain changes of the branch', async () => {
-    const steps = await runSteps([['a', async () => describeImport({ ...commit, changesLeftOut: 'The new data …' })], ['b', async () => describeImport(commit)], ['c', async () => describeImport(null)]], () => {})
-    expect(steps).toEqual([{ isDone: true, isWarning: true, text: 'a', detail: 'Commit 89abcdef: Import a.xml. The new data …' },
-      { isDone: true, text: 'b', detail: 'Commit 89abcdef: Import a.xml' }, { isDone: true, text: 'c', detail: 'There was nothing to change.' }])
-  })
-  it('contains the text of the service', async () => {
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(commit), { status: 201, headers: { 'Cimnemom-Changes-Left-Out': 'x' } }))
-    expect(await change('/a', { body: 'text' })).toEqual({ ...commit, changesLeftOut: 'x' })
-    vi.stubGlobal('fetch', async () => new Response('[1]', { status: 201 }))
-    expect(await change('/a', { body: 'text' })).toEqual([1])
-    vi.unstubAllGlobals()
-  })
+// [utest->dsn~ui-import-saving~2]
+it('describes the result of an import', () => {
+  expect(describeImport({ id: '01234567-89ab-7def-8123-456789abcdef', message: 'Import a.xml' })).toBe('Commit 89abcdef: Import a.xml')
+  expect(describeImport(null)).toBe('There was nothing to change.')
 })
 
 // [utest->dsn~context-report~2]

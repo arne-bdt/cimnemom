@@ -48,7 +48,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/sparql` | SPARQL queries. With `view=files`, each model is [one graph with its header](design/power-flow.md#one-graph-for-each-model) |
 | `/{dataset}/update` | SPARQL updates |
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
-| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. After an import, the header `Cimnemom-Changes-Left-Out` tells which changes [the new data does not contain](design/model-exchange.md#changes-that-newer-data-does-not-contain). The parameter `shapes` validates an import. The parameters `scenarioTime` and `until` together export all times of a period. An import can also have the format [Jelly](design/power-flow.md#models-in-jelly) |
+| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. New data [overrides](design/model-exchange.md#commits-of-an-import) the changes of users. The parameter `shapes` validates an import. The parameters `scenarioTime` and `until` together export all times of a period. An import can also have the format [Jelly](design/power-flow.md#models-in-jelly) |
 | `/{dataset}/context` | The report about a context |
 | `/{dataset}/context/data` | All graphs of a context as a file for [other RDF databases](#use-the-data-in-a-different-database) |
 | `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |

@@ -27,7 +27,7 @@
   const load = $derived.by(() => {
     const { base, commit } = data
     return async (signal) => {
-      // [impl->dsn~ui-import-saving~1]
+      // [impl->dsn~ui-import-saving~2]
       // Without this list, the other parts of the page are still useful.
       const log = may('EDIT') ? read(`${base}/cimxml/log?limit=300`, signal).catch(() => []) : []
       const [sets, projects, reports, overview, exchanges] = await Promise.all([readChangeSets(base, signal), readProjects(base, {}, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal),

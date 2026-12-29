@@ -5,7 +5,6 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
-import io.github.arnebdt.cimnemom.nmm.exchange.ChangesLeftOut;
 import io.github.arnebdt.cimnemom.nmm.exchange.Differences;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges;
 import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
@@ -49,8 +48,6 @@ class CimXmlController {
 
     /** The number of models that the archive of a scenario does not contain. */
     private static final String LEFT_OUT = "Cimnemom-Left-Out";
-    /** The text about changes of the branch that the new data of an import does not contain. */
-    private static final String CHANGES_LEFT_OUT = "Cimnemom-Changes-Left-Out";
     private static final int MAX_ENTRIES = 1000;
     private static final int MAX_NAME = 200;
     private static final int BYTES_BEFORE_SENDING = 1 << 20;
@@ -95,7 +92,7 @@ class CimXmlController {
             throw new VersionException(Code.INVALID, "The parameter save can only have the value background.");
         }
         var version = Version.of(request);
-        var imported = imports.load(dataset, version, files -> {
+        return Requests.response(dataset, imports.load(dataset, version, files -> {
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
             var type = request.getContentType();
             if (Archives.isArchive(type)) {
@@ -105,12 +102,7 @@ class CimXmlController {
             } else {
                 files.xml(null, in);
             }
-        }, mas, kind, shapes, disable, save != null);
-        var headers = new HttpHeaders();
-        if (imported.leftOut() != null) {
-            headers.set(CHANGES_LEFT_OUT, ChangesLeftOut.shorten(imported.leftOut()));
-        }
-        return Requests.response(dataset, imported.result(), headers);
+        }, mas, kind, shapes, disable, save != null));
     }
 
     private void readArchive(InputStream in, FileReading.Target files) throws IOException {

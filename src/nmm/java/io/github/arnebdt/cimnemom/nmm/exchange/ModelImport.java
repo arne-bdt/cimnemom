@@ -5,10 +5,8 @@ import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
-import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
-import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Result;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Type;
@@ -51,14 +49,6 @@ public class ModelImport {
         void read(FileReading.Target target) throws IOException;
     }
 
-    /**
-     * The result of an import.
-     *
-     * @param leftOut the text about changes of the branch that the new data does not contain, or null
-     */
-    public record Imported(ModelChanges.Result result, String leftOut) {
-    }
-
     private final Users users;
     private final StoreClient store;
     private final ModelChanges changes;
@@ -66,11 +56,10 @@ public class ModelImport {
     private final Register register;
     private final WorkingDataCache workingData;
     private final Exchanges exchanges;
-    private final Roles roles;
     private final FileReading reading;
     private final SavingImports imports;
 
-    public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Roles roles, Users users,
+    public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Users users,
                        FileReading reading, SavingImports imports) {
         this.imports = imports;
         this.reading = reading;
@@ -81,7 +70,6 @@ public class ModelImport {
         this.register = register;
         this.workingData = workingData;
         this.exchanges = exchanges;
-        this.roles = roles;
     }
 
     /**
@@ -91,13 +79,13 @@ public class ModelImport {
      * @param disable the IRIs of the shapes that the store must ignore, or null
      * @param isLater if true, the result can come before the database contains the commit
      */
-    public Imported load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable, boolean isLater) throws IOException {
+    public ModelChanges.Result load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable, boolean isLater) throws IOException {
         try (var place = reading.enter()) {
             return load(dataset, version, files, place, mas, kind, shapes, disable, isLater);
         }
     }
 
-    private Imported load(String dataset, Version version, Files files, FileReading.Place place, String mas, String kind, String shapes, List<String> disable, boolean isLater)
+    private ModelChanges.Result load(String dataset, Version version, Files files, FileReading.Place place, String mas, String kind, String shapes, List<String> disable, boolean isLater)
             throws IOException {
         return exchanges.record(dataset, Type.IMPORT, version.info().author(), record -> {
             if (shapes == null && disable != null) {
@@ -110,7 +98,7 @@ public class ModelImport {
             files.read(place.files(cimXml));
             var received = place.finish(headers -> links(dataset, version.branch(), known, headers));
             received.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
-            var imported = ModelChanges.repeat(dataset, version.expected() != null, () -> {
+            var result = ModelChanges.repeat(dataset, version.expected() != null, () -> {
                 while (true) {
                     try {
                         return commit(dataset, version, schemasKey, cimXml, received, target, shapes, disable, isLater, record);
@@ -119,11 +107,9 @@ public class ModelImport {
                     }
                 }
             });
-            var result = imported.result();
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
-            record.detail = imported.leftOut();
-            return imported;
+            return result;
         });
     }
 
@@ -202,16 +188,6 @@ public class ModelImport {
             }
 
             @Override
-            public TimeSlots slots() {
-                return workingData.slots(dataset, head);
-            }
-
-            @Override
-            public boolean isResult(WorkingData data) {
-                return roles.isResult(dataset, head, data);
-            }
-
-            @Override
             public Access access() {
                 return access;
             }
@@ -236,7 +212,7 @@ public class ModelImport {
         }
     }
 
-    private Imported commit(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, FileReading.Received received,
+    private ModelChanges.Result commit(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, FileReading.Received received,
                             Part.Target target, String shapes, List<String> disable, boolean isLater, Exchanges.Exchange record) {
         var models = received.models();
         var start = version.start(store, dataset);
@@ -273,12 +249,12 @@ public class ModelImport {
             result = new ModelChanges.Result(head, null);
         } else if (isLater && !plan.main().changes().isEmpty() && plan.beside().isEmpty() && !version.selector().isTemporary()) {
             var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), info.author(), ImportText.of(plan.sent(), target.authority(), received.names()));
-            return new Imported(commitLater(saving, info, plan, options, record), plan.leftOut());
+            return commitLater(saving, info, plan, options, record);
         } else {
             result = changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
         }
         imports.add(dataset, plan.entries());
-        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, plan.leftOut());
+        return result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result;
     }
 
     /** The row and the entries of the register come before the commit. Thus a restart of this service does not lose the import. */
@@ -288,7 +264,7 @@ public class ModelImport {
         var isStarted = new AtomicBoolean();
         try {
             var result = changes.commitLater(dataset, saving.branch(), saving.before(), info, plan.main().changes(), options, () -> {
-                imports.start(saving, plan.leftOut(), record.models, plan.entries());
+                imports.start(saving, record.models, plan.entries());
                 isStarted.set(true);
             });
             if (isStarted.get()) {

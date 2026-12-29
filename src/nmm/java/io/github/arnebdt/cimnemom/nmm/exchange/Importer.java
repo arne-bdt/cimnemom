@@ -6,7 +6,6 @@ import io.github.arnebdt.cimnemom.nmm.model.CimXml.Model;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
-import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData.Link;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
@@ -49,7 +48,7 @@ import org.apache.jena.graph.NodeFactory;
  * <p>The newest version of each model goes to the branch. Older versions go to commits beside the branch. Thus the register can
  * refer to each version, and the branch gets a maximum of one commit.
  */
-// [impl->dsn~model-import~3]
+// [impl->dsn~model-import~4]
 public final class Importer {
 
     /** Reads from the dataset. */
@@ -68,16 +67,6 @@ public final class Importer {
 
         /** Test if the history of the branch contains a commit. */
         boolean contains(UUID commit);
-
-        /** The time resolutions of the branch. */
-        default TimeSlots slots() {
-            return TimeSlots.NONE;
-        }
-
-        /** Tell if a calculation makes some data of the branch. */
-        default boolean isResult(WorkingData data) {
-            return false;
-        }
 
         /** What the user can do in the branch. */
         default Access access() {
@@ -101,9 +90,8 @@ public final class Importer {
      * @param entries the new entries of the register
      * @param data    the working data that the client sent, for a validation
      * @param sent    all models in the request, also without a change
-     * @param leftOut the text about changes that the new data does not contain, or null
      */
-    public record Plan(List<Step> beside, Step main, List<Register.Entry> entries, Set<Node> data, List<Model> sent, String leftOut) {
+    public record Plan(List<Step> beside, Step main, List<Register.Entry> entries, Set<Node> data, List<Model> sent) {
 
         /** The names of the graphs of all models in the request. */
         List<String> names() {
@@ -149,8 +137,6 @@ public final class Importer {
     private final Map<String, String> bases = new HashMap<>();
     /** The difference models whose base is other working data, for example the data of an earlier hour. */
     private final Set<String> fromOtherData = new HashSet<>();
-    /** The models that go to the branch. */
-    private final List<Candidate> selected = new ArrayList<>();
     /** The contents of models from the server. */
     private final Map<String, Graph> contents = new HashMap<>();
 
@@ -241,40 +227,7 @@ public final class Importer {
         var entries = candidates.values().stream().filter(item -> item.isNew() && !item.isWorkingData()).map(item -> Register.Entry.of(item.model.model(), item.model.part(), item.commit, now,
                 ExchangeLog.Type.IMPORT, item.model.header())).toList();
         return new Plan(steps, new Step(main, changes), entries, dataWithLinks(changes),
-                candidates.values().stream().map(item -> item.model).toList(), changesLeftOut());
-    }
-
-    /** Tell which changes the new data does not contain. The user of a calculation knows that it replaces its results. */
-    private String changesLeftOut() {
-        var changes = new ChangesLeftOut(newest.values().stream().filter(data -> reader.access().canRead(data.part().model())).toList(), reader.slots(), reader::isResult);
-        for (var candidate : selected) {
-            if (candidate.isWorkingData() || !changes.isPossible(candidate.part)) {
-                continue;
-            }
-            var model = candidate.model;
-            var start = WorkingData.value(model.header(), model.model(), model.form().start());
-            changes.examine(candidate.part, start == null ? null : Part.parseTime(start), firstBase(model),
-                    data -> contains(model, new Link(data.part().model(), data.revision())));
-        }
-        return changes.text(selected.stream().map(candidate -> candidate.part.model()).collect(Collectors.toSet()));
-    }
-
-    /** The data from which the difference models of the request start, or null for a full model. */
-    private Part firstBase(Model model) {
-        var first = bases.get(model.model().toString());
-        if (first == null) {
-            return null;
-        }
-        while (bases.containsKey(first)) {
-            first = bases.get(first);
-        }
-        // The first base is a full model of the request, or a model that the server knows.
-        return models.containsKey(first) ? models.get(first).part() : Part.of(NodeFactory.createURI(register.model(first).graph())).orElseThrow();
-    }
-
-    /** Test if a model starts from an exchanged model with this content, directly or through others. */
-    private boolean contains(Model model, Link content) {
-        return previousVersions(model.model().toString()).stream().map(register::model).filter(Objects::nonNull).anyMatch(entry -> Dependencies.link(entry).equals(content));
+                candidates.values().stream().map(item -> item.model).toList());
     }
 
     // Read
@@ -503,7 +456,7 @@ public final class Importer {
     }
 
     /** Sort the versions of the same working data from old to new. The links are more important than the versions and the times in the headers. */
-    // [impl->dsn~model-import~3]
+    // [impl->dsn~model-import~4]
     private List<Candidate> sort(List<Candidate> group) {
         if (group.size() < 2) {
             return group;
@@ -576,7 +529,6 @@ public final class Importer {
             boolean isNewest = replaces(last, current);
             if (isNewest) {
                 requireNothingLost(last, group, current);
-                selected.add(last);
             }
             int position = 0;
             for (var candidate : group) {

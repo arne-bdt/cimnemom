@@ -875,27 +875,6 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(SAM, "GET", "/" + dataset + "/context", null).body()).doesNotContain(shared, "example.org_south", "example.org_north");
     }
 
-    /** The text about changes that an import left out names only data that the user can read, also in the exchange log. */
-    // [utest->dsn~changes-left-out~1]
-    // [utest->dsn~permission-enforcement~1]
-    @Test
-    void anImportDoesNotTellAboutHiddenChanges() throws Exception {
-        grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("role:modeler", "*", "EQ", ALL, false)));
-        loadSecret();
-        json(update(BOSS, "main", insert(SECRET, "aaaaaaaa-0000-4000-8000-000000000001")));
-        json(update(BOSS, "main", insert(OPEN, "aaaaaaaa-0000-4000-8000-000000000002")));
-        assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
-        token = ANNA;
-        var own = load(zip(model(id('7'), "CoreEquipment", NORTH, T2, 2, "eq 2")), "application/zip", "branch=work");
-        assertThat(own.headers().firstValue("Cimnemom-Changes-Left-Out").orElseThrow()).contains(OPEN).doesNotContain("SSH");
-        assertThat(as(ANNA, "GET", "/" + dataset + "/cimxml/log", null).body()).contains(OPEN).doesNotContain("SSH");
-        token = BOSS;
-        var secret = load(model(id('8'), "SteadyStateHypothesis", NORTH, T1, 2, "secret 2", EQ));
-        assertThat(secret.headers().firstValue("Cimnemom-Changes-Left-Out").orElseThrow()).contains(SECRET);
-        assertThat(as(BOSS, "GET", "/" + dataset + "/cimxml/log", null).body()).contains(SECRET);
-        assertThat(as(ANNA, "GET", "/" + dataset + "/cimxml/log", null).body()).contains(OPEN).doesNotContain("SSH");
-    }
-
     // [utest->dsn~permission-enforcement~1]
     @Test
     void aLinkDoesNotShowThatAHiddenGridExists() throws Exception {

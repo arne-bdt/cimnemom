@@ -78,16 +78,11 @@ async function sendChange(path, { method = 'POST', body, type, author, message, 
   const response = await send(path, { method, body, headers })
   const answer = await response.text()
   if (!answer) return { commit: null, isSaved: true }
-  const changesLeftOut = response.headers.get('Cimnemom-Changes-Left-Out')
-  // [impl->dsn~ui-import-saving~1]
-  const commit = JSON.parse(answer)
-  return { commit: changesLeftOut ? { ...commit, changesLeftOut } : commit, isSaved: response.status !== 202 }
+  // [impl->dsn~ui-import-saving~2]
+  return { commit: JSON.parse(answer), isSaved: response.status !== 202 }
 }
 
-/**
- * Send a change. The result is the new commit, or null if there was nothing to change. Without a message, the commit names the file.
- * After an import, the member "changesLeftOut" tells which changes of the branch the new data does not contain.
- */
+/** Send a change. The result is the new commit, or null if there was nothing to change. Without a message, the commit names the file. */
 export const change = async (path, options) => (await sendChange(path, options)).commit
 
 /** Send a file. If it is not saved in the answer, all users can read the data, but the database does not contain it now. */

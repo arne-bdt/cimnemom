@@ -73,7 +73,7 @@ class ExchangeTest extends GridTestBase {
         return find(send("GET", "/" + dataset + "/version/branches/main", null).body(), "\"commit\":\"([^\"]*)\"");
     }
 
-    // [utest->dsn~model-import~3]
+    // [utest->dsn~model-import~4]
     // [utest->dsn~model-register~3]
     @Test
     void anOldModelDoesNotReplaceNewerChanges() throws Exception {
@@ -249,7 +249,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("EQ")).contains("Supersedes rdf:resource=\"urn:uuid:" + EQ).doesNotContain(id('9'));
     }
 
-    // [utest->dsn~model-import~3]
+    // [utest->dsn~model-import~4]
     @Test
     void theSequenceInAnArchiveIsNotImportant() throws Exception {
         var first = head();
@@ -270,7 +270,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&branch=mixed").body()).contains("v2");
     }
 
-    // [utest->dsn~model-import~3]
+    // [utest->dsn~model-import~4]
     @Test
     void twoAuthoritiesWithTheSameShortNameAreAnError() throws Exception {
         var none = "<md:Model.modelingAuthoritySet>" + NORTH + "</md:Model.modelingAuthoritySet>";
@@ -282,7 +282,7 @@ class ExchangeTest extends GridTestBase {
                 "application/zip"), 409, "model_conflict");
     }
 
-    // [utest->dsn~model-import~3]
+    // [utest->dsn~model-import~4]
     // [utest->dsn~revision-update~2]
     @Test
     void anIncorrectTimeDoesNotEnterTheDataset() throws Exception {

@@ -129,11 +129,11 @@ public class SavingImports implements DisposableBean {
     }
 
     /** Write the import into the database, before the store gets the commit. */
-    public void start(Saving saving, String detail, List<String> models, List<Register.Entry> entries) {
+    public void start(Saving saving, List<String> models, List<Register.Entry> entries) {
         // Other requests must not see an entry of the register before this.
         imports.put(saving.commit(), new Import(saving));
         try {
-            log.start(saving, detail, models, entries);
+            log.start(saving, models, entries);
         } catch (RuntimeException | Error e) {
             cancel(saving);
             throw e;

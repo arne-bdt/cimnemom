@@ -347,7 +347,7 @@ class ImportSequenceTest {
     }
 
     /** Only the links tell the sequence, because all models have the same time, version and time of creation. The third model does not name the first one. */
-    // [utest->dsn~model-import~3]
+    // [utest->dsn~model-import~4]
     @Test
     void theLinksDecideWhichModelIsTheNewest() {
         for (boolean isDifference : new boolean[] {true, false}) {
@@ -378,7 +378,7 @@ class ImportSequenceTest {
     }
 
     /** The sender made the full models with an error: they supersede each other. The version then decides. */
-    // [utest->dsn~model-import~3]
+    // [utest->dsn~model-import~4]
     @Test
     void aCircleOfFullModelsHasAResult() {
         var texts = new ArrayList<String>();

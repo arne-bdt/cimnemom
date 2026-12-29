@@ -37,7 +37,7 @@ class SavingLogTest {
 
     private static Saving start(Logs logs, String dataset, String model) {
         var saving = new Saving(dataset, "main", UUID.randomUUID(), UUID.randomUUID(), "Zo\u00eb", "Number of models: 1.");
-        logs.saving().start(saving, "It does not contain a change.", List.of(model), List.of(entry(model, saving.commit())));
+        logs.saving().start(saving, List.of(model), List.of(entry(model, saving.commit())));
         return saving;
     }
 
@@ -64,8 +64,7 @@ class SavingLogTest {
             assertThat(logs.saving().open()).isEmpty();
             assertThat(logs.register().models("grid", List.of("m1", "m2", "m3"))).containsOnlyKeys("m1");
             assertThat(logs.log().entries("grid", 10)).extracting(ExchangeLog.Entry::result).containsExactly(Result.FAILED, Result.DONE);
-            // The text about the changes stays after the save.
-            assertThat(logs.saving().find("grid", done.commit()).orElseThrow().detail()).isEqualTo("It does not contain a change.");
+            assertThat(logs.saving().find("grid", done.commit()).orElseThrow().detail()).isNull();
             assertThat(logs.saving().find("GRID", lost.commit()).orElseThrow().detail()).isEqualTo("It is lost.");
             assertThat(logs.saving().find("grid", cancelled.commit())).isEmpty();
             assertThat(logs.saving().find("other", done.commit())).isEmpty();
@@ -95,7 +94,7 @@ class SavingLogTest {
             var saved = start(logs, "Three", "m1");
             assertThat(logs.saving().end(saved, null)).isTrue();
             var unsaved = new Saving("Three", "main", UUID.randomUUID(), UUID.randomUUID(), "Ada", "Number of models: 2.");
-            logs.saving().start(unsaved, null, List.of("m2", "m3"), List.of(entry("m2", unsaved.commit()), entry("m3", unsaved.commit())));
+            logs.saving().start(unsaved, List.of("m2", "m3"), List.of(entry("m2", unsaved.commit()), entry("m3", unsaved.commit())));
             var other = UUID.randomUUID();
             logs.saving().add("Three", List.of(entry("m1", other), entry("m2", other), entry("m4", other)));
             var models = logs.register().models("three", List.of("m1", "m2", "m3", "m4"));

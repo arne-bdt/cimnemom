@@ -3,7 +3,7 @@ import { isSending, nextSaving, pause } from './saving.js'
 
 const AGAIN = 5000
 
-// [impl->dsn~ui-import-saving~1]
+// [impl->dsn~ui-import-saving~2]
 /**
  * The files that this window sends, and the state of each one. It stays while the user looks at other pages.
  * A file has the members id, base, branch, name, state, and possibly commit, problem and error.

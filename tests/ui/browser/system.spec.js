@@ -2222,7 +2222,7 @@ test('a user must confirm the notice before the work', async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-// [utest->dsn~ui-import-saving~1]
+// [utest->dsn~ui-import-saving~2]
 test('a user sees if an import is only readable, saved or lost', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, done, area, files } = start(page, `saving-${browserName}`)
   const states = table('Files of the import')
