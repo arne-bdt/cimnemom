@@ -102,6 +102,15 @@ describe('the files of an import', () => {
     await run
     expect(statesOf(imports)).toEqual(['a UNCHANGED', 'b ERROR', 'c SKIPPED', 'd SKIPPED', 'e SKIPPED'])
   })
+  it('show why the server rejects a file if the file before it had no problem, for example after a restart', async () => {
+    const imports = new Imports()
+    const last = vi.fn()
+    const unknown = async () => { throw new ServiceError('The server does not know the import before this one.', 'import_before') }
+    await imports.run('/g', 'main', [['a', async () => ({ commit: null, isSaved: true })], ['b', unknown], ['c', unknown], ['d', last]], 2)
+    expect(statesOf(imports)).toEqual(['a UNCHANGED', 'b ERROR', 'c SKIPPED', 'd SKIPPED'])
+    expect(imports.files[1].error.message).toContain('does not know')
+    expect(last).not.toHaveBeenCalled()
+  })
   it('stop after an error', async () => {
     const imports = new Imports()
     const last = vi.fn()

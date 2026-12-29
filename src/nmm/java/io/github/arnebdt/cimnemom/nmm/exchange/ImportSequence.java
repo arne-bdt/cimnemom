@@ -150,7 +150,7 @@ public final class ImportSequence {
         private void find() {
             var key = new Key(user, dataset, after);
             if (!await(() -> turns.containsKey(key), patience)) {
-                throw failed("The server does not know the import " + after + " that must come before this one.");
+                throw failed("The server does not know the import " + after + " that must come before this one. Possibly, this import did not arrive, or the server restarted.");
             }
             var found = turns.get(key);
             if (!found.branch.equals(branch)) {

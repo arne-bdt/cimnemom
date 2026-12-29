@@ -25,6 +25,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -150,6 +151,9 @@ public class StoreClient {
     /** A branch or a tag. */
     public record Ref(String type, String name, UUID commit, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean loaded) {
     }
+
+    /** The number of commits in one answer. A longer history needs more requests. */
+    private static final int COMMITS = 100;
 
     private final URI address;
     private final RestClient client;
@@ -372,6 +376,23 @@ public class StoreClient {
     /** The newest commit, up to a commit, that changed one of the graphs. */
     public UUID lastChange(String dataset, UUID commit, List<Node> graphs) {
         return get(path(dataset, "/version/history?limit=1&commit=" + commit + graphParameters(graphs)), Commit[].class)[0].id();
+    }
+
+    /**
+     * The commits that changed a graph, from new to old. If a commit has more than one parent, the list continues with the first one.
+     *
+     * @param since the list contains all newer commits, and possibly some older ones
+     */
+    public List<Commit> changesOf(String dataset, UUID commit, Node graph, UUID since) {
+        var result = new ArrayList<Commit>();
+        for (var next = commit; next != null; ) {
+            var page = get(path(dataset, "/version/history?limit=" + COMMITS + "&commit=" + next + graphParameters(List.of(graph))), Commit[].class);
+            result.addAll(List.of(page));
+            // The identifiers of the commits contain their time.
+            next = page.length < COMMITS || page[page.length - 1].id().toString().compareTo(since.toString()) <= 0 ? null
+                    : page[page.length - 1].parents().stream().findFirst().orElse(null);
+        }
+        return result;
     }
 
     /** Test if a commit is in the history of a different commit. */

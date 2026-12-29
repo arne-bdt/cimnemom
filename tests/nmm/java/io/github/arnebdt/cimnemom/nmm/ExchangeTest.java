@@ -250,6 +250,33 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("EQ")).contains(">one<").doesNotContain("old object");
     }
 
+    /** A user changed the data before the merge. Then the last imported model of the branch stays the common start of the two sources. */
+    // [utest->dsn~difference-model-import~10]
+    @Test
+    void theChangesOfASourceStayAfterAMergeWithTheChangesOfAUser() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq").replace("</rdf:RDF>", OLD + "</rdf:RDF>"));
+        createBranch("other", head());
+        var other = version(CimXmlTest.difference(id('8'), EQ, "a", "b"), 2).replaceAll("(?s)<dm:reverseDifferences.*</dm:forwardDifferences>",
+                "<dm:reverseDifferences rdf:parseType=\"Statements\">" + OLD + "</dm:reverseDifferences><dm:forwardDifferences rdf:parseType=\"Statements\"/>");
+        assertThat(load(zip(other), "application/zip", "branch=other").statusCode()).isEqualTo(201);
+        var added = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x> <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'added' } }";
+        assertThat(send("POST", "/" + dataset + "/update", added, "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/" + dataset + "/version/merge", "{\"into\":\"main\",\"from\":\"other\"}", "Content-Type", "application/json").statusCode()).isLessThan(300);
+        var merge = head();
+        // More changes than one answer of the store contains.
+        for (int i = 0; i < 101; i++) {
+            send("POST", "/" + dataset + "/update", added.replace("'added'", "'added " + i + "'"), "Content-Type", "application/sparql-update");
+        }
+        var next = rename('9', EQ, 3, "eq", "two");
+        assertThat(load(zip(next), "application/zip").body()).contains("its changes would disappear", id('8'), "\"start\"");
+
+        // After a user cancelled the merge, there is no other source.
+        var answer = send("POST", "/" + dataset + "/version/revert", "{\"commit\":\"" + merge + "\"}", "Content-Type", "application/json");
+        assertThat(answer.statusCode()).as(answer.body()).isLessThan(300);
+        load(next);
+        assertThat(export("EQ")).contains(">two<", "old object").doesNotContain("added");
+    }
+
     private static String modelOf(String xml) {
         return find(xml, "Model rdf:about=\"([^\"]*)");
     }

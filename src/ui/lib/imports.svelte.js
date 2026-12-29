@@ -49,8 +49,10 @@ export class Imports {
         if (commit && !isSaved) this.#follow(base, branch)
         return true
       } catch (error) {
+        if (error.code === 'import_before') this.#set(id, { state: 'SKIPPED' })
         // The user must correct the first problem. The server can also break the connection of a file after it.
-        const isFirst = error.code !== 'import_before' && (!before || await before.end)
+        // After a restart, the server does not know the file before, which had no problem. Without the text, the user would not find a reason.
+        const isFirst = !before || await before.end
         this.#set(id, isFirst ? { state: 'ERROR', error } : { state: 'SKIPPED' })
         return false
       }

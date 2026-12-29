@@ -1,7 +1,9 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
+import java.net.Socket;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +23,7 @@ import org.springframework.test.context.ContextConfiguration;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Several imports at the same time. The service has only two places and almost no memory for them, thus an incorrect sequence would stop it. */
 // [utest->dsn~import-sequence~1]
@@ -154,6 +158,37 @@ class ParallelImportTest extends GridTestBase {
         assertProblem(third, 409, "import_before");
         assertThat(third.body()).contains("could not save");
         assertThat(select("EQ", "").body()).doesNotContain("west", "south");
+    }
+
+    /** The save can take a long time. An import without a change waits for it, but the imports of other users must continue. */
+    @Test
+    void anImportWithoutAChangeDoesNotStopOthers() throws Exception {
+        HeldStore.hold(dataset);
+        var eq = model(EQ, "CoreEquipment", NORTH, T1, 1, "eq");
+        assertThat(load(zip(eq), "application/zip", "save=background").statusCode()).isEqualTo(202);
+        var again = clients.submit(() -> load(zip(eq), "application/zip", "save=background"));
+        assertThatThrownBy(() -> again.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+        var other = clients.submit(() -> load(zip(model(id('5'), "CoreEquipment", SOUTH, T1, 1, "south")), "application/zip", "save=background"));
+        assertThat(other.get(20, TimeUnit.SECONDS).statusCode()).isEqualTo(202);
+        assertThat(again.isDone()).isFalse();
+        HeldStore.open(dataset);
+        assertThat(again.get().statusCode()).isEqualTo(204);
+    }
+
+    /** The user closes the window while the server reads the file. */
+    @Test
+    void aStoppedRequestGivesAnAnswerToTheNextOne() throws Exception {
+        var first = UUID.randomUUID();
+        var address = request("GET", "/", new byte[0]).uri();
+        Future<HttpResponse<String>> second;
+        try (var socket = new Socket(address.getHost(), address.getPort())) {
+            socket.getOutputStream().write(("POST /" + dataset + "/cimxml?request=" + first + " HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/zip\r\nContent-Length: 100000\r\n\r\nPK")
+                    .getBytes(StandardCharsets.US_ASCII));
+            second = clients.submit(() -> send(UUID.randomUUID(), first, "", model(EQ, "CoreEquipment", NORTH, T1, 1, "eq")));
+            assertThatThrownBy(() -> second.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+        }
+        assertProblem(second.get(), 409, "import_before");
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
     }
 
     @Test

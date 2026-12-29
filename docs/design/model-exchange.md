@@ -111,7 +111,7 @@ A difference model can replace the data of a branch only if it starts from this 
 
 **Changes of users.** The start of the calculation is the content of the earlier version as the service imported it. Thus later changes of a user in this data [do not apply any more](#commits-of-an-import). This is not an error.
 
-**After a merge of two sources**, the data contains the changes of both. The next difference model starts from the data of only one source. With its import, the changes of the other source would disappear. Thus it is also an error. The service finds the import of the other source in the history of the branch. This import is beside the start of the difference model and beside the last import: it is neither before nor after them. The service examines this only if the data changed after the last import. The next full model replaces all data and ends this condition.
+**After a merge of two sources**, the data contains the changes of both. The next difference model starts from the data of only one source. With its import, the changes of the other source would disappear. Thus it is also an error. The service finds the import of the other source in the history of the branch. Neither the last import nor the start of the difference model contains it. If it is newer than the last import, it is the import of a different source only if it came with a merge. Otherwise, a user cancelled it. A merge that a user cancelled also does not count. The service examines this only if the data changed after the last import. The next full model replaces all data and ends this condition.
 
 In a [series](scenarios.md#archive-of-a-scenario), the base of a difference model is other working data, for example the data of an earlier hour. The base and the difference then give the complete content. If the version number is higher than the number of the last imported model, such a model replaces the data as a full model does. With the same number or without a number, the two models can come from two sources. The rules above then apply.
 
@@ -419,7 +419,7 @@ Needs: impl, utest
 
 Status: approved
 
-The service reads several imports at the same time, but only one import of a branch at a time calculates and sends its commit. Without this, all others get the status 412 and calculate again. The first import that waits is the next one. A [change of a user](#changes-with-correct-information) that was too slow two times waits in the same queue. Thus continuous imports cannot stop it. An import into a different branch does not wait, for example the result of a calculation in a temporary branch.
+The service reads several imports at the same time, but only one import of a branch at a time calculates and sends its commit. Without this, all others get the status 412 and calculate again. The first import that waits is the next one. A [change of a user](#changes-with-correct-information) that was too slow two times waits in the same queue. Thus continuous imports cannot stop it. An import without a change leaves the queue before it waits for the save of the branch. An import into a different branch does not wait, for example the result of a calculation in a temporary branch.
 
 With the parameter `request`, a client gives an import a UUID. With the parameter `after`, the next import names the UUID of the import before it. An import without `after` is independent. A UUID belongs to one user and one dataset, and the two imports must use the same branch.
 
@@ -429,7 +429,7 @@ With the parameter `request`, a client gives an import a UUID. With the paramete
 2. It gets a place and reads its files. If the start of a difference model is not known, it waits for the end of the import before it and searches again.
 3. It waits for the end of the import before it, and then for the queue of the branch. The calculation starts from a commit that contains the data of the import before it.
 
-**No deadlock.** Each import with a place only waits for older imports with a place. The oldest one has no import before it that is open, and it never waits for memory. Thus it can always continue. An import does not wait for a different import while it has the queue of the branch.
+**No deadlock.** Each import with a place only waits for older imports with a place. The oldest one has no import before it that is open, and it never waits for memory. Thus it can always continue. An import does not wait for a different import of the sequence while it has the queue of the branch.
 
 **Errors.** Each import gets an answer:
 

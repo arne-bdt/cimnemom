@@ -269,7 +269,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page "Import and export" sends several files at the same time, and tells their [sequence](model-exchange.md#sequence-of-several-imports). Thus the result is the same as for one file after the other. If a file fails, the service rejects the files after it that it already has. The page shows them as "Not imported", and shows only the first problem.
+The page "Import and export" sends several files at the same time, and tells their [sequence](model-exchange.md#sequence-of-several-imports). Thus the result is the same as for one file after the other. If a file fails, the service rejects the files after it that it already has. The page shows them as "Not imported", and shows only the first problem. If the file before it had no problem, the page shows the text of the service, for example after a restart of the service.
 
 The number of the files is the setting `nmm.page-imports`. The page reads it from the member `parallelImports` of `GET /session`. The default is 3, because a browser opens only six connections to a server without HTTP/2. The messages about changes and the states of the saves need two of them. If `nmm.parallel-imports` is smaller, it is the default.
 

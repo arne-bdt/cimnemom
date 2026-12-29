@@ -145,6 +145,11 @@ class ImportSequenceTest {
                 public boolean contains(UUID commit, UUID older) {
                     return store.contains(new Selector(null, commit, null, null), older);
                 }
+
+                @Override
+                public List<Commit> changesOf(Node graph, UUID since) {
+                    return store.history(Selector.DEFAULT, commit -> commit.graphs().contains(graph.getURI()), 100);
+                }
             };
         }
 

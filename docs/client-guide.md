@@ -140,7 +140,7 @@ curl -X POST -H "Content-Type: application/zip" --data-binary @monday.zip "http:
 curl -X POST -H "Content-Type: application/zip" --data-binary @tuesday.zip "http://localhost:8080/grid/cimxml?request=0b0f6f0e-3c1e-4d53-9a51-0c6a8f0b7a02&after=0b0f6f0e-3c1e-4d53-9a51-0c6a8f0b7a01"
 ```
 
-The result is the same as for one archive after the other. If an import fails, the next one gets the status 409 with the code `import_before`. The [design](design/model-exchange.md#sequence-of-several-imports) contains the rules.
+The result is the same as for one archive after the other. If an import fails, the next one gets the status 409 with the code `import_before`. Then send the two files again with new UUIDs. If the service restarts, it forgets the UUIDs. The [design](design/model-exchange.md#sequence-of-several-imports) contains the rules.
 
 ## Get a message after a change
 

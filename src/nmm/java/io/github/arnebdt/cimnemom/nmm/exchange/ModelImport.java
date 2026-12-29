@@ -134,6 +134,10 @@ public class ModelImport {
                     }
                 }
             });
+            if (result.commit() == null) {
+                // The answer tells that the server has the data. This must stay correct. The save can take a long time, thus the import is not in the queue now.
+                imports.requireSaved(result.branch());
+            }
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
             return result;
@@ -220,6 +224,11 @@ public class ModelImport {
             }
 
             @Override
+            public List<Commit> changesOf(Node graph, UUID since) {
+                return store.changesOf(dataset, head, graph, since);
+            }
+
+            @Override
             public Access access() {
                 return access;
             }
@@ -280,8 +289,10 @@ public class ModelImport {
         }
         ModelChanges.Result result;
         if (plan.main().changes().isEmpty() && shapes == null) {
-            // The answer tells that the server has the data. This must stay correct.
-            imports.requireSaved(head);
+            if (older != null) {
+                // The new entries of the register must not refer to a commit that can disappear.
+                imports.requireSaved(head);
+            }
             result = new ModelChanges.Result(head, null);
         } else if (isLater && !plan.main().changes().isEmpty() && plan.beside().isEmpty() && !version.selector().isTemporary()) {
             var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), users.ownerOf(info.author()), ImportText.of(plan.sent(), target.authority(), received.names()));

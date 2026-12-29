@@ -85,6 +85,18 @@ class LaterDataTest extends GridTestBase {
         assertThat(select("EQ", "&scenarioTime=" + T1).body()).contains("eq 3").doesNotContain("my grid 2");
     }
 
+    /** Also if the user deleted all data. */
+    // [utest->dsn~model-import~5]
+    @Test
+    void aDifferenceBringsBackDeletedData() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        var delete = "DELETE WHERE { GRAPH <cgmes:model:EQ> { ?s ?p ?o } }";
+        assertThat(send("POST", "/" + dataset + "/update", delete, "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
+        assertThat(select("EQ", "").body()).doesNotContain("eq");
+        load(difference('7', EQ, T1, "eq", "eq 2"));
+        assertThat(select("EQ", "").body()).contains("eq 2");
+    }
+
     /** A client cancels an import. Its model is in the history, but not in the data. */
     // [utest->dsn~difference-model-import~10]
     @Test

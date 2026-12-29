@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphSeries;
 import io.github.arnebdt.cimnemom.version.GraphTasks;
 import io.github.arnebdt.cimnemom.version.State;
@@ -70,6 +71,9 @@ public final class Importer {
 
         /** Test if the history of a commit contains an older one. */
         boolean contains(UUID commit, UUID older);
+
+        /** The commits of the branch that changed a graph, from new to old. Merged commits are not in the list, but their merges are. */
+        List<Commit> changesOf(Node graph, UUID since);
 
         /** What the user can do in the branch. */
         default Access access() {
@@ -538,8 +542,9 @@ public final class Importer {
         if (!bases.containsKey(id)) {
             return;
         }
-        var present = current == null ? Set.<String>of() : importedInto(current, newestKnownBase(id));
-        var others = Stream.concat(group.stream().map(other -> other.model.model().toString()).filter(bases::containsKey), present.stream()).distinct().filter(other -> !other.equals(id) && !other.equals(bases.get(id))).toList();
+        var present = current == null ? Set.<String>of() : importedInto(current, id);
+        var others = Stream.concat(group.stream().map(other -> other.model.model().toString()).filter(bases::containsKey), present.stream()).distinct()
+                .filter(other -> !other.equals(id) && !other.equals(bases.get(id))).toList();
         // Usually, a difference model changes the present version. Then the service does not read the history.
         if (others.isEmpty()) {
             return;
@@ -568,23 +573,54 @@ public final class Importer {
      * The imported models in the working data: the last one, and the models from other sources that somebody merged with it. An import replaces the changes
      * of users, but not the changes of a different source.
      *
-     * @param base the start of the new difference model, or null
+     * @param id the new difference model
      */
-    private Set<String> importedInto(WorkingData current, Register.Entry base) {
+    private Set<String> importedInto(WorkingData current, String id) {
         var result = new LinkedHashSet<String>();
         if (current.imported() == null) {
             return result;
         }
         result.add(current.imported());
+        var last = register.model(current.imported());
         // Without a change after the last import, there was no merge. This is the usual case.
-        if (current.isChanged()) {
-            var sides = Stream.of(Optional.ofNullable(register.model(current.imported())), Optional.ofNullable(base)).flatMap(Optional::stream).map(Register.Entry::revision).distinct().toList();
-            // An import that one of the sides replaced, or that somebody cancelled later, is before or after it. A merged one is beside it.
-            reader.exchanged(current.part().model()).stream().filter(entry -> entry.type() == ExchangeLog.Type.IMPORT && reader.contains(entry.revision()))
-                    .filter(entry -> sides.stream().noneMatch(side -> reader.contains(side, entry.revision()) || reader.contains(entry.revision(), side)))
-                    .forEach(entry -> result.add(entry.model()));
+        if (!current.isChanged() || last == null) {
+            return result;
+        }
+        var graph = current.part().model();
+        var exchanged = reader.exchanged(graph);
+        // One request to the register is quicker than one for each version.
+        register.models(exchanged.stream().map(Register.Entry::model).toList());
+        var before = previousVersions(id);
+        var candidates = exchanged.stream().filter(entry -> entry.type() == ExchangeLog.Type.IMPORT && !before.contains(entry.model())
+                && !entry.model().equals(current.imported()) && reader.contains(entry.revision())).toList();
+        var base = newestKnownBase(id);
+        List<Commit> commits = null;
+        for (var entry : candidates) {
+            var revision = entry.revision();
+            // The last import and the start of the new model contain it, or replaced it.
+            if (reader.contains(last.revision(), revision) || base != null && reader.contains(base.revision(), revision)) {
+                continue;
+            }
+            // Usually, the merged import is beside the last one. If it came after it, only the merge tells that nobody cancelled it.
+            if (reader.contains(revision, last.revision())) {
+                commits = commits != null ? commits : reader.changesOf(graph, last.revision());
+                if (!isMerged(revision, commits)) {
+                    continue;
+                }
+            }
+            result.add(entry.model());
         }
         return result;
+    }
+
+    /** Test if a commit came into the branch with a merge that nobody cancelled. */
+    private boolean isMerged(UUID revision, List<Commit> commits) {
+        if (commits.stream().anyMatch(commit -> commit.id().equals(revision))) {
+            return false;
+        }
+        // The list is from new to old, and the oldest commit with this import is the merge.
+        return commits.stream().filter(commit -> commit.parents().size() > 1 && reader.contains(commit.id(), revision)).reduce((newer, older) -> older)
+                .filter(merge -> commits.stream().noneMatch(commit -> merge.id().equals(commit.reverts()))).isPresent();
     }
 
     private String versionOf(String id) {
