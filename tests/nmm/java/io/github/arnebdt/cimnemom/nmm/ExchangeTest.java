@@ -390,7 +390,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     // [utest->dsn~context-neighbours~2]
-    // [utest->dsn~context-report~1]
+    // [utest->dsn~context-report~2]
     @Test
     void theReportContainsTheMissingModelsOfAllData() throws Exception {
         loadNorth();

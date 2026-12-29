@@ -3,7 +3,7 @@
   import { internalOf, may, mayChange, whoChanges } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { timeChoices } from '../lib/calculations.js'
-  import { describeFile, exportPath, FORMATS, importPath, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
+  import { describeFile, describeImport, exportPath, FORMATS, importPath, receiversOf, save, startsOf, typeOf, viewPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { Steps } from '../lib/steps.svelte.js'
   import { openContext } from '../lib/view.js'
@@ -33,13 +33,12 @@
   const isLoaded = $derived(!data.refs.some((ref) => ref.loaded === false && ref.type === 'branch' && ref.name === branch && isBranch))
   const parameters = $derived(model.contextParameters(selection))
 
-  const isFinished = (commit) => commit ? `Commit ${commit.id.slice(-8)}: ${commit.message}` : 'There was nothing to change.'
   const sendFile = (path, file) => change(path, { body: file, type: typeOf(file.name), author, message })
   /** A difference that starts from an earlier version. The server does not import it, but the user can combine it with the newer data. */
   let older = $state.raw(null)
   const send = (files, path) => [...files].map((file) => [file.name, async () => {
     try {
-      return isFinished(await sendFile(path, file))
+      return describeImport(await sendFile(path, file))
     } catch (error) {
       if (error.start) older = { file, start: error.start, dataset: data.dataset, branch, kind }
       throw error

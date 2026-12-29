@@ -220,13 +220,15 @@ Covers:
 Needs: impl, utest
 
 ### Report
-`dsn~context-report~1`
+`dsn~context-report~2`
 
 Status: approved
 
 The report contains three lists: the selected data, the data that was left out, and the missing models. Each entry has the data, its commit, its exchanged model and the reason. An entry is marked as `edited` if the data changed after its last exchange. A link is marked as `outdated` if the context contains a different commit of the linked data. An entry is marked as `outdated` if this applies to one of its direct or indirect links. If the same content has more than one exchanged model, the report shows the model whose dependencies agree with the context.
 
-A query can read the same facts from the graph `cgmes:context`. The names of its properties are in the namespace of the [working data](#working-data).
+A link can hide newer data. For example, an ER refers to an EQ, and an EQ for a later time arrives without a new ER. The context then contains the older EQ, because somebody made the ER for it. The entry for the newer EQ is in the list of the data that was left out. It has the member `newer` with the value `true`. The reason names the data with the link, and tells the user to import a version of it that refers to the newer data.
+
+A query can read the same facts from the graph `cgmes:context`, but not the member `newer`. The names of its properties are in the namespace of the [working data](#working-data).
 
 Covers:
 - `req~context-report~1`

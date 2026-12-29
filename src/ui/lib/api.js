@@ -64,7 +64,10 @@ export async function queryTable(base, parameters, sparql, signal) {
   return readTable(await response.text())
 }
 
-/** Send a change. The result is the new commit, or null if there was nothing to change. Without a message, the commit names the file. */
+/**
+ * Send a change. The result is the new commit, or null if there was nothing to change. Without a message, the commit names the file.
+ * After an import, the member "changesLeftOut" tells which changes of the branch the new data does not contain.
+ */
 export async function change(path, { method = 'POST', body, type, author, message, expected } = {}) {
   const headers = {}
   if (type) headers['Content-Type'] = type
@@ -74,7 +77,9 @@ export async function change(path, { method = 'POST', body, type, author, messag
   if (expected) headers['If-Match'] = `"${expected}"`
   const response = await send(path, { method, body, headers })
   const answer = await response.text()
-  return answer ? JSON.parse(answer) : null
+  const changesLeftOut = response.headers.get('Cimnemom-Changes-Left-Out')
+  if (!answer) return null
+  return changesLeftOut ? { ...JSON.parse(answer), changesLeftOut } : JSON.parse(answer)
 }
 
 const MAX_TEXT = 16 * 1024 * 1024

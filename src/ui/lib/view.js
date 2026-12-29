@@ -112,5 +112,11 @@ export async function readAvailable({ classes, graphs, ask }, contracts) {
   const found = classes.size && graphs.length ? readFound(await ask(foundQuery(classes, graphs, all))) : new Set()
   return Object.fromEntries(Object.entries(contracts).map(([key, contract]) => [key, available(contract, known.get(names), found)]))
 }
+// [impl->dsn~ui-context~3]
+/** Name the newer data that the context does not contain, because other data refers to an older version. The text is empty if there is none. */
+export const newerOf = (report) => {
+  const names = [...new Set(report.leftOut.filter(({ newer }) => newer).map(({ profile, mas }) => `${profile} of ${model.showAuthority(mas)}`))]
+  return names.length ? `There is newer data, but other data refers to the older data: ${names.join(', ')}.` : ''
+}
 /** Why a function is not available. If the service left out data of the necessary profile, its reason is a part of the text. */
 export const reasonOf = (item, report) => [explain(item), ...report.leftOut.filter(({ data }) => item.gaps.some(({ type, profiles }) => type === 'data' && profiles.includes(data.split(':')[2]))).slice(0, 1).map(({ reason }) => reason)].join(' ')

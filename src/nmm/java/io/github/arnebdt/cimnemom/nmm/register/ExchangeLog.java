@@ -22,7 +22,7 @@ public interface ExchangeLog {
      * @param id       the number of the exchange. A later exchange has a higher number. It is 0 for a new entry.
      * @param commit   the new commit of an import, or the exported commit, or null if there is none
      * @param models   the identifiers of the models that the server read or wrote
-     * @param detail   the cause of a failure, or null
+     * @param detail   the cause of a failure, or a text about changes that an import left out, or null
      * @param receiver the system or the organization that gets an export, or null
      */
     record Entry(long id, Instant time, Type type, Result result, String author, UUID commit, List<String> models, String detail, String receiver) {

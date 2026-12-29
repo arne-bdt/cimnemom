@@ -133,7 +133,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~context-resolution~4]
-    // [utest->dsn~context-report~1]
+    // [utest->dsn~context-report~2]
     @Test
     void takesTheResultsOnlyIfTheyAgreeWithTheNewestInputs() throws Exception {
         loadNorth();
@@ -241,7 +241,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~context-queries~1]
-    // [utest->dsn~context-report~1]
+    // [utest->dsn~context-report~2]
     @Test
     void anAnswerRefersToTheReport() throws Exception {
         loadNorth();

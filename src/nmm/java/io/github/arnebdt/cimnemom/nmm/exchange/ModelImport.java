@@ -5,8 +5,10 @@ import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
+import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Result;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Type;
@@ -40,6 +42,14 @@ public class ModelImport {
         List<CimDatasetGraph> read(CimXml cimXml) throws IOException;
     }
 
+    /**
+     * The result of an import.
+     *
+     * @param leftOut the text about changes of the branch that the new data does not contain, or null
+     */
+    public record Imported(ModelChanges.Result result, String leftOut) {
+    }
+
     private final Users users;
     private final StoreClient store;
     private final ModelChanges changes;
@@ -47,8 +57,9 @@ public class ModelImport {
     private final Register register;
     private final WorkingDataCache workingData;
     private final Exchanges exchanges;
+    private final Roles roles;
 
-    public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Users users) {
+    public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Roles roles, Users users) {
         this.users = users;
         this.store = store;
         this.changes = changes;
@@ -56,6 +67,7 @@ public class ModelImport {
         this.register = register;
         this.workingData = workingData;
         this.exchanges = exchanges;
+        this.roles = roles;
     }
 
     /**
@@ -64,7 +76,7 @@ public class ModelImport {
      * @param shapes  the graph with the shapes that the new data must not violate, or null for no validation
      * @param disable the IRIs of the shapes that the store must ignore, or null
      */
-    public ModelChanges.Result load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable) throws IOException {
+    public Imported load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable) throws IOException {
         return exchanges.record(dataset, Type.IMPORT, version.info().author(), record -> {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
@@ -75,10 +87,12 @@ public class ModelImport {
             var cimXml = schemas.of(known);
             var models = files.read(cimXml);
             models.forEach(model -> record.models.add(CimXml.model(model).toString()));
-            var result = ModelChanges.repeat(dataset, version.expected() != null, () -> commit(dataset, version, schemasKey, cimXml, models, target, shapes, disable));
+            var imported = ModelChanges.repeat(dataset, version.expected() != null, () -> commit(dataset, version, schemasKey, cimXml, models, target, shapes, disable));
+            var result = imported.result();
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
-            return result;
+            record.detail = imported.leftOut();
+            return imported;
         });
     }
 
@@ -110,6 +124,16 @@ public class ModelImport {
             }
 
             @Override
+            public TimeSlots slots() {
+                return workingData.slots(dataset, head);
+            }
+
+            @Override
+            public boolean isResult(WorkingData data) {
+                return roles.isResult(dataset, head, data);
+            }
+
+            @Override
             public Access access() {
                 return access;
             }
@@ -132,8 +156,8 @@ public class ModelImport {
         }
     }
 
-    private ModelChanges.Result commit(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, List<CimDatasetGraph> models,
-                                       Part.Target target, String shapes, List<String> disable) {
+    private Imported commit(String dataset, Version version, SchemaCache.Key schemasKey, CimXml cimXml, List<CimDatasetGraph> models,
+                            Part.Target target, String shapes, List<String> disable) {
         var start = version.start(store, dataset);
         var head = start.commit();
         if (!schemas.key(start).equals(schemasKey)) {
@@ -164,6 +188,6 @@ public class ModelImport {
         var result = plan.main().changes().isEmpty() && shapes == null ? new ModelChanges.Result(head, null)
                 : changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
         register.add(dataset, plan.entries());
-        return result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result;
+        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, plan.leftOut());
     }
 }

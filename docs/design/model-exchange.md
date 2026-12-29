@@ -127,6 +127,37 @@ Covers:
 
 Needs: impl, utest
 
+### Changes That Newer Data Does Not Contain
+`dsn~changes-left-out~1`
+
+Status: approved
+
+A difference model often starts from the data of a different time, for example of the hour before. If a user changed the data of that time, the new data does not contain the change. The import accepts such a model, because this is the usual form of a delivery. Also, a change is not always correct for the next hour. A full model can also be without the change. The service tells the user which data contains the change and which new data does not.
+
+It examines each new model that goes to the branch. It compares the model only with data of the same authority, profile and purpose. There are two types of changed data:
+
+- **The data that applied at the time of the new data until the import.** Each profile has its own [time resolution](scenarios.md#time-slots). Thus a change of an EQ for all times is in this group. A change of an hourly SSH is in it only for a new model of the same hour. Without a time resolution, data that [describes the grid](projects.md#rules-for-the-future-grids) applies until newer data exists. The text tells the user to make the change again, if it is still correct.
+- **The data from which the difference models start.** If it did not apply at the time of the new data, the text tells that the change belongs to a different time.
+
+If the import replaces the changed data itself, the text tells that only the history contains the change. A difference model that changes data of the same time is an [error](#import-of-a-difference-model).
+
+The service cannot know if a full model contains the change, because its sender does not name it. Thus the text tells that this is possible. The next hour of an hourly profile has no text after a full model.
+
+There is no text in these cases:
+
+- The new model starts from an exchanged model that contains the change, directly or through others.
+- The data is a result of a calculation, and it did not replace an exchanged model. A person did not make it.
+- The new data comes from a calculation. It names the working data that it used.
+
+Changed data with the same text is one group. Thus the text stays short, also if the import contains a complete week. The member `detail` in the [exchange log](#exchange-log) contains it. The response header `Cimnemom-Changes-Left-Out` contains its first 4000 characters or less. The names are only from data that the user can read. The class `ChangesLeftOut` contains the rule for all types of imports.
+
+A merge does not make this text. It can also bring data of a later time into a branch with changes of an earlier time.
+
+Covers:
+- `req~difference-keeps-changes~1`
+
+Needs: impl, utest
+
 ### Commits of an Import
 `dsn~model-import~2`
 
@@ -136,7 +167,7 @@ An archive can contain more than one version of the same working data. The newes
 
 The service changes the dependencies in the header into links with commits. It writes the commits beside the branch first, then the commit on the branch, and then the register. If it stops before the last step, the received header in the commit contains the necessary data.
 
-If a person changed the working data after the import of its last model, a difference model for this model is an error. Otherwise, the changes of the person would disappear. A full model replaces the changes, and the history keeps them.
+If a person changed the working data after its last import, a difference model for this model and the same time is an error. Otherwise, the changes of the person would disappear. For a different time, the service [tells the user](#changes-that-newer-data-does-not-contain). A full model replaces the changes. The history keeps them, and the service also tells the user.
 
 Covers:
 - `req~late-import~1`

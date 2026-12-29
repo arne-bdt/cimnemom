@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
+import io.github.arnebdt.cimnemom.nmm.exchange.ChangesLeftOut;
 import io.github.arnebdt.cimnemom.nmm.exchange.Differences;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges;
 import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
@@ -49,6 +50,8 @@ class CimXmlController {
 
     /** The number of models that the archive of a scenario does not contain. */
     private static final String LEFT_OUT = "Cimnemom-Left-Out";
+    /** The text about changes of the branch that the new data of an import does not contain. */
+    private static final String CHANGES_LEFT_OUT = "Cimnemom-Changes-Left-Out";
     private static final int MAX_ENTRIES = 1000;
     private static final int MAX_NAME = 200;
     private static final int BYTES_BEFORE_SENDING = 1 << 20;
@@ -89,12 +92,17 @@ class CimXmlController {
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
                                 HttpServletRequest request) throws IOException {
         var version = Version.of(request);
-        return Requests.response(dataset, imports.load(dataset, version, cimXml -> {
+        var imported = imports.load(dataset, version, cimXml -> {
             var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
             var type = request.getContentType();
             return Archives.isArchive(type) ? readArchive(in, cimXml)
                     : MediaType.parseMediaType(type).equalsTypeAndSubtype(MediaType.parseMediaType(CimXml.JELLY)) ? cimXml.readJelly(in) : List.of(cimXml.read(in));
-        }, mas, kind, shapes, disable));
+        }, mas, kind, shapes, disable);
+        var headers = new HttpHeaders();
+        if (imported.leftOut() != null) {
+            headers.set(CHANGES_LEFT_OUT, ChangesLeftOut.shorten(imported.leftOut()));
+        }
+        return Requests.response(dataset, imported.result(), headers);
     }
 
     private List<CimDatasetGraph> readArchive(InputStream in, CimXml cimXml) throws IOException {

@@ -51,7 +51,7 @@ describe('the overview', () => {
   })
 })
 
-// [utest->dsn~ui-context~2]
+// [utest->dsn~ui-context~3]
 describe('the dependency trees', () => {
   const item = (data, ...uses) => ({ data, uses: uses.map((name) => ({ data: name, outdated: name === 'eq' })) })
   const names = (nodes) => nodes.map((node) => node.item.data + (node.repeated ? '*' : '') + (node.children.length ? `(${names(node.children)})` : '')).join()

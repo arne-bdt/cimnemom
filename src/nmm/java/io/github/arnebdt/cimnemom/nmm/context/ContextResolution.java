@@ -46,6 +46,10 @@ final class ContextResolution {
     private record Used(WorkingData data, Map<Node, UUID> exact) {
     }
 
+    /** A link that selects data for a different time. The user of the link is the data that contains it. */
+    private record Displacing(WorkingData user, WorkingData target) {
+    }
+
     /** Where the calculation finds its data. */
     record Sources(StoreClient store, WorkingDataCache cache, Register register, Roles roles) {
     }
@@ -199,7 +203,7 @@ final class ContextResolution {
         }
         for (var data : inputs) {
             if (displaced.containsKey(data)) {
-                leaveOut(data, "A link selects " + displaced.get(data) + ".", false);
+                leaveOut(data, displaced.get(data));
             } else {
                 choose(data, newestInput(data));
             }
@@ -237,24 +241,24 @@ final class ContextResolution {
     /**
      * Find the inputs that the context does not need, because a link of a different input selects data for a different time.
      *
-     * @return the inputs and the data that replaces them
+     * @return the inputs and the links that replace them
      */
-    private Map<WorkingData, Node> displaced(List<WorkingData> inputs) {
-        var displaced = Map.<WorkingData, Node>of();
+    private Map<WorkingData, Displacing> displaced(List<WorkingData> inputs) {
+        var displaced = Map.<WorkingData, Displacing>of();
         // Data that is not in the context cannot displace other data. Thus try again after each change.
         for (int i = 0; i <= inputs.size(); i++) {
-            var used = new HashMap<String, Set<Node>>();
+            var used = new HashMap<String, Map<Node, Displacing>>();
             var done = new HashSet<Node>();
             for (var data : inputs) {
                 if (!displaced.containsKey(data)) {
                     collect(data, used, done);
                 }
             }
-            var next = new LinkedHashMap<WorkingData, Node>();
+            var next = new LinkedHashMap<WorkingData, Displacing>();
             for (var data : inputs) {
-                var others = used.getOrDefault(data.part().series(), Set.of());
-                if (!others.isEmpty() && !others.contains(data.part().model())) {
-                    next.put(data, others.iterator().next());
+                var others = used.getOrDefault(data.part().series(), Map.of());
+                if (!others.isEmpty() && !others.containsKey(data.part().model())) {
+                    next.put(data, others.values().iterator().next());
                 }
             }
             if (next.equals(displaced)) {
@@ -266,12 +270,12 @@ final class ContextResolution {
     }
 
     /** Collect the names of all data that some data uses. */
-    private void collect(WorkingData data, Map<String, Set<Node>> used, Set<Node> done) {
+    private void collect(WorkingData data, Map<String, Map<Node, Displacing>> used, Set<Node> done) {
         if (done.add(data.part().model())) {
             for (var link : links(data, this::content)) {
                 var target = newest(link);
                 if (target != null && !isResult(target)) {
-                    used.computeIfAbsent(target.part().series(), series -> new LinkedHashSet<>()).add(target.part().model());
+                    used.computeIfAbsent(target.part().series(), series -> new LinkedHashMap<>()).putIfAbsent(target.part().model(), new Displacing(data, target));
                     collect(target, used, done);
                 }
             }
@@ -621,7 +625,15 @@ final class ContextResolution {
     }
 
     private void leaveOut(WorkingData data, String reason, boolean isResult) {
-        leftOut.put(data.part().model(), new LeftOut(data, reason, isResult, null, null));
+        leftOut.put(data.part().model(), new LeftOut(data, reason, isResult, false, null, null));
+    }
+
+    /** A link tells for which data somebody made its user. Thus the newer data does not replace it, but a person must know that it exists. */
+    private void leaveOut(WorkingData data, Displacing link) {
+        boolean isNewer = data.start() != null && link.target().start() != null && data.start().isAfter(link.target().start());
+        var user = link.user().part().model();
+        leftOut.put(data.part().model(), new LeftOut(data, user + " refers to " + link.target().part().model() + ", thus the context contains that data"
+                + (isNewer ? " and not this newer data. To use the newer data, import a version of " + user + " that refers to it." : "."), false, isNewer, null, null));
     }
 
     // The exchanged models
@@ -636,7 +648,7 @@ final class ContextResolution {
         chosen.values().forEach(item -> current.put(item.data().part().model(), item.data()));
         leftOut.replaceAll((graph, item) -> {
             var model = entry(entries, item.data(), current);
-            return new LeftOut(item.data(), item.reason(), item.isResult(), model, Context.Links.of(dependencies, item.data(), model, current));
+            return new LeftOut(item.data(), item.reason(), item.isResult(), item.isNewer(), model, Context.Links.of(dependencies, item.data(), model, current));
         });
         return chosen.values().stream().map(item -> {
             var model = entry(entries, item.data(), current);

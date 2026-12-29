@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import { change } from '../../src/ui/lib/api.js'
+import { newerOf } from '../../src/ui/lib/view.js'
 import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
-import { exportPath, importPath, loadPath, receiversOf, runSteps, startsOf, typeOf, describeFile, SCENARIO_FORMS, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
+import { describeImport, exportPath, importPath, loadPath, receiversOf, runSteps, startsOf, typeOf, describeFile, SCENARIO_FORMS, scenarioPath, viewPath } from '../../src/ui/lib/files.js'
 import { findTypes } from '../../src/ui/lib/find.js'
 import * as objects from '../../src/ui/lib/objects.js'
 import { changedObjects, readPatch } from '../../src/ui/lib/patch.js'
@@ -194,7 +196,7 @@ describe('the changes of a commit', () => {
   })
 })
 
-// [utest->dsn~ui-files~2]
+// [utest->dsn~ui-files~3]
 describe('the files', () => {
   it('have the addresses of the service', () => {
     expect([typeOf('a.ZIP'), typeOf('a.xml'), typeOf('a.rdf')]).toEqual(['application/zip', 'application/xml', 'application/xml'])
@@ -226,6 +228,30 @@ describe('the files', () => {
     const results = await runSteps([['a', async () => 'done'], ['b', async () => { throw new Error('incorrect') }], ['c', async () => 'done']], () => {})
     expect(results.map(({ text, isDone, detail }) => [text, isDone, detail])).toEqual([['a', true, 'done'], ['b', false, 'incorrect'], ['c', false, 'This step did not start.']])
   })
+})
+
+// [utest->dsn~ui-files~3]
+describe('the result of an import', () => {
+  const commit = { id: '01234567-89ab-7def-8123-456789abcdef', message: 'Import a.xml' }
+  it('is a warning if the new data does not contain changes of the branch', async () => {
+    const steps = await runSteps([['a', async () => describeImport({ ...commit, changesLeftOut: 'The new data …' })], ['b', async () => describeImport(commit)], ['c', async () => describeImport(null)]], () => {})
+    expect(steps).toEqual([{ isDone: true, isWarning: true, text: 'a', detail: 'Commit 89abcdef: Import a.xml. The new data …' },
+      { isDone: true, text: 'b', detail: 'Commit 89abcdef: Import a.xml' }, { isDone: true, text: 'c', detail: 'There was nothing to change.' }])
+  })
+  it('contains the text of the service', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(commit), { status: 201, headers: { 'Cimnemom-Changes-Left-Out': 'x' } }))
+    expect(await change('/a', { body: 'text' })).toEqual({ ...commit, changesLeftOut: 'x' })
+    vi.stubGlobal('fetch', async () => new Response('[1]', { status: 201 }))
+    expect(await change('/a', { body: 'text' })).toEqual([1])
+    vi.unstubAllGlobals()
+  })
+})
+
+// [utest->dsn~context-report~2]
+it('names newer data that a link hides', () => {
+  const item = (profile, newer) => ({ profile, mas: 'http://example.org/north', newer })
+  expect(newerOf({ leftOut: [item('EQ', true), item('EQ', true), item('SV')] })).toBe('There is newer data, but other data refers to the older data: EQ of example.org/north.')
+  expect(newerOf({ leftOut: [item('SV')] })).toBe('')
 })
 
 // [utest->dsn~ui-load-branches~2]

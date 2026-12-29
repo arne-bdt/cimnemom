@@ -174,8 +174,13 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
 
     /** The received header, if the data did not change after the import. */
     public Optional<Graph> receivedHeader() {
-        return imported == null || !info.contains(NodeFactory.createURI(imported), RDF.type.asNode(), Node.ANY) ? Optional.empty()
+        return isChanged() ? Optional.empty()
                 : Optional.of(describe(info, NodeFactory.createURI(imported)));
+    }
+
+    /** Test if the data has no received header, because it changed after its last import or nobody imported it. */
+    public boolean isChanged() {
+        return imported == null || !info.contains(NodeFactory.createURI(imported), RDF.type.asNode(), Node.ANY);
     }
 
     /** A dcat:Dataset is valid for a period. An md:FullModel is valid for one time. */

@@ -3,7 +3,7 @@ import { counted } from './names.js'
 
 /** Functions for the page with the files and the branches. */
 
-// [impl->dsn~ui-files~2]
+// [impl->dsn~ui-files~3]
 export const typeOf = (name) => /\.(zip|cimx)$/i.test(name) ? 'application/zip' : 'application/xml'
 
 export function importPath(base, branch, kind = '') {
@@ -88,7 +88,8 @@ export async function runSteps(steps, report) {
   for (const [text, step] of steps) {
     report(text, results)
     try {
-      results.push({ isDone: true, text, detail: await step() })
+      const result = await step()
+      results.push({ isDone: true, text, ...(typeof result === 'object' ? result : { detail: result }) })
     } catch (error) {
       results.push({ isDone: false, text, detail: error.message })
       for (const [skipped] of steps.slice(results.length)) results.push({ isDone: false, text: skipped, detail: 'This step did not start.' })
@@ -97,6 +98,12 @@ export async function runSteps(steps, report) {
   }
   report('', results)
   return results
+}
+
+/** The result of an import. New data does not always contain the changes of the branch, and the user must know it. */
+export const describeImport = (commit) => {
+  const detail = commit ? `Commit ${commit.id.slice(-8)}: ${commit.message}` : 'There was nothing to change.'
+  return commit?.changesLeftOut ? { detail: `${detail}. ${commit.changesLeftOut}`, isWarning: true } : { detail }
 }
 
 /** Let the browser save a text as a file. */

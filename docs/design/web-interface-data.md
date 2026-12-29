@@ -58,7 +58,7 @@ Covers:
 Needs: impl, utest
 
 ### Context Page
-`dsn~ui-context~2`
+`dsn~ui-context~3`
 
 Status: approved
 
@@ -68,6 +68,8 @@ The page reads `/{dataset}/context`. The user selects the authorities and the sc
 - The data that was left out, the reason, and a link that starts from this data.
 - The selected data as a tree. The first level contains the data that no other data uses. The dependencies of data are only at its first location in the tree.
 - The addresses for SPARQL and CIMXML with the same parameters.
+
+The pages with data of a context show a notice if the context is not complete. It has a link to this page. If a link hides [newer data](contexts.md#report), the notice names the profile and the authority of this data.
 
 If the service cannot make the context, the page shows the message of the service and keeps the form.
 
@@ -208,13 +210,13 @@ Covers:
 Needs: impl, utest
 
 ### Page for Import and Export
-`dsn~ui-files~2`
+`dsn~ui-files~3`
 
 Status: approved
 
 The page "Import and export" keeps the address `view=files`. It also contains the [names in other systems](external-names.md) and the last exchanges. The administration of the dataset is on a [different page](#datasets-and-branches).
 
-The page sends one file after the other, and each file or archive becomes one commit. After an error, it does not send the files after it, because they can need the file with the error. The page shows the result for each file.
+The page sends one file after the other, and each file or archive becomes one commit. After an error, it does not send the files after it, because they can need the file with the error. The page shows the result for each file. If the new data [does not contain some changes](model-exchange.md#changes-that-newer-data-does-not-contain) of the branch, the result is a warning with the text of the service. The list of the last exchanges also contains this text.
 
 Without a login, the user enters a name on this page. The browser keeps it and sends it as the author.
 
