@@ -677,6 +677,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1099 | 2026-12-30 | The table of terms marks a word as "Own choice" if the agents found no official source for it in at least one language. The least certain words are the ones for "quality gate", "modelling authority", "bus-branch model", "retained switch" and "connectivity node". **You can change each word.** | Not all terms of CIM have an official translation. | `src/book/terms.json` |
 | R1100 | 2026-12-30 | An agent removed the Belgian word "regelschakelaar" from the book. The French abbreviation "IMAP" for PATL is also not in the table. | No source was found for them. | `src/book/terms.json` |
 | R1101 | 2026-12-30 | The translators found errors in eight English pages, and an agent corrected them. Examples: the number of `FROM` lines, the examples that contain the errors of the book, and the title of a specification of ENTSO-E. | The errors were also in the translations. | `src/book` |
+| R1102 | 2026-12-30 | The table of terms has no links to the pages of single grid operators. The note of such a row tells that one source is a public document of a grid operator. The note is below the words, thus all four languages are visible. | Public documents of the project do not name grid operators. On a usual screen, the French column was not complete. | `dsn~book-terms~1` |
 
 ## Questions
 

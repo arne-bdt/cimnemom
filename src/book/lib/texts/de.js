@@ -175,7 +175,6 @@ export default {
   termTable: {
     filter: 'Begriffe filtern',
     count: '{count} von {all} Begriffen',
-    note: 'Hinweis',
     source: 'Quelle',
     none: 'Kein Begriff enthält diesen Text.',
   },

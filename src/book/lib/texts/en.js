@@ -180,7 +180,6 @@ export default {
   termTable: {
     filter: 'Filter the terms',
     count: '{count} of {all} terms',
-    note: 'Note',
     source: 'Source',
     none: 'No term contains this text.',
   },

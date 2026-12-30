@@ -12,4 +12,4 @@ The names of classes and properties are the same everywhere: a `cim:Breaker` is 
 
 Operators do not all speak alike, not even within one language. Do you use a different word at work? Then tell us with the link at the end of this page.
 
-*Sources: the links in the last column of the table. "Own choice" means that we found no official word in all languages.*
+*Sources: the links below the words of the table. "Own choice" means that we found no official word in all languages.*

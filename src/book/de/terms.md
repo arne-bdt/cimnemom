@@ -1,5 +1,5 @@
 ---
-original: "bfd22d3b7268"
+original: "95450190f98c"
 ---
 
 # Begriffe in vier Sprachen
@@ -16,4 +16,4 @@ Die Namen von Klassen und Eigenschaften sind überall gleich: Ein `cim:Breaker` 
 
 Nicht alle Betreiber reden gleich, auch nicht innerhalb einer Sprache. Verwenden Sie bei der Arbeit ein anderes Wort? Dann schreiben Sie es uns über den Link am Anfang dieser Seite.
 
-*Quellen: die Links in der letzten Spalte der Tabelle, die Hinweise dort sind englisch. „Own choice“ heißt: Wir haben nicht in allen Sprachen ein offizielles Wort gefunden.*
+*Quellen: die Links unter den Wörtern der Tabelle, die Hinweise dort sind englisch. „Own choice“ heißt: Wir haben nicht in allen Sprachen ein offizielles Wort gefunden.*

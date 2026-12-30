@@ -1,5 +1,5 @@
 ---
-original: "bfd22d3b7268"
+original: "95450190f98c"
 ---
 
 # Termes en quatre langues
@@ -16,4 +16,4 @@ Les noms des classes et des propriétés sont les mêmes partout : un `cim:Brea
 
 Tous les gestionnaires ne parlent pas de la même façon, même au sein d’une langue. Utilisez-vous un autre mot au travail ? Dites-le-nous avec le lien en haut de cette page.
 
-*Sources : les liens dans la dernière colonne du tableau, dont les remarques sont en anglais. « Own choice » signifie : nous n’avons pas trouvé de mot officiel dans toutes les langues.*
+*Sources : les liens sous les mots du tableau, avec des remarques en anglais. « Own choice » signifie : nous n’avons pas trouvé de mot officiel dans toutes les langues.*

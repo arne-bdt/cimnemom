@@ -1,5 +1,5 @@
 ---
-original: "bfd22d3b7268"
+original: "95450190f98c"
 ---
 
 # Begrippen in vier talen
@@ -16,4 +16,4 @@ De namen van klassen en eigenschappen zijn overal hetzelfde: een `cim:Breaker` i
 
 Niet alle netbeheerders praten hetzelfde, ook niet binnen één taal. Gebruik je op je werk een ander woord? Laat het ons dan weten via de link bovenaan deze pagina.
 
-*Bronnen: de links in de laatste kolom van de tabel, de toelichting daar is in het Engels. "Own choice" betekent: we vonden niet in alle talen een officieel woord.*
+*Bronnen: de links onder de woorden in de tabel, de toelichting daar is in het Engels. "Own choice" betekent: we vonden niet in alle talen een officieel woord.*

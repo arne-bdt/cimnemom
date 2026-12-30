@@ -4,5 +4,11 @@
 .remark { margin-bottom: 16px; font-size: 13px; color: var(--vp-c-text-2); }
 .term-table .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 16px 0; font-size: 14px; color: var(--vp-c-text-2); }
 .term-table input { width: min(100%, 320px); padding: 6px 12px; border: 1px solid var(--vp-c-border); border-radius: 6px; }
-.term-table td { padding: 8px 12px; }
-.term-table td:last-child { min-width: 260px; font-size: 13px; line-height: 1.5; }
+/* Four equal columns. The note of a term is below its words. */
+.term-table table { display: table; table-layout: fixed; width: 100%; }
+.term-table :is(th, td) { padding: 8px 12px; overflow-wrap: break-word; hyphens: auto; }
+.term-table tbody tr { background: none; }
+.term-table tr:has(+ .note) td { border-bottom: 0; }
+.term-table .note { border-top: 0; }
+.term-table .note td { padding-top: 6px; font-size: 13px; line-height: 1.5; color: var(--vp-c-text-2); }
+@media (max-width: 640px) { .term-table :is(th, td) { padding: 8px 6px; font-size: 13px; } }

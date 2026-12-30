@@ -175,7 +175,6 @@ export default {
   termTable: {
     filter: 'Begrippen filteren',
     count: '{count} van {all} begrippen',
-    note: 'Toelichting',
     source: 'Bron',
     none: 'Geen enkel begrip bevat deze tekst.',
   },
