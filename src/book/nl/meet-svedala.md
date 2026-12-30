@@ -1,5 +1,5 @@
 ---
-original: "fa58fd413297"
+original: "160a1f8c70c0"
 ---
 
 # Maak kennis met Svedala
@@ -28,7 +28,7 @@ Reken je het na, dan klopt het niet helemaal. Er ontbreekt ongeveer 208 MW. Waar
 
 <cim-example src="svedala-losses.rq"></cim-example>
 
-Die megawatts verwarmen de lucht rond de lijnen en transformatoren. Daarmee is bijna alles verklaard, en heb je meteen je eerste plausibiliteitscontrole van een netmodel gedaan.
+Die megawatts verwarmen de lucht rond de lijnen en transformatoren. Dat noemen we **netverliezen**. Daarmee is bijna alles verklaard, en heb je meteen je eerste plausibiliteitscontrole van een netmodel gedaan.
 
 ## Maak kennis met je thuisstation {#meet-your-home-substation}
 

@@ -1,5 +1,5 @@
 ---
-original: "fa58fd413297"
+original: "160a1f8c70c0"
 ---
 
 # Découvrir Svedala
@@ -28,7 +28,7 @@ Le compte n’y est pas. Il manque environ 208 MW. Où sont-ils passés ?
 
 <cim-example src="svedala-losses.rq"></cim-example>
 
-Ils ont chauffé l’air autour des lignes et des transformateurs. Cette fois, le compte y est presque, et vous venez de faire votre premier contrôle de vraisemblance d’un modèle de réseau.
+Ils ont chauffé l’air autour des lignes et des transformateurs. C’est ce qu’on appelle les **pertes** du réseau. Cette fois, le compte y est presque, et vous venez de faire votre premier contrôle de vraisemblance d’un modèle de réseau.
 
 ## Voici votre poste d’attache {#meet-your-home-substation}
 

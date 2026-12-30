@@ -1,5 +1,5 @@
 ---
-original: "fa58fd413297"
+original: "160a1f8c70c0"
 ---
 
 # Das ist Svedala
@@ -28,7 +28,7 @@ Das geht nicht auf. Es fehlen etwa 208 MW. Wo sind sie geblieben?
 
 <cim-example src="svedala-losses.rq"></cim-example>
 
-Mit dieser Leistung heizen Leitungen und Transformatoren die Luft um sich herum. Damit ist fast alles erklärt, und ganz nebenbei haben Sie Ihre erste Plausibilitätsprüfung an einem Netzmodell gemacht.
+Mit dieser Leistung heizen Leitungen und Transformatoren die Luft um sich herum. Das nennt man **Netzverluste**. Damit ist fast alles erklärt, und ganz nebenbei haben Sie Ihre erste Plausibilitätsprüfung an einem Netzmodell gemacht.
 
 ## Ihr Heimat-Umspannwerk {#meet-your-home-substation}
 

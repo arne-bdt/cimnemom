@@ -24,7 +24,7 @@ This does not add up. About 208 MW are missing. Where are they?
 
 <cim-example src="svedala-losses.rq"></cim-example>
 
-These megawatts heat the air around lines and transformers. Almost everything is accounted for, and you have just done your first plausibility check of a grid model.
+These megawatts heat the air around lines and transformers. Engineers call them **grid losses**. Almost everything is accounted for, and you have just done your first plausibility check of a grid model.
 
 ## Meet your home substation
 
