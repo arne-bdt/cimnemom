@@ -682,6 +682,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1131 | 2026-12-30 | The project owner decided two German words of the book: "Modellverantwortlicher" for the modelling authority, and "Retained Switch" stays in English. The German name of the role "Model manager" is thus "Modellverwalter". | These are the natural words for grid engineers. | `src/book/terms.json` |
 | R1140 | 2026-12-30 | The project owner decided a new order of the next work and added block J. Help from an AI model comes last, and the export of the results of a security analysis directly before it. | Master data without times must exist before a study is made from deliveries. The use cases of ENTSO-E then test the final structure. | [Present order](studies/next-steps.md#present-order) |
 | R1141 | 2026-12-30 | An agent compared our projects with the profile PowerSystemProject. They have the same meaning, but the profile has a date for each state and no responsible person. We keep our storage and plan an import and an export. | The profile permits only one necessary project for each project, and we permit several. | [Block J](studies/next-steps.md#j-use-cases-of-entso-e-languages-projects-add-ins-and-ai) |
+| R1142 | 2026-12-30 | The project owner agreed to three steps against differences between our queries and the profiles: SD1, SD2 and SD3. | The service examines only the queries of users today. A trial with the queries of the book found no unknown CIM name. | [Block D](studies/next-steps.md#d-new-versions-of-profiles) |
 
 ## Questions
 

@@ -46,14 +46,14 @@ The project owner decided this order on 2026-12-30. If a table below shows a dif
 | Place | Work | Steps |
 |---|---|---|
 | 1 | Basic workflow for studies with two small modules | Part of WF1 and WF4 |
-| 2 | Move objects and substations | F1a, F1c |
+| 2 | Move objects and substations. At the same time, the names test after the quicker test suite | F1a, F1c, SD1 |
 | 3 | Archive: get deliveries automatically and delete old files | D2 |
 | 4 | Master data without times | TY1, TY2, TY3 |
 | 5 | Converter in the import and export, prepared deliveries, studies from deliveries | C2, D8, D3 |
 | 6 | Test use cases of ReliCapGrid | UC1, UC2 |
 | 7 | Languages of the web interface, and projects as bars | UL1, PJ1 |
 | 8 | The other steps of the blocks A to H, first the notebooks | NB1 and more |
-| 9 | Add-ins | AD1 |
+| 9 | Add-ins | AD1, SD2 |
 | 10 | Results of a security analysis as an export | SR1 |
 | 11 | Help from an AI model | AI1, AI2 |
 
@@ -115,7 +115,10 @@ The project owner decided this order on 2026-12-30. If a table below shows a dif
 | Step | Content | Size | Needs | Benefit for the user |
 |---|---|:-:|---|---|
 | MI1 | [Compare two versions](schema-migration.md#compare-two-versions) and show the effect on the data | M | – | Know the work before a new version arrives |
+| SD1 | A test compares all supplied queries, rules and names in our code with the profiles. `cimvocabcheck` does this for SPARQL and SHACL. A list contains the permitted exceptions with their reasons | M | – | A new version of a profile shows immediately which parts of cimnemom need a change |
 | MI2 | Migration package with the two rule sets and correction steps | L | MI1 | Migrate a dataset with one commit, after a preview |
+| SD2 | Each module and the web interface declare the names that they need. After an import of profiles, the administrator sees which functions do not operate with them | M | SD1, AD1 | Know the effect of new profiles on the functions |
+| SD3 | The same comparison for the stored queries, workflows and rule sets of the users | M | MI1 | Know which own contents need a change |
 | MI3 | Activation, run at load, readable old data, correction branch | L | MI2 | Only the new versions apply, and errors have a way out |
 | MI4 | Branches and projects | M | MI3 | Projects continue without false conflicts |
 
