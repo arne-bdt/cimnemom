@@ -1,14 +1,14 @@
 ---
-original: "27b4687be303"
+original: "997bf999db7d"
 ---
 
 # Was heißt hier „gültig“?
 
 „Die Datei ist gültig.“ Ein beruhigender Satz, bis jemand fragt: gültig wonach?
 
-Denken Sie an einen Brief. Rechtschreibung und Grammatik können stimmen, die Aussage kann sinnvoll sein, und trotzdem kann alles gelogen sein. Bei Netzmodellen ist es genauso. Wir steigen die Leiter Stufe für Stufe hinauf.
+Denken Sie an einen Brief. Rechtschreibung und Grammatik können stimmen, die Aussage kann sinnvoll sein, und trotzdem kann alles gelogen sein. Bei Netzmodellen ist es genauso. Arbeiten wir uns Stufe für Stufe nach oben.
 
-Svedala ist für diese Seite zu gut gemacht. Deshalb haben wir Hammarvattnet genommen und beschädigt. **Die Fehler in Hammarvattnet sind von uns** und gehören nicht zu den Daten von ENTSO-E.
+Svedala ist für diese Seite zu gut gemacht. Deshalb haben wir uns Hammarvattnet vorgenommen und es beschädigt. **Die Fehler in Hammarvattnet stammen von uns** und gehören nicht zu den Daten von ENTSO-E.
 
 ## Stufe 1: Sind die Werte da? {#step-1-are-the-values-there}
 
@@ -16,7 +16,7 @@ Ist jeder Pflichtwert vorhanden? Steht eine Zahl, wo eine Zahl stehen muss? ENTS
 
 <cim-example src="required-values.ttl"></cim-example>
 
-Ein Leistungsschalter hat keine Normalstellung. Bei einem anderen steht „closed“ (geschlossen), wo das Profil wahr oder falsch verlangt. Ein Mensch versteht das. Ein Programm nicht, und genau dafür gibt es einen Standard.
+Ein Leistungsschalter hat keine Normalstellung. Bei einem anderen steht „closed“ (geschlossen), wo das Profil „true“ oder „false“ verlangt. Ein Mensch versteht das. Ein Programm nicht, und genau dafür gibt es einen Standard.
 
 ## Stufe 2: Passen die Teile zusammen? {#step-2-do-the-pieces-fit}
 
@@ -24,7 +24,7 @@ Nun geht es um Verbindungen. Hat ein Leistungsschalter zwei Seiten? Führt jedes
 
 <cim-example src="connections.ttl"></cim-example>
 
-Beim zweiten Befund ist Vorsicht nötig. Der Knoten fehlt in *diesen* Daten. Steht er im Boundary-Modell, ist alles in Ordnung, und wir haben nur zu wenig geprüft. Sobald ein Verweis über Profile hinweggeht, muss man zuerst entscheiden, welche Graphen zur Prüfung gehören.
+Beim zweiten Befund ist Vorsicht nötig. Der Knoten fehlt in *diesen* Daten. Steht er im Boundary-Modell, ist alles in Ordnung, und wir haben nur zu wenige Daten in die Prüfung einbezogen. Sobald ein Verweis in ein anderes Profil führt, muss man zuerst entscheiden, welche Graphen zur Prüfung gehören.
 
 ## Auch die Grenze braucht eine Prüfung {#the-border-needs-a-check-too}
 
@@ -42,28 +42,28 @@ Das Modell ist vollständig und verbunden. Ist es auch plausibel?
 
 <cim-example src="plausible-values.ttl"></cim-example>
 
-Die Regel stammt aus dem Vokabular von CGMES: Seite 1 eines Transformators hat die höchste Spannung. Wir haben die beiden Spannungen unseres Transformators vertauscht, also findet die Regel ihn.
+Die Regel stammt aus dem Vokabular von CGMES: Seite 1 eines Transformators hat die höchste Spannung. Wir haben die beiden Spannungen unseres Transformators vertauscht, also schlägt die Regel an.
 
-Diese Regel sieht anders aus als die anderen. Die einfachen Wörter von SHACL betrachten immer nur einen Wert, und hier vergleichen wir die Werte von zwei Objekten. Deshalb enthält die Regel eine SPARQL-Abfrage. Man liest sie so:
+Diese Regel sieht anders aus als die anderen. Mit dem einfachen Wortschatz von SHACL prüft man immer nur einen Wert, aber hier vergleichen wir die Werte von zwei Objekten. Deshalb enthält die Regel eine SPARQL-Abfrage. Man liest sie so:
 
 - `sh:sparql` sagt: Die Regel ist eine Abfrage. Der Text der Abfrage folgt nach `sh:select`.
-- `$this` ist das Objekt, das die Regel gerade prüft. `sh:targetClass` liefert sie alle, eines nach dem anderen.
-- **Jede Zeile des Ergebnisses ist ein Fehler.** Die Abfrage beschreibt also den falschen Fall und nicht den richtigen. Keine Zeile heißt, dass alles gut ist.
+- `$this` ist das Objekt, das die Regel gerade prüft. `sh:targetClass` liefert alle diese Objekte, eines nach dem anderen.
+- **Jede Zeile des Ergebnisses ist ein Fehler.** Die Abfrage beschreibt also den falschen Fall und nicht den richtigen. Keine Zeile heißt: alles in Ordnung.
 - Die Abfrage ist ein eigener Text, deshalb hat sie eigene Zeilen mit `PREFIX`. Veröffentlichte Regeln verwenden dafür oft `sh:prefixes`. Viele liefern auch `?value`, und der Bericht zeigt dann diesen Wert.
 
 Nun eine eigene Regel, für das echte Svedala. Die Reaktanz einer Freileitung liegt normalerweise deutlich unter 1 Ohm pro Kilometer. Sind die [zehn Meter der Leitung CL13](./dictionary#values-and-their-units) sinnvoll?
 
 <cim-example src="line-length.ttl"></cim-example>
 
-Sind sie nicht, und CL13 ist nicht allein: 90 von 97 Leitungen fallen durch. Alle Leitungen innerhalb von Svedala haben eine Länge von 0,01 km. Nur die sieben Leitungen zu den Nachbarn haben eine echte. Die 0,01 muss ein Platzhalter sein. Die Lastflussberechnung braucht die Länge nicht, deshalb hat es niemand bemerkt, oder es war niemandem wichtig. Aber ein Programm, das aus diesem Wert die Kosten einer Leitung berechnet, hat ein Problem.
+Sind sie nicht, und CL13 ist nicht allein: 90 von 97 Leitungen fallen durch. Alle Leitungen innerhalb von Svedala sind angeblich 0,01 km lang. Eine echte Länge haben nur die sieben Leitungen zu den Nachbarn. Die 0,01 muss ein Platzhalter sein. Die Lastflussberechnung braucht die Länge nicht, deshalb hat es niemand bemerkt, oder es war niemandem wichtig. Aber ein Programm, das aus diesem Wert die Kosten einer Leitung berechnet, hat ein Problem.
 
-Die Regel ist nur eine Warnung. SHACL kennt drei Schweregrade: `sh:Violation` (Verletzung), `sh:Warning` (Warnung) und `sh:Info` (Hinweis). Die erste Spalte der Tabelle zeigt den Schweregrad. Nutzen Sie die Abstufung. Wenn alles ein Fehler ist, liest niemand mehr mit.
+Die Regel ist nur eine Warnung. SHACL kennt drei Schweregrade: `sh:Violation` (Verletzung), `sh:Warning` (Warnung) und `sh:Info` (Hinweis). Die erste Spalte der Tabelle zeigt den Schweregrad. Nutzen Sie diese Abstufung. Wenn alles ein Fehler ist, sieht bald niemand mehr hin.
 
-## Stufe 4: Lässt es sich berechnen? {#step-4-does-it-calculate}
+## Stufe 4: Lässt sich das berechnen? {#step-4-does-it-calculate}
 
 Ein Modell kann jede Shape bestehen, und die Lastflussberechnung findet trotzdem keine Lösung. Oder sie findet eine mit 40 kV in einem 135-kV-Netz. Keine Shape ersetzt die Berechnung.
 
-ENTSO-E ordnet alle diese Fragen für den Prozess des gemeinsamen Netzmodells in acht Ebenen. Die Regeln in diesem Dokument gelten für CGMES 2.4, aber die Reihenfolge ist für jede Version sinnvoll:
+Für den Aufbau des gemeinsamen Netzmodells hat ENTSO-E alle diese Fragen in acht Ebenen geordnet. Die Regeln im zugehörigen Dokument gelten für CGMES 2.4, aber die Reihenfolge ist für jede Version sinnvoll:
 
 | Ebene | Frage |
 |---|---|
@@ -76,15 +76,15 @@ ENTSO-E ordnet alle diese Fragen für den Prozess des gemeinsamen Netzmodells in
 | 7 | Sind sich die Nachbarn einig? |
 | 8 | Konvergiert die Lastflussberechnung, und ist das Ergebnis plausibel? |
 
-Die Reihenfolge spart Zeit. Niemand braucht eine Lastflussberechnung für eine Datei, die keinen Header hat.
+Die Reihenfolge spart Zeit. Niemand braucht eine Lastflussberechnung für eine Datei ohne Header.
 
 ## Die Regel, die nichts sieht {#the-rule-that-sees-nothing}
 
-Diese Shape fragt jeden `cim:Switch` nach seiner Normalstellung. Wir wissen, dass ein Leistungsschalter keine hat. Führen Sie sie aus:
+Diese Shape fragt jeden `cim:Switch` nach seiner Normalstellung. Wir wissen, dass ein Leistungsschalter keine hat. Findet die Shape ihn?
 
 <cim-example src="switch-shape.ttl"></cim-example>
 
-Keine Befunde, und das ist falsch. Diese Falle kennen Sie von den [Klassen](./classes): Nichts in den Daten sagt, dass ein Leistungsschalter ein Schalter ist. Nach dem SHACL-Standard gilt eine Shape auch für alle Unterklassen, aber nur, wenn der Klassenbaum in den geprüften Daten steht.
+Keine Befunde, und das stimmt nicht. Diese Falle kennen Sie von den [Klassen](./classes): Nichts in den Daten sagt, dass ein Leistungsschalter ein Schalter ist. Nach dem SHACL-Standard gilt eine Shape auch für alle Unterklassen, aber nur, wenn der Klassenbaum in den geprüften Daten steht.
 
 ::: tip Zum Ausprobieren
 Ergänzen Sie ` cgmes:schema:EQ` in der Liste der Graphen. Jetzt kennt die Regel den Baum, und sie findet den Leistungsschalter.
@@ -92,33 +92,33 @@ Ergänzen Sie ` cgmes:schema:EQ` in der Liste der Graphen. Jetzt kennt die Regel
 
 Nicht alle Werkzeuge machen das gleich. Die Shapes, die ENTSO-E für CGMES 3.0 veröffentlicht, umgehen die Frage und nennen jede Klasse: `sh:targetClass cim:Breaker, cim:Disconnector, …`. Die Liste ist länger, und sie funktioniert überall. Aber jemand muss dafür sorgen, dass sie vollständig bleibt.
 
-## Wer sagt einem, welche Graphen nötig sind? {#who-tells-you-which-graphs}
+## Woher weiß man, welche Graphen nötig sind? {#who-tells-you-which-graphs}
 
-Dreimal brauchte eine Prüfung nun mehr Daten als zuerst gedacht: den Zustand der Leistungsschalter, die Boundary und den Klassenbaum. Jedes Mal musste es jemand wissen. Ein Programm kann es nicht erraten, und ein fehlender Graph führt oft zu keinem Fehler. Das Profil selbst braucht also ein Etikett, auf dem steht: „Um mich zu verstehen, braucht man auch diese hier.“
+Schon dreimal hat eine Prüfung mehr Daten gebraucht als zuerst gedacht: die Schaltzustände, die Boundary und den Klassenbaum. Jedes Mal musste das jemand wissen. Ein Programm kann es nicht erraten, und wenn ein Graph fehlt, gibt es oft nicht einmal eine Fehlermeldung. Das Profil selbst braucht also ein Etikett, auf dem steht: „Wer mich verstehen will, braucht auch diese hier.“
 
-Für solche Etiketten gibt es ein Vokabular. Das W3C hat es 2019 veröffentlicht, und sein Kurzname ist DX-PROF. ENTSO-E liefert schon jetzt für jedes Profil von CGMES 3.0 eine kleine Datei in dieser Form. Sie ist RDF, man kann sie also fragen:
+Für solche Etiketten gibt es ein Vokabular. Das W3C hat es 2019 veröffentlicht, und sein Kurzname ist DX-PROF. ENTSO-E liefert schon jetzt für jedes Profil von CGMES 3.0 eine kleine Datei in dieser Form. Auch das ist RDF, also genügt eine Abfrage:
 
 <cim-example src="profile-needs.rq"></cim-example>
 
-SSH baut auf EQ auf. Die Ergebnisse der Lastflussberechnung bauen auf drei Profilen auf. Die Betriebsmittel stehen für sich allein.
+SSH baut auf EQ auf, die Ergebnisse der Lastflussberechnung sogar auf drei Profilen. Die Betriebsmittel stehen für sich allein.
 
 Dieselbe Datei zählt auch auf, was zu einem Profil gehört, und gibt jedem Teil eine Rolle. `vocabulary` ist das Wörterbuch mit dem Klassenbaum, der uns gerade gefehlt hat. `constraints` und `validation` sind Dateien mit SHACL-Regeln.
 
 <cim-example src="profile-files.rq"></cim-example>
 
-Damit kann ein Programm die Arbeit allein machen. Man sagt „Prüfe dieses SSH“. Es findet die Regeln, sieht, dass es auch EQ braucht, und lädt die beiden Wörterbücher.
+Damit kommt ein Programm allein zurecht. Man sagt nur „Prüfe dieses SSH“, und es findet die Regeln, sieht, dass es auch EQ braucht, und lädt die beiden Wörterbücher.
 
 ::: warning Noch ist nicht alles da
 - **Die Boundary fehlt.** Die Beschreibung von EQ nennt kein anderes Profil. Vor dem verlorenen Knoten aus Stufe 2 warnt also niemand.
 - **Auch die Profile der Network Codes haben Beschreibungen**, zum Beispiel für Ausfälle und Entlastungsmaßnahmen. Aber Stand Dezember 2026 sagt keine davon, welche anderen Profile sie braucht. Ein Ausfall ohne sein Netz ist nur die halbe Geschichte.
-- **Ein Etikett handelt von Profilen, nicht von Dateien.** Es sagt „EQ“. Es sagt nicht, wessen EQ oder für welche Stunde. Dafür braucht man weiterhin den [Modell-Header](./model-header).
+- **Auf dem Etikett stehen Profile, keine Dateien.** Es sagt „EQ“, aber nicht, wessen EQ und für welche Stunde. Dafür braucht man weiterhin den [Modell-Header](./model-header).
 :::
 
-Das ist die Richtung für die Zukunft. Die ENTSO-E-Spezifikation für Metadaten erwartet, dass der Header eines Datasets die Beschreibung seines Profils nennt. Der Empfänger kennt dann alle Regeln, die gelten, ohne eine Liste in einer E-Mail. Bis jede Beschreibung vollständig ist, bleibt sie ein guter Anfang, und die Frage bleibt nötig: Sind hier alle Daten?
+Trotzdem stimmt die Richtung. Die ENTSO-E-Spezifikation für Metadaten erwartet, dass der Header eines Datasets die Beschreibung seines Profils nennt. Der Empfänger weiß dann, welche Regeln gelten, ohne dass ihm jemand eine Liste per E-Mail schickt. Solange die Beschreibungen Lücken haben, sind sie ein guter Anfang, mehr nicht. Fragen Sie also weiterhin: Sind wirklich alle Daten da?
 
 ## Was keine Regel finden kann {#what-no-rule-can-find}
 
-Sagt der Zustand, dass ein Leistungsschalter geschlossen ist, und der Leistungsschalter draußen ist offen, dann ist das Modell auf allen acht Ebenen gültig. Es ist nur falsch. Gültig heißt „hält diese Regeln ein“. Es heißt nie „wahr“.
+Im Modell ist ein Leistungsschalter geschlossen, draußen in der Anlage ist er offen. Trotzdem ist das Modell auf allen acht Ebenen gültig. Es ist nur falsch. Gültig heißt „hält diese Regeln ein“. Es heißt nie „wahr“.
 
 Und wenn eine Prüfung keine Probleme meldet, bleibt noch eine Frage: Hat sie überhaupt etwas geprüft?
 

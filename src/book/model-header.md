@@ -32,7 +32,7 @@ Change `"/StateVariables-EU/3.0"` to `"/Topology-EU/3.0"`. The list gets one row
 
 ## Two strangers in the list
 
-Two rows have no description, only an identifier. Is something missing? The equipment model needs them, so let us look for them in all graphs:
+Two rows have no description, only an identifier. Is something missing? The equipment model needs these two models, so let us look for them in all graphs:
 
 <cim-example src="who-is-missing.rq"></cim-example>
 

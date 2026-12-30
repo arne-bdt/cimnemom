@@ -1,6 +1,6 @@
 # Semantic Guide for CIM/CGMES
 
-A power grid model is a graph: breakers sit in voltage levels, voltage levels belong to substations, and lines connect them.
+A power grid model is a graph: breakers sit in voltage levels, voltage levels belong to substations, and lines connect the substations.
 This guide explains the language that grid operators use for such models, and it shows you how to ask the graph questions.
 
 You do not need to install anything, and you do not need to know anything about CIM. Each example runs in your browser. Change it, break it, and press **Reset** when you want the first version back.
@@ -21,7 +21,7 @@ Start here: [Why CIM exists](./why-cim).
 
 **I need a query now.** Take one from the [SPARQL cookbook](./cookbook).
 
-**I look for one word, or for one subject.** There is a list of [abbreviations](./abbreviations), and a page about everything that is [not in this book](./not-covered).
+**I am looking for one word or one subject.** There is a list of [abbreviations](./abbreviations), and a page about everything that is [not in this book](./not-covered).
 
 ## About the examples
 

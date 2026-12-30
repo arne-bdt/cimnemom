@@ -1,5 +1,5 @@
 ---
-original: "22d383a379eb"
+original: "7d71259d5389"
 ---
 
 # Objekte, Klassen und Assoziationen
@@ -8,21 +8,21 @@ original: "22d383a379eb"
 
 <cim-example src="hammarvattnet-equipment.rq"></cim-example>
 
-Jede Zeile ist ein **Objekt**: ein Ding mit einer Identität. Die zweite Spalte zeigt seine **Klasse**, also die Art des Dings. Die Klasse entscheidet, was man über das Objekt sagen kann. Ein Leistungsschalter (Breaker) kann offen sein. Eine Sammelschiene (BusbarSection) nicht.
+Jede Zeile steht für ein **Objekt**: ein Ding mit einer eigenen Identität. In der zweiten Spalte steht seine **Klasse**, also die Art des Dings. Von ihr hängt ab, was man über das Objekt sagen kann. Ein Leistungsschalter (Breaker) kann offen sein, eine Sammelschiene (BusbarSection) nicht.
 
-`cim:` vor einer Klasse bedeutet, dass das Wort aus CIM stammt. `cim:ConformLoad` liest sich also als „eine Last im Sinne von CIM“. „Conform“ heißt, dass sie dem Tagesverlauf ihrer Region folgt.
+`cim:` vor einer Klasse bedeutet, dass das Wort aus CIM stammt. `cim:ConformLoad` liest sich also als „eine Last im Sinne von CIM“. „Conform“ heißt hier: Die Last folgt dem Tagesverlauf ihrer Region.
 
 ## Drei Dinge, die man über ein Objekt sagen kann {#three-things-to-say-about-an-object}
 
-- Seine **Klasse**: Das ist ein `cim:Breaker`.
+- Seine **Klasse**: Es ist ein `cim:Breaker`.
 - Seine **Attribute**: einfache Werte, zum Beispiel der Name „FS50-ST3_L1-S“.
 - Seine **Assoziationen**: Verweise auf andere Objekte, zum Beispiel auf die Spannungsebene, in der es liegt.
 
-Die Namen von Attributen und Assoziationen haben zwei Teile mit einem Punkt dazwischen. `cim:Switch.open` ist das Attribut `open` der Klasse `Switch`. `cim:Equipment.EquipmentContainer` ist die Assoziation von einem Betriebsmittel zu seinem Container.
+Die Namen von Attributen und Assoziationen bestehen aus zwei Teilen mit einem Punkt dazwischen. `cim:Switch.open` ist das Attribut `open` der Klasse `Switch`. `cim:Equipment.EquipmentContainer` ist die Assoziation, die von einem Betriebsmittel zu seinem Container führt.
 
-## Boxen in Boxen {#boxes-in-boxes}
+## Kisten in Kisten {#boxes-in-boxes}
 
-Container bringen Ordnung in ein Modell. Die größte Box steht oben:
+Container bringen Ordnung in ein Modell. Sie stecken ineinander wie Kisten, und die größte steht oben:
 
 | Ebene | Klasse | Hier |
 |---|---|---|
@@ -32,15 +32,15 @@ Container bringen Ordnung in ein Modell. Die größte Box steht oben:
 | Spannungsebene | `cim:VoltageLevel` | HAMMARVATT_5_ST3 |
 | Betriebsmittel | `cim:Breaker` und andere | FS50-ST3_L1-S |
 
-Ist die größte Box ein Land? Nicht ganz. Sie steht für das Netz **eines Betreibers**, und jeder Betreiber sendet genau eine. Teilen sich mehrere Betreiber ein Land, hat jeder von ihnen seine eigene Region. Diese Regionen dürfen denselben Namen haben, aber niemals denselben Identifikator.
+Ist die größte Kiste ein Land? Nicht ganz. Sie steht für das Netz **eines Betreibers**, und jeder Betreiber liefert genau eine davon. Teilen sich mehrere Betreiber ein Land, hat jeder seine eigene Region. Diese Regionen dürfen gleich heißen, aber niemals denselben Identifikator haben.
 
-Wie eine Region in Teilregionen zerfällt, entscheidet meistens der Betreiber. Es gibt Ausnahmen: Eine Gleichstromverbindung zu einem anderen Netz bekommt eine eigene Teilregion. Dasselbe gilt für jeden Teil eines Netzes, der nicht synchron mit dem Rest läuft, denn beim Zusammenführen muss man sie auseinanderhalten können.
+In welche Teilregionen er seine Region aufteilt, entscheidet der Betreiber meistens selbst. Es gibt aber Ausnahmen: Eine Gleichstromverbindung zu einem anderen Netz bekommt eine eigene Teilregion, und ebenso jeder Teil eines Netzes, der nicht synchron mit dem Rest läuft. Beim Zusammenführen muss man diese Teile nämlich auseinanderhalten können.
 
-In der Betriebsmitteldatei von Svedala fehlt die oberste Box. Die Teilregionen verweisen nur auf sie. Auf diese Regionen müssen sich alle Betreiber einigen, deshalb stehen sie in einer eigenen Datei mit [gemeinsamen Daten](./boundaries).
+In der Betriebsmitteldatei von Svedala suchen Sie die größte Kiste vergeblich, die Teilregionen verweisen nur auf sie. Auf die Regionen ganz oben müssen sich alle Betreiber einigen, und deshalb stehen sie in einer eigenen Datei mit [gemeinsamen Daten](./boundaries).
 
-Ein zweiter Blick auf das Ergebnis der Abfrage: Etwas aus dem Schaltbild fehlt, nämlich der Transformator. Er verbindet zwei Spannungsebenen und kann deshalb in keiner von beiden liegen. Er liegt direkt im Umspannwerk. Leitungen haben ein ähnliches Problem. Sie verbinden zwei Umspannwerke und bekommen deshalb einen eigenen Container, eine `cim:Line`.
+Sehen Sie sich das Ergebnis der Abfrage noch einmal an. Fehlt da nicht etwas aus dem Schaltbild? Richtig, der Transformator. Er verbindet zwei Spannungsebenen und kann deshalb in keiner von beiden liegen. Er liegt direkt im Umspannwerk. Bei Leitungen ist es ähnlich: Sie verbinden zwei Umspannwerke und bekommen deshalb einen eigenen Container, eine `cim:Line`.
 
-Boxen sagen, wo ein Ding *ist*. Sie sagen nicht, womit es *verbunden* ist. Das ist eine andere Frage, und sie hat eine [eigene Seite](./terminals).
+Die Kisten verraten, wo ein Ding *ist*, aber nicht, womit es *verbunden* ist. Das ist eine andere Frage, und sie bekommt eine [eigene Seite](./terminals).
 
 ## Wie viele Arten von Dingen gibt es? {#how-many-kinds-of-things-are-there}
 
@@ -48,7 +48,7 @@ Boxen sagen, wo ein Ding *ist*. Sie sagen nicht, womit es *verbunden* ist. Das i
 
 38 Klassen reichen für die Betriebsmittel eines ganzen Übertragungsnetzes. CIM kennt viel mehr, aber niemand verwendet alle.
 
-Gewonnen hat nicht der Leistungsschalter und auch nicht die Leitung. Es ist `cim:Terminal` mit 3.536 Objekten. Das muss wichtig sein, und wir haben es noch nicht einmal erwähnt.
+Am häufigsten ist weder der Leistungsschalter noch die Leitung, sondern `cim:Terminal` mit 3.536 Objekten. Das muss etwas Wichtiges sein, und wir haben es noch nicht einmal erwähnt.
 
 ::: tip Zum Ausprobieren
 Ändern Sie in der ersten Abfrage `"HAMMARVATTNET ST3"` in `"STORFORS AT131"`. Wie viele Sammelschienen gibt es dort?

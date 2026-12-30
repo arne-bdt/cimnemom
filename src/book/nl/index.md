@@ -1,31 +1,31 @@
 ---
-original: "495c56d49cc1"
+original: "e90744c110dc"
 ---
 
 # Semantische gids voor CIM/CGMES
 
-Een netmodel is een graaf: vermogensschakelaars zitten in spanningsniveaus, spanningsniveaus horen bij stations, en lijnen verbinden die met elkaar.
-Deze gids legt de taal uit die netbeheerders voor zulke modellen gebruiken, en laat zien hoe je vragen stelt aan die graaf.
+Een netmodel is een graaf: vermogensschakelaars zitten in spanningsniveaus, spanningsniveaus horen bij stations, en lijnen verbinden de stations met elkaar.
+Deze gids legt de taal uit die netbeheerders voor zulke modellen gebruiken, en laat zien hoe je vragen stelt aan zo'n graaf.
 
-Je hoeft niets te installeren, en je hoeft niets van CIM te weten. Elk voorbeeld draait in je browser. Verander het, maak het stuk, en druk op **Herstellen** als je de eerste versie terug wilt.
+Je hoeft niets te installeren en niets van CIM te weten. Alle voorbeelden draaien gewoon in je browser. Sleutel eraan, maak ze stuk, en druk op **Herstellen** als je de eerste versie terug wilt.
 
 Begin hier: [Waarom CIM bestaat](./why-cim).
 
 ## Kies je route {#pick-your-path}
 
-**Dit is allemaal nieuw voor mij.** Lees van boven naar beneden. De pagina's zijn kort, en op de meeste staat een kleine uitdaging.
+**Dit is allemaal nieuw voor mij.** Begin bovenaan en lees gewoon door. De pagina's zijn kort, en op de meeste wacht een kleine opdracht.
 
-**Ik ken elektriciteitsnetten, maar geen RDF.** Lees de inleiding snel door. Neem daarna de tijd voor [Alles is een triple](./what-is-rdf), [Zoek de vermogensschakelaars](./find-the-breakers) en [Tellen en optellen](./count-and-add). Ga verder met [Profielen](./profiles) en lees door tot en met [Resultaten van de loadflow](./power-flow). Identiteit, Klassen en het woordenboek kunnen wachten.
+**Ik ken elektriciteitsnetten, maar geen RDF.** Blader snel door de inleiding. Neem daarna de tijd voor [Alles is een triple](./what-is-rdf), [Zoek de vermogensschakelaars](./find-the-breakers) en [Tellen en optellen](./count-and-add). Ga verder met [Profielen](./profiles) en lees door tot en met [Resultaten van de loadflow](./power-flow). Identiteit, Klassen en het woordenboek bewaar je voor later.
 
-**Ik ken RDF, maar geen elektriciteitsnetten.** De inleiding is voor jou, en vooral [Terminals en knooppunten](./terminals).
+**Ik ken RDF, maar geen elektriciteitsnetten.** De inleiding is voor jou geschreven, en dan vooral [Terminals en knooppunten](./terminals).
 
 **Ik schrijf software voor CIM.** De valkuilen staan in [Identiteit](./identity), [Klassen](./classes), [De modelheader](./model-header) en [Getallen](./numbers).
 
-**Ik ontwerp systemen die modellen uitwisselen.** Kijk bij [De grens tussen twee netten](./boundaries), [Meerdere netten samenvoegen](./assembly), [Stuur alleen de wijzigingen](./differences) en [Wat betekent "geldig"?](./validity)
+**Ik ontwerp systemen die modellen uitwisselen.** Kijk bij [Netgrenzen](./boundaries), [Meerdere netten samenvoegen](./assembly), [Verschilmodellen](./differences) en [Wat betekent "geldig"?](./validity)
 
-**Ik heb nu een query nodig.** Pak er een uit het [SPARQL-kookboek](./cookbook).
+**Ik heb nú een query nodig.** Pak er een uit het [SPARQL-kookboek](./cookbook).
 
-**Ik zoek één woord, of één onderwerp.** Er is een lijst met [afkortingen](./abbreviations), en een pagina over alles wat [niet in dit boek staat](./not-covered).
+**Ik zoek alleen een begrip of een onderwerp.** Er is een lijst met [afkortingen](./abbreviations), en een pagina over alles wat [niet in dit boek staat](./not-covered).
 
 ## Over de voorbeelden {#about-the-examples}
 

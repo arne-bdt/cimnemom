@@ -1,30 +1,30 @@
 ---
-original: "1a58f2499f4f"
+original: "6f4f0c570bde"
 ---
 
 # Waarom CIM bestaat
 
-Het licht blijft branden omdat veel bedrijven dezelfde berekening maken: wat gebeurt er als deze lijn uitvalt? Voor het antwoord heb je een model van het net nodig. Geen tekening, maar data waarmee een computer kan rekenen.
+Het licht blijft branden doordat veel bedrijven steeds hetzelfde uitrekenen: wat gebeurt er als deze lijn uitvalt? Om dat te weten, heb je een model van het net nodig. Geen tekening, maar data waarmee een computer kan rekenen.
 
-Geen enkel bedrijf heeft het hele model. Elektriciteit gaat over de grens zonder het te vragen, dus het net van je buren verandert de vermogensstromen in het jouwe. Iedereen heeft de data van alle anderen nodig.
+Geen enkel bedrijf heeft het hele model. Stroom steekt de grens over zonder te vragen of dat mag, dus het net van je buren heeft invloed op de vermogensstromen in het jouwe. Iedereen heeft de data van alle anderen nodig.
 
-Ze hebben allemaal andere software, en elk pakket heeft zijn eigen bestandsformaat. Met tien programma's heb je tot negentig converters nodig, één voor elk paar en elke richting. Of je spreekt één taal af, en elk programma leert alleen die ene.
+Maar iedereen werkt met andere software, en elk pakket heeft zijn eigen bestandsformaat. Met tien programma's heb je dan tot negentig converters nodig: voor elk paar twee, een voor de heenweg en een voor de terugweg. Of je spreekt één taal af, en dan hoeft elk programma alleen die te leren.
 
 Die taal is het **Common Information Model**, CIM.
 
 ## Wat CIM is {#what-cim-is}
 
-CIM is een woordenboek met een grammatica. Het zegt welke soorten dingen er in een elektriciteitsnet bestaan, bijvoorbeeld vermogensschakelaars, lijnen en generatoren. Het zegt wat je over elk daarvan kunt vertellen, en hoe ze samenhangen.
+CIM is een woordenboek met een grammatica. Het legt vast welke soorten dingen er in een elektriciteitsnet bestaan, bijvoorbeeld vermogensschakelaars, lijnen en generatoren. Ook legt het vast wat je over elk daarvan kunt vertellen, en hoe ze samenhangen.
 
-Het zegt niet welk net je hebt. Dat is jouw model. CIM geeft je er alleen de woorden voor.
+Hoe jouw net eruitziet, staat er niet in. Dat vertelt je model. CIM levert er alleen de woorden voor.
 
-De International Electrotechnical Commission (IEC) onderhoudt CIM. Het model gaat over veel meer dan dit boek: distributienetten, bemetering, assets en elektriciteitsmarkten hebben hun eigen delen.
+De International Electrotechnical Commission (IEC) beheert CIM. Het model omvat veel meer dan dit boek: distributienetten, bemetering, assets en elektriciteitsmarkten hebben hun eigen delen.
 
 ## Wat CGMES is {#what-cgmes-is}
 
-Een woordenboek voor alles is te groot voor één taak. Twee mensen kunnen allebei perfect CIM spreken en elkaar toch niet begrijpen, omdat de een een waarde wegliet die de ander nodig heeft.
+Een woordenboek waar alles in staat, is te groot voor één taak. Twee mensen kunnen allebei vloeiend CIM spreken en elkaar toch niet begrijpen, omdat er bij de één een waarde ontbreekt die de ander nodig heeft.
 
-De **Common Grid Model Exchange Standard**, CGMES, dicht dat gat voor transmissienetten. De standaard kiest de nodige delen van CIM, en zegt welke waarden je moet leveren en hoe je ze in bestanden verpakt. De Europese transmissiesysteembeheerders (TSO's) wisselen er hun modellen mee uit. Hun vereniging, ENTSO-E, publiceert er handleidingen, regels en testmodellen voor.
+De **Common Grid Model Exchange Standard**, CGMES, lost dat op voor transmissienetten. De standaard kiest de delen van CIM die daarvoor nodig zijn, en schrijft voor welke waarden je moet leveren en hoe je ze in bestanden zet. De Europese transmissiesysteembeheerders (TSO's) wisselen er hun modellen mee uit. Hun vereniging, ENTSO-E, publiceert er handleidingen, regels en testmodellen voor.
 
 | Norm | Geeft antwoord op |
 |---|---|
@@ -34,25 +34,25 @@ De **Common Grid Model Exchange Standard**, CGMES, dicht dat gat voor transmissi
 | IEC 61970-552 | Hoe schrijven we een model als XML-bestand (CIMXML)? |
 | IEC 61970-600-1 en 600-2 | Welke delen wisselen we uit, en volgens welke regels? Dit is CGMES. |
 
-Versies doen ertoe. Dit boek gebruikt CGMES 3.0, dat op versie 17 van CIM is gebouwd. Veel echte bestanden gebruiken nog CGMES 2.4.15, dat op CIM 16 is gebouwd. De ideeën zijn hetzelfde, maar sommige namen zijn anders.
+Let wel op de versie. Dit boek gebruikt CGMES 3.0, dat op versie 17 van CIM is gebaseerd. In de praktijk zijn er nog veel bestanden in CGMES 2.4.15, dat op CIM 16 is gebaseerd. De ideeën zijn hetzelfde, maar sommige namen zijn anders.
 
 ## Wie het gebruikt {#who-uses-it}
 
 - **Netbeheerders** beschrijven hun eigen net en geven het model aan anderen.
-- **Regionale coördinatiecentra** voegen de modellen van veel netbeheerders samen en sporen gevaarlijke situaties op voordat die zich voordoen.
-- **Netplanners** vragen hoe het net er over tien jaar uitziet.
-- **Softwareontwikkelaars** lezen en schrijven dit allemaal. Misschien ben je wel dankzij hen hier.
+- **Regionale coördinatiecentra** voegen de modellen van veel netbeheerders samen en sporen gevaarlijke situaties op voordat ze ontstaan.
+- **Netplanners** willen weten hoe het net er over tien jaar uitziet.
+- **Softwareontwikkelaars** lezen en schrijven dit allemaal. Misschien is het wel hun schuld dat je dit boek leest.
 
 ## Waarom er query's in dit boek staan {#why-this-book-has-queries-in-it}
 
-CIM-modellen zijn geschreven in RDF, een algemene taal voor feiten op het web. Dat is goed nieuws: er zijn standaardtools voor RDF, en het maakt die niet uit of de feiten over boeken of over transformatoren gaan.
+CIM-modellen zijn geschreven in RDF, een algemene taal voor feiten op het web. Dat is goed nieuws: voor RDF bestaan er standaardtools, en die maken geen onderscheid tussen feiten over boeken en feiten over transformatoren.
 
 - **SPARQL** stelt vragen: *welke lijnen vertrekken uit dit station?*
 - **SHACL** controleert regels: *heeft elke vermogensschakelaar twee kanten?*
 
 Het grootste deel van dit boek gaat over SPARQL. De regels komen [tegen het einde](./validate-the-breakers), als je weet wat ze moeten controleren.
 
-Je hoeft hier nog niets van te geloven. Laten we naar een net kijken.
+Je hoeft ons niet op ons woord te geloven. Kijk zelf maar: we pakken er een net bij.
 
 *Bronnen: IEC 61970-301, IEC 61970-552 en IEC 61970-600; ENTSO-E CIM-based Network Model Management Implementation Guide, versie 1.0.*
 

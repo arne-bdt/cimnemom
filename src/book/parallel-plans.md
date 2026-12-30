@@ -8,7 +8,7 @@ The cure is to keep the state from Monday. With three versions, you can see who 
 
 <cim-example src="who-changed-what.rq"></cim-example>
 
-Without the old state, you see only that the two files are different. You cannot tell a change by Ada from a change that Ben did *not* make.
+Without the old state, you see only that the two files are different. Did Ada change this value, or was it Ben? You cannot tell.
 
 ## Put the changes together
 

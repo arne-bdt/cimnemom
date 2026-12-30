@@ -4,7 +4,7 @@ original: "53850902bcb4"
 
 # Abkürzungen
 
-Die Abkürzungen dieses Buches und der Dokumente von ENTSO-E, mit der Seite, die sie erklärt.
+Die Abkürzungen aus diesem Buch und den Dokumenten von ENTSO-E, jeweils mit der Seite, auf der sie erklärt werden.
 
 ## Profile {#profiles}
 
@@ -30,9 +30,9 @@ Die Abkürzungen dieses Buches und der Dokumente von ENTSO-E, mit der Seite, die
 | DSO | Distribution system operator (Verteilernetzbetreiber, VNB) | Er betreibt ein regionales oder lokales Netz. |
 | HVDC | High-voltage direct current (Hochspannungs-Gleichstrom-Übertragung, HGÜ) | Eine Leitung für Gleichstrom mit einem Konverter an jedem Ende |
 | IGM | Individual grid model (Einzelnetzmodell) | Das Modell [eines Betreibers](./exchange#from-individual-to-common) |
-| MAS | Modelling authority set | Der Teil eines Modells, für den [eine Partei](./model-header) verantwortlich ist |
-| N-1 | Alle Elemente ohne eines | [Was, wenn eine Leitung ausfällt?](./power-flow#what-if-a-line-fails) |
-| PATL | Permanent admissible transmission loading (dauerhafte Strombelastbarkeit) | Der [Grenzwert](./numbers#is-the-line-overloaded) ohne zeitliches Ende |
+| MAS | Modelling authority set | Der Teil eines Modells, für den [eine Modellierungsstelle](./model-header) verantwortlich ist |
+| N-1 | Alle Elemente bis auf eines | [Was, wenn eine Leitung ausfällt?](./power-flow#what-if-a-line-fails) |
+| PATL | Permanent admissible transmission loading (dauerhafte Strombelastbarkeit) | Der [Grenzwert](./numbers#is-the-line-overloaded), der auf Dauer gilt |
 | RCC | Regional coordination centre (regionales Koordinierungszentrum) | Es führt die Modelle seiner Region zusammen. |
 | TATL | Temporarily admissible transmission loading (temporäre Strombelastbarkeit) | Ein [Grenzwert](./numbers#is-the-line-overloaded) für einige Minuten |
 | TSO | Transmission system operator (Übertragungsnetzbetreiber, ÜNB) | Er betreibt das Übertragungsnetz eines Landes oder eines Teils davon. |
@@ -53,7 +53,7 @@ Die Abkürzungen dieses Buches und der Dokumente von ENTSO-E, mit der Seite, die
 | RDFS | RDF Schema | Die Sprache der [Wörterbücher](./dictionary) |
 | DX-PROF | Profiles Vocabulary des W3C, aus dessen Gruppe für den Austausch von Datasets (DX) | [Was heißt hier „gültig“?](./validity#who-tells-you-which-graphs) |
 | SHACL | Shapes Constraint Language | [Regeln für Daten](./validate-the-breakers) |
-| SPARQL | SPARQL Protocol and RDF Query Language | [Fragen an Daten](./find-the-breakers). Der erste Buchstabe steht wirklich für das Wort selbst. |
+| SPARQL | SPARQL Protocol and RDF Query Language | [Fragen an Daten](./find-the-breakers). Das S steht wirklich für „SPARQL“ selbst. |
 | UUID | Universally unique identifier | Die lange Zufallszahl in einer mRID |
 
 Fehlt ein Wort? Vielleicht ist es der Name einer Klasse oder einer Eigenschaft. Dann hilft das [Wörterbuch](./dictionary).

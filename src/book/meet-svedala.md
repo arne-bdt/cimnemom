@@ -24,11 +24,11 @@ This does not add up. About 208 MW are missing. Where are they?
 
 <cim-example src="svedala-losses.rq"></cim-example>
 
-They heat the air around lines and transformers. Almost everything is accounted for, and you have just done your first plausibility check of a grid model.
+These megawatts heat the air around lines and transformers. Almost everything is accounted for, and you have just done your first plausibility check of a grid model.
 
 ## Meet your home substation
 
-A grid of 56 substations is too large to know it by heart. One small station is not. At the bottom of the map, at the end of a thin line, is Hammarvattnet:
+Nobody knows a grid of 56 substations by heart. One small station is easier. At the bottom of the map, at the end of a thin line, is Hammarvattnet:
 
 <HammarvattnetDiagram />
 

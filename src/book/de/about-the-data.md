@@ -26,10 +26,10 @@ ENTSO-E hat dieses Buch weder geprüft noch gebilligt.
 
 ## Die Wörterbücher {#the-dictionaries}
 
-Die Daten `schema` enthalten die Vokabulare von CGMES 3.0. Die Daten `profiles` enthalten die [Beschreibungen seiner Profile](./validity#who-tells-you-which-graphs). Beide stammen aus der [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP), Copyright 2025 The Apache Software Foundation, Lizenz [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Geändert haben wir nur das Format.
+Unter dem Namen `schema` stehen in den Beispielen die Vokabulare von CGMES 3.0, unter `profiles` die [Beschreibungen seiner Profile](./validity#who-tells-you-which-graphs). Beide stammen aus der [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP), Copyright 2025 The Apache Software Foundation, Lizenz [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Geändert haben wir nur das Format.
 
 ## Selbst machen {#do-it-yourself}
 
 Ein [Skript](https://github.com/arne-bdt/cimnemom/blob/main/tools/book_data.py) erzeugt alle Dateien aus den Originalen. Die vollständigen Lizenzhinweise stehen in <a href="./data/LICENSE.txt" target="_self">LICENSE.txt</a>.
 
-Man kann auch die originalen CIMXML-Dateien herunterladen und auf [den eigenen Server](./own-data) laden.
+Sie können auch die CIMXML-Dateien des Originals herunterladen und auf [Ihrem eigenen Server](./own-data) verwenden.

@@ -25,7 +25,7 @@ IdentifiedObject
                   └─ DisconnectingCircuitBreaker
 ```
 
-But the data only says that a thing `a cim:Breaker`. Each object states its most specific class and nothing more. You and I add the rest in our heads. SPARQL does not. It matches the triples that are there.
+But the data only says `a cim:Breaker`. Each object states its most specific class and nothing more. You and I add the rest in our heads. SPARQL does not. It matches the triples that are there.
 
 ## The quick way: ask for a property
 

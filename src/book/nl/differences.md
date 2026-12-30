@@ -1,15 +1,15 @@
 ---
-original: "7bf28eb791f5"
+original: "5fbf246afa74"
 ---
 
 # Stuur alleen de wijzigingen
 
-Het coördinatiecentrum Jotunheim heeft de netten samengevoegd. Nu past het de uitwisselingen aan de grenzen aan, en meldt het resultaat aan Svedala. De nieuwe toestand van Svedala heeft 15.891 uitspraken. Van de oude zijn er twintig veranderd. Sturen we alles opnieuw?
+Het coördinatiecentrum Jotunheim heeft de netten samengevoegd. Nu stemt het de uitwisselingen aan de grenzen op elkaar af en meldt het resultaat aan Svedala. De nieuwe toestand van Svedala telt 15.891 triples. Van de oude zijn er maar twintig veranderd. Sturen we dan toch alles opnieuw?
 
-IEC 61970-552 heeft een kleinere envelop: het verschilmodel (difference model). Dat heeft twee lijsten.
+Voor zulke gevallen heeft IEC 61970-552 een kleinere envelop: het verschilmodel (difference model). Daar zitten twee lijsten in:
 
-- `dm:reverseDifferences`: uitspraken die waar waren en dat niet meer zijn. Verwijder ze.
-- `dm:forwardDifferences`: uitspraken die vanaf nu waar zijn. Voeg ze toe.
+- `dm:reverseDifferences`: triples die waar waren en dat nu niet meer zijn. Haal ze weg.
+- `dm:forwardDifferences`: triples die vanaf nu waar zijn. Voeg ze toe.
 
 ```xml
 <dm:DifferenceModel rdf:about="urn:uuid:5be95f39-9369-4e53-b665-f28af861a72e">
@@ -27,54 +27,54 @@ IEC 61970-552 heeft een kleinere envelop: het verschilmodel (difference model). 
 </dm:DifferenceModel>
 ```
 
-Dit is maar een schets, en er ontbreken eigenschappen in de header. RDF kent geen "update": een wijziging is altijd één uitspraak eruit en één uitspraak erin.
+Dit is maar een schets: in de header ontbreken nog een paar eigenschappen. RDF kent geen "update". Om een waarde te veranderen, haal je één triple weg en zet je er een andere voor in de plaats.
 
-De waarde `Statements` voor `rdf:parseType` is een bijzonderheid van CIMXML. Volgens de regels van RDF/XML leest een algemene tool de inhoud als één stuk XML-tekst, en niet als triples. Je hebt een tool nodig die verschilmodellen kent.
+De waarde `Statements` voor `rdf:parseType` is een bijzonderheid van CIMXML. Volgens de regels van RDF/XML leest een algemene tool de inhoud als één stuk XML-tekst, en niet als triples. Je hebt dus een tool nodig die verschilmodellen kent.
 
-## Vind het verschil {#find-the-difference}
+## Zoek de verschillen {#find-the-difference}
 
-In dit voorbeeld stuurt Jotunheim volledige modellen. Dus berekenen we het verschil: alles in de nieuwe toestand wat niet in de oude staat.
+In dit voorbeeld stuurt Jotunheim volledige modellen. Het verschil berekenen we dus zelf: alles wat wel in de nieuwe toestand staat, maar niet in de oude.
 
 <cim-example src="make-difference.rq"></cim-example>
 
-`MINUS` haalt alles weg wat het vindt. Er blijven zestien uitspraken over om toe te voegen. Verwissel de twee grafen, en je krijgt de twintig uitspraken om te verwijderen. We hebben beide lijsten in hun eigen graaf opgeslagen, `cgmes:forward:SSH` en `cgmes:reverse:SSH`. Naast elkaar, met namen erbij, vertellen ze het verhaal:
+`MINUS` haalt alles weg wat al in de oude toestand stond. Er blijven zestien triples over die we moeten toevoegen. Wissel de twee grafen om en je krijgt de twintig triples die weg moeten. We hebben elke lijst in een eigen graaf opgeslagen, `cgmes:forward:SSH` en `cgmes:reverse:SSH`. Zet je ze naast elkaar, met de namen erbij, dan zie je wat er is gebeurd:
 
 <cim-example src="compare-states.rq"></cim-example>
 
-Jotunheim heeft het vermogen op elk grenspunt veranderd. Het heeft twee regelingen ingeschakeld. En het heeft twee grenswaarden geschrapt, `Limit_export` en `Limit_import`. Die hebben een oude waarde en geen nieuwe.
+Jotunheim heeft het vermogen op elk grenspunt veranderd en twee regelingen ingeschakeld. Ook zijn er twee grenswaarden geschrapt, `Limit_export` en `Limit_import`. Die hebben wel een oude waarde, maar geen nieuwe.
 
-## Pas het toe {#apply-it}
+## Verwerk het verschil {#apply-it}
 
-De nieuwe toestand is de oude, zonder de verwijderde uitspraken, plus de toegevoegde. Deze query past het verschil toe en toont de grenspunten:
+De nieuwe toestand is de oude, min de verwijderde triples, plus de toegevoegde. Deze query verwerkt het verschil en toont de grenspunten:
 
 <cim-example src="apply-difference.rq"></cim-example>
 
 ::: tip Probeer het zelf
-Vergeet het verwijderen eens. Haal de hele regel met `FILTER NOT EXISTS` weg. Nu heeft elk grenspunt twee waarden voor `p` tegelijk. RDF vindt dat niet erg. Je loadflow wel. Een [regel](./validity) met `sh:maxCount 1` haalt dat eruit.
+Vergeet het verwijderen eens. Haal de hele regel met `FILTER NOT EXISTS` weg. Nu heeft elk grenspunt twee waarden voor `p` tegelijk. RDF maalt er niet om. Je loadflow wel. Een [regel](./validity) met `sh:maxCount 1` haalt zo'n fout eruit.
 :::
 
-## Controleer voordat je toepast {#check-before-you-apply}
+## Controleer eerst, verwerk daarna {#check-before-you-apply}
 
-Een verschil past maar bij één oud model. Elke uitspraak die het verwijdert, moet er staan, en elke uitspraak die het toevoegt, moet nieuw zijn. Deze query telt de problemen:
+Een verschil past maar bij één oud model. Wat het verwijdert, moet er ook echt staan, en wat het toevoegt, moet nieuw zijn. Deze query telt de problemen:
 
 <cim-example src="check-difference.rq"></cim-example>
 
-Geen rijen, geen problemen. Maar wat als iemand hetzelfde verschil twee keer toepast?
+Geen rijen, geen problemen. Maar wat als iemand hetzelfde verschil twee keer verwerkt?
 
 ::: tip Probeer het zelf
-Vervang `cgmes:model:SSH` in beide filters door `cgmes:model:SSH:Jotunheim`. Dat is de toestand *na* de wijziging. Nu zijn alle 36 uitspraken een probleem.
+Vervang `cgmes:model:SSH` in beide filters door `cgmes:model:SSH:Jotunheim`. Dat is de toestand *na* de wijziging. Nu zijn alle 36 triples een probleem.
 :::
 
-Zonder zijn exacte basis is een verschil niets waard. Dus:
+Een verschil is niets waard zonder precies het model waarvoor het is gemaakt. Daarom:
 
-- Lees `md:Model.Supersedes`, en zorg dat je precies dit model hebt.
+- Lees `md:Model.Supersedes` en zorg dat je precies dat model hebt.
 - Voer de controle hierboven uit.
-- Valideer het *resultaat*. Het verschil alleen is nooit een compleet model.
+- Valideer het *resultaat*. Een verschil op zichzelf is nooit een compleet model.
 
-## Wanneer loont het? {#when-is-it-worth-it}
+## Wanneer is het de moeite waard? {#when-is-it-worth-it}
 
-Verschillen zijn aantrekkelijk voor grote modellen met kleine wijzigingen. Ze maken de ontvanger ook verantwoordelijk voor de geschiedenis: raak er één kwijt, en alles daarna is fout. Een volledig model is groter, maar je kunt er altijd mee beginnen. Vraag je partners wat ze ondersteunen voordat je voor verschillen kiest.
+Verschillen zijn aantrekkelijk voor grote modellen met kleine wijzigingen. Maar de ontvanger moet dan wel zelf de geschiedenis bijhouden: raakt er één verschil zoek, dan klopt alles daarna niet meer. Een volledig model is groter, maar daar kun je altijd mee beginnen. Vraag je partners wat ze ondersteunen voordat je voor verschillen kiest.
 
-*Bronnen: IEC 61970-552; ENTSO-E CGM Building Process Implementation Guide, versie 2.0, over het toepassen van verschilbestanden. De twee lijsten zijn voor dit boek berekend uit de twee gepubliceerde toestanden.*
+*Bronnen: IEC 61970-552; ENTSO-E CGM Building Process Implementation Guide, versie 2.0, over het verwerken van verschilbestanden. De twee lijsten zijn voor dit boek berekend uit de twee gepubliceerde toestanden.*
 
 Volgende: [Twee mensen, één net](./parallel-plans)

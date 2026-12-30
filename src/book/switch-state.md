@@ -18,7 +18,7 @@ Here are the three answers for each switch:
 
 ## Read it like a detective
 
-Four switches are open. Look where they are in the diagram: they are all the ways to the lower busbar, C130. So this busbar is cut off. Nothing is broken. The station can run on one busbar, and the other one is free, perhaps for maintenance.
+Four switches are open. Look where they are in the diagram: together, they block every way to the lower busbar, C130. So this busbar is cut off. Nothing is broken. The station can run on one busbar, and the other one is free, perhaps for maintenance.
 
 The normal position of these four is *closed*. If you only read `normalOpen`, you believe that both busbars are in service.
 
@@ -48,7 +48,7 @@ It is tempting to fill the gap:
 BIND (COALESCE(?assumed, ?normal) AS ?position)
 ```
 
-`COALESCE` takes the first value that exists. The line is short, practical, and it hides the problem. An assumption now looks like a fact. If you must use a default, add a column that says so.
+`COALESCE` takes the first value that exists. The line is short and practical, but it hides the problem. An assumption now looks like a fact. If you must use a default, add a column that says so.
 
 Filters have a trap too. `FILTER (?assumed != true)` does not keep the rows without a value. A comparison with a missing value is neither true nor false. It is an error, and `FILTER` drops the row. To find missing values, ask for them: `FILTER (!BOUND(?assumed))`.
 

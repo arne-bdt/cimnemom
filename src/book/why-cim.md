@@ -4,7 +4,7 @@ The lights stay on because many companies do the same calculation: what happens 
 
 No company has the whole model. Electricity crosses borders without asking, so the grid of your neighbour changes the flows in yours. Everybody needs the data of everybody else.
 
-Each of them has a different software, and each software has its own file format. With ten programs, you need up to ninety converters, one for each pair and direction. Or you agree on one language, and each program learns only that one.
+Each of them uses different software, and each program has its own file format. With ten programs, you need up to ninety converters, one for each pair and direction. Or you agree on one language, and each program learns only that one.
 
 This language is the **Common Information Model**, CIM.
 
@@ -20,7 +20,7 @@ The International Electrotechnical Commission (IEC) maintains CIM. The model cov
 
 A dictionary for everything is too large for one task. Two people can both speak perfect CIM and still not understand each other, because one of them left out a value that the other one needs.
 
-The **Common Grid Model Exchange Standard**, CGMES, closes this gap for transmission grids. It selects the necessary parts of CIM and says which values you must supply, and how you pack them into files. The European transmission system operators use it to exchange their models. Their association, ENTSO-E, publishes guides, rules and test models for it.
+The **Common Grid Model Exchange Standard**, CGMES, solves this problem for transmission grids. It selects the necessary parts of CIM and says which values you must supply, and how you pack them into files. The European transmission system operators use it to exchange their models. Their association, ENTSO-E, publishes guides, rules and test models for it.
 
 | Standard | It answers |
 |---|---|

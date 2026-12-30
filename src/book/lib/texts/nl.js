@@ -9,7 +9,7 @@ export default {
   parts: {
     introduction: 'Inleiding',
     questions: 'Vragen stellen',
-    inside: 'Binnen in een netmodel',
+    inside: 'Een netmodel van binnen',
     exchange: 'Modellen uitwisselen',
     rules: 'De regels controleren',
     reference: 'Naslag',
@@ -60,7 +60,7 @@ export default {
     skipToContentLabel: 'Naar de inhoud',
     notFound: {
       title: 'Pagina niet gevonden',
-      quote: 'Deze verbinding leidt naar geen enkel station. Er zit een fout in het adres, of de pagina is verhuisd.',
+      quote: 'Deze verbinding komt bij geen enkel station uit. Er zit een fout in het adres, of de pagina is verhuisd.',
       linkText: 'Naar de startpagina',
       linkLabel: 'Naar de startpagina',
     },
@@ -74,7 +74,7 @@ export default {
       noResultsText: 'Geen resultaten voor',
       footer: {
         selectText: 'kiezen', selectKeyAriaLabel: 'enter',
-        navigateText: 'bewegen', navigateUpKeyAriaLabel: 'pijl omhoog', navigateDownKeyAriaLabel: 'pijl omlaag',
+        navigateText: 'navigeren', navigateUpKeyAriaLabel: 'pijl omhoog', navigateDownKeyAriaLabel: 'pijl omlaag',
         closeText: 'sluiten', closeKeyAriaLabel: 'escape',
       },
     },
@@ -91,7 +91,7 @@ export default {
   note: {
     remark: 'Klinkt er iets niet goed, of valt je iets anders op?',
     write: 'Laat het ons weten op GitHub',
-    translated: 'Een AI heeft deze pagina uit het Engels vertaald.',
+    translated: 'Deze pagina is met AI uit het Engels vertaald.',
     original: 'Naar het Engelse origineel',
     newer: 'De Engelse pagina is nieuwer dan deze vertaling.',
   },
@@ -115,7 +115,7 @@ export default {
       + 'Een grote dataset kan deze pagina laten vastlopen. Na {seconds} seconden stopt het boek de controle.',
     validate: 'Data ophalen en controleren',
     cancel: 'Annuleren',
-    conforms: 'Geen bevindingen. De data voldoet aan de shapes, of geen enkele shape vond iets om te controleren.',
+    conforms: 'Geen bevindingen. De data voldoet aan de shapes, of de shapes vonden niets om te controleren.',
     noGraph: '0 rijen. De query noemt geen graaf, en de default graph is leeg. Gebruik GRAPH of FROM.',
     moreRows: 'Alleen de eerste {count} rijen worden getoond. Er zijn er meer.',
     moreResults: 'Alleen de eerste {count} bevindingen worden getoond. Er zijn er meer.',
@@ -126,7 +126,7 @@ export default {
   errors: {
     syntax: 'Het voorbeeld bevat een syntaxisfout',
     rejected: 'Het boek kan deze query niet uitvoeren',
-    'time-limit': 'Het voorbeeld heeft te veel tijd nodig',
+    'time-limit': 'Het voorbeeld duurt te lang',
     response: 'Het endpoint meldt een probleem',
     internal: 'Het voorbeeld kan niet worden uitgevoerd',
     connection: 'Het boek kan geen verbinding maken met het endpoint',
@@ -135,7 +135,7 @@ export default {
   connectionCauses: [
     'De server draait niet, of het adres klopt niet.',
     'De server staat geen verzoeken van deze pagina toe. Hij moet CORS-headers sturen.',
-    'De browser vroeg toestemming om verbinding te maken met een lokaal adres, en het antwoord was nee.',
+    'De browser vroeg toestemming om verbinding te maken met een lokaal adres, en die toestemming is geweigerd.',
     'Safari staat vanaf deze pagina geen verbinding met http://localhost toe. Gebruik Chrome, Edge of Firefox.',
   ],
   messages: {
@@ -157,7 +157,7 @@ export default {
     generator: 'Generator',
     load: 'Belasting',
     caption: 'Het station Hammarvattnet. Vierkanten zijn vermogensschakelaars en cirkels zijn scheiders. Gevuld betekent gesloten. '
-      + 'De namen zijn korter dan in de data, daar staat bijvoorbeeld <code>FS50-ST3_L1-S</code>.',
+      + 'De namen zijn ingekort: in de data staat bijvoorbeeld <code>FS50-ST3_L1-S</code>.',
   },
   storfors: {
     label: 'Eenlijnsschema van het 135 kilovolt-niveau van het station Storfors. De lijnen AL7 en AL8 en de generator zijn via gesloten schakelaars '
@@ -170,7 +170,7 @@ export default {
     label: 'Schematische kaart van het net van Svedala. Een 400 kilovolt-net verbindt 19 stations, van Hällan en Aggan in het noorden tot Sydbäck in het zuiden. '
       + 'Zeven lijnen gaan naar de buren Belgovia en Espheim. Storfors in het noorden en Hammarvattnet in het zuiden zijn gemarkeerd.',
     caption: 'Het 400 kV-net van Svedala, en de stations die je gaat bezoeken: Storfors en Hammarvattnet. Dunne lijnen hebben een lagere spanning. '
-      + '<strong>B</strong> en <strong>E</strong> zijn lijnen naar de buren Belgovia en Espheim. De data bevat geen coördinaten, dus de plaatsen op deze kaart zijn een gok.',
+      + '<strong>B</strong> en <strong>E</strong> zijn lijnen naar de buren Belgovia en Espheim. De data bevat geen coördinaten, dus waar alles op deze kaart ligt, is een gok.',
   },
   termTable: {
     filter: 'Begrippen filteren',

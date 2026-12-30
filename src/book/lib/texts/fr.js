@@ -4,7 +4,7 @@ export default {
   site: {
     title: 'Guide sémantique de CIM/CGMES',
     shortTitle: 'Guide CIM/CGMES',
-    description: 'Un guide interactif de CIM et CGMES avec SPARQL et SHACL',
+    description: 'Un guide interactif pour découvrir CIM et CGMES avec SPARQL et SHACL',
   },
   parts: {
     introduction: 'Introduction',
@@ -19,7 +19,7 @@ export default {
     'meet-svedala': 'Découvrir Svedala',
     objects: 'Objets et classes',
     terminals: 'Bornes et nœuds',
-    exchange: 'D’un réseau à l’ensemble',
+    exchange: 'D’un seul réseau au modèle commun',
     'what-is-rdf': 'Tout est un triplet',
     'find-the-breakers': 'Trouver les disjoncteurs',
     'count-and-add': 'Compter et additionner',
@@ -29,14 +29,14 @@ export default {
     profiles: 'Profils',
     'model-header': 'L’en-tête du modèle',
     'switch-state': 'Position des organes de coupure',
-    topology: 'Topologie',
+    topology: 'Topologie : parcourir le réseau',
     numbers: 'Nombres, unités et limites',
     transformers: 'Transformateurs et tension',
     generators: 'Alternateurs et tension',
     'power-flow': 'Résultats du calcul de répartition',
-    boundaries: 'Frontières (boundaries)',
+    boundaries: 'Frontières',
     assembly: 'Assembler plusieurs réseaux',
-    differences: 'Modèles de différence',
+    differences: 'N’envoyer que les modifications',
     'parallel-plans': 'Deux personnes, un réseau',
     'validate-the-breakers': 'Contrôler les disjoncteurs',
     validity: 'Que veut dire « valide » ?',
@@ -89,9 +89,9 @@ export default {
     permalink: 'Lien vers « {title} »',
   },
   note: {
-    remark: 'Une formulation vous semble fausse, ou autre chose vous a frappé ?',
+    remark: 'Une phrase qui sonne faux, une erreur, un passage obscur ?',
     write: 'Dites-le-nous sur GitHub',
-    translated: 'Une IA a traduit cette page de l’anglais.',
+    translated: 'Cette page a été traduite de l’anglais par une IA.',
     original: 'Voir l’original en anglais',
     newer: 'La page en anglais est plus récente que cette traduction.',
   },
@@ -103,20 +103,20 @@ export default {
     useEndpoint: 'Utiliser mon point d’accès',
     useSample: 'Utiliser les données d’exemple',
     address: 'Adresse du point d’accès SPARQL',
-    addressHelp: 'Tous les exemples envoient alors leurs requêtes à cette adresse, et seulement à celle-ci. '
-      + 'Le serveur doit autoriser les requêtes de cette page (CORS). N’entrez ni mot de passe ni jeton.',
+    addressHelp: 'Tous les exemples enverront alors leurs requêtes à cette adresse, et à aucune autre. '
+      + 'Le serveur doit autoriser les requêtes de cette page (CORS). Ne saisissez ni mot de passe ni jeton.',
     use: 'Utiliser',
     sample: 'Données d’exemple : {names}',
     noValue: 'Aucune valeur',
     running: 'En cours…',
     runningFirst: 'En cours… La première exécution charge aussi les données d’exemple.',
     warningTitle: 'Les graphes choisis contiennent {count} triplets',
-    warning: 'Pour les valider, le navigateur doit tous les récupérer. N’utilisez ici que de petits jeux de données. '
+    warning: 'Pour la validation, le navigateur doit tous les récupérer. N’utilisez ici que de petits jeux de données. '
       + 'Un grand jeu de données peut bloquer cette page. Le livre arrête la validation après {seconds} secondes.',
     validate: 'Récupérer les données et valider',
     cancel: 'Annuler',
     conforms: 'Aucun résultat. Les données respectent les shapes, ou aucune shape n’a trouvé de données à contrôler.',
-    noGraph: '0 ligne. La requête ne nomme aucun graphe, et le graphe par défaut est vide. Utilisez GRAPH ou FROM.',
+    noGraph: '0 ligne. La requête n’indique aucun graphe, et le graphe par défaut est vide. Utilisez GRAPH ou FROM.',
     moreRows: 'Seules les {count} premières lignes sont affichées. Il y en a d’autres.',
     moreResults: 'Seuls les {count} premiers résultats sont affichés. Il y en a d’autres.',
     rows: { one: '{count} ligne', other: '{count} lignes' },
@@ -126,29 +126,29 @@ export default {
   errors: {
     syntax: 'L’exemple contient une erreur de syntaxe',
     rejected: 'Le livre ne peut pas exécuter cette requête',
-    'time-limit': 'L’exemple demande trop de temps',
+    'time-limit': 'L’exemple prend trop de temps',
     response: 'Le point d’accès signale un problème',
     internal: 'L’exemple ne peut pas être exécuté',
     connection: 'Le livre ne peut pas se connecter au point d’accès',
   },
   causesTitle: 'Causes possibles :',
   connectionCauses: [
-    'Le serveur ne fonctionne pas, ou l’adresse n’est pas correcte.',
+    'Le serveur n’est pas démarré, ou l’adresse est incorrecte.',
     'Le serveur n’autorise pas les requêtes de cette page. Il doit envoyer des en-têtes CORS.',
-    'Le navigateur a demandé la permission de se connecter à une adresse locale, et la réponse était non.',
-    'Safari n’autorise pas de connexion de cette page vers http://localhost. Utilisez Chrome, Edge ou Firefox.',
+    'Le navigateur a demandé l’autorisation de se connecter à une adresse locale, et elle lui a été refusée.',
+    'Safari ne permet pas à cette page de se connecter à http://localhost. Utilisez Chrome, Edge ou Firefox.',
   ],
   messages: {
-    fullAddress: 'Entrez une adresse complète, par exemple http://localhost:3030/ds/sparql.',
+    fullAddress: 'Saisissez une adresse complète, par exemple http://localhost:3030/ds/sparql.',
     addressStart: 'L’adresse doit commencer par http:// ou https://.',
     addressPassword: 'L’adresse ne doit contenir ni nom d’utilisateur ni mot de passe. Le livre ne les utilise pas.',
     graphName: '« {name} » n’est pas l’IRI complet d’un graphe.',
     noResult: '{endpoint} n’a pas envoyé de résultat SPARQL : {cause}',
     onlyRead: 'Le livre n’exécute que des requêtes de lecture, pas de SPARQL Update.',
-    noService: 'Le livre n’exécute pas SERVICE, car cela peut envoyer des données à une autre adresse.',
-    dataTime: 'Les données d’exemple n’étaient pas chargées après {seconds} secondes.',
-    exampleTime: 'L’exemple n’était pas terminé après {seconds} secondes. Le livre l’a arrêté.',
-    noWorker: 'Le worker n’a pas démarré.',
+    noService: 'Le livre n’exécute pas SERVICE, car cette commande peut envoyer des données à une autre adresse.',
+    dataTime: 'Après {seconds} secondes, les données d’exemple n’étaient toujours pas chargées.',
+    exampleTime: 'Après {seconds} secondes, l’exemple n’était toujours pas terminé. Le livre l’a arrêté.',
+    noWorker: 'Le programme qui exécute les exemples n’a pas démarré. Rechargez la page.',
   },
   hammarvattnet: {
     label: 'Schéma unifilaire du poste Hammarvattnet. Deux lignes, de Nystad et de Mellbro, arrivent au jeu de barres 50 kilovolts. '
@@ -156,7 +156,7 @@ export default {
     lineTo: 'Ligne vers',
     generator: 'Alternateur',
     load: 'Charge',
-    caption: 'Le poste Hammarvattnet. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Plein signifie fermé. '
+    caption: 'Le poste Hammarvattnet. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Un symbole plein est fermé. '
       + 'Les noms sont plus courts que dans les données, où l’on trouve par exemple <code>FS50-ST3_L1-S</code>.',
   },
   storfors: {
@@ -164,13 +164,13 @@ export default {
       + 'par des organes de coupure fermés. Quatre organes de coupure ouverts séparent le jeu de barres C130 du reste.',
     noVoltage: 'hors tension',
     line: 'Ligne {name}',
-    caption: 'Le niveau 135 kV de Storfors. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Plein signifie fermé, vide signifie ouvert.',
+    caption: 'Le niveau 135 kV de Storfors. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Un symbole plein est fermé, un symbole vide est ouvert.',
   },
   svedala: {
     label: 'Carte schématique du réseau de Svedala. Un réseau 400 kilovolts relie 19 postes, de Hällan et Aggan au nord jusqu’à Sydbäck au sud. '
       + 'Sept lignes vont vers les voisins Belgovia et Espheim. Storfors au nord et Hammarvattnet au sud sont mis en évidence.',
-    caption: 'Le réseau 400 kV de Svedala et les postes que vous allez visiter : Storfors et Hammarvattnet. Les traits fins ont une tension plus basse. '
-      + '<strong>B</strong> et <strong>E</strong> sont des lignes vers les voisins Belgovia et Espheim. Les données ne contiennent aucune position, les emplacements sur cette carte sont donc supposés.',
+    caption: 'Le réseau 400 kV de Svedala et les postes que vous allez visiter : Storfors et Hammarvattnet. Les traits fins représentent des lignes à tension plus basse. '
+      + '<strong>B</strong> et <strong>E</strong> sont des lignes vers les voisins Belgovia et Espheim. Les données n’indiquent pas où se trouvent les postes : leur place sur cette carte est donc une supposition.',
   },
   termTable: {
     filter: 'Filtrer les termes',

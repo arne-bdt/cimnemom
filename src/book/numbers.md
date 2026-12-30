@@ -14,7 +14,7 @@ CIMXML writes `<cim:BaseVoltage.nominalVoltage>110</…>`. It does not say that 
 Add `FILTER (?text > 100)` before the last brace. All rows disappear, without an error, because text and number cannot be compared. Change it to `FILTER (xsd:float(?text) > 100)`.
 :::
 
-By the way, some tools and files write `3.8E2` for this number. It is just 380 in formal clothes.
+By the way, some tools and files write 380 as `3.8E2`. It is the same number in formal clothes.
 
 ## The sign is a direction
 
@@ -24,7 +24,7 @@ So you can add the flows of everything that is connected to one bus, and the sum
 
 ## Never ask floats for equality
 
-Floating-point numbers are rounded, and each file is rounded once more when somebody writes it. A sum that must be zero is often `0.0004`. Compare with a tolerance: write `ABS(?sum) < 0.01` and not `?sum = 0`. Decide on the tolerance together with the people who use the result.
+Floating-point numbers are rounded, and they are rounded once more when somebody writes them to a file. A sum that must be zero is often `0.0004`. Compare with a tolerance: write `ABS(?sum) < 0.01` and not `?sum = 0`. Decide on the tolerance together with the people who use the result.
 
 Two tools can also give two different sums, because one of them adds with more digits. For the losses of Svedala, one tool says 207.553062 MW and another one 207.55316 MW. Nobody in a control room notices. If you do need the same digits everywhere, write `SUM(xsd:decimal(STR(?p)))`. It takes each number exactly as it is written and calculates with decimal numbers.
 
@@ -40,7 +40,7 @@ A limit in amperes has no direct partner in the results. SV has power and voltag
 
 <cim-example src="line-limits.rq"></cim-example>
 
-So many overloaded lines! Before you call the control room, look at the numbers. The names begin with `tatl` or `patl`. PATL is the limit that a line can carry permanently, and TATL is a limit for a short time, here 600 seconds. Almost all violations are of a TATL of exactly 500 A.
+So many overloaded lines! Before you call the control room, look at the numbers. The names begin with `tatl` or `patl`. PATL is the current that a line can carry permanently, and TATL is a limit for a short time, here 600 seconds. Almost all violations are of a TATL of exactly 500 A.
 
 ::: tip Try it
 Is that plausible? Take line CL13. Replace everything after `WHERE` with this:

@@ -23,7 +23,7 @@ IEC 61970-552 has a smaller envelope: the difference model. It has two lists.
 </dm:DifferenceModel>
 ```
 
-This is only a sketch, and some properties of the header are missing. RDF has no "update": a change is always one statement out and one statement in.
+This is only a sketch, and some properties of the header are missing. RDF has no "update": to change a value, you take one statement out and put a different one in.
 
 The value `Statements` for `rdf:parseType` is special to CIMXML. By the rules of RDF/XML, a general tool reads the content as one piece of XML text and not as triples. You need a tool that knows difference models.
 
@@ -33,7 +33,7 @@ Jotunheim sends full models in this example. So we calculate the difference: eve
 
 <cim-example src="make-difference.rq"></cim-example>
 
-`MINUS` takes away everything that it finds. Sixteen statements are left to add. Swap the two graphs, and you get the twenty statements to remove. We stored both lists in their own graphs, `cgmes:forward:SSH` and `cgmes:reverse:SSH`. Side by side, with names, they tell the story:
+`MINUS` takes away everything that was already in the old state. Sixteen statements are left to add. Swap the two graphs, and you get the twenty statements to remove. We stored both lists in their own graphs, `cgmes:forward:SSH` and `cgmes:reverse:SSH`. Side by side, with names, they tell the story:
 
 <cim-example src="compare-states.rq"></cim-example>
 
@@ -46,7 +46,7 @@ The new state is the old one, without the removed statements, plus the added one
 <cim-example src="apply-difference.rq"></cim-example>
 
 ::: tip Try it
-Forget to remove. Delete the whole line with `FILTER NOT EXISTS`. Now each border point has two values for `p` at the same time. RDF does not mind. Your power flow does. A [rule](./validity) with `sh:maxCount 1` catches it.
+What happens if you forget to remove the old values? Delete the whole line with `FILTER NOT EXISTS`. Now each border point has two values for `p` at the same time. RDF does not mind. Your power flow does. A [rule](./validity) with `sh:maxCount 1` catches it.
 :::
 
 ## Check before you apply

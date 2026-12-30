@@ -39,7 +39,7 @@ Two things are new here:
 The query groups by `?s`, the substation itself, and also by its name. If two substations had the same name, the name alone would add them together. This is not a theoretical problem, as you see on the [next page](./identity).
 
 ::: tip Try it
-Replace the line with `HAVING` by `FILTER (?p > 100)`, and put it before the last brace instead. Now you get 19 substations. In Stupet, the query adds only the larger one of two loads. The question is different, and no error tells you.
+Remove the line with `HAVING`, and add `FILTER (?p > 100)` before the last brace. Now you get 19 substations. In Stupet, the query adds only the larger one of two loads. The question is different, and no error tells you.
 :::
 
 ## Count the right thing

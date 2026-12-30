@@ -34,7 +34,7 @@ A file must say what it is. Its **header** names the profile, the moment that it
 
 <cim-example src="svedala-headers.rq"></cim-example>
 
-Two dates, and they do not mean the same. The model describes a night in June 2022. The files were written in February 2025. The page about the [model header](./model-header) shows what can go wrong here.
+Two dates, and they do not mean the same thing. The model describes a night in June 2022. The files were written in February 2025. The page about the [model header](./model-header) shows what can go wrong here.
 
 ## From individual to common
 

@@ -1,10 +1,10 @@
 ---
-original: "4babd46918b7"
+original: "5cb89cd83bd0"
 ---
 
 # De schakelaar die niet bestaat
 
-Svedala heeft vermogensschakelaars en scheiders. Allebei zijn het schakelaars. Laten we dus om alle schakelaars vragen:
+Svedala heeft vermogensschakelaars en scheiders. Dat zijn allebei schakelaars. Laten we dus alle schakelaars opvragen:
 
 <cim-example src="switch-exact.rq"></cim-example>
 
@@ -29,17 +29,17 @@ IdentifiedObject
                   └─ DisconnectingCircuitBreaker
 ```
 
-Maar de data zegt alleen dat een ding `a cim:Breaker` is. Elk object noemt zijn meest specifieke klasse, en verder niets. Jij en ik vullen de rest in ons hoofd aan. SPARQL doet dat niet. Het zoekt de triples die er staan.
+Maar de data zegt alleen dat een ding `a cim:Breaker` is. Elk object noemt zijn meest specifieke klasse, en verder niets. Jij en ik denken de rest er vanzelf bij. SPARQL doet dat niet. Het zoekt alleen naar triples die er echt staan.
 
 ## De snelle weg: vraag naar een eigenschap {#the-quick-way-ask-for-a-property}
 
-Voor een eerste antwoord heb je de boom niet nodig. Alles wat een normale stand heeft, is een schakelaar. Vraag dus naar de eigenschap, en laat de klasse open:
+Voor een eerste antwoord heb je de boom niet nodig. Alles wat een normale stand heeft, is een schakelaar. Vraag dus naar de eigenschap en laat de klasse open:
 
 <cim-example src="switch-by-property.rq"></cim-example>
 
-Daar zijn ze: 1.470 schakelaars. Eigenschappen worden geërfd, maar ze houden de naam van de klasse waarin ze zijn gedefinieerd. Een vermogensschakelaar heeft dus `cim:Switch.open` en `cim:Equipment.inService`. Een `cim:Breaker.open` bestaat niet. Schrijf je die toch, dan krijg je een leeg resultaat zonder foutmelding.
+Daar zijn ze: 1.470 schakelaars. Eigenschappen worden geërfd, maar ze houden de naam van de klasse waarin ze zijn gedefinieerd. Een vermogensschakelaar heeft dus `cim:Switch.open` en `cim:Equipment.inService`. Een `cim:Breaker.open` bestaat niet. Schrijf je dat toch, dan krijg je een leeg resultaat zonder foutmelding.
 
-Deze truc werkt alleen als elke schakelaar de waarde ook echt heeft. Een ontbrekende waarde kun je niet vinden met de eigenschap die ontbreekt. Voor een controle heb je de boom nodig.
+Deze truc werkt alleen als elke schakelaar de waarde ook echt heeft. Een waarde die ontbreekt, vind je niet door juist naar die eigenschap te vragen. Voor een controle heb je de boom nodig.
 
 ## Haal de boom erbij {#bring-the-tree}
 
@@ -51,9 +51,9 @@ Combineer nu beide grafen. Het eerste patroon vindt alle soorten schakelaars, en
 
 <cim-example src="switch-subclasses.rq"></cim-example>
 
-Dezelfde getallen. De ster in `rdfs:subClassOf*` betekent "nul of meer stappen". Die nul is belangrijk: zo blijven objecten erin die rechtstreeks een `cim:Switch` zijn.
+Precies dezelfde getallen. De ster in `rdfs:subClassOf*` betekent "nul of meer stappen". Die nul is belangrijk: zo doen ook objecten mee die rechtstreeks een `cim:Switch` zijn.
 
-Sommige servers kunnen deze klim voor je doen. Ze noemen dat inferentie of redeneren (reasoning). Dan werkt ook de eerste query. Zorg dat je weet wat voor server je hebt, want dezelfde query geeft verschillende antwoorden.
+Sommige servers klimmen voor je. Ze noemen dat inferentie of redeneren (reasoning). Dan werkt ook de eerste query. Zorg dat je weet wat voor server je hebt, want dezelfde query geeft verschillende antwoorden.
 
 ::: tip Probeer het zelf
 Vervang `cim:Switch` in de laatste query door `cim:ConductingEquipment`. Hoeveel soorten bedrijfsmiddelen in Svedala kunnen stroom geleiden? Gebruik daarna `cim:Breaker`, en verander de ster in een plusteken (één of meer stappen). Wie verdwijnt er?

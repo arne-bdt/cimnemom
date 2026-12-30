@@ -4,7 +4,7 @@ original: "8cd92b64f690"
 
 # Zoek het op in het woordenboek
 
-Wat betekent `cim:ACLineSegment.bch`? Je kunt op het web zoeken, of je kunt het de data vragen.
+Wat betekent `cim:ACLineSegment.bch`? Je kunt het op het web opzoeken, of het gewoon aan de data vragen.
 
 CGMES publiceert voor elk profiel een vocabulaire. Dat is een woordenboek in RDF: elke klasse en elke eigenschap heeft er een trefwoord met een beschrijving. In dit boek staan de woordenboeken in de grafen `cgmes:schema:EQ`, `cgmes:schema:SSH` enzovoort.
 
@@ -18,11 +18,11 @@ Verander `cim:ACLineSegment` in `cim:Conductor`. Daarvan erft een lijn haar leng
 
 ## Waarden en hun eenheden {#values-and-their-units}
 
-De data zegt dat lijn CL13 `x = 16` heeft. Zestien wat? Het woordenboek kent het type van elke eigenschap, en het type heeft een eenheid. Koppel het model aan zijn woordenboek:
+Volgens de data heeft lijn CL13 `x = 16`. Zestien wat? Het woordenboek kent het type van elke eigenschap, en het type heeft een eenheid. Koppel het model aan zijn woordenboek:
 
 <cim-example src="dictionary-values.rq"></cim-example>
 
-Het voorvoegsel `k` voor de eenheid `m` maakt er kilometers van. Lees de laatste rij twee keer: lijn CL13 is 0,01 km lang. Tien meter, voor een lijn tussen twee stations? Daar [komen we op terug](./validity#step-3-can-this-be-true).
+Het voorvoegsel `k` vóór de eenheid `m` maakt er kilometers van. Lees de laatste rij twee keer: lijn CL13 is 0,01 km lang. Tien meter, voor een lijn tussen twee stations? Daar [komen we op terug](./validity#step-3-can-this-be-true).
 
 ## Hetzelfde woord in twee woordenboeken {#the-same-word-in-two-dictionaries}
 
@@ -30,7 +30,7 @@ Waar kan een model zeggen dat iets open is?
 
 <cim-example src="dictionary-profiles.rq"></cim-example>
 
-In twee profielen, met twee betekenissen. De ene is invoer voor een berekening, en de andere is het resultaat ervan. Uit welk profiel een uitspraak komt, hoort bij haar betekenis.
+In twee profielen, met twee betekenissen. De ene is invoer voor een berekening, en de andere is het resultaat ervan. Wat een triple betekent, hangt dus ook af van het profiel waar hij uit komt.
 
 ::: tip Probeer het zelf
 Verander `"open"@en` in `"p"@en`. Hoeveel verschillende dingen in CGMES hebben een `p`? De `@en` is een taalaanduiding: de tekst is Engels.

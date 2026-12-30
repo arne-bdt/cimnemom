@@ -24,7 +24,7 @@ This surprises people who come from object models. In CIM, the "many" side usual
 
 ## Things and values
 
-An object can be one of two things:
+The object of a triple can be one of two things:
 
 - **An IRI**, such as `uuid:090b0ce5-…`. It is the identifier of a thing. Other triples can say more about it.
 - **A literal**, such as `"HAMMARVATTNET ST3"`. It is a value: text, a number, a date or a boolean. The trail ends there.

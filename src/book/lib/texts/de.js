@@ -9,7 +9,7 @@ export default {
   parts: {
     introduction: 'Einführung',
     questions: 'Fragen stellen',
-    inside: 'Im Inneren eines Netzmodells',
+    inside: 'Das Innenleben eines Netzmodells',
     exchange: 'Modelle austauschen',
     rules: 'Regeln prüfen',
     reference: 'Nachschlagen',
@@ -37,7 +37,7 @@ export default {
     boundaries: 'Netzgrenzen (Boundaries)',
     assembly: 'Mehrere Netze zusammenführen',
     differences: 'Differenzmodelle',
-    'parallel-plans': 'Zwei Personen, ein Netz',
+    'parallel-plans': 'Zwei Leute, ein Netz',
     'validate-the-breakers': 'Leistungsschalter prüfen',
     validity: 'Was heißt hier „gültig“?',
     cookbook: 'SPARQL-Kochbuch',
@@ -74,7 +74,7 @@ export default {
       noResultsText: 'Keine Treffer für',
       footer: {
         selectText: 'auswählen', selectKeyAriaLabel: 'Eingabetaste',
-        navigateText: 'bewegen', navigateUpKeyAriaLabel: 'Pfeil nach oben', navigateDownKeyAriaLabel: 'Pfeil nach unten',
+        navigateText: 'navigieren', navigateUpKeyAriaLabel: 'Pfeil nach oben', navigateDownKeyAriaLabel: 'Pfeil nach unten',
         closeText: 'schließen', closeKeyAriaLabel: 'Escape-Taste',
       },
     },
@@ -89,7 +89,7 @@ export default {
     permalink: 'Link zu „{title}“',
   },
   note: {
-    remark: 'Klingt etwas falsch, oder ist Ihnen etwas anderes aufgefallen?',
+    remark: 'Haben Sie einen Fehler gefunden, oder klingt ein Satz seltsam?',
     write: 'Schreiben Sie es uns auf GitHub',
     translated: 'Eine KI hat diese Seite aus dem Englischen übersetzt.',
     original: 'Zum englischen Original',
@@ -103,19 +103,19 @@ export default {
     useEndpoint: 'Eigenen Endpunkt verwenden',
     useSample: 'Beispieldaten verwenden',
     address: 'Adresse des SPARQL-Endpunkts',
-    addressHelp: 'Alle Beispiele senden ihre Abfragen dann an diese Adresse, und nur an diese. '
+    addressHelp: 'Alle Beispiele senden ihre Abfragen dann an diese Adresse und nirgendwohin sonst. '
       + 'Der Server muss Anfragen von dieser Seite erlauben (CORS). Geben Sie keine Passwörter oder Tokens ein.',
     use: 'Verwenden',
     sample: 'Beispieldaten: {names}',
     noValue: 'Kein Wert',
     running: 'Läuft …',
     runningFirst: 'Läuft … Beim ersten Mal werden auch die Beispieldaten geladen.',
-    warningTitle: 'Die gewählten Graphen haben {count} Triples',
+    warningTitle: 'Die gewählten Graphen enthalten {count} Triples',
     warning: 'Für die Prüfung muss der Browser alle Triples laden. Verwenden Sie hier nur kleine Datenmengen. '
       + 'Eine große Datenmenge kann diese Seite zum Stillstand bringen. Nach {seconds} Sekunden bricht das Buch die Prüfung ab.',
     validate: 'Daten laden und prüfen',
     cancel: 'Abbrechen',
-    conforms: 'Keine Befunde. Die Daten erfüllen die Shapes, oder keine Shape hat etwas zu prüfen gefunden.',
+    conforms: 'Keine Befunde. Entweder erfüllen die Daten alle Shapes, oder es gab für die Shapes nichts zu prüfen.',
     noGraph: '0 Zeilen. Die Abfrage nennt keinen Graphen, und der Standardgraph ist leer. Verwenden Sie GRAPH oder FROM.',
     moreRows: 'Nur die ersten {count} Zeilen werden angezeigt. Es gibt noch mehr.',
     moreResults: 'Nur die ersten {count} Befunde werden angezeigt. Es gibt noch mehr.',
@@ -135,7 +135,7 @@ export default {
   connectionCauses: [
     'Der Server läuft nicht, oder die Adresse ist falsch.',
     'Der Server erlaubt keine Anfragen von dieser Seite. Er muss CORS-Header senden.',
-    'Der Browser hat um Erlaubnis für die Verbindung zu einer lokalen Adresse gebeten, und die Antwort war Nein.',
+    'Der Browser hat gefragt, ob er sich mit einer lokalen Adresse verbinden darf, und das wurde abgelehnt.',
     'Safari erlaubt von dieser Seite aus keine Verbindung zu http://localhost. Verwenden Sie Chrome, Edge oder Firefox.',
   ],
   messages: {
@@ -148,11 +148,11 @@ export default {
     noService: 'Das Buch führt SERVICE nicht aus, weil damit Daten an eine andere Adresse gelangen können.',
     dataTime: 'Die Beispieldaten waren nach {seconds} Sekunden noch nicht geladen.',
     exampleTime: 'Das Beispiel war nach {seconds} Sekunden noch nicht fertig. Das Buch hat es abgebrochen.',
-    noWorker: 'Der Worker ist nicht gestartet.',
+    noWorker: 'Der Worker ließ sich nicht starten.',
   },
   hammarvattnet: {
-    label: 'Einpoliges Schaltbild des Umspannwerks Hammarvattnet. Zwei Leitungen, aus Nystad und Mellbro, enden an der 50-Kilovolt-Sammelschiene. '
-      + 'Ein Transformator verbindet sie mit der 10-Kilovolt-Sammelschiene, an der ein Generator und eine Last angeschlossen sind. Alle Schalter sind geschlossen.',
+    label: 'Einpoliges Schaltbild des Umspannwerks Hammarvattnet. Zwei Leitungen aus Nystad und Mellbro enden an der 50-Kilovolt-Sammelschiene. '
+      + 'Ein Transformator verbindet diese mit der 10-Kilovolt-Sammelschiene, an der ein Generator und eine Last angeschlossen sind. Alle Schalter sind geschlossen.',
     lineTo: 'Leitung nach',
     generator: 'Generator',
     load: 'Last',
@@ -167,9 +167,9 @@ export default {
     caption: 'Die 135-kV-Ebene von Storfors. Quadrate sind Leistungsschalter, Kreise sind Trennschalter. Ausgefüllt heißt geschlossen, leer heißt offen.',
   },
   svedala: {
-    label: 'Schematische Karte des Netzes Svedala. Ein 400-Kilovolt-Netz verbindet 19 Umspannwerke von Hällan und Aggan im Norden bis Sydbäck im Süden. '
+    label: 'Schematische Karte des Netzes von Svedala. Ein 400-Kilovolt-Netz verbindet 19 Umspannwerke von Hällan und Aggan im Norden bis Sydbäck im Süden. '
       + 'Sieben Leitungen führen zu den Nachbarn Belgovia und Espheim. Storfors im Norden und Hammarvattnet im Süden sind hervorgehoben.',
-    caption: 'Das 400-kV-Netz von Svedala und die Umspannwerke, die Sie besuchen werden: Storfors und Hammarvattnet. Dünne Linien haben eine niedrigere Spannung. '
+    caption: 'Das 400-kV-Netz von Svedala und die Umspannwerke, die Sie besuchen werden: Storfors und Hammarvattnet. Dünne Linien stehen für Leitungen mit niedrigerer Spannung. '
       + '<strong>B</strong> und <strong>E</strong> sind Leitungen zu den Nachbarn Belgovia und Espheim. Die Daten enthalten keine Koordinaten, die Lage auf dieser Karte ist also geraten.',
   },
   termTable: {

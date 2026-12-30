@@ -678,6 +678,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1100 | 2026-12-30 | An agent removed the Belgian word "regelschakelaar" from the book. The French abbreviation "IMAP" for PATL is also not in the table. | No source was found for them. | `src/book/terms.json` |
 | R1101 | 2026-12-30 | The translators found errors in eight English pages, and an agent corrected them. Examples: the number of `FROM` lines, the examples that contain the errors of the book, and the title of a specification of ENTSO-E. | The errors were also in the translations. | `src/book` |
 | R1102 | 2026-12-30 | The table of terms has no links to the pages of single grid operators. The note of such a row tells that one source is a public document of a grid operator. The note is below the words, thus all four languages are visible. | Public documents of the project do not name grid operators. On a usual screen, the French column was not complete. | `dsn~book-terms~1` |
+| R1130 | 2026-12-30 | You found a sentence on the German start page that was translated word by word. AI agents read all German, Dutch and French pages as native readers, without the English text, and wrote the unnatural parts again. Then they compared the pages with the English ones, and corrected unclear sentences on the English pages. No native speaker examined the result. | The book must be easy and pleasant to read in each language. | [Write for native readers](book-translation.md#write-for-native-readers) |
 
 ## Questions
 

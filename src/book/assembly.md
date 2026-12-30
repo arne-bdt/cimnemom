@@ -6,7 +6,7 @@ Power does not stop at the border. Models do. Svedala describes only Svedala, an
 
 The [boundary](./boundaries) contains the points where both sides meet. The trick is the shared identifier. Both models point to the same node. Merge the triples, and the two lines are connected. No glue is needed.
 
-You already know the first question: does each side have a line at each point? For the border between Svedala and Belgovia, the answer is yes. So we can go on.
+You [already know](./boundaries#does-everybody-show-up) the first question: does each side have a line at each point? For the border between Svedala and Belgovia, the answer is yes. So we can go on.
 
 ## Does everybody tell the same story?
 

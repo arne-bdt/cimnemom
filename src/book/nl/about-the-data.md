@@ -17,16 +17,16 @@ ENTSO-E heeft dit boek niet gecontroleerd en onderschrijft het niet.
 | `svedala` | Het complete model: bedrijfsmiddelen, toestand, topologie, resultaten, gemeenschappelijke data en twee boundaries | Alleen het formaat |
 | `belgovia` | De buur, zonder zijn boundaries met andere netten | Alleen het formaat |
 | `jotunheim` | De bijgewerkte toestand van Svedala, van het coördinatiecentrum | Het formaat. De twee lijsten met het verschil hebben we berekend. |
-| `storfors` | Eén station van Svedala | Een klein deel, maar er is niets toegevoegd |
+| `storfors` | Eén station van Svedala | Het is een klein deel, en er is niets toegevoegd |
 | `broken` | Het station Hammarvattnet | **We hebben er fouten in gezet** |
 | `plans` | Het station Hammarvattnet, met de plannen van Ada en Ben | **We hebben de plannen verzonnen** |
-| `no-base`, `no-types` | Kleine delen, zoals een tool die CGMES niet kent ze leest | **We hebben identificaties en datatypes veranderd** |
+| `no-base`, `no-types` | Kleine delen, zoals ze overkomen bij een tool die CGMES niet kent | **We hebben identificaties en datatypes veranderd** |
 
-"Alleen het formaat" betekent: we hebben CIMXML naar TriG omgezet, elke waarde haar datatype gegeven, en elk model in twee [grafen](./what-is-rdf#folders-for-triples) gezet, één voor de header en één voor de inhoud. De bestanden hebben dezelfde licentie als het origineel.
+"Alleen het formaat" betekent: we hebben CIMXML naar TriG omgezet, elke waarde het juiste datatype gegeven, en elk model in twee [grafen](./what-is-rdf#folders-for-triples) gezet, één voor de header en één voor de inhoud. De bestanden hebben dezelfde licentie als het origineel.
 
 ## De woordenboeken {#the-dictionaries}
 
-De data `schema` bevat de vocabulaires van CGMES 3.0. De data `profiles` bevat de [beschrijvingen van de profielen](./validity#who-tells-you-which-graphs). Beide komen uit de [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP), copyright 2025 The Apache Software Foundation, licentie [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). We hebben alleen het formaat veranderd.
+Onder de naam `schema` vind je de vocabulaires van CGMES 3.0, en onder `profiles` de [beschrijvingen van de profielen](./validity#who-tells-you-which-graphs). Beide komen uit de [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP), copyright 2025 The Apache Software Foundation, licentie [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). We hebben alleen het formaat veranderd.
 
 ## Doe het zelf {#do-it-yourself}
 

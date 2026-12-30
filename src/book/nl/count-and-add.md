@@ -1,10 +1,10 @@
 ---
-original: "7cae327d81e2"
+original: "bd47fe8c70f9"
 ---
 
 # Tellen en optellen
 
-Een lijst van 439 vermogensschakelaars beantwoordt weinig vragen. "Hoeveel zijn er open?" en "Hoeveel belasting heeft elke stad?" zijn betere vragen. Daarvoor moet een query rijen in groepen verdelen.
+Een lijst van 439 vermogensschakelaars zegt niet zoveel. Interessanter is: "Hoeveel staan er open?" Of: "Hoeveel vermogen vraagt elke stad?" Daarvoor moet een query rijen in groepen verdelen.
 
 ## Eén rij voor elke groep {#one-row-for-each-group}
 
@@ -19,13 +19,13 @@ Lees de query van binnen naar buiten:
 3. `GROUP BY ?position` legt de rijen met hetzelfde woord bij elkaar.
 4. `COUNT(?breaker)` telt de rijen van elke groep.
 
-Na `GROUP BY` zijn alleen de groepen over. `SELECT` kan dus tonen waarop je groepeert, en resultaten die uit de groep zijn berekend. Een afzonderlijke vermogensschakelaar is niet meer zichtbaar.
+Na `GROUP BY` zijn er alleen nog groepen over. `SELECT` kan dus alleen tonen waarop je groepeert, en wat je uit de groep berekent. De afzonderlijke vermogensschakelaars zie je niet meer.
 
 ::: tip Probeer het zelf
-Voeg `?breaker` toe aan de regel met `SELECT`. De query stopt met een fout, want de groep "closed" (gesloten) heeft 375 vermogensschakelaars. Welke zou je willen zien?
+Voeg `?breaker` toe aan de regel met `SELECT`. De query stopt met een fout, want in de groep "closed" (gesloten) zitten 375 vermogensschakelaars. Welke daarvan had je willen zien?
 :::
 
-Naast `COUNT` zijn er `SUM`, `AVG`, `MIN` en `MAX`. Ze werken allemaal op dezelfde manier.
+Naast `COUNT` zijn er `SUM`, `AVG`, `MIN` en `MAX`. Die werken allemaal op dezelfde manier.
 
 ## Megawatts optellen {#add-the-megawatts}
 
@@ -33,23 +33,23 @@ Het vermogen van een belasting staat in SSH, en de weg naar haar station staat i
 
 <cim-example src="load-per-substation.rq"></cim-example>
 
-Hällan heeft evenveel nodig als een grote stad. De rest van de lijst is veel kleiner.
+Hällan heeft evenveel nodig als een grote stad. De rest van de lijst blijft daar ver onder.
 
 Twee dingen zijn hier nieuw:
 
-- **`HAVING`** is een filter voor groepen. `FILTER` kijkt naar één rij voordat de rijen zijn opgeteld, dus het kan de som niet kennen. `HAVING` kijkt daarna naar de groep.
-- **`SUM(?p)`** telt de getallen van elke groep op. Dat werkt omdat de waarden in onze data getallen zijn, en geen tekst. De laatste cijfers kunnen in een andere tool anders zijn. [Getallen die liegen](./numbers#never-ask-floats-for-equality) vertelt waarom.
+- **`HAVING`** is een filter voor groepen. `FILTER` bekijkt elke rij apart, nog vóór het optellen, en kan de som dus niet kennen. `HAVING` komt daarna en bekijkt de hele groep.
+- **`SUM(?p)`** telt de getallen van elke groep op. Dat werkt omdat de waarden in onze data getallen zijn en geen tekst. In een andere tool kunnen de laatste cijfers afwijken. Waarom, lees je in [Getallen die liegen](./numbers#never-ask-floats-for-equality).
 
-De query groepeert op `?s`, het station zelf, en ook op zijn naam. Als twee stations dezelfde naam hadden, zou de naam alleen ze bij elkaar optellen. Dat is geen theoretisch probleem, zoals je op de [volgende pagina](./identity) ziet.
+De query groepeert op `?s`, het station zelf, en ook op zijn naam. Zou je alleen op naam groeperen, dan gooi je twee stations met dezelfde naam op één hoop. Dat is geen theoretisch probleem, zoals je op de [volgende pagina](./identity) ziet.
 
 ::: tip Probeer het zelf
-Vervang de regel met `HAVING` door `FILTER (?p > 100)`, en zet die in plaats daarvan voor de laatste accolade. Nu krijg je 19 stations. In Stupet telt de query alleen de grootste van twee belastingen mee. De vraag is een andere, en geen foutmelding vertelt je dat.
+Haal de regel met `HAVING` weg, en zet `FILTER (?p > 100)` vóór de laatste accolade. Nu krijg je 19 stations. In Stupet telt de query alleen de grootste van twee belastingen mee. Je stelt nu een andere vraag, en geen foutmelding die je dat vertelt.
 :::
 
-## Tel het juiste {#count-the-right-thing}
+## Tel wat je wilt tellen {#count-the-right-thing}
 
-Een som klopt alleen als elk ding er één keer in zit. Stel dat je de belasting wilt optellen, en ook vraagt naar de vermogensschakelaars van hetzelfde station. Dan krijgt elke belasting één rij *voor elke vermogensschakelaar*, en de som ontploft.
+Een som klopt alleen als alles er precies één keer in zit. Stel dat je de belasting wilt optellen, en ook vraagt naar de vermogensschakelaars van hetzelfde station. Dan krijgt elke belasting één rij *voor elke vermogensschakelaar*, en rijst de som de pan uit.
 
-Kijk dus naar de rijen voordat je ze optelt. Haal `GROUP BY` en de som weg, en lees de eerste tien rijen. Komt een object twee keer voor? Dan vraagt de query te veel tegelijk.
+Kijk dus naar de rijen voordat je ze optelt. Haal `GROUP BY` en de som weg en lees de eerste tien rijen. Komt een object twee keer voor? Dan vraagt de query te veel tegelijk.
 
 Volgende: [Wie ben jij? Identiteit in CIM](./identity)

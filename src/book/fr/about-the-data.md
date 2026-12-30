@@ -6,7 +6,7 @@ original: "4766f6827f26"
 
 ## Svedala et ses voisins {#svedala-and-its-neighbours}
 
-Les modèles de réseau de ce livre viennent de **ReliCapGrid**, un ensemble de modèles de test synthétiques. « Synthétique » signifie que personne ne peut s’en servir pour trouver un vrai poste.
+Les modèles de réseau de ce livre viennent de **ReliCapGrid**, un ensemble de modèles de test synthétiques. « Synthétique » signifie que personne ne peut s’en servir pour localiser un vrai poste.
 
 > ReliCapGrid (Reliability Capacity Grid), © ENTSO-E, [github.com/entsoe/ReliCapGrid](https://github.com/entsoe/ReliCapGrid), licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Certaines parties de cette œuvre reposent sur le modèle Svedala de [Svenska kraftnät](https://www.svk.se/), publié sous licence CC BY-SA 4.0.
 
@@ -16,13 +16,13 @@ ENTSO-E n’a pas contrôlé ce livre et ne l’approuve pas officiellement.
 |---|---|---|
 | `svedala` | Le modèle complet : équipement, état, topologie, résultats, données communes et deux modèles de frontière | Seulement le format |
 | `belgovia` | Le voisin, sans ses frontières avec d’autres réseaux | Seulement le format |
-| `jotunheim` | L’état mis à jour de Svedala, qui vient du centre de coordination | Le format. Nous avons calculé les deux listes de la différence. |
-| `storfors` | Un poste de Svedala | Une petite partie, mais rien d’ajouté |
+| `jotunheim` | L’état de Svedala, mis à jour par le centre de coordination | Le format. Nous avons calculé les deux listes de la différence. |
+| `storfors` | Un poste de Svedala | Un petit extrait, sans aucun ajout |
 | `broken` | Le poste Hammarvattnet | **Nous y avons mis des erreurs** |
 | `plans` | Le poste Hammarvattnet, avec les plans d’Ada et de Ben | **Nous avons inventé les plans** |
-| `no-base`, `no-types` | De petites parties, telles que les lit un outil qui ne connaît pas CGMES | **Nous avons modifié des identifiants et des types de données** |
+| `no-base`, `no-types` | De petits extraits, tels que les lit un outil qui ne connaît pas CGMES | **Nous avons modifié des identifiants et des types de données** |
 
-« Seulement le format » signifie : nous avons converti le CIMXML en TriG, donné à chaque valeur son type de données, et réparti chaque modèle dans deux [graphes](./what-is-rdf#folders-for-triples), un pour l’en-tête et un pour le contenu. Les fichiers ont la même licence que l’original.
+« Seulement le format » signifie que nous avons converti le CIMXML en TriG, donné à chaque valeur son type de données, et réparti chaque modèle dans deux [graphes](./what-is-rdf#folders-for-triples), un pour l’en-tête et un pour le contenu. Les fichiers ont la même licence que l’original.
 
 ## Les dictionnaires {#the-dictionaries}
 

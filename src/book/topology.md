@@ -22,7 +22,7 @@ This example uses a file with only the substation Storfors. On the whole of Sved
 
 ## From nodes to buses
 
-The tool that can is called a topology processor. It takes the nodes of EQ and the switch positions of SSH, and glues nodes together where a closed switch connects them. Each lump is a `cim:TopologicalNode`. Engineers call it a bus. The result is the TP profile. (There are models that work differently. They come at the end of this page.)
+The tool that respects the switch positions is called a topology processor. It takes the nodes of EQ and the switch positions of SSH, and glues nodes together where a closed switch connects them. Each group is a `cim:TopologicalNode`. Engineers call it a bus. The result is the TP profile. (There are models that work differently. They come at the end of this page.)
 
 <cim-example src="nodes-and-buses.rq"></cim-example>
 

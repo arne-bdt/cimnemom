@@ -6,7 +6,7 @@ Not by the name. Try it: how often does each name occur?
 
 <cim-example src="same-name.rq"></cim-example>
 
-1,185 objects have the name "Terminal". That is perfectly legal. CGMES describes a name as text for people that is possibly not unique. Even a good name can mislead you. Who is CL13?
+1,185 objects have the name "Terminal". That is perfectly legal. CGMES describes a name as text for people, and it is possibly not unique. Even a good name can mislead you. Who is CL13?
 
 <cim-example src="who-is-cl13.rq"></cim-example>
 

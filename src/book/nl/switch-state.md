@@ -1,5 +1,5 @@
 ---
-original: "9c3dce452b9c"
+original: "d5e91c9f4857"
 ---
 
 # Is de schakelaar open?
@@ -20,13 +20,13 @@ Dit zijn de drie antwoorden voor elke schakelaar:
 
 <cim-example src="three-positions.rq"></cim-example>
 
-## Lees het als een detective {#read-it-like-a-detective}
+## Speel voor detective {#read-it-like-a-detective}
 
-Vier schakelaars zijn open. Kijk waar ze in het schema zitten: ze zitten in alle wegen naar de onderste rail, C130. Die rail is dus afgescheiden. Er is niets stuk. Het station kan met één rail in bedrijf blijven, en de andere is vrij, misschien voor onderhoud.
+Vier schakelaars zijn open. Zoek ze op in het schema: samen versperren ze elke weg naar de onderste rail, C130. Die rail is dus afgescheiden. Er is niets stuk. Het station kan op één rail draaien, en de andere is vrij, misschien voor onderhoud.
 
 De normale stand van deze vier is *gesloten*. Lees je alleen `normalOpen`, dan denk je dat beide rails in bedrijf zijn.
 
-De berekende stand komt overal overeen met de aangenomen stand. Dat hoort ook zo. Een berekening begint met de aangenomen standen, en voor een verschil is een goede verklaring nodig.
+De berekende stand komt overal overeen met de aangenomen stand. Dat hoort ook zo. Een berekening gaat uit van de aangenomen standen, en een verschil vraagt om een goede verklaring.
 
 ::: tip Probeer het zelf
 Verander `"STORFORS_1_AT131"` in `"HAMMARVATT_5_ST3"`. In welke stand staan de schakelaars in ons thuisstation?
@@ -34,17 +34,17 @@ Verander `"STORFORS_1_AT131"` in `"HAMMARVATT_5_ST3"`. In welke stand staan de s
 
 ## Een normale dag? {#a-normal-day}
 
-Gebruikt Svedala dit verschil tussen normaal en nu met opzet? Tel de combinaties:
+Zit er in Svedala een bedoeling achter dat verschil tussen normaal en nu? Tel de combinaties:
 
 <cim-example src="normal-positions.rq"></cim-example>
 
-Geen enkele schakelaar is normaal open, maar 432 zijn er nu open. In een echt net staan sommige schakelaars jarenlang open, en dan hoort hun normale stand dat te zeggen. Hier heeft waarschijnlijk iemand de waarde nooit zorgvuldig ingevuld, maar gewoon overal `false` geschreven. De data is geldig. Je kunt er alleen niet veel uit leren.
+Normaal staat er geen enkele schakelaar open, maar nu zijn het er 432. In een echt net staan sommige schakelaars jarenlang open, en dan hoort hun normale stand dat te zeggen. Hier heeft waarschijnlijk nooit iemand goed naar de waarde gekeken, en is er gewoon overal `false` ingevuld. De data is geldig, je wordt er alleen niet veel wijzer van.
 
-Dat is een nuttige reflex: tel de waarden van een eigenschap voordat je haar vertrouwt.
+Maak er een reflex van: tel de waarden van een eigenschap voordat je erop vertrouwt.
 
 ## Wat een ontbrekende waarde doet {#what-a-missing-value-does}
 
-In Svedala heeft elke schakelaar alle drie de waarden. Jouw data zal niet zo vriendelijk zijn. Ontbreekt een stand, dan betekent dat niet gesloten. Het betekent ook niet open. Het betekent dat niemand het ons heeft verteld.
+In Svedala heeft elke schakelaar alle drie de waarden. Reken er niet op dat jouw data ook zo netjes is. Ontbreekt een stand, dan betekent dat niet "gesloten" en ook niet "open". Het betekent dat niemand het ons heeft verteld.
 
 Het is verleidelijk om het gat op te vullen:
 
@@ -52,9 +52,9 @@ Het is verleidelijk om het gat op te vullen:
 BIND (COALESCE(?assumed, ?normal) AS ?position)
 ```
 
-`COALESCE` neemt de eerste waarde die bestaat. De regel is kort en praktisch, en hij verbergt het probleem. Een aanname ziet er nu uit als een feit. Moet je toch een standaardwaarde gebruiken, voeg dan een kolom toe die dat zegt.
+`COALESCE` neemt de eerste waarde die bestaat. De regel is kort en praktisch, maar verbergt het probleem: een aanname ziet er nu uit als een feit. Moet je toch een standaardwaarde gebruiken, voeg dan een kolom toe waarin dat staat.
 
-Ook filters hebben een valkuil. `FILTER (?assumed != true)` laat de rijen zonder waarde niet staan. Een vergelijking met een ontbrekende waarde is niet waar en niet onwaar. Ze is een fout, en `FILTER` gooit de rij weg. Zoek je ontbrekende waarden, vraag er dan naar: `FILTER (!BOUND(?assumed))`.
+Ook filters hebben een valkuil. Bij `FILTER (?assumed != true)` verdwijnen de rijen zonder waarde. Een vergelijking met een ontbrekende waarde is namelijk niet waar en ook niet onwaar, maar een fout, en dan gooit `FILTER` de rij weg. Zoek je juist de ontbrekende waarden, vraag er dan naar: `FILTER (!BOUND(?assumed))`.
 
 ## Meer valkuilen {#more-traps}
 

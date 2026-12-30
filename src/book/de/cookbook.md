@@ -16,13 +16,13 @@ Die erste Abfrage für jeden unbekannten Datenbestand. Interessant sind Klassen,
 
 ## Alles über ein Objekt {#everything-about-one-object}
 
-Mit dem Graphen, damit man sieht, welches Profil was sagt.
+Das Ergebnis nennt auch den Graphen. So sieht man, welches Profil was sagt.
 
 <cim-example src="recipe-one-object.rq"></cim-example>
 
 ## Wer verweist auf dieses Objekt? {#who-points-to-this-object}
 
-Dieselbe Frage von der anderen Seite. In CIM steckt das halbe Wissen über ein Objekt in den Objekten, die darauf verweisen.
+Dasselbe von der anderen Seite. In CIM steckt das halbe Wissen über ein Objekt in den Objekten, die darauf verweisen.
 
 <cim-example src="recipe-who-refers.rq"></cim-example>
 
@@ -34,7 +34,7 @@ Betriebsmittel liegen in einer Spannungsebene oder direkt im Umspannwerk, wie es
 
 ## Wohin führen die Leitungen eines Umspannwerks? {#where-do-the-lines-of-a-substation-go}
 
-Vom Umspannwerk zu seinen Knoten, jede Leitung entlang und dann ein Blick auf das andere Ende. Die Kuppelleitung `TieLine_SD-EH2` hat dort kein Umspannwerk, weil sie an einem Grenzpunkt endet.
+Die Abfrage geht vom Umspannwerk zu seinen Knoten, folgt von dort jeder Leitung und sieht nach, was am anderen Ende liegt. Bei der Kuppelleitung `TieLine_SD-EH2` ist dort kein Umspannwerk, weil sie an einem Grenzpunkt endet.
 
 <cim-example src="recipe-line-ends.rq"></cim-example>
 
@@ -46,7 +46,7 @@ Hier: Leistungsschalter ohne Normalstellung. Mit einer anderen Klasse und einer 
 
 ## Welche Verweise führen ins Leere? {#which-references-lead-nowhere}
 
-Alle Verweise auf Objekte, die in diesem Graphen keine Klasse haben. Geht es um einen Verweis in ein anderes Profil, ergänzt man dessen Graphen mit `FROM`.
+Alle Verweise auf Objekte, die in diesem Graphen keine Klasse haben. Nicht jeder davon muss ein Fehler sein, denn das Objekt kann in einem anderen Profil stehen. Nehmen Sie dann auch dessen Graphen mit `FROM` hinzu.
 
 <cim-example src="recipe-lost-references.rq"></cim-example>
 
@@ -56,11 +56,11 @@ Was hineinfließt, muss auch hinausfließen. Diese Abfrage zeigt nur Knoten mit 
 
 <cim-example src="recipe-bus-balance.rq"></cim-example>
 
-Zwei Knoten und dieselbe Zahl mit entgegengesetzten Vorzeichen. Die 203 MW fließen vom einen zum anderen. Die Verbindung ist der beibehaltene Leistungsschalter aus [Ein Gang durch das Netz](./topology#check-the-topology-processor). Leistungsschalter stehen nicht in der Liste der Klassen, deshalb zählt die Abfrage ihren Fluss nicht mit.
+Zweimal dieselbe Zahl, einmal mit Plus und einmal mit Minus: Die 203 MW fließen vom einen Knoten zum anderen, und zwar durch den beibehaltenen Leistungsschalter aus [Ein Gang durch das Netz](./topology#check-the-topology-processor). Leistungsschalter stehen nicht in der Liste der Klassen, deshalb zählt die Abfrage ihren Fluss nicht mit.
 
 ## Welche Leitungen verlieren am meisten? {#which-lines-lose-the-most}
 
-Man addiert die Flüsse an beiden Enden einer Leitung. Was übrig bleibt, wird dort zu Wärme.
+Addieren Sie die Flüsse an beiden Enden einer Leitung. Was übrig bleibt, hat die Leitung in Wärme verwandelt.
 
 <cim-example src="recipe-losses.rq"></cim-example>
 
@@ -84,9 +84,9 @@ Man addiert die Flüsse an beiden Enden einer Leitung. Was übrig bleibt, wird d
 
 ## Wenn eine Abfrage nichts liefert {#when-a-query-returns-nothing}
 
-SPARQL warnt nicht. Diese Liste hilft:
+SPARQL warnt nicht. Gehen Sie diese Liste durch:
 
-1. Ist jeder Name einer Eigenschaft richtig? `cim:Switch.opne` ist erlaubt und passt auf nichts.
+1. Ist jeder Name einer Eigenschaft richtig? `cim:Switch.opne` ist erlaubt, findet aber nichts.
 2. Ist der Namensraum richtig? `http://iec.ch/TC57/CIM100#` gehört zu CGMES 3.0. Ältere Modelle verwenden einen anderen.
 3. Sucht die Abfrage im richtigen [Graphen](./profiles)? Ohne `GRAPH` oder `FROM` sieht sie nur den Standardgraphen.
 4. Fragt sie nach einer Oberklasse, während die Daten die [Unterklasse](./classes) nennen?
@@ -94,4 +94,4 @@ SPARQL warnt nicht. Diese Liste hilft:
 6. Wird [Text mit einer Zahl](./numbers) verglichen?
 7. Fehlt ein Wert in den Daten, und fehlt in der Abfrage das `OPTIONAL`?
 
-Entfernen Sie eine Zeile nach der anderen, bis Zeilen erscheinen. Die zuletzt entfernte Zeile ist die schuldige.
+Hilft das alles nicht, entfernen Sie in der Abfrage eine Zeile nach der anderen, bis ein Ergebnis erscheint. Schuld war die Zeile, die Sie zuletzt entfernt haben.

@@ -2,7 +2,7 @@
 
 "The file is valid." A comforting sentence, until you ask: valid against what?
 
-Think of a letter. It can have correct spelling, correct grammar, a sensible message, and still be a lie. Grid models are the same. We climb the ladder step by step.
+Think of a letter. It can have correct spelling, correct grammar, a sensible message, and still be a lie. Grid models are the same. So let us check them step by step.
 
 Svedala is too well made for this page. So we took Hammarvattnet and broke it. **The errors in Hammarvattnet are ours**, and not a part of the ENTSO-E data.
 
@@ -20,11 +20,11 @@ Now we look at connections. Does a breaker have two sides? Does each terminal le
 
 <cim-example src="connections.ttl"></cim-example>
 
-The second result needs care. The node is not in *this* data. If it is in the boundary model, everything is fine, and we only validated too little. Whenever a reference crosses profiles, decide first which graphs belong into the check.
+The second result needs care. The node is not in *this* data. If it is in the boundary model, everything is fine, and we only validated too little. Whenever a reference crosses profiles, decide first which graphs belong in the check.
 
 ## The border needs a check too
 
-A [boundary](./boundaries) is a model like each other model. This check uses the real, unchanged data. Does each point have a node and a border? Are the two sides of a border different?
+A [boundary](./boundaries) is a model like any other. This check uses the real, unchanged data. Does each point have a node and a border? Are the two sides of a border different?
 
 <cim-example src="boundary-rules.ttl"></cim-example>
 
@@ -38,7 +38,7 @@ The model is complete and connected. Is it also reasonable?
 
 <cim-example src="plausible-values.ttl"></cim-example>
 
-It comes from the CGMES vocabulary: end 1 of a transformer has the highest voltage. We exchanged the two voltages of our transformer, so the rule finds it.
+This rule comes from the CGMES vocabulary: end 1 of a transformer has the highest voltage. We exchanged the two voltages of our transformer, so the rule finds it.
 
 This rule looks different from the others. The simple words of SHACL look at one value at a time, and here we compare the values of two objects. So the rule contains a SPARQL query. Read it like this:
 
@@ -59,7 +59,7 @@ The rule is only a warning. SHACL knows three levels: `sh:Violation`, `sh:Warnin
 
 A model can pass each shape, and the power flow still finds no solution. Or it finds one with 40 kV in a 135 kV grid. No shape replaces the calculation.
 
-ENTSO-E sorts all these questions for its common grid model process into eight levels. The rules in that document are for CGMES 2.4, but the order makes sense for each version:
+For its common grid model process, ENTSO-E has a guide that sorts all these questions into eight levels. The rules in it are for CGMES 2.4, but the order makes sense for each version:
 
 | Level | Question |
 |---|---|

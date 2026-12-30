@@ -4,7 +4,7 @@ You know what is built, and you know which switches are closed. Where does the p
 
 ## What goes in, what comes out
 
-A power flow calculates one moment in which the grid is stable. It needs three things:
+A power flow calculates the grid at one moment, in a steady state. It needs three things:
 
 | Input | It answers | Example |
 |---|---|---|
@@ -12,7 +12,7 @@ A power flow calculates one moment in which the grid is stable. It needs three t
 | SSH | What do we assume? | The load of a town, the output of a generator, the position of a switch |
 | TP | What is one bus? | A [topology processor](./topology#from-nodes-to-buses) makes it from the switches. Many tools do this as their first step. |
 
-The unknown values are the voltages: one size and one angle for each bus. As soon as you know them, you can calculate each flow with a formula. The result is the SV profile. These are its objects in Svedala:
+The unknown values are the voltages: one magnitude and one angle for each bus. As soon as you know them, you can calculate each flow with a formula. The result is the SV profile. These are its objects in Svedala:
 
 | Class | Objects | Meaning |
 |---|---|---|
@@ -24,7 +24,7 @@ The unknown values are the voltages: one size and one angle for each bus. As soo
 | `cim:SvStatus` | 1,916 | Is this equipment in service in the calculation? |
 | `cim:TopologicalIsland` | 2 | Buses that are connected with each other |
 
-None of them has a name that helps you. An SV object is a sticky note on something from EQ or TP. Without these profiles, it is only a number.
+None of these objects has a name that helps you. An SV object is a sticky note on something from EQ or TP. Without these profiles, it is only a number.
 
 ## Start with the voltages
 
@@ -32,7 +32,7 @@ These are the ten highest voltages of the 400 kV grid. The last column compares 
 
 <cim-example src="power-flow-voltages.rq"></cim-example>
 
-454 kV! In most of Europe, the usual range for a 400 kV grid ends at 105 %, and that is 420 kV. So the calculation is mathematically fine, and the grid is not. This is test data, thus no equipment was hurt.
+454 kV! In most of Europe, the usual range for a 400 kV grid ends at 105 %, and that is 420 kV. So the calculation is mathematically fine, and the grid is not. Luckily, this is test data, and no equipment was damaged.
 
 ::: tip Try it
 Change `DESC(?percent)` to `?percent`, and remove the line with `FILTER`. Now you see the lowest voltages of all buses. The lowest one has 96.2 %.
@@ -62,7 +62,7 @@ We find it when we compare the assumption in SSH with the result in SV:
 
 <cim-example src="power-flow-slack.rq"></cim-example>
 
-Only one machine is different. `HÄLLAN_G1` was assumed to produce 493 MW and produces 94 MW. (Why is it negative? See the next section.) Its bus is also the angle reference, with exactly 0 degrees. The two jobs often go together, but they are not the same: one is about megawatts, and the other one is about angles.
+Only one machine is different. `HÄLLAN_G1` was assumed to produce 493 MW and produces 94 MW. (Why does the table show a minus sign? See the next section.) Its bus is also the angle reference, with exactly 0 degrees. The two jobs often go together, but they are not the same: one is about megawatts, and the other one is about angles.
 
 Now look at the size. The slack moved by 399 MW, and all other machines kept their values. The assumptions did not fit together: they had 399 MW too much generation, although the losses are already included. A large slack is a good reason to look at the inputs again.
 

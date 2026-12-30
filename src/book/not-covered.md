@@ -14,7 +14,7 @@ This book explains how to read, question and check a grid model for a power flow
 | Exchange of an area | `cim:ControlArea` and `cim:TieFlow` say how much power an area must import or export. | The dictionary, but read the warning below. |
 
 ::: warning The sign of the net interchange
-The vocabulary says that a positive `cim:ControlArea.netInterchange` is an import. The ENTSO-E guide for the common grid model says that a positive net position is an export. The Svedala data follows the vocabulary: it exports 623 MW and has the value −622.5. Agree with your partner before you use this value.
+The vocabulary says that a positive `cim:ControlArea.netInterchange` is an import. The ENTSO-E guide for the common grid model says that a positive net position is an export. The Svedala data follows the vocabulary: Svedala exports 623 MW, and the value is −622.5. Agree with your partner before you use this value.
 :::
 
 ## Around CGMES

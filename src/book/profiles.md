@@ -15,7 +15,7 @@ How much power does the load in Hammarvattnet use, and at which voltage? The nam
 The variables do the work. `?consumer` is in EQ and SSH, `?terminal` is in EQ and TP, and `?b` is in TP and SV. This works because all profiles use the same identifiers.
 
 ::: tip Try it
-Move the line with `cim:EnergyConsumer.p` from the SSH graph into the braces of the EQ graph. Zero rows. The property is real, but it is in the wrong folder. Always check the profile when a query returns nothing.
+Move the line with `cim:EnergyConsumer.p` from the SSH graph into the braces of the EQ graph. Zero rows. The property is real, but the query looks in the wrong folder. Always check the profile when a query returns nothing.
 :::
 
 ## Or pour everything into one bowl
@@ -28,7 +28,7 @@ Shorter, and a path can now walk through all profiles. The price: you no longer 
 
 ## Folders or one pile?
 
-`GRAPH` and `FROM` look similar, but they decide what a path can do. Think of folders on a desk:
+`GRAPH` and `FROM` look similar, but a path can go further with one than with the other. Think of folders on a desk:
 
 ```
 GRAPH: look into one folder

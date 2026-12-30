@@ -27,7 +27,7 @@ For a long time, this was easy. A boundary had its own profile. Now look at the 
 
 <cim-example src="boundary-headers.rq"></cim-example>
 
-The keyword `BD` tells you that this is a boundary. No profile tells you that, because the rules changed over time:
+The keyword `BD` tells you that this is a boundary. Do not rely on the profile for this, because the rules changed over time:
 
 | Version | Profile of a boundary | Keyword of the profile |
 |---|---|---|

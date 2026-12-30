@@ -24,7 +24,7 @@ Open `http://localhost:8080`. The demo contains the dataset `demo` with Svedala 
 Start as `mona`. To be `max` at the same time, open a private window.
 
 ::: warning The demo and the examples of this book
-The demo has a login, and this book never sends a password or a token. So **Use my endpoint** does not operate with the demo. To [ask your own grid](./own-data), start cimnemom without a login on your computer.
+The demo has a login, and this book never sends a password or a token. So **Use my endpoint** does not work with the demo. To [ask your own grid](./own-data), start cimnemom without a login on your computer.
 :::
 
 ## Find your way
@@ -75,7 +75,7 @@ There are three ways to an object:
 - **Data** starts with the usual equipment and its numbers, and then lists all types. A general type contains its special ones: "Energy consumer" also has the conform loads. Select a type to see its objects. "Show as a table" gives you the columns that you want.
 - **Grid structure**, a view of "Data", goes from a region to its substations and voltage levels.
 
-Your colleagues with the map system do not say "T1". They say "4711". Under "Import and export", you can load a list of such names for each system. The search then finds the transformer as 4711 also, and its page shows both names. The list tells you even more: a name without an object is a gap between the two systems.
+Your colleagues with the map system do not say "T1". They say "4711". Under "Import and export", you can load a list of such names for each system. The search then also finds the transformer under 4711, and its page shows both names. The list tells you even more: a name without an object is a gap between the two systems.
 
 The page of an object puts the [profiles](./profiles) together again. The first table, usually "Core Equipment", is from the profile that creates the object, and the others add more values. A keyword such as EQ or SSH stands next to each value. Names with a dotted line have a description from the schema. At the end, you see which objects refer to this one.
 
@@ -167,7 +167,7 @@ If the dataset has no shapes for the necessary profiles, the page tells you whic
 
 ### When a rule is too strict
 
-Published rules are for everybody. Sometimes, one of them stops you for a reason that does not matter to you. Do not change the file. Give the rule an **own severity** in your gate:
+Published rules are for everybody. Sometimes, one of them stops you for a reason that does not matter to you. Do not change the file. Give the rule **its own severity** in your gate:
 
 - For one rule, open a report. Next to each group of results, there is a field with the severity. Select a different one, write why, and save.
 - For many rules, open the rule set on the page "Rules". Filter the list, select the rules, and set the severity for all of them.
@@ -202,13 +202,13 @@ A **project** is a plan with a target date and a branch of its own. Go to "Proje
 
 Select "New project" for a plan of your own. It gets a new branch, or you select a branch that already contains your changes. "Open the data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Use the newest data of the parent". A model manager selects "Agree to the project", and merges it later, when the plan becomes real.
 
-And how does the grid look on a certain day? Enter a date below "Future grid" and select "Calculate". The server adds all agreed projects up to this date to `main`. You can also include the projects that are only planned. The result is a grid that you can open and validate, but nothing in `main` changes. The page also names each project that did not fit, with the reason.
+And what does the grid look like on a certain day? Enter a date below "Future grid" and select "Calculate". The server adds all agreed projects up to this date to `main`. You can also include the projects that are only planned. The result is a grid that you can open and validate, but nothing in `main` changes. The page also names each project that did not fit, with the reason.
 
 The server deletes this grid after some time. If you need it longer, use "Keep this grid": it gets a branch and a scenario time of its own. Then you can calculate it and send it to somebody, like any other model.
 
 ## Connect the grid with time series
 
-*The problem: the forecast calls it `PLAN.NORTH.P`, the grid calls it G1, and only one colleague knows that they belong together.*
+*The problem: the forecast calls a generator `PLAN.NORTH.P`, the grid calls it G1, and only one colleague knows that the two names belong together.*
 
 Plans, forecasts and measurements are usually in a different database. Their series have names of their own. A **mapping** writes down which series belongs to which value in the grid. It is normal data in cimnemom, with the keyword `TSM`. So you edit it, review it and see its history, like a line or a load.
 
@@ -274,7 +274,7 @@ Go to "Calculations". Select one grid and a time, and look at the parameters. Th
 
 If the calculation [converged](./power-flow#did-it-converge), you read: "The power flow has a solution." The large numbers below it answer the next question: is the grid safe? The table "Violated limits" then names each line that carries too much, and each voltage outside of its limits.
 
-Select "Show" in a row, and you see the object on a diagram, with colors for the loading. Your data has no diagram of this substation? Then the page draws one from the data.
+Select "Show" in a row, and you see the object on a diagram, with colours for the loading. Your data has no diagram of this substation? Then the page draws one from the data.
 
 At first, only you see the result.
 
@@ -288,7 +288,7 @@ To examine the [failure of single elements](./power-flow#what-if-a-line-fails), 
 
 If there is no solution, the page shows the reason. If the data has many scenario times, one calculation can include some or all of them. One failure does not stop the other times.
 
-After a power flow for many times, a second question is: how long? A line shows the highest loading at each time. Below it, each object with a violated limit has bars from the start to the end of the problem, with the worst value. The table of the times begins with the worst one, not with midnight. Click on the line, or move with the arrow keys, and open the grid at this time.
+After a power flow for many times, a second question is: how long? A curve shows the highest loading at each time. Below it, each object with a violated limit has bars from the start to the end of the problem, with the worst value. The table of the times begins with the worst one, not with midnight. Click on the curve, or move with the arrow keys, and open the grid at this time.
 
 One warning. If a time has more than 50 problems, only the largest ones are in the list. The page then says that the bars are not complete.
 
@@ -330,7 +330,7 @@ The history keeps the module, its version, the parameters that you changed, and 
 
 *The problem: copy, validate, calculate. Every morning, the same three steps, and one of them is always forgotten.*
 
-A **workflow** is a list of steps that the server does for you. You start it and close the browser. The server continues, also after a restart. It is on the page "Workflows".
+A **workflow** is a list of steps that the server does for you. You start it and close the browser. The server continues, also after a restart. You find your workflows on the page "Workflows".
 
 There are two types, because the two types of data are different:
 
@@ -367,7 +367,7 @@ For all hours of a study, go to "Studies" and select "Export …". You decide ab
 
 Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
 
-With "Only the differences from an earlier version", you get [difference models](./differences). Do you send data to more than one place? Enter the name of the receiver for each export. The server then remembers who has what, and a file contains exactly what this receiver does not have. Did a file get lost on the way? Then select the last export that arrived. One file brings the receiver to the newest version, and all that you send later fits again. If you prefer a different RDF database, select JSON-LD or Jelly as the format.
+With "Only the differences from an earlier version", you get [difference models](./differences). Do you send data to more than one place? Enter the name of the receiver for each export. The server then remembers who has what, and a file contains exactly what this receiver does not have. Did a file get lost on the way? Then select the last export that arrived. One file brings the receiver to the newest version, and all that you send later fits again. If the data is for a different RDF database, select JSON-LD or Jelly as the format.
 
 ## Stop the demo
 

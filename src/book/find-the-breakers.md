@@ -16,7 +16,7 @@ Remove the line with `LIMIT`. The book shows a maximum of 100 rows, so you do no
 
 ## Which substation, and is it open?
 
-A list of names is not very useful. Let us look at our two favourite substations and add the state.
+A list of names is not very useful. Let us look at two substations, Hammarvattnet and Storfors, and add the state.
 
 <cim-example src="breakers.rq"></cim-example>
 
