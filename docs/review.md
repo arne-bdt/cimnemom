@@ -673,6 +673,10 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1095 | 2026-12-30 | The unit test also compares the blocks of code and the names in `code`. | No person examines the translations, and these parts must not change. | `dsn~book-translation-check~1` |
 | R1096 | 2026-12-30 | The book uses "Sie" in German, "je" in Dutch and "vous" in French. | This is the usual form for a book for professional readers in each language. **You can change this.** | [Translate the book](book-translation.md) |
 | R1097 | 2026-12-30 | The title of an issue from the book is "Book:" and the address of the page. The link has no other text. | The reader decides what to publish. | `dsn~book-remarks~1` |
+| R1098 | 2026-12-30 | All pages of the book now exist in German, Dutch and French. For each language, one AI agent translated the pages and a second one compared all of them with the English pages. No person examined them. | You decided against a trial and against proofreading. | [Translate the book](book-translation.md) |
+| R1099 | 2026-12-30 | The table of terms marks a word as "Own choice" if the agents found no official source for it in at least one language. The least certain words are the ones for "quality gate", "modelling authority", "bus-branch model", "retained switch" and "connectivity node". **You can change each word.** | Not all terms of CIM have an official translation. | `src/book/terms.json` |
+| R1100 | 2026-12-30 | An agent removed the Belgian word "regelschakelaar" from the book. The French abbreviation "IMAP" for PATL is also not in the table. | No source was found for them. | `src/book/terms.json` |
+| R1101 | 2026-12-30 | The translators found errors in eight English pages, and an agent corrected them. Examples: the number of `FROM` lines, the examples that contain the errors of the book, and the title of a specification of ENTSO-E. | The errors were also in the translations. | `src/book` |
 
 ## Questions
 

@@ -48,4 +48,6 @@ The start page is `index.md`. Its title is the same as `site.title` in the file 
 
 The translations of this page are now outdated. The book tells this to its readers, and the tests still pass. Translate the change, and use the command `stamp` again. If you only corrected a typing error, `stamp` alone is sufficient.
 
+If you change a word in `terms.json`, change it on all pages of that language too.
+
 If you delete an English page, delete its translations too. If you add a page, add its title to all four files with the texts.
