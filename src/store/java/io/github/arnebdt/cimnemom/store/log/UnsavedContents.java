@@ -35,11 +35,24 @@ public final class UnsavedContents {
      * @param grace   the time between the discard of a commit and the deletion of its contents. A query can still read them.
      */
     public record Limits(long total, Duration timeout, Duration grace) {
+        /** The time between two signs of life. It is much shorter than the timeout, thus a slow sign or a lost one has no effect. */
+        public Duration signInterval() {
+            return timeout.dividedBy(SIGNS);
+        }
+
+        /** The time between two cleanups. Thus discarded contents stay for a maximum of approximately two times the grace time. */
+        public Duration cleanupInterval() {
+            var shortest = grace.compareTo(SHORTEST_CLEANUP) < 0 ? SHORTEST_CLEANUP : grace;
+            return shortest.compareTo(signInterval()) < 0 ? shortest : signInterval();
+        }
+
         static final Limits DEFAULT = new Limits(Long.MAX_VALUE, Duration.ofMinutes(5), Duration.ofMinutes(1));
     }
 
-    /** A server gives this number of signs of life before a different one can delete its contents. */
+    /** How to divide the timeout. This is no limit, and the operator changes the timeout itself. */
     private static final int SIGNS = 10;
+    /** A shorter time between two cleanups only makes work for the database. */
+    private static final Duration SHORTEST_CLEANUP = Duration.ofSeconds(1);
     private static final Logger LOG = LoggerFactory.getLogger(UnsavedContents.class);
 
     /** A content that this server wrote. */
@@ -54,7 +67,11 @@ public final class UnsavedContents {
     }
 
     /** @param due the time of the deletion, from {@link System#nanoTime} */
-    private record Discarded(long dataset, List<UUID> commits, long due) {
+    private record Discarded(List<UUID> writes, long due) {
+    }
+
+    /** @param id the identifier of the transaction in the database. A second attempt for the same commit gets a new one. */
+    private record Written(UUID id, List<Long> contents) {
     }
 
     /** @param since the time of the first check that found this number */
@@ -65,17 +82,17 @@ public final class UnsavedContents {
     private final Contents contents;
     private final Limits limits;
     private final Queue<Discarded> discarded = new ConcurrentLinkedQueue<>();
-    /** The signs of life of the other servers. Only {@link #keep} uses them. */
+    /** The signs of life of the other servers. Only {@link #clean} uses them. */
     private final Map<UUID, Sign> signs = new HashMap<>();
-    /** The time of the last check, or null before the first one. */
-    private volatile Long lastCheck;
+    /** The time of the last check, or null before the first one. Only {@link #clean} uses it. */
+    private Long lastCheck;
 
     // Use the next fields only with the lock of this object.
     /** The identifier of this process in the database. */
     private UUID server = UUID.randomUUID();
     private boolean isKnown;
     private final Map<Long, Held> held = new HashMap<>();
-    private final Map<UUID, List<Long>> commits = new HashMap<>();
+    private final Map<UUID, Written> commits = new HashMap<>();
     /** The bytes of the contents that an unsaved commit uses. */
     private long used;
     /** The bytes of the transactions that are not complete. */
@@ -98,7 +115,8 @@ public final class UnsavedContents {
     private synchronized UUID register() {
         if (!isKnown) {
             var id = server;
-            database.write(connection -> execute(connection, "INSERT INTO server (id) VALUES (?)", id));
+            // If the answer of the first attempt got lost, the row exists.
+            database.write(connection -> execute(connection, "INSERT INTO server (id) VALUES (?) ON CONFLICT DO NOTHING", id));
             isKnown = true;
         }
         return server;
@@ -110,8 +128,9 @@ public final class UnsavedContents {
         var known = graphs.entrySet().stream().filter(entry -> entry.getValue() != null).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         var written = new long[1];
         var rows = new HashMap<Long, Long>();
+        var write = UUID.randomUUID();
         try {
-            contents.write(graphs.keySet(), known, true, sizes -> {
+            contents.write(graphs.keySet(), known, true, connection -> requireOwner(connection, owner), sizes -> {
                 // This can be a second attempt.
                 reserve(-written[0]);
                 written[0] = 0;
@@ -123,15 +142,13 @@ public final class UnsavedContents {
                 return (connection, ids) -> {
                     rows.clear();
                     graphs.keySet().forEach(content -> rows.put(ids.get(content), sizes.getOrDefault(content, size(ids.get(content)))));
-                    insert(connection, owner, dataset, commit, rows);
+                    insert(connection, owner, dataset, write, rows);
                 };
             });
-            hold(owner, commit, rows);
+            hold(owner, commit, new Written(write, List.copyOf(rows.keySet())), rows);
         } catch (DatabaseException e) {
-            if (e.isReference()) {
-                // Possibly a different server deleted the row of this one. The next check finds this.
-                lastCheck = null;
-            }
+            // Possibly only the answer got lost, and the database contains the rows. Nobody uses them.
+            discarded.add(new Discarded(List.of(write), System.nanoTime() + limits.grace().toNanos()));
             throw e;
         } finally {
             reserve(-written[0]);
@@ -139,11 +156,31 @@ public final class UnsavedContents {
         return rows.values().stream().mapToLong(size -> size).sum();
     }
 
-    private synchronized void hold(UUID owner, UUID commit, Map<Long, Long> rows) {
-        if (!owner.equals(server)) {
-            return;
+    /**
+     * Lock the row of the owner before all contents. The deletion of the data of a stopped server uses the same sequence. Otherwise each of the two
+     * transactions can wait for the other one.
+     */
+    private static Void requireOwner(Connection connection, UUID owner) throws SQLException {
+        try (var statement = connection.prepareStatement("SELECT 1 FROM server WHERE id = ? FOR KEY SHARE")) {
+            statement.setObject(1, owner);
+            try (var rows = statement.executeQuery()) {
+                if (!rows.next()) {
+                    throw lost();
+                }
+            }
         }
-        commits.put(commit, List.copyOf(rows.keySet()));
+        return null;
+    }
+
+    private static VersionException lost() {
+        return new VersionException(Code.BUSY, "The server had no connection to the database for a long time, and its unsaved work is lost. It discards this work now. Try again in a moment.");
+    }
+
+    private synchronized void hold(UUID owner, UUID commit, Written written, Map<Long, Long> rows) {
+        if (!owner.equals(server)) {
+            throw lost();
+        }
+        commits.put(commit, written);
         rows.forEach((id, size) -> {
             if (size > 0 && held.computeIfAbsent(id, key -> new Held(size)).commits++ == 0) {
                 used += size;
@@ -151,12 +188,12 @@ public final class UnsavedContents {
         });
     }
 
-    private static void insert(Connection connection, UUID owner, long dataset, UUID commit, Map<Long, Long> rows) throws SQLException {
-        try (var statement = connection.prepareStatement("INSERT INTO unsaved_content (server, dataset, commit, content, size) VALUES (?, ?, ?, ?, ?)")) {
+    private static void insert(Connection connection, UUID owner, long dataset, UUID write, Map<Long, Long> rows) throws SQLException {
+        try (var statement = connection.prepareStatement("INSERT INTO unsaved_content (server, dataset, write, content, size) VALUES (?, ?, ?, ?, ?)")) {
             for (var row : rows.entrySet()) {
                 statement.setObject(1, owner);
                 statement.setLong(2, dataset);
-                statement.setObject(3, commit);
+                statement.setObject(3, write);
                 statement.setLong(4, row.getKey());
                 statement.setLong(5, row.getValue());
                 statement.addBatch();
@@ -185,27 +222,37 @@ public final class UnsavedContents {
         return (bytes >> 20) + " MB";
     }
 
-    /** The changes of these commits are permanent, and refer to the contents. */
-    void save(Connection connection, long dataset, List<UUID> saved) throws SQLException {
+    /** Do this before a transaction that uses the contents of these commits. */
+    void lock(Connection connection, List<UUID> commits) throws SQLException {
         UUID owner;
+        synchronized (this) {
+            if (commits.stream().noneMatch(this.commits::containsKey)) {
+                return;
+            }
+            owner = server;
+        }
+        requireOwner(connection, owner);
+    }
+
+    /** The changes of these commits are permanent, and refer to the contents. */
+    void save(Connection connection, List<UUID> saved) throws SQLException {
         List<UUID> known;
         synchronized (this) {
-            owner = server;
-            known = saved.stream().filter(commits::containsKey).toList();
+            known = saved.stream().map(commits::get).filter(Objects::nonNull).map(Written::id).toList();
         }
         if (!known.isEmpty()) {
-            execute(connection, "DELETE FROM unsaved_content WHERE server = ? AND dataset = ? AND commit = ANY (?)", owner, dataset, connection.createArrayOf("uuid", known.toArray()));
+            execute(connection, "DELETE FROM unsaved_content WHERE write = ANY (?)", connection.createArrayOf("uuid", known.toArray()));
         }
     }
 
     /** The transaction of {@link #save} is complete. */
-    synchronized void saved(List<UUID> saved) {
-        release(saved).forEach(held::remove);
+    synchronized void saved(Collection<UUID> saved) {
+        release(saved.stream().map(commits::remove).filter(Objects::nonNull).toList()).forEach(held::remove);
     }
 
     /** @return the contents that no commit uses now */
-    private synchronized List<Long> release(Collection<UUID> old) {
-        return old.stream().map(commits::remove).filter(Objects::nonNull).flatMap(List::stream).filter(id -> {
+    private synchronized List<Long> release(Collection<Written> old) {
+        return old.stream().map(Written::contents).flatMap(List::stream).filter(id -> {
             var content = held.get(id);
             if (content == null || --content.commits > 0) {
                 return false;
@@ -216,26 +263,45 @@ public final class UnsavedContents {
     }
 
     /** @see EventLog#discardUnsaved */
-    synchronized void discard(long dataset, Collection<UUID> old) {
-        var known = old.stream().filter(commits::containsKey).toList();
+    synchronized void discard(Collection<UUID> old) {
+        var known = old.stream().map(commits::remove).filter(Objects::nonNull).toList();
         if (!known.isEmpty()) {
             release(known);
-            discarded.add(new Discarded(dataset, known, System.nanoTime() + limits.grace().toNanos()));
+            discarded.add(new Discarded(known.stream().map(Written::id).toList(), System.nanoTime() + limits.grace().toNanos()));
         }
     }
 
-    /** @see EventLogs#keepUnsaved */
-    boolean keep() {
+    /** @see EventLogs#giveSign */
+    void giveSign(Runnable discardLost) {
+        UUID id;
+        synchronized (this) {
+            if (!isKnown) {
+                return;
+            }
+            id = server;
+        }
+        if (database.write(connection -> execute(connection, "UPDATE server SET beat = beat + 1 WHERE id = ?", id)) > 0) {
+            return;
+        }
+        LOG.error("This server gave no sign of life for a long time, and a different server deleted its temporary data. The temporary branches with this data disappear.");
+        // Until the end of this action, the server keeps its old identifier. Thus it cannot write, and after an error the next sign does this again.
+        discardLost.run();
+        synchronized (this) {
+            server = UUID.randomUUID();
+            isKnown = false;
+            held.clear();
+            commits.clear();
+            discarded.clear();
+            used = 0;
+        }
+    }
+
+    /** @see EventLogs#cleanUnsaved */
+    void clean() {
         deleteDiscarded();
         long now = System.nanoTime();
-        long interval = limits.timeout().toNanos() / SIGNS;
-        var last = lastCheck;
-        if (last != null && now - last < interval) {
-            return true;
-        }
-        boolean isKept = giveSign();
-        if (last == null || now - last > limits.timeout().toNanos() / 2) {
-            // Without the database, the other servers also gave no sign. Thus the earlier observations tell nothing.
+        if (lastCheck == null || now - lastCheck > limits.timeout().toNanos() / 2) {
+            // After an interruption of the database, no server could give a sign. Now each one gets the complete time again.
             signs.clear();
         }
         deleteLost(now);
@@ -244,19 +310,15 @@ public final class UnsavedContents {
             others = bytes;
         }
         lastCheck = now;
-        return isKept;
     }
 
     private void deleteDiscarded() {
-        for (var next = discarded.peek(); next != null && System.nanoTime() - next.due() >= 0; next = discarded.peek()) {
-            var item = next;
-            UUID owner;
-            synchronized (this) {
-                owner = server;
+        for (var item : discarded) {
+            if (System.nanoTime() - item.due() < 0) {
+                continue;
             }
             var deleted = PostgresEventLogs.delete(database, connection -> {
-                var found = PostgresEventLogs.delete(connection, "unsaved_content", "server = ? AND dataset = ? AND commit = ANY (?)", "content",
-                        owner, item.dataset(), connection.createArrayOf("uuid", item.commits().toArray()));
+                var found = PostgresEventLogs.delete(connection, "unsaved_content", "write = ANY (?)", "content", connection.createArrayOf("uuid", item.writes().toArray()));
                 PostgresEventLogs.deleteContents(connection, found);
                 return found;
             });
@@ -265,22 +327,6 @@ public final class UnsavedContents {
             }
             discarded.remove(item);
         }
-    }
-
-    /** @return false if a different server deleted the contents of this one */
-    private synchronized boolean giveSign() {
-        var id = server;
-        if (!isKnown || database.write(connection -> execute(connection, "UPDATE server SET beat = beat + 1 WHERE id = ?", id)) > 0) {
-            return true;
-        }
-        LOG.error("This server gave no sign of life for a long time, and a different server deleted its temporary data. The temporary branches with this data disappear.");
-        server = UUID.randomUUID();
-        isKnown = false;
-        held.clear();
-        commits.clear();
-        discarded.clear();
-        used = 0;
-        return false;
     }
 
     /** Only the clock of this server is important. Thus different times of two computers cause no deletion. */

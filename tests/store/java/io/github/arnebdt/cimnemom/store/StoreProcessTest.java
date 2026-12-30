@@ -143,6 +143,22 @@ class StoreProcessTest {
         return connection;
     }
 
+    /** Wait until the transaction of a save waits for the lock of {@link #stopSaves}. */
+    private static void awaitSave() throws SQLException, InterruptedException {
+        try (var connection = connection(); var statement = connection.createStatement()) {
+            for (int i = 0; i < 300; i++) {
+                try (var rows = statement.executeQuery("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")) {
+                    rows.next();
+                    if (rows.getInt(1) > 0) {
+                        return;
+                    }
+                }
+                Thread.sleep(100);
+            }
+        }
+        throw new IllegalStateException("The save did not start.");
+    }
+
     private static List<Long> rows() throws SQLException {
         try (var connection = connection(); var rows = connection.createStatement().executeQuery(
                 "SELECT (SELECT count(*) FROM store.event), (SELECT count(*) FROM store.delta), (SELECT count(*) FROM store.content)")) {
@@ -192,6 +208,8 @@ class StoreProcessTest {
             assertThat(stop.isValid(5)).isTrue();
             first = importLater(1);
             last = importLater(2);
+            // Without this, the save sometimes starts after the stop. Then it waits for a connection first, and tells the problem later.
+            awaitSave();
             // This also closes all connections.
             docker.stopContainerCmd(POSTGRES.getContainerId()).withTimeout(20).exec();
         } catch (SQLException e) {

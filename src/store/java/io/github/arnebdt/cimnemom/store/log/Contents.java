@@ -270,14 +270,17 @@ final class Contents {
      * @param repeat if true, the method tries again after a different transaction deleted a content. If not, it throws the exception.
      */
     void write(Collection<GraphContent> contents, boolean repeat, Supplier<Action> action) {
-        write(contents, Map.of(), repeat, bytes -> action.get());
+        write(contents, Map.of(), repeat, connection -> null, bytes -> action.get());
     }
 
-    /** @param known the bytes of complete contents that a client sent. The method does not make them again. */
-    void write(Collection<GraphContent> contents, Map<GraphContent, byte[]> known, boolean repeat, Preparation action) {
+    /**
+     * @param known the bytes of complete contents that a client sent. The method does not make them again.
+     * @param first the first action of the transaction, for example a lock
+     */
+    void write(Collection<GraphContent> contents, Map<GraphContent, byte[]> known, boolean repeat, Database.Action<?> first, Preparation action) {
         for (int attempt = 1; ; attempt++) {
             try {
-                writeOnce(contents, known, action);
+                writeOnce(contents, known, first, action);
                 return;
             } catch (DatabaseException e) {
                 if (!repeat || !e.isReference() || attempt == MAX_ATTEMPTS) {
@@ -287,7 +290,7 @@ final class Contents {
         }
     }
 
-    private void writeOnce(Collection<GraphContent> contents, Map<GraphContent, byte[]> known, Preparation preparation) {
+    private void writeOnce(Collection<GraphContent> contents, Map<GraphContent, byte[]> known, Database.Action<?> first, Preparation preparation) {
         forgetDeleted(contents);
         var ids = new IdentityHashMap<GraphContent, Long>();
         Set<GraphContent> added = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -319,6 +322,7 @@ final class Contents {
         Stream.concat(complete.stream(), relative.stream()).forEach(row -> sizes.put(row.content(), row.data().length + (row.removed() == null ? 0L : row.removed().length)));
         var action = preparation.prepare(sizes);
         database.write(connection -> {
+            first.execute(connection);
             var rows = Stream.concat(complete.stream(), relative.stream()).toList();
             var next = nextIds(connection, rows.size());
             for (int i = 0; i < rows.size(); i++) {

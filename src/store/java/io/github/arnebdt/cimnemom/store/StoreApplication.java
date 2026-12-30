@@ -59,8 +59,7 @@ public class StoreApplication {
 
     @Bean
     EventLogs eventLogs(StoreSettings settings) {
-        return Database.open(settings.database(), "store").<EventLogs>map(database -> new PostgresEventLogs(database, files(settings.files()),
-                        new UnsavedContents.Limits(settings.temporaryData().limit().toBytes(), settings.temporaryData().ownerTimeout(), settings.queryTimeout())))
+        return Database.open(settings.database(), "store").<EventLogs>map(database -> new PostgresEventLogs(database, files(settings.files()), limits(settings)))
                 .orElseGet(MemoryEventLogs::new);
     }
 
@@ -73,6 +72,18 @@ public class StoreApplication {
     @Bean
     Datasets datasets(EventLogs logs, StoreSettings settings) {
         return new Datasets(logs, Clock.systemUTC(), settings);
+    }
+
+    // [impl->dsn~temporary-limits~1]
+    private static UnsavedContents.Limits limits(StoreSettings settings) {
+        return new UnsavedContents.Limits(settings.temporaryData().limit().toBytes(), settings.temporaryData().ownerTimeout(), settings.queryTimeout());
+    }
+
+    /** Spring closes this before the datasets and the database. Thus the store also gives signs while it saves the last imports. */
+    // [impl->dsn~unsaved-contents~1]
+    @Bean
+    SignsOfLife signsOfLife(Datasets datasets, StoreSettings settings) {
+        return new SignsOfLife(datasets, limits(settings));
     }
 
     // [impl->dsn~background-saving~2]

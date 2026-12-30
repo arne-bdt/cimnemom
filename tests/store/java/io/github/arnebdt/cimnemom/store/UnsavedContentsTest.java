@@ -17,6 +17,7 @@ import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.util.FileSystemUtils;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -68,6 +70,17 @@ class UnsavedContentsTest {
     void close() {
         files.forEach(GraphFiles::close);
         database.close();
+        // A thread can still make the file of a new graph. JUnit cannot delete the directory at the same time.
+        await(() -> {
+            try {
+                for (int i = 0; i < files.size(); i++) {
+                    FileSystemUtils.deleteRecursively(directory.resolve("" + i));
+                }
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        });
     }
 
     private PostgresEventLogs server(Duration timeout, Duration grace) {
@@ -145,6 +158,18 @@ class UnsavedContentsTest {
         return count("count(*) FROM unsaved_content");
     }
 
+    /** What the store does regularly. This server did not lose its contents. */
+    private static void keep(PostgresEventLogs logs) {
+        logs.giveSign(() -> {
+            throw new AssertionError("The contents of an active server disappeared.");
+        });
+        logs.cleanUnsaved();
+    }
+
+    private static void assertBusy(org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {
+        assertThatThrownBy(action).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(VersionException.Code.BUSY)).hasMessageContaining("is lost");
+    }
+
     @Test
     void theSaveOfAResultWritesOnlyReferences() {
         var logs = server(LONG, Duration.ZERO);
@@ -166,7 +191,7 @@ class UnsavedContentsTest {
         assertThat(logs.unsavedSize()).isZero();
         assertThat(merged.additions()).isEqualTo(2 * STATEMENTS);
         store.deleteBranch(branch, false, "Ada");
-        logs.keepUnsaved();
+        keep(logs);
 
         var other = store(server(LONG, Duration.ZERO));
         assertThat(read(other, "main", 0)).isEqualTo(content(0, STATEMENTS));
@@ -202,12 +227,12 @@ class UnsavedContentsTest {
         assertThat(unsaved()).isEqualTo(2);
         long size = logs.unsavedSize();
         store.deleteBranch(first, false, "Ada");
-        logs.keepUnsaved();
+        keep(logs);
         assertThat(unsaved()).isEqualTo(1);
         assertThat(logs.unsavedSize()).isEqualTo(size);
         assertThat(read(store, second, 0)).isEqualTo(content(0, STATEMENTS));
         store.deleteBranch(second, false, "Ada");
-        logs.keepUnsaved();
+        keep(logs);
         assertThat(contents()).isZero();
         assertThat(logs.unsavedSize()).isZero();
     }
@@ -222,12 +247,12 @@ class UnsavedContentsTest {
         var state = store.state(branch(branch));
         store.deleteBranch(branch, false, "Ada");
         assertThat(logs.unsavedSize()).isZero();
-        logs.keepUnsaved();
+        keep(logs);
         assertThat(contents()).isEqualTo(1);
         files.getLast().clean(Set::copyOf);
         assertThat(new HashSet<>(state.graph(name(0)).find().toList())).isEqualTo(content(0, STATEMENTS));
         await(() -> {
-            logs.keepUnsaved();
+            keep(logs);
             return contents() == 0;
         });
         assertThat(unsaved()).isZero();
@@ -241,10 +266,10 @@ class UnsavedContentsTest {
         add(store, branch, 0);
         var second = add(store, branch, 1);
         store.deleteSteps(branch, second.id(), second.id());
-        logs.keepUnsaved();
+        keep(logs);
         assertThat(contents()).isEqualTo(1);
         store.discardUnused(Duration.ZERO);
-        logs.keepUnsaved();
+        keep(logs);
         assertThat(contents()).isZero();
     }
 
@@ -256,7 +281,7 @@ class UnsavedContentsTest {
         assertThat(server(LONG, Duration.ZERO).delete("one")).isTrue();
         assertThat(contents()).isZero();
         store.close();
-        logs.keepUnsaved();
+        keep(logs);
         assertThat(logs.unsavedSize()).isZero();
     }
 
@@ -273,16 +298,15 @@ class UnsavedContentsTest {
         var branch = kept.createTemporaryBranch(Selector.DEFAULT);
         add(kept, branch, 1);
         await(() -> {
-            assertThat(active.keepUnsaved()).isTrue();
-            own.keepUnsaved();
+            keep(active);
+            keep(own);
             return contents() == 1;
         });
         assertThat(count("count(*) FROM server")).isEqualTo(1);
         assertThat(read(kept, branch, 1)).isEqualTo(content(1, STATEMENTS));
 
         // The stopped server continues, for example after a long pause of its computer.
-        await(() -> !stopped.keepUnsaved());
-        lost.discardLost();
+        stopped.giveSign(lost::discardLost);
         assertThat(lost.hasTemporaryBranches()).isFalse();
         assertThat(stopped.unsavedSize()).isZero();
         var next = lost.createTemporaryBranch(Selector.DEFAULT);
@@ -299,11 +323,11 @@ class UnsavedContentsTest {
         var other = server(timeout, Duration.ZERO);
         var store = store(active);
         add(store, store.createTemporaryBranch(Selector.DEFAULT), 0);
-        other.keepUnsaved();
+        keep(other);
         Thread.sleep(700);
-        other.keepUnsaved();
+        keep(other);
         assertThat(contents()).isEqualTo(1);
-        assertThat(active.keepUnsaved()).isTrue();
+        keep(active);
     }
 
     /** The row of the server is missing before the next check. */
@@ -313,11 +337,16 @@ class UnsavedContentsTest {
         var store = store(logs);
         var branch = store.createTemporaryBranch(Selector.DEFAULT);
         add(store, branch, 0);
-        logs.keepUnsaved();
+        keep(logs);
         database.write(connection -> connection.createStatement().execute("TRUNCATE server, unsaved_content"));
-        assertThatThrownBy(() -> add(store, branch, 1)).isInstanceOf(DatabaseException.class);
-        assertThat(logs.keepUnsaved()).isFalse();
-        store.discardLost();
+        assertBusy(() -> add(store, branch, 1));
+        // An error in one attempt must not hide the loss from the next one.
+        assertThatThrownBy(() -> logs.giveSign(() -> {
+            throw new IllegalStateException("damaged");
+        })).hasMessage("damaged");
+        assertThat(store.hasTemporaryBranches()).isTrue();
+        assertBusy(() -> add(store, branch, 1));
+        logs.giveSign(store::discardLost);
         assertThat(store.hasTemporaryBranches()).isFalse();
         add(store, store.createTemporaryBranch(Selector.DEFAULT), 1);
         assertThat(unsaved()).isEqualTo(1);
@@ -354,7 +383,7 @@ class UnsavedContentsTest {
         long size = probe.unsavedSize();
 
         var logs = server(new Limits(size * 5 / 2, LONG, Duration.ZERO));
-        logs.keepUnsaved();
+        keep(logs);
         var store = store(logs);
         var branch = store.createTemporaryBranch(Selector.DEFAULT);
         var commit = add(store, branch, 1);
@@ -443,13 +472,13 @@ class UnsavedContentsTest {
                     store.deleteBranch(branch, false, "Ada");
                 }
             }));
-            actions.add(CompletableFuture.runAsync(logs::keepUnsaved));
+            actions.add(CompletableFuture.runAsync(() -> keep(logs)));
         }
         actions.forEach(CompletableFuture::join);
-        logs.keepUnsaved();
+        keep(logs);
         assertThat(logs.unsavedSize()).isEqualTo(count("coalesce(sum(length(data)), 0) FROM content"));
         store.discardUnused(Duration.ZERO);
-        logs.keepUnsaved();
+        keep(logs);
         assertThat(contents()).isZero();
         assertThat(logs.unsavedSize()).isZero();
     }
@@ -469,6 +498,103 @@ class UnsavedContentsTest {
         store.revert("main", reverted.id(), null, INFO, List.of());
         assertThat(read(store, "main", 0)).isEqualTo(content(0, STATEMENTS));
         assertThat(Map.of("rows", unsaved())).containsEntry("rows", 0L);
+    }
+
+    /** The database saves the work, but the store gets no answer. Then the user discards the branch. */
+    @Test
+    void aSaveWithoutAnAnswerKeepsTheSavedCommits() throws Exception {
+        try (var cut = new CutConnection(POSTGRES.getHost(), POSTGRES.getMappedPort(5432)); var broken = open(cut)) {
+            var logs = new PostgresEventLogs(broken, null, new Limits(Long.MAX_VALUE, LONG, Duration.ZERO));
+            var store = store(logs);
+            var branch = store.createTemporaryBranch(Selector.DEFAULT);
+            var step = add(store, branch, 0);
+            cut.loseNextCommit();
+            assertThatThrownBy(() -> store.merge("main", branch(branch), null, INFO)).isInstanceOf(DatabaseException.class);
+            store.refresh();
+            assertThat(logs.unsavedSize()).isZero();
+            store.deleteBranch(branch, false, "Ada");
+            keep(logs);
+            assertThat(store.commit(step.id()).id()).isEqualTo(step.id());
+            assertThat(store.changes(step.id()).graphs()).containsOnlyKeys(name(0));
+            assertThat(read(store, "main", 0)).isEqualTo(content(0, STATEMENTS));
+            assertThat(contents()).isEqualTo(1);
+        }
+    }
+
+    /** The database has the contents, but the store does not know this. Thus the unsaved commit does not exist. */
+    @Test
+    void aWriteWithoutAnAnswerLeavesNothing() throws Exception {
+        try (var cut = new CutConnection(POSTGRES.getHost(), POSTGRES.getMappedPort(5432)); var broken = open(cut)) {
+            var logs = new PostgresEventLogs(broken, null, new Limits(Long.MAX_VALUE, LONG, Duration.ZERO));
+            var store = store(logs);
+            var branch = store.createTemporaryBranch(Selector.DEFAULT);
+            cut.loseNextCommit();
+            // This is the registration of the server.
+            assertThatThrownBy(() -> add(store, branch, 0)).isInstanceOf(DatabaseException.class);
+            add(store, branch, 0);
+            cut.loseNextCommit();
+            assertThatThrownBy(() -> add(store, branch, 1)).isInstanceOf(DatabaseException.class);
+            assertThat(contents()).isEqualTo(2);
+            add(store, branch, 1);
+            keep(logs);
+            assertThat(contents()).isEqualTo(2);
+            assertThat(unsaved()).isEqualTo(2);
+            assertThat(read(store, branch, 1)).isEqualTo(content(1, STATEMENTS));
+            assertThat(logs.unsavedSize()).isEqualTo(count("sum(length(data)) FROM content"));
+        }
+    }
+
+    private static Database open(CutConnection cut) {
+        var url = POSTGRES.getJdbcUrl().replaceFirst("//[^/]*/", "//localhost:" + cut.port() + "/");
+        return Database.open(Database.Settings.of(url, POSTGRES.getUsername(), POSTGRES.getPassword(), 4), "store").orElseThrow();
+    }
+
+    /** A server after a long pause saves its work, while a different server deletes it. */
+    @Test
+    void aSaveAndTheCleanupDoNotWaitForEachOther() {
+        var store = store(server(LONG, Duration.ZERO));
+        var branch = store.createTemporaryBranch(Selector.DEFAULT);
+        add(store, branch, 0);
+        var save = database.write(connection -> {
+            var statement = connection.createStatement();
+            statement.execute("SELECT 1 FROM server FOR UPDATE");
+            statement.execute("DELETE FROM unsaved_content");
+            var running = CompletableFuture.runAsync(() -> store.merge("main", branch(branch), null, INFO));
+            await(() -> running.isDone() || count("count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'") > 0);
+            statement.execute("DELETE FROM content");
+            statement.execute("DELETE FROM server");
+            return running;
+        });
+        assertBusy(() -> {
+            try {
+                save.join();
+            } catch (java.util.concurrent.CompletionException e) {
+                throw e.getCause();
+            }
+        });
+        assertThat(store.state(Selector.DEFAULT).contains(name(0))).isFalse();
+    }
+
+    /** The other work of the store, for example the search for new commits, has no effect on the signs and on the cleanup. */
+    @Test
+    void theServiceGivesSignsAndCleansWithoutOtherWork() throws Exception {
+        var limits = new Limits(Long.MAX_VALUE, Duration.ofSeconds(2), Duration.ZERO);
+        var stopped = store(server(limits));
+        add(stopped, stopped.createTemporaryBranch(Selector.DEFAULT), 0);
+        var logs = server(limits);
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, Duration.ofDays(1), Duration.ofDays(1), Duration.ofDays(1), "", null, TestSettings.temporaryData(), 32, null,
+                Duration.ZERO, null, null));
+        var store = datasets.get("one");
+        var branch = store.createTemporaryBranch(Selector.DEFAULT);
+        add(store, branch, 1);
+        try (var signs = new SignsOfLife(datasets, limits)) {
+            assertThat(signs).isNotNull();
+            await(() -> contents() == 1);
+            assertThat(count("count(*) FROM server")).isEqualTo(1);
+            // A different server deletes the row, for example after a long pause of this one.
+            database.write(connection -> connection.createStatement().execute("TRUNCATE server, unsaved_content"));
+            await(() -> !store.hasTemporaryBranches());
+        }
     }
 
     private static void await(java.util.function.BooleanSupplier condition) {

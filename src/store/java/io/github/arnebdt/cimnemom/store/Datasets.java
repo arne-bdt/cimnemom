@@ -169,9 +169,17 @@ public class Datasets {
                 stores.remove(name, open);
             }
         }));
-        if (!logs.keepUnsaved()) {
-            stores.values().forEach(open -> open.store.discardLost());
-        }
+    }
+
+    /** Tell the other servers that this one operates. */
+    // [impl->dsn~unsaved-contents~1]
+    void giveSign() {
+        logs.giveSign(() -> stores.values().forEach(open -> open.store.discardLost()));
+    }
+
+    // [impl->dsn~unsaved-contents~1]
+    void cleanUnsaved() {
+        logs.cleanUnsaved();
     }
 
     /** The bytes of the temporary data in the database. */

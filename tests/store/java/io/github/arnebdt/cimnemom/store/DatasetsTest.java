@@ -104,8 +104,13 @@ class DatasetsTest {
             }
 
             @Override
-            public boolean keepUnsaved() {
-                return logs.keepUnsaved();
+            public void giveSign(Runnable discardLost) {
+                logs.giveSign(discardLost);
+            }
+
+            @Override
+            public void cleanUnsaved() {
+                logs.cleanUnsaved();
             }
 
             @Override

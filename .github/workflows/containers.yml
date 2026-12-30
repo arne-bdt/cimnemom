@@ -71,6 +71,20 @@ jobs:
       - run: python3 tests/containers/workflow-stops.py --seconds 60
       - if: failure()
         run: docker compose logs
+  two-stores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.yaml:tests/containers/two-stores.yaml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
+      - run: docker compose up --build --detach --wait store second-store
+      - run: python3 tests/containers/two-stores.py
+      - if: failure()
+        run: docker compose logs
   # The optional module. It has a job of its own, because its build needs several minutes.
   sparlectra:
     runs-on: ubuntu-latest

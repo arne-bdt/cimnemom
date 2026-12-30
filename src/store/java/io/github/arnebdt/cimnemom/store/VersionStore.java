@@ -242,6 +242,10 @@ public final class VersionStore {
         }
         publish(event);
         lastEvent++;
+        if (event.commit() != null && unsaved.remove(event.commit().id()) != null) {
+            // The database accepted the save of a temporary branch, but the connection broke before the answer. A discard of the branch must keep the commit.
+            log.savedUnsaved(List.of(event.commit().id()));
+        }
     }
 
     /** The commits that a different thread could not save. The branch goes back to its last saved commit. */

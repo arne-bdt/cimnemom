@@ -60,13 +60,16 @@ public interface EventLogs extends AutoCloseable {
     int deleteSnapshots(Instant before);
 
     /**
-     * Give a sign of life to the other servers, and delete the contents of unsaved commits that nobody needs: of discarded ones, and of servers that
-     * stopped without a cleanup.
+     * Tell the other servers that this one operates. If a different server decided that this one stopped, it deleted the contents of all unsaved commits.
      *
-     * @return false if a different server decided that this one stopped. Then it deleted the contents of all unsaved commits.
+     * @param discardLost discards the temporary branches with such contents. After an error in this action, the next sign of life repeats it.
      */
     // [impl->dsn~unsaved-contents~1]
-    boolean keepUnsaved();
+    void giveSign(Runnable discardLost);
+
+    /** Delete the contents of unsaved commits that nobody needs: of discarded ones, and of servers that stopped without a cleanup. */
+    // [impl->dsn~unsaved-contents~1]
+    void cleanUnsaved();
 
     /** The number of the bytes of these contents of this server. */
     long unsavedSize();

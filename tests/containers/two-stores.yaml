@@ -1,0 +1,22 @@
+# The settings for two-stores.py: two stores with one database. This computer can connect to them directly, thus they need no secret.
+x-store: &store
+  environment:
+    STORE_TEMPORARY_DATA_OWNER_TIMEOUT: 10s
+    STORE_QUERY_TIMEOUT: 2s
+    # The signs of life must not depend on this time.
+    STORE_REFRESH_INTERVAL: 1h
+    ACCESS_ALLOWED_HOSTS: localhost
+  secrets: !override
+    - {source: database-password, target: store.database.password}
+  networks: [internal, public]
+services:
+  store:
+    <<: *store
+    ports: ["127.0.0.1:${FIRST_STORE_PORT:-8091}:8081"]
+  second-store:
+    extends: {file: compose.yaml, service: store}
+    <<: *store
+    ports: ["127.0.0.1:${SECOND_STORE_PORT:-8092}:8081"]
+    volumes: !override ["second-graphs:/graphs"]
+volumes:
+  second-graphs: {}

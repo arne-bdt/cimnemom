@@ -302,7 +302,7 @@ The history grows with each import, and the server deletes no saved version auto
 curl -X DELETE "http://localhost:8080/study/version/branches/draft?data=true"
 ```
 
-The store itself deletes old [snapshots](design/versions.md#snapshots), files of SV graphs forgotten unsaved work, and the unsaved graphs of a store that stopped with an error. The [settings](#settings) contain the times and the limit.
+The store itself deletes old [snapshots](design/versions.md#snapshots), files of SV graphs, forgotten unsaved work, and the unsaved graphs of a store that stopped with an error. The [settings](#settings) contain the times and the limit.
 
 ## Delete a branch with unsaved work
 

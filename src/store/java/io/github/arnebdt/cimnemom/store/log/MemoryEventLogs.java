@@ -141,8 +141,13 @@ public final class MemoryEventLogs implements EventLogs {
     }
 
     @Override
-    public boolean keepUnsaved() {
-        return true;
+    public void giveSign(Runnable discardLost) {
+        // No other server can use this memory.
+    }
+
+    @Override
+    public void cleanUnsaved() {
+        // Unsaved commits need no cleanup here.
     }
 
     @Override
@@ -191,6 +196,11 @@ public final class MemoryEventLogs implements EventLogs {
         @Override
         public void discardUnsaved(Collection<UUID> commits) {
             // These commits are only in the memory of the store.
+        }
+
+        @Override
+        public void savedUnsaved(Collection<UUID> commits) {
+            // The store itself has the only data about them.
         }
 
         @Override

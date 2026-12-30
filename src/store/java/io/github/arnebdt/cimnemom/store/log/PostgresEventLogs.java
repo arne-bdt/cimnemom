@@ -64,8 +64,14 @@ public final class PostgresEventLogs implements EventLogs {
 
     // [impl->dsn~unsaved-contents~1]
     @Override
-    public boolean keepUnsaved() {
-        return unsaved.keep();
+    public void giveSign(Runnable discardLost) {
+        unsaved.giveSign(discardLost);
+    }
+
+    // [impl->dsn~unsaved-contents~1]
+    @Override
+    public void cleanUnsaved() {
+        unsaved.clean();
     }
 
     @Override
@@ -448,7 +454,10 @@ public final class PostgresEventLogs implements EventLogs {
             var commits = entries.stream().map(entry -> entry.event().commit()).filter(Objects::nonNull).map(Commit::id).toList();
             boolean hasCopies = entries.stream().anyMatch(entry -> !entry.copies().isEmpty());
             try {
-                contents.write(created, !hasCopies && deleted.isEmpty(), () -> {
+                contents.write(created, Map.of(), !hasCopies && deleted.isEmpty(), connection -> {
+                    unsaved.lock(connection, commits);
+                    return null;
+                }, sizes -> {
                     long first = number.getAsLong();
                     return (connection, ids) -> {
                         long next = first;
@@ -456,7 +465,7 @@ public final class PostgresEventLogs implements EventLogs {
                             append(connection, next++, entry, deltas.getOrDefault(entry.event(), Map.of()), ids);
                         }
                         // The changes now refer to the contents of the commits that were unsaved.
-                        unsaved.save(connection, dataset, commits);
+                        unsaved.save(connection, commits);
                         if (!deleted.isEmpty()) {
                             deleteCommits(connection, "dataset = ? AND commit = ANY (?)", dataset, connection.createArrayOf("uuid", deleted.toArray()));
                         }
@@ -500,7 +509,12 @@ public final class PostgresEventLogs implements EventLogs {
 
         @Override
         public void discardUnsaved(Collection<UUID> commits) {
-            unsaved.discard(dataset, commits);
+            unsaved.discard(commits);
+        }
+
+        @Override
+        public void savedUnsaved(Collection<UUID> commits) {
+            unsaved.saved(commits);
         }
 
         @Override

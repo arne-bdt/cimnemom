@@ -87,6 +87,10 @@ public interface EventLog {
     // [impl->dsn~unsaved-contents~1]
     void discardUnsaved(Collection<UUID> commits);
 
+    /** The database contains these commits, but the answer of {@link #append} got lost. Their contents are not unsaved now. */
+    // [impl->dsn~unsaved-contents~1]
+    void savedUnsaved(Collection<UUID> commits);
+
     /** The branches that must be in memory. */
     // [impl->dsn~loaded-branches~2]
     Set<String> loaded();
