@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,14 +39,17 @@ final class SetBuilder {
 
     private final Collection<String> structural;
     private final int longestChain;
+    private final Duration longestValidity;
 
     /**
-     * @param structural   the profiles that belong to a set only if a different model names them
-     * @param longestChain the largest number of models in a chain of differences
+     * @param structural      the profiles that belong to a set only if a different model names them
+     * @param longestChain    the largest number of models in a chain of differences
+     * @param longestValidity the longest period in a header that can be correct for one model
      */
-    SetBuilder(Collection<String> structural, int longestChain) {
+    SetBuilder(Collection<String> structural, int longestChain, Duration longestValidity) {
         this.structural = structural;
         this.longestChain = longestChain;
+        this.longestValidity = longestValidity;
     }
 
     private SetRules rules(Models models) {
@@ -191,7 +195,7 @@ final class SetBuilder {
         for (var name : Stream.concat(authorities.keySet().stream(), before.keySet().stream()).distinct().sorted().toList()) {
             var authority = authorities.get(name);
             if (!separately(connection, archive.name(), name, () -> {
-                var drafts = authority == null ? List.<SetRules.Draft>of() : SetRules.drafts(authority, archive.longestSet());
+                var drafts = authority == null ? List.<SetRules.Draft>of() : SetRules.drafts(authority, archive.longestSet(), longestValidity);
                 make(connection, archive, run, drafts, before.getOrDefault(name, List.of()), rules);
                 drafts.forEach(draft -> draft.chosen().forEach(model -> used.add(model.id())));
             })) {
@@ -205,6 +209,11 @@ final class SetBuilder {
         Sql.update(connection, "UPDATE delivery_run_model SET note = NULL WHERE run = ? AND note IS NOT NULL", run);
         note(connection, run, NO_SET, ignored.stream().filter(model -> !rules.isStructural(model)));
         note(connection, run, MIXED, ignored.stream().filter(rules::isMixed));
+        // Nobody can see in the sets that such a file exists. The other files without a set have a newer file for the same time, or are structural.
+        var readable = delivered.stream().filter(DeliveredModel::isReadable).map(DeliveredModel::identifier).collect(Collectors.toSet());
+        var unknown = ignored.stream().filter(model -> rules.isMixed(model) || !rules.isStructural(model) && model.isIncomplete())
+                .filter(model -> model.isReadable() || !readable.contains(model.identifier())).map(DeliveredModel::id).toArray(Long[]::new);
+        Sql.update(connection, "UPDATE delivery_run_model SET is_unknown = result = 'DAMAGED' OR coalesce(model = ANY(?), false) WHERE run = ?", unknown, run);
     }
 
     private static void note(Connection connection, long run, String text, Stream<DeliveredModel> models) throws SQLException {
@@ -226,29 +235,37 @@ final class SetBuilder {
                     INSERT INTO delivered_set (archive, authority, valid, chosen, chosen_hash, other_times, status, missing_models, missing_profiles, profiles, created, made)
                     VALUES (?, ?, tstzrange(?, ?), ?, ?, ?::json, 'INCOMPLETE', '{}', '{}', '{}', ?, ?)
                     ON CONFLICT (archive, authority, valid, chosen_hash) DO UPDATE SET authority = excluded.authority RETURNING id, status""",
-                    row -> Map.entry(row.getLong(1), row.getString(2)), archive.id(), draft.authority(), draft.start(), draft.end(), chosen, hash(chosen),
+                    row -> Map.entry(row.getLong(1), row.getString(2)), archive.id(), draft.authority(), draft.start(), draft.end(), chosen, hash(chosen, draft.otherTimes()),
                     draft.otherTimes().isEmpty() ? null : JsonMapper.shared().writeValueAsString(draft.otherTimes()), draft.created(), now).getFirst();
-            present.add(new Object[]{run, set.getKey()});
+            present.add(new Object[]{run, set.getKey(), draft.isUncertain()});
             if (!set.getValue().equals(SetRules.Status.COMPLETE.name())) {
                 results.put(set.getKey(), rules.examine(draft.chosen(), archive.profiles()));
             }
         }
-        Sql.batch(connection, "INSERT INTO delivery_run_set (run, delivered_set) VALUES (?, ?)", present);
+        Sql.batch(connection, "INSERT INTO delivery_run_set (run, delivered_set, is_uncertain) VALUES (?, ?, ?)", present);
         write(connection, results);
         Sql.update(connection, "DELETE FROM delivered_set s WHERE s.id = ANY(?) AND NOT EXISTS (SELECT FROM delivery_run_set r WHERE r.delivered_set = s.id)",
                 (Object) before.toArray(Long[]::new));
+        examineCertainty(connection, Stream.concat(before.stream(), present.stream().map(row -> (Long) row[1])).toList());
     }
 
-    /** An index cannot contain a long list. */
-    private static byte[] hash(Long[] models) {
-        return BlockStream.sha256().digest(Arrays.toString(models).getBytes(StandardCharsets.US_ASCII));
+    /** The same files can come from a complete import and from an import with a damaged file. One complete import is sufficient. */
+    static void examineCertainty(Connection connection, List<Long> sets) throws SQLException {
+        Sql.update(connection, """
+                UPDATE delivered_set s SET is_uncertain = NOT s.is_uncertain WHERE s.id = ANY(?)
+                  AND s.is_uncertain = EXISTS (SELECT FROM delivery_run_set r WHERE r.delivered_set = s.id AND NOT r.is_uncertain)""", (Object) sets.toArray(Long[]::new));
+    }
+
+    /** An index cannot contain a long list. The same files can have different assumptions in two imports. */
+    private static byte[] hash(Long[] models, List<Sets.OtherTime> otherTimes) {
+        return BlockStream.sha256().digest((Arrays.toString(models) + otherTimes).getBytes(StandardCharsets.UTF_8));
     }
 
     private static void write(Connection connection, Map<Long, Result> results) throws SQLException {
         var now = Instant.now();
-        Sql.batch(connection, "UPDATE delivered_set SET status = ?, reason = ?, missing_models = ?, missing_profiles = ?, profiles = ?, completed = ? WHERE id = ?",
+        Sql.batch(connection, "UPDATE delivered_set SET status = ?, reason = ?, missing_models = ?, missing_profiles = ?, profiles = ?, old_versions = ?, completed = ? WHERE id = ?",
                 rows(results, (set, result) -> new Object[]{result.status().name(), result.reason(), array(result.missingModels()), array(result.missingProfiles()),
-                        array(result.profiles()), result.status() == SetRules.Status.COMPLETE ? now : null, set}));
+                        array(result.profiles()), array(result.oldVersions()), result.status() == SetRules.Status.COMPLETE ? now : null, set}));
         Sql.update(connection, "DELETE FROM delivered_set_model WHERE delivered_set = ANY(?)", (Object) results.keySet().toArray(Long[]::new));
         Sql.batch(connection, "INSERT INTO delivered_set_model (delivered_set, model) SELECT ?, unnest(?::bigint[])",
                 rows(results, (set, result) -> new Object[]{set, result.members().toArray(Long[]::new)}));

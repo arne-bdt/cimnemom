@@ -21,7 +21,12 @@ Each row is an authority, and each day has a small cell for each step. The page 
 | `I` | incomplete |
 | `X` | conflict |
 | `-` | missing, or nothing |
+| `V` in `marks` | with a file that also exists with different content |
 | `T` in `marks` | with a file of a different time |
+| `S` in `marks` | with a file for an older version |
+| `L` in `marks` | for an assumed period |
+
+Each mark has its own sign and a line at the bottom of the cell. The sign of a mark replaces the sign of the state, because the color also shows the state.
 
 The page divides the character `-`, because a week usually contains hours in the future. A cell is "missing" if the authority has deliveries before and after it in this period. It is also "missing" if more than half of the authorities have a delivery for this time. All other cells are "nothing". A line at the top of a cell shows more than one delivery.
 
@@ -33,7 +38,7 @@ The page divides the character `-`, because a week usually contains hours in the
 
 **Drawing.** The cells are simple elements without own functions, and one function finds the cell of a click. Thus 35 authorities with 168 hours stay quick. The drawing is one stop for the Tab key. The arrow keys move the cursor, Ctrl with an arrow key moves it by one day, and Enter opens the hour. A screen reader gets the text of the present cell. A table below the drawing has the same information, with equal cells together. The page makes this table only after the user opened it.
 
-**Data that is not in the week.** A message above the drawing counts the open imports, the failed imports, and the imports with rejected files. An import belongs to a period through the times of its files. Without such a time, its start decides. The page reads only the newest 100 imports for this, and it tells if they are not sufficient.
+**Data that is not in the week.** A message above the drawing counts the open imports, the failed imports, and the imports with rejected files. An import belongs to a period through the times of its files. Without such a time, its start decides. A second message links to the [newer imports with unknown files](delivery-archive.md#newer-imports-with-unknown-files), also from before this period. The page reads only the newest 100 imports for this, and it tells if they are not sufficient.
 
 Covers:
 - `req~ui-deliveries~1`
@@ -47,7 +52,9 @@ Status: approved
 
 The page shows the deliveries of an authority for one step of the week, with the newest first. The delivery that applies and the newest one are open. The page tells the reason with the members `isApplied`, `isOlder` and `status` of the [set](delivery-archive.md#lists-of-imports-and-sets).
 
-The service tells what applies at the start of the requested period. Many times are in the middle of an hour. Then the page asks a second time, with the start of the first delivery that is as long as the step. This is the same rule as in the [overview](delivery-archive.md#overview-of-a-period). Deliveries with different periods are in different sections.
+The service tells what applies at the start of the requested period. Many times are in the middle of an hour. Then the page asks a second time, with the start of the first delivery that is as long as the step. This is the same rule as in the [overview](delivery-archive.md#overview-of-a-period). Deliveries with different periods are in different sections. If a part of a delivery is only an [assumption](delivery-archive.md#marks-for-assumptions), this part does not count for its length.
+
+Each delivery names its marks, with the reason and the files, and the newer imports with unknown files.
 
 The table with the files has a link to each original file. A file that is only there because a different file names it has a mark. A file that arrived after its scenario time also has one.
 

@@ -14,9 +14,14 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | commit | One version of a dataset, with its author, time and message | changeset |
 | common data | The objects that all grids use and that no single grid owns, for example base voltages | - |
 | conflict | A property or a graph that two sides of a merge changed in different ways | - |
+| connector | A module that gets files from one other system | - |
 | context | The working data that applies to one request, selected with authorities and a scenario time | - |
 | data contract | The list of the schema versions that a module needs | - |
 | dataset | A set of graphs with one common history | - |
+| delivered set | The models of one import for one authority and one time, with their EQ. The web interface calls it "delivery" | - |
+| delivery | One model file from a different system, with its header and time of arrival. On the pages of the web interface, it is a delivered set | - |
+| delivery archive | The place for original files from other systems. The word "archive" alone also means a ZIP file in some documents | - |
+| delivery run | One import into the archive: one attempt of a connector or a user to send new deliveries | - |
 | difference model | A CIMXML file that contains only the changes between two models | - |
 | event | A new commit, or a change of a branch or a tag, that the store never changes | - |
 | finding | Something that a check found in a project, for example a conflict | - |

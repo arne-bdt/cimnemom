@@ -111,13 +111,19 @@ export const STATES = {
   nothing: { symbol: '', text: 'nothing', about: 'Nothing arrived, and also most other authorities have no delivery for this time.' },
 }
 const LETTERS = { C: 'complete', O: 'older', P: 'partly', I: 'incomplete', X: 'conflict' }
-/** The mark for a delivery that uses a file of a different time */
-export const OTHER = { symbol: '~', text: 'with a file of a different time', about: 'Possibly a file is missing. This is correct if a profile has a larger distance between its times.' }
+/** The marks tell that the user must examine a delivery. The service sends the most important one of a cell. */
+export const MARKS = {
+  V: { name: 'changed', symbol: '≠', text: 'with a file that also exists with different content', about: 'An import contains a file with the same identifier and different content. The delivery uses the content that arrived first.' },
+  T: { name: 'other', symbol: '~', text: 'with a file of a different time', about: 'No header tells that the file belongs to this time. Possibly a file is missing. This is correct if a profile has a larger distance between its times.' },
+  S: { name: 'replaced', symbol: '↻', text: 'with a file for an older version', about: 'A file of the delivery names an older version of a different file, for example a TP the SSH before its correction. Possibly the TP needs a correction too.' },
+  L: { name: 'assumed', symbol: '?', text: 'for an assumed period', about: 'No file tells the end of the delivery, and possibly the next delivery is missing.' },
+}
+export const OTHER = MARKS.T
 export const MANY = { text: 'more than one delivery', about: 'More than one import contains this time, with different files.' }
 
 /**
  * The cells of all authorities.
- * @returns rows with a list of { state, isOther, versions }
+ * @returns rows with a list of { state, mark, versions }. The mark is a letter of MARKS or an empty text.
  */
 export function rowsOf({ authorities, times }) {
   const isUsual = Array.from({ length: times }, (_, place) => 2 * authorities.filter(({ states }) => states[place] !== '-').length > authorities.length)
@@ -125,7 +131,7 @@ export function rowsOf({ authorities, times }) {
   return authorities.map(({ authority, states, marks, versions }, i) => {
     const [first, last] = [states.search(/[^-]/), states.search(/[^-]-*$/)]
     return { authority, name: names[i], cells: Array.from({ length: times }, (_, place) => ({
-      state: LETTERS[states[place]] ?? (isUsual[place] || place > first && place < last ? 'missing' : 'nothing'), isOther: marks[place] === 'T', versions: versions[place] })) }
+      state: LETTERS[states[place]] ?? (isUsual[place] || place > first && place < last ? 'missing' : 'nothing'), mark: MARKS[marks[place]] ? marks[place] : '', versions: versions[place] })) }
   })
 }
 /** The names without the parts at the start and at the end that all of them have, for example "www." and "/planning". */
@@ -138,17 +144,19 @@ export function shortNames(names) {
   const end = common(rest.map((list) => list.toReversed()))
   return rest.map((list) => list.slice(0, list.length - end).join('').replace(/^[./]+|[./]+$/g, ''))
 }
-/** How many cells have each state. The two marks are also members. */
+/** How many cells have each state. The marks are also members. */
 export function countStates(rows) {
-  const counts = { ...Object.fromEntries(Object.keys(STATES).map((state) => [state, 0])), other: 0, many: 0 }
-  for (const { cells } of rows) for (const { state, isOther, versions } of cells) {
+  const counts = { ...Object.fromEntries(Object.keys(STATES).map((state) => [state, 0])), ...Object.fromEntries(Object.values(MARKS).map(({ name }) => [name, 0])), many: 0 }
+  for (const { cells } of rows) for (const { state, mark, versions } of cells) {
     counts[state]++
-    if (isOther) counts.other++
+    if (mark) counts[MARKS[mark].name]++
     if (versions > 1) counts.many++
   }
   return counts
 }
-export const describeCell = ({ state, isOther, versions }) => [STATES[state].text + (isOther ? ` ${OTHER.text}` : ''), ...versions > 1 ? [`${versions} deliveries`] : []].join(', ')
+/** The mark is more important than the state, because the color also shows the state. */
+export const signOf = ({ state, mark }) => MARKS[mark]?.symbol ?? STATES[state].symbol
+export const describeCell = ({ state, mark, versions }) => [STATES[state].text + (mark ? ` ${MARKS[mark].text}` : ''), ...versions > 1 ? [`${versions} deliveries`] : []].join(', ')
 
 /** Equal cells one after the other, as a text for the table. The parts of a day have only the time of the day. */
 export function partsOfDay(cells, day, overview, zone) {
@@ -189,7 +197,9 @@ export { timeAt }
 /** The scenario times are often in the middle of an hour. Then the time of the first delivery with the length of the step is the time of the hour. */
 export function beginOf(sets, from, to) {
   const first = sets.map(({ start }) => start).filter((start) => Date.parse(start) >= Date.parse(from)).sort((a, b) => Date.parse(a) - Date.parse(b))[0]
-  const isLong = ({ start, end }) => Date.parse(end) - Date.parse(start) >= Date.parse(to) - Date.parse(from)
+  // The time after the usual end is only an assumption.
+  const lastOf = ({ start, end, assumedFrom }) => assumedFrom && Date.parse(assumedFrom) > Date.parse(start) ? assumedFrom : end
+  const isLong = (set) => Date.parse(lastOf(set)) - Date.parse(set.start) >= Date.parse(to) - Date.parse(from)
   return first && sets.some((set) => Date.parse(set.start) === Date.parse(first) && isLong(set)) ? first : from
 }
 /** All deliveries of an authority for one time, in groups with the same period. The newest one is the first in each group. */
@@ -214,6 +224,9 @@ export function verdictOf({ isApplied, isOlder, status }) {
   if (status === 'COMPLETE') return { isApplied, text: 'It does not apply, because a newer delivery is also complete.' }
   return { isApplied, text: status === 'CONFLICT' ? 'It cannot apply, because its files do not agree with each other.' : 'It cannot apply, because it is not complete.' }
 }
+/** The marks of one delivery. One delivery can have more than one. */
+export const marksOf = ({ otherContents, otherTimes, oldVersions, assumedFrom }) => [...otherContents.length ? [MARKS.V] : [], ...otherTimes.length ? [MARKS.T] : [], ...oldVersions.length ? [MARKS.S] : [], ...assumedFrom ? [MARKS.L] : []]
+export const newerText = ({ count }) => `${counted(count, 'import')} with possibly newer data`
 /** A file of a different time in a sentence, for example "TP from 2026-01-05 00:00" */
 export const otherText = ({ profile, start }, zone) => `${profile} ${start ? `from ${showTime(start, zone)}` : 'without a time'}`
 

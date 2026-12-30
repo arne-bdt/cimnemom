@@ -155,6 +155,23 @@ class ArchivesTest {
     }
 
     // [utest->dsn~archive-upload~1]
+    // [utest->dsn~cimxml-interface~15]
+    @Test
+    void someProgramsFillTheEndOfAnArchive() throws Exception {
+        var archive = zip("a.xml", "A");
+        for (var end : List.of("\0".repeat(10_000), "\n", " \r\n\0")) {
+            var filled = Arrays.copyOf(archive, archive.length + end.length());
+            System.arraycopy(end.getBytes(StandardCharsets.ISO_8859_1), 0, filled, archive.length, end.length());
+            assertThat(complete(filled, 1000)).containsExactly("a.xml A");
+            assertThat(complete(zip("one.zip", filled), 20_000)).contains("one.zip/a.xml A");
+        }
+        // All other data tells that this is not the end.
+        var more = Arrays.copyOf(archive, archive.length + 1);
+        more[archive.length] = 'x';
+        assertThatThrownBy(() -> complete(more, 1000)).hasMessageContaining("end of the archive is missing");
+    }
+
+    // [utest->dsn~archive-upload~1]
     @Test
     void anArchiveCanHaveMoreThan65535Files() throws Exception {
         var files = new Object[2 * 65_536];

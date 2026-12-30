@@ -33,6 +33,9 @@ import org.springframework.util.unit.DataSize;
  * @param maxDownloads       the number of downloads of one user at the same time
  * @param maxProfiles        the number of profiles that a complete set can need
  * @param longestSet         the longest period of a set that an administrator can select
+ * @param maxValidity        the longest period in the header of a file that a set accepts. A longer one is not the period of the data.
+ * @param comparedPeriod     the length of the parts of the time in which the service compares the distances between sets
+ * @param maxNewerImports    the number of newer imports that one answer names
  * @param maxTextLength      the number of characters of a parameter with a text
  * @param profiles           for a short name: the names of the profile in its IRI
  * @param structuralProfiles the short names of the profiles that belong to a set only if a different model names them
@@ -62,6 +65,9 @@ public record ArchiveLimits(
         @DefaultValue("4") int maxDownloads,
         @DefaultValue("50") int maxProfiles,
         @DefaultValue("366d") Duration longestSet,
+        @DefaultValue("25h") Duration maxValidity,
+        @DefaultValue("1d") Duration comparedPeriod,
+        @DefaultValue("10") int maxNewerImports,
         @DefaultValue("300") int maxTextLength,
         @DefaultValue Map<String, List<String>> profiles,
         @DefaultValue List<String> structuralProfiles) {
@@ -96,6 +102,9 @@ public record ArchiveLimits(
         Range.number("nmm.archive.max-downloads", maxDownloads, 1, Range.MANY);
         Range.number("nmm.archive.max-profiles", maxProfiles, 1, 1000);
         Range.time("nmm.archive.longest-set", longestSet, Duration.ofSeconds(1), Duration.ofDays(3650));
+        Range.time("nmm.archive.max-validity", maxValidity, Duration.ZERO, Duration.ofDays(3650));
+        Range.time("nmm.archive.compared-period", comparedPeriod, Duration.ofMinutes(1), Duration.ofDays(3650));
+        Range.number("nmm.archive.max-newer-imports", maxNewerImports, 1, 1000);
         Range.number("nmm.archive.max-text-length", maxTextLength, 1, 1000);
         profiles = Map.copyOf(profiles);
         structuralProfiles = structuralProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).toList();

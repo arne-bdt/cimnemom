@@ -36,9 +36,10 @@ final class SetRules {
      * The models of one import for one authority and one time.
      *
      * @param chosen     the models that apply at this time, also those that nobody can read. The models that they need are not in this list.
-     * @param otherTimes the profiles with a model of a different time
+     * @param otherTimes  the profiles with a model of a different time, if no model of this time names it
+     * @param isUncertain true if a file with an unknown time can belong to this period, and no header tells the end
      */
-    record Draft(String authority, Instant start, Instant end, List<DeliveredModel> chosen, List<Sets.OtherTime> otherTimes) {
+    record Draft(String authority, Instant start, Instant end, List<DeliveredModel> chosen, List<Sets.OtherTime> otherTimes, boolean isUncertain) {
         /** The newest creation time. A model that only a dependency adds has no effect: it can arrive much later. */
         Instant created() {
             return chosen.stream().map(DeliveredModel::created).max(Comparator.naturalOrder()).orElseThrow();
@@ -46,10 +47,11 @@ final class SetRules {
     }
 
     /**
-     * @param reason  why there is a conflict, or which file nobody can use, or null
-     * @param members the numbers of all models of the set that the archive has
+     * @param reason      why there is a conflict, which file nobody can use, or which files do not belong together, or null
+     * @param members     the numbers of all models of the set that the archive has
+     * @param oldVersions the models that a model of the set names, although the set has their newer version
      */
-    record Result(Status status, String reason, List<String> missingModels, List<String> missingProfiles, List<String> profiles, List<Long> members) {
+    record Result(Status status, String reason, List<String> missingModels, List<String> missingProfiles, List<String> profiles, List<Long> members, List<String> oldVersions) {
     }
 
     /** The key of some data. The time of a structural profile has no meaning: all models of a set must use the same equipment. */
@@ -89,6 +91,11 @@ final class SetRules {
         if (before != null) {
             return before;
         }
+        if (!model.isReadable()) {
+            // The part with the values can be missing. The values of the base are for a different time.
+            completed.put(model.id(), model);
+            return model;
+        }
         var result = model;
         if (model.isDifference()) {
             var chain = chain(model);
@@ -99,8 +106,15 @@ final class SetRules {
                 result = result.with(part);
             }
             // Some systems also name the start of a difference as a dependency. It tells nothing about other data, for example about the equipment.
-            result = result.withDependencies(chain.stream().map(part -> part.dependsOn().stream().filter(name -> !names.contains(name)).toList())
-                    .filter(needs -> !needs.isEmpty()).findFirst().orElse(List.of()));
+            for (var part : chain) {
+                var needs = part.dependsOn().stream().filter(name -> !names.contains(name)).toList();
+                if (!needs.isEmpty()) {
+                    // The base names a model of its own time, for example its SSH. This tells nothing about the time of the difference.
+                    boolean isOtherTime = part.start() != null && !part.start().equals(result.start());
+                    result = result.withDependencies(isOtherTime ? needs.stream().filter(this::isForAllTimes).toList() : needs);
+                    break;
+                }
+            }
         }
         if (result.start() != null && result.end() != null && !result.end().isAfter(result.start())) {
             result = result.unreadable();
@@ -109,9 +123,15 @@ final class SetRules {
         return result;
     }
 
+    /** The model is structural. A missing model can also be structural. */
+    private boolean isForAllTimes(String identifier) {
+        return !known.containsKey(identifier) || chain(known.get(identifier)).stream().map(DeliveredModel::profiles).filter(profiles -> !profiles.isEmpty()).findFirst()
+                .map(profiles -> profiles.stream().anyMatch(structural::contains)).orElse(true);
+    }
+
     /** The missing model that can tell the data of a difference model. */
     Optional<String> waitsFor(DeliveredModel model) {
-        if (!model.isDifference() || !complete(model).isIncomplete()) {
+        if (!model.isDifference() || !model.isReadable() || !complete(model).isIncomplete()) {
             return Optional.empty();
         }
         var last = chain(model).getLast();
@@ -180,12 +200,15 @@ final class SetRules {
     /**
      * Make the sets of one authority.
      *
-     * @param longest the longest period of a set, if no header tells the end
+     * @param longest         the longest period of a set
+     * @param longestValidity the longest period in a header that can be correct for one model
      */
-    static List<Draft> drafts(Authority authority, Duration longest) {
+    static List<Draft> drafts(Authority authority, Duration longest, Duration longestValidity) {
         var starts = new TreeSet<Instant>();
+        // Some systems write an end that is far away into each file. Then no end of this sender tells anything.
+        boolean isOverlapping = authority.profiles.values().stream().anyMatch(Series::isOverlapping);
         authority.profiles.values().forEach(series -> {
-            series.close(authority.isUnknown);
+            series.close(authority.isUnknown, isOverlapping ? Duration.ZERO : longestValidity);
             starts.addAll(series.models.keySet());
         });
         var step = step(starts);
@@ -193,21 +216,35 @@ final class SetRules {
         var result = new ArrayList<Draft>();
         for (var start : starts) {
             var chosen = new TreeMap<Long, DeliveredModel>();
-            var otherTimes = new ArrayList<Sets.OtherTime>();
-            authority.profiles.forEach((profile, series) -> {
+            var assumed = new LinkedHashMap<Sets.OtherTime, DeliveredModel>();
+            var ends = new TreeSet<Instant>();
+            ends.add(start.plus(longest));
+            boolean hasEnd = false;
+            // The next file of a profile without an end can be one of the unknown files.
+            boolean hasOpenEnd = false;
+            for (var entry : authority.profiles.entrySet()) {
+                var series = entry.getValue();
                 var model = series.at(start);
                 if (model != null) {
                     chosen.put(model.id(), model);
-                    if (model.isReadable() && model.end() == null && !start.equals(model.start())) {
-                        otherTimes.add(new Sets.OtherTime(profile, model.start()));
+                    if (model.isReadable() && !series.isCertain(model) && !start.equals(model.start())) {
+                        assumed.put(new Sets.OtherTime(entry.getKey(), model.start()), model);
                     }
+                    hasEnd |= series.isCertain(model);
+                    hasOpenEnd |= model.isReadable() && !series.isCertain(model);
+                    Optional.ofNullable(series.end(model)).ifPresent(ends::add);
                 }
-            });
+            }
+            // For example, the TP for this time names the SSH. Then this SSH also belongs to this time.
+            var named = chosen.values().stream().filter(model -> model.isReadable() && start.equals(model.start())).flatMap(model -> model.dependsOn().stream()).collect(Collectors.toSet());
+            var otherTimes = assumed.entrySet().stream().filter(entry -> !named.contains(entry.getValue().identifier())).map(Map.Entry::getKey).toList();
             // The newer form of the header tells the end. It has priority over the usual distance.
-            var end = chosen.values().stream().map(DeliveredModel::end).filter(time -> time != null && time.isAfter(start)).min(Comparator.naturalOrder())
-                    .orElse(start.plus(length));
-            var next = starts.higher(start);
-            result.add(new Draft(authority.name, start, next != null && next.isBefore(end) ? next : end, List.copyOf(chosen.values()), otherTimes));
+            if (!hasEnd) {
+                ends.add(start.plus(length));
+            }
+            Optional.ofNullable(starts.higher(start)).ifPresent(ends::add);
+            boolean isUnknown = authority.profiles.values().stream().anyMatch(series -> series.isUnknown);
+            result.add(new Draft(authority.name, start, ends.first(), List.copyOf(chosen.values()), otherTimes, isUnknown && hasOpenEnd));
         }
         return result;
     }
@@ -228,17 +265,18 @@ final class SetRules {
     /** The models of one profile in one import. */
     private static final class Series {
         private final TreeMap<Instant, DeliveredModel> models = new TreeMap<>();
-        /** The model without a time. It applies to all times. */
-        private DeliveredModel always;
+        /** The models without a start. They apply to all times before their end. */
+        private final List<DeliveredModel> always = new ArrayList<>();
         /** Some file has an unknown time. Thus a model applies only at its own times. */
         private boolean isUnknown;
         private Optional<Duration> step = Optional.empty();
+        private Duration longestValidity = Duration.ZERO;
 
         void add(DeliveredModel model) {
             if (model.start() != null) {
                 models.merge(model.start(), model, Series::newest);
             } else if (model.isReadable()) {
-                always = always == null ? model : newest(always, model);
+                always.add(model);
             } else {
                 isUnknown = true;
             }
@@ -259,7 +297,20 @@ final class SetRules {
             return model.version() != null && model.version().matches("[0-9]{1,18}") ? Long.parseLong(model.version()) : -1L;
         }
 
-        void close(boolean isUnknownFile) {
+        /** The end of a model is after the start of the next one. */
+        boolean isOverlapping() {
+            Instant end = null;
+            for (var model : models.values()) {
+                if (end != null && end.isAfter(model.start())) {
+                    return true;
+                }
+                end = model.end();
+            }
+            return false;
+        }
+
+        void close(boolean isUnknownFile, Duration longest) {
+            longestValidity = longest;
             isUnknown |= isUnknownFile;
             step = Optional.ofNullable(step(models.navigableKeySet()));
         }
@@ -267,19 +318,32 @@ final class SetRules {
         /** The model that applies at a time. It can be a file that nobody can use: an earlier model must not take its place. */
         DeliveredModel at(Instant time) {
             var entry = models.floorEntry(time);
-            if (entry == null) {
-                return assumed(always);
+            var model = entry == null ? null : entry.getValue();
+            if (model == null || !entry.getKey().equals(time) && !isBefore(time, end(model))) {
+                return assumed(always.stream().filter(other -> isBefore(time, other.end())).reduce(Series::newest).orElse(null));
             }
-            var model = entry.getValue();
-            if (entry.getKey().equals(time)) {
-                return model;
+            return entry.getKey().equals(time) || isCertain(model) || !model.isReadable() ? model : assumed(model);
+        }
+
+        private static boolean isBefore(Instant time, Instant end) {
+            return end == null || time.isBefore(end);
+        }
+
+        /** The header tells the period of the model, and nothing shows that this is not correct. */
+        boolean isCertain(DeliveredModel model) {
+            return model.start() != null && model.end() != null && !model.end().isAfter(model.start().plus(longestValidity));
+        }
+
+        /**
+         * The time until which a model can apply, or null. One model for the complete period has no end. But if there are more of them, a missing one
+         * must not get the data of an earlier time.
+         */
+        Instant end(DeliveredModel model) {
+            if (model.start() == null || isCertain(model)) {
+                return model.end();
             }
-            // One model for the complete period has no end. But if there are more of them, a missing one must not get the data of an earlier time.
-            var end = model.end() != null ? model.end() : step.map(entry.getKey()::plus).orElse(null);
-            if (end != null && !time.isBefore(end)) {
-                return assumed(always);
-            }
-            return model.end() != null || !model.isReadable() ? model : assumed(model);
+            var usual = step.map(model.start()::plus).orElse(null);
+            return usual == null || model.end() != null && model.end().isBefore(usual) ? model.end() : usual;
         }
 
         private DeliveredModel assumed(DeliveredModel model) {
@@ -299,7 +363,9 @@ final class SetRules {
         private final TreeSet<String> missing = new TreeSet<>();
         private final TreeSet<String> profiles = new TreeSet<>();
         private final TreeSet<String> unusable = new TreeSet<>();
+        private final TreeSet<String> oldVersions = new TreeSet<>();
         private String conflict;
+        private String wrongTime;
 
         private Examination(Collection<String> needs) {
             this.needs = needs;
@@ -309,7 +375,54 @@ final class SetRules {
             conflict = conflict == null ? text : conflict;
         }
 
+        /**
+         * A model can name the other models of its time, for example a TP its SSH. Then it belongs to them, and not to those of a different time.
+         *
+         * @param all the readable models that apply at the time of the set
+         */
+        private void examineNames(List<DeliveredModel> all) {
+            var profiles = new HashMap<String, DeliveredModel>();
+            all.stream().filter(model -> !isStructural(model)).forEach(model -> model.profiles().forEach(profile -> profiles.put(profile, model)));
+            for (var model : all) {
+                for (var identifier : model.dependsOn()) {
+                    var named = known.containsKey(identifier) ? complete(known.get(identifier)) : null;
+                    if (named == null || named.isIncomplete() || isStructural(named) || !named.authority().equals(model.authority())) {
+                        continue;
+                    }
+                    for (var profile : named.profiles()) {
+                        var present = profiles.get(profile);
+                        if (present == null || present == model || model.dependsOn().contains(present.identifier())) {
+                            continue;
+                        }
+                        if (!named.start().equals(present.start())) {
+                            wrongTime = "The " + model.profile() + " " + model.identifier() + " names the " + profile + " " + identifier + " for " + named.start()
+                                    + ". It does not belong to the " + profile + " " + present.identifier() + " for " + (present.start() == null ? "an unknown time" : present.start()) + ".";
+                        } else if (replaces(present, identifier)) {
+                            oldVersions.add(identifier);
+                        }
+                    }
+                }
+            }
+        }
+
+        /** The header of the model, or of a model before it, tells that it is a newer version. */
+        private boolean replaces(DeliveredModel model, String identifier) {
+            var seen = new HashSet<String>();
+            var next = new ArrayList<>(model.supersedes());
+            while (!next.isEmpty() && seen.size() <= longestChain) {
+                var name = next.removeLast();
+                if (name.equals(identifier)) {
+                    return true;
+                }
+                if (seen.add(name) && known.containsKey(name)) {
+                    next.addAll(known.get(name).supersedes());
+                }
+            }
+            return false;
+        }
+
         private Result run(List<DeliveredModel> chosen) {
+            examineNames(chosen.stream().map(SetRules.this::complete).filter(DeliveredModel::isReadable).toList());
             var next = new ArrayList<DeliveredModel>(chosen);
             chosen.stream().map(SetRules.this::complete).filter(DeliveredModel::isReadable).forEach(model -> profiles.addAll(model.profiles()));
             var done = new HashSet<Long>();
@@ -327,7 +440,8 @@ final class SetRules {
                 if (isStructural) {
                     profiles.addAll(model.profiles());
                 }
-                var other = versions.putIfAbsent(new Data(model.authority(), model.profile(), isStructural ? null : model.start()), model);
+                // The set has the newer version of this model, and tells it with a mark.
+                var other = oldVersions.contains(model.identifier()) ? null : versions.putIfAbsent(new Data(model.authority(), model.profile(), isStructural ? null : model.start()), model);
                 if (other != null) {
                     conflict("The files need two versions of the same data (" + model.profile() + "): " + other.identifier() + " and " + model.identifier());
                 }
@@ -339,9 +453,9 @@ final class SetRules {
                         .ifPresent(model -> conflict("The archive has files with different content for the identifier " + model.identifier() + "."));
             }
             var absent = needs.stream().filter(profile -> !profiles.contains(profile)).sorted().toList();
-            var status = conflict != null ? Status.CONFLICT : missing.isEmpty() && absent.isEmpty() && unusable.isEmpty() ? Status.COMPLETE : Status.INCOMPLETE;
-            var reason = conflict != null || unusable.isEmpty() ? conflict : "The import has a file for this time that nobody can use (" + String.join("; ", unusable) + ").";
-            return new Result(status, reason, List.copyOf(missing), absent, List.copyOf(profiles), List.copyOf(members.keySet()));
+            var status = conflict != null ? Status.CONFLICT : missing.isEmpty() && absent.isEmpty() && unusable.isEmpty() && wrongTime == null ? Status.COMPLETE : Status.INCOMPLETE;
+            var reason = conflict != null ? conflict : unusable.isEmpty() ? wrongTime : "The import has a file for this time that nobody can use (" + String.join("; ", unusable) + ").";
+            return new Result(status, reason, List.copyOf(missing), absent, List.copyOf(profiles), List.copyOf(members.keySet()), List.copyOf(oldVersions));
         }
 
         private Optional<DeliveredModel> find(String identifier) {

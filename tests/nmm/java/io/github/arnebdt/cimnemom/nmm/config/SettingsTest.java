@@ -131,7 +131,7 @@ class SettingsTest {
                 Map.entry("archive.max-times", "0"), Map.entry("archive.max-downloads", "0"),
                 Map.entry("archive.max-uploads", "0"), Map.entry("archive.min-upload-speed", "0B"), Map.entry("archive.upload-speed-time", "0s"), Map.entry("archive.max-name-size", "2KB"),
                 Map.entry("archive.max-xml-depth", "1"), Map.entry("archive.max-chain", "0"), Map.entry("archive.max-difference", "0"), Map.entry("archive.max-profiles", "0"),
-                Map.entry("archive.longest-set", "0s"), Map.entry("archive.max-text-length", "0"));
+                Map.entry("archive.longest-set", "0s"), Map.entry("archive.max-validity", "-1s"), Map.entry("archive.compared-period", "1s"), Map.entry("archive.max-newer-imports", "0"), Map.entry("archive.max-text-length", "0"));
         wrong.forEach((name, value) -> assertThatThrownBy(() -> TestSettings.with(Map.of("nmm." + name, value))).rootCause()
                 .hasMessageStartingWith("The setting nmm." + name + " has the value ").hasMessageContaining("It must be from "));
         long limits = java.util.stream.Stream.of(CacheLimits.class, ComparisonLimits.class, ProjectLimits.class, CalculationLimits.class, EventLimits.class, EngineLimits.class, ArchiveLimits.class)

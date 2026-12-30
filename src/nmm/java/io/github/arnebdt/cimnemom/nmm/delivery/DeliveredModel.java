@@ -35,9 +35,9 @@ record DeliveredModel(long id, String identifier, boolean isDifference, String a
         return new DeliveredModel(id, identifier, isDifference, authority, profiles, start, end, created, version, true, isReadable, dependsOn, supersedes);
     }
 
-    /** The values of the header and of its base do not agree. */
+    /** The end does not agree with the start in the header of the base. */
     DeliveredModel unreadable() {
-        return new DeliveredModel(id, identifier, isDifference, authority, profiles, start, end, created, version, isConflict, false, dependsOn, supersedes);
+        return new DeliveredModel(id, identifier, isDifference, authority, profiles, start, null, created, version, isConflict, false, dependsOn, supersedes);
     }
 
     /** The file does not tell to which data it belongs. */

@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class DeliveryLog {
 
     /** An import with its number in the database. */
-    record OpenRun(long id, long archive, Status status) {
+    record OpenRun(long id, String author, Status status) {
     }
 
     /** The kinds of locks for a hash and for an identifier. */
@@ -112,8 +112,8 @@ final class DeliveryLog {
     }
 
     Optional<OpenRun> run(long archive, UUID id) {
-        return database.read(connection -> Sql.query(connection, "SELECT id, archive, status FROM delivery_run WHERE archive = ? AND public_id = ?",
-                row -> new OpenRun(row.getLong("id"), row.getLong("archive"), Status.valueOf(row.getString("status"))), archive, id)).stream().findFirst();
+        return database.read(connection -> Sql.query(connection, "SELECT id, author, status FROM delivery_run WHERE archive = ? AND public_id = ?",
+                row -> new OpenRun(row.getLong("id"), row.getString("author"), Status.valueOf(row.getString("status"))), archive, id)).stream().findFirst();
     }
 
     /** The runs that got no file for a long time. Their client does not operate any more. */
@@ -304,6 +304,7 @@ final class DeliveryLog {
                     ), chain AS (SELECT model FROM c UNION SELECT b.id FROM chain JOIN delivered_model d ON d.id = chain.model AND d.is_difference
                       JOIN delivered_model b ON b.archive = d.archive AND b.identifier = ANY(d.supersedes)
                     ) SELECT model FROM chain""", row -> row.getLong(1), run, run);
+            var before = Sql.query(connection, "SELECT delivered_set FROM delivery_run_set WHERE run = ?", row -> row.getLong(1), run);
             int deletedSets = Sql.update(connection, """
                     DELETE FROM delivered_set s USING delivery_run_set r WHERE r.run = ? AND r.delivered_set = s.id
                       AND NOT EXISTS (SELECT FROM delivery_run_set o WHERE o.delivered_set = s.id AND o.run <> r.run)""", run);
@@ -311,6 +312,7 @@ final class DeliveryLog {
             if (Sql.update(connection, "DELETE FROM delivery_run WHERE id = ?", run) == 0) {
                 throw new VersionException(Code.NOT_FOUND, "Somebody deleted this import before.");
             }
+            SetBuilder.examineCertainty(connection, before);
             var models = unused(connection, archive.id(), candidates);
             var changed = Sql.query(connection, "DELETE FROM delivered_set_model WHERE model = ANY(?) RETURNING delivered_set", row -> row.getLong(1),
                     (Object) models.toArray(Long[]::new)).stream().distinct().toList();

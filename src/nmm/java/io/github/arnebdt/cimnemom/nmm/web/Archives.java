@@ -52,7 +52,6 @@ final class Archives {
     private static final int LARGE_END_SIZE = 56;
     private static final int LOCATOR_SIZE = 20;
     private static final int MANY_ENTRIES = 0xffff;
-    private static final int LONGEST_COMMENT = 65_535;
     private static final int MAX_PATH = 300;
 
     static boolean isArchive(String contentType) {
@@ -174,8 +173,15 @@ final class Archives {
          */
         void requireEnd(long entries) throws IOException {
             drain(this);
-            for (long start = size - END_SIZE; start >= Math.max(0, size - END_SIZE - LONGEST_COMMENT); start--) {
-                if (number(start, 4) == END_SIGNATURE && start + END_SIZE + number(start + 20, 2) == size) {
+            long first = Math.max(0, size - last.length);
+            // Some programs fill the last block of the archive with zeros, or add a new line.
+            long filled = size;
+            while (filled > first && (at(filled - 1) == 0 || Character.isWhitespace(at(filled - 1)))) {
+                filled--;
+            }
+            for (long start = size - END_SIZE; start >= first; start--) {
+                long end = number(start, 4) == END_SIGNATURE ? start + END_SIZE + number(start + 20, 2) : 0;
+                if (end >= filled && end <= size) {
                     requireEntries(entries, start);
                     return;
                 }

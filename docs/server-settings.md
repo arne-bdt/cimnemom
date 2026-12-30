@@ -238,6 +238,9 @@ The [design](design/delivery-archive.md) describes the archives for delivered gr
 | `nmm.archive.max-downloads` | NMM | The number of downloads of one user at the same time | `4` | 1 to 10000 |
 | `nmm.archive.max-profiles` | NMM | The number of profiles that an archive can need for a complete set | `50` | 1 to 1000 |
 | `nmm.archive.longest-set` | NMM | The longest period of a set that an administrator can select | `366d` | 1s to 3650d |
+| `nmm.archive.max-validity` | NMM | The longest period of a model from its start until the end in its header. The service does [not trust](design/delivery-archive.md#sets-of-an-import) a later end. | `25h` | 0 to 3650d |
+| `nmm.archive.compared-period` | NMM | The length of the parts of the time in which the service finds the [usual period](design/delivery-archive.md#marks-for-assumptions) of the sets | `1d` | 1m to 3650d |
+| `nmm.archive.max-newer-imports` | NMM | The number of [imports with unknown files](design/delivery-archive.md#newer-imports-with-unknown-files) that one answer names | `10` | 1 to 1000 |
 | `nmm.archive.max-text-length` | NMM | The number of characters of the parameters `process`, `name` and `mas` | `300` | 1 to 1000 |
 | `nmm.archive.profiles.NAME` | NMM | The names of a profile in its IRI, for the short name NAME. Add a line for each profile that the service does not know. | the profiles of CGMES 2.4.15 and 3.0, in [nmm.properties](../src/nmm/resources/nmm.properties) | names with commas |
 | `nmm.archive.structural-profiles` | NMM | The profiles that belong to a set only if a different model names them | `EQ,OP,SC,EQBD,TPBD,CD` | short names with commas |

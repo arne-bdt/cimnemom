@@ -14,7 +14,7 @@
   const rows = $derived(deliveries.rowsOf(overview))
   const days = $derived(deliveries.daysIn(overview))
   const counts = $derived(deliveries.countStates(rows))
-  const { STATES, OTHER, MANY } = deliveries
+  const { STATES, MARKS, MANY } = deliveries
 
   // svelte-ignore state_referenced_locally (only the place at the start)
   let cursor = $state.raw({ row: Math.max(0, rows.findIndex(({ authority }) => authority === start.authority)), place: (start.time && deliveries.placeOf(overview, start.time)) ?? firstPlace() })
@@ -76,7 +76,7 @@
   }
   /** The table contains the same information. It has many texts, thus it is only there when the user opens it. */
   let hasTable = $state(false)
-  const signs = $derived([...Object.entries(STATES).map(([state, item]) => ({ ...item, kind: state, count: counts[state] })), { ...OTHER, kind: 'complete other', count: counts.other }, { ...MANY, kind: 'complete many', symbol: '', count: counts.many }])
+  const signs = $derived([...Object.entries(STATES).map(([state, item]) => ({ ...item, kind: state, count: counts[state] })), ...Object.values(MARKS).map((item) => ({ ...item, kind: `complete marked ${item.name}`, count: counts[item.name] })), { ...MANY, kind: 'complete many', symbol: '', count: counts.many }])
 </script>
 
 <svelte:window onscroll={() => { hint = null }} />
@@ -96,7 +96,7 @@
         <span class="clocks">{#each deliveries.labelsOf(day, cellWidth) as { place, text } (place)}<span style:left={`${100 * place / day.count}%`}>{text}</span>{/each}</span></div>{/each}</div></div>
     {#each rows as { authority, name, cells } (authority)}
       <div class="week-row" aria-hidden="true"><span class="name" title={authority}>{name}</span>
-        <div class="hours">{#each days as day (day.day)}<div style:flex-grow={day.count}>{#each cells.slice(day.first, day.first + day.count) as cell, i (i)}<i class={[cell.state, cell.isOther && 'other', cell.versions > 1 && 'many']}>{STATES[cell.state].symbol || (cell.isOther ? OTHER.symbol : hasNumbers && cell.versions > 1 ? cell.versions : '')}</i>{/each}</div>{/each}</div></div>
+        <div class="hours">{#each days as day (day.day)}<div style:flex-grow={day.count}>{#each cells.slice(day.first, day.first + day.count) as cell, i (i)}<i class={[cell.state, cell.mark && 'marked', cell.versions > 1 && 'many']}>{deliveries.signOf(cell) || (hasNumbers && cell.versions > 1 ? cell.versions : '')}</i>{/each}</div>{/each}</div></div>
     {/each}
   </div>
 </div>

@@ -31,7 +31,7 @@
       <h2>{model.showPeriod({ from: selection.time, until: timeAfter(1) }).replace(/^from /, '')}</h2>
       <Loader load={(signal) => deliveries.readHour(archive.name, selection.authority, selection.time, step, signal)} title="The deliveries did not load">
         {#snippet children({ groups, sets })}
-          {#if !sets.length}<p>There is no delivery for this {unit}. An import that is open or that failed has no deliveries. <a href={link({ view: 'imports' })}>See the imports</a></p>
+          {#if !sets.length}<p>There is no delivery for this {unit}. An import that is open or that failed has no deliveries. The <a href={link({ view: 'deliveries' })}>week</a> names the imports with files whose time is not known. <a href={link({ view: 'imports' })}>See the imports</a></p>
           {:else}
             <p>{counted(sets.length, 'delivery', 'deliveries')}{groups.length > 1 ? `, for ${counted(groups.length, 'period')}` : ''}. {#if !sets.some(({ isApplied }) => isApplied)}<strong class="missing">No delivery is usable.</strong>{/if}</p>
           {/if}

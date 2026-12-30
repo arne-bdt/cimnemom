@@ -25,9 +25,9 @@ async function fill({ send }) {
   await send([...firstOfNorth, ...others.flat(), ...[0, 1, 3].flatMap((hour) => hourOf('south', at(hour), south.id)),
     modelOf({ authority: 'south', profile: 'SSH', time: at(4), needs: [south.id] }), modelOf({ authority: 'south', profile: 'TP', time: at(4), needs: [other.id] }),
     modelOf({ authority: 'west', profile: 'SSH', time: at(2), needs: [west.id] })], '2D')
-  // The newer import has no TP for the second hour. It then uses the TP of the first hour.
+  // The newer import has no TP for the second hour. The headers do not name an SSH. Thus the TP of the first hour applies.
   const more = { version: 2, created: '2026-03-28T06:00:00Z' }
-  await send([...hourOf('north', at(0), north.id, more), modelOf({ authority: 'north', profile: 'SSH', time: at(1), needs: [north.id], ...more })], '1D')
+  await send([...['SSH', 'TP'].map((profile) => modelOf({ authority: 'north', profile, time: at(0), needs: [north.id], ...more })), modelOf({ authority: 'north', profile: 'SSH', time: at(1), needs: [north.id], ...more })], '1D')
 }
 function follow(page) {
   const problems = []
@@ -118,6 +118,47 @@ test('a user sees the week, moves with the keyboard, and opens an hour', async (
   await test.step('without a day, the week shows the newest data', async () => {
     await page.goto(`/?view=deliveries&archive=${archive.name}`)
     await expect(page.getByLabel('First day')).toHaveValue('2026-03-22')
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-deliveries~1]
+// [utest->dsn~ui-delivery~1]
+test('a user sees each delivery that rests on an assumption', async ({ page, browserName }) => {
+  const problems = follow(page)
+  const archive = await makeArchive(page.request, browserName)
+  const equipment = modelOf({ authority: 'north', profile: 'EQ', time: '2026-01-01T00:00:00Z' })
+  await archive.send([equipment])
+  const quarter = (minutes) => hourOf('north', `${DAY}T00:${minutes}:00Z`, equipment.id)
+  // One import for each quarter hour. The third one did not arrive.
+  for (const minutes of ['00', '15', '45']) await archive.send(quarter(minutes))
+  const cell = page.locator('#week-cell')
+  const open = async () => {
+    await page.goto(weekOf(archive.name, `&days=1&step=PT15M&authority=${encodeURIComponent('http://north.example/plan')}&time=${DAY}T00:30:00Z`))
+    await page.getByRole('grid', { name: 'Deliveries' }).focus()
+  }
+  await test.step('a missing quarter hour has a mark', async () => {
+    await open()
+    await expect(cell).toHaveText(/01:30 to 01:45: complete for an assumed period/)
+    await expect(page.locator('.hours i.marked')).toHaveText(['?', '?', '?', '?'])
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.delivery.applied')).toContainText('Assumed period: from 2026-03-28 01:30 to 02:15')
+  })
+  await test.step('a file that arrived with different content has a mark', async () => {
+    await archive.send([{ ...equipment, text: `${equipment.text}<!-- corrected -->` }, ...quarter('45')])
+    await open()
+    await expect(cell).toHaveText(/complete with a file that also exists with different content/)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.delivery.applied')).toContainText(`urn:uuid:${equipment.id}`)
+  })
+  await test.step('the pages name a newer import with a file that nobody can read', async () => {
+    await expect(page.getByText('with possibly newer data')).toHaveCount(0)
+    await archive.send([{ name: 'more.zip', text: 'damaged' }])
+    await page.reload()
+    await expect(page.locator('.delivery.applied')).toContainText('1 import with possibly newer data')
+    await open()
+    await page.locator('.problem.absent').filter({ hasText: '1 import with possibly newer data' }).getByRole('link').click()
+    await expect(region(page, 'Files of the import')).toContainText('more.zip')
   })
   expect(problems).toEqual([])
 })
@@ -241,8 +282,8 @@ test('the week operates on a small screen and with 35 authorities', async ({ pag
   await archive.send([modelOf({ authority: 'area-1', profile: 'SSH', time: at(0) })])
   // The size of the drawing is important here, and not the service. Thus the test invents the answer.
   const [authorities, times] = [35, 167]
-  await page.route('**/overview?*', (route) => route.fulfill({ json: { from: '2026-03-27T23:00:00Z', to: '2026-04-03T22:00:00Z', step: 3600, times, authorities: Array.from({ length: authorities }, (_, i) => ({
-    authority: `http://area-${i + 1}.example/plan`, states: 'COIXP-C'.repeat(24).slice(0, times), marks: '.'.repeat(times), sets: Array(times).fill(null), versions: Array(times).fill(1) })) } }))
+  await page.route('**/overview?*', (route) => route.fulfill({ json: { from: '2026-03-27T23:00:00Z', to: '2026-04-03T22:00:00Z', step: 3600, times, newerImports: { count: 0, imports: [] }, authorities: Array.from({ length: authorities }, (_, i) => ({
+    authority: `http://area-${i + 1}.example/plan`, states: 'COIXP-C'.repeat(24).slice(0, times), marks: '...VTLS'.repeat(24).slice(0, times), sets: Array(times).fill(null), versions: Array(times).fill(1) })) } }))
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto(weekOf(archive.name))
   const grid = page.getByRole('grid', { name: 'Deliveries' })

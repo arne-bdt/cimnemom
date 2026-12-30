@@ -28,6 +28,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
@@ -270,7 +271,8 @@ class DeliveryArchivesTest {
     void marksATimeWithoutItsOwnFile() throws Exception {
         load(eq("e", "1"));
         var late = hour("b", T1, EARLY, "e");
-        var run = load(join(hour("a", T0, EARLY, "e"), new String[]{late[0]}));
+        // These headers do not tell which files belong together.
+        var run = load(Files.full("as", NORTH, "SSH", T0, EARLY, "a", "e"), Files.full("at", NORTH, "TP", T0, EARLY, "a", "e"), late[0]);
         assertThat(overview(T2)).isEqualTo("CC .T");
         assertThat(sets().getFirst().otherTimes()).isEmpty();
         assertThat(sets().getLast().otherTimes()).containsExactly(new Sets.OtherTime("TP", Instant.parse(T0)));
@@ -288,6 +290,34 @@ class DeliveryArchivesTest {
         assertThat(sets().get(2).models()).extracting(Runs.Model::status).contains("UNREADABLE");
     }
 
+    // [utest->dsn~archive-sets~1]
+    // [utest->dsn~archive-marks~1]
+    @Test
+    void aTopologyBelongsToItsHypothesis() throws Exception {
+        load(eq("e", "1"));
+        // Without the TP for the second hour, the one of the first hour does not apply: it names an SSH.
+        load(join(hour("a", T0, EARLY, "e"), new String[]{hour("b", T1, EARLY, "e")[0]}));
+        assertThat(overview(T2)).isEqualTo("CI ..");
+        assertThat(sets().getLast().reason()).isEqualTo("The TP urn:uuid:at names the SSH urn:uuid:as for 2026-01-01T00:00:00Z. It does not belong to the SSH urn:uuid:bs for 2026-01-01T01:00:00Z.");
+        assertThat(service.sets(archive, Instant.parse(T1), Instant.parse(T2), null, only("SSH")).getFirst().reason()).isNull();
+        // A corrected SSH arrives with the old TP. The set stays usable, also if the old SSH arrives later.
+        makeArchive();
+        load(eq("e", "1"));
+        var old = hour("a", T0, EARLY, "e");
+        var corrected = Files.full("n", NORTH, "SSH", T0, LATER, "2", "e").replace("</md:FullModel>", "<md:Model.Supersedes rdf:resource=\"urn:uuid:as\"/></md:FullModel>");
+        load(corrected, old[1]);
+        assertThat(sets().getFirst().missingModels()).containsExactly("urn:uuid:as");
+        load(old[0]);
+        assertThat(overview(T1)).isEqualTo("C S");
+        var set = sets().stream().filter(Sets.Set::isApplied).findFirst().orElseThrow();
+        assertThat(set.oldVersions()).containsExactly("urn:uuid:as");
+        assertThat(set.chosen()).hasSize(2);
+        assertThat(service.sets(archive, Instant.parse(T0), Instant.parse(T1), null, only("SSH"))).allSatisfy(one -> assertThat(one.oldVersions()).isEmpty());
+        // The new TP names the new SSH.
+        load(corrected, Files.full("nt", NORTH, "TP", T0, LATER, "2", "n"));
+        assertThat(overview(T1)).isEqualTo("C .");
+    }
+
     private static Reading only(String profile) {
         return new Reading() {
             @Override
@@ -302,6 +332,195 @@ class DeliveryArchivesTest {
         };
     }
 
+    private Sets.Overview overview(DeliveryArchives target, String from, String to, Reading reading) {
+        return target.overview(archive, Instant.parse(from), Instant.parse(to), Duration.ofMinutes(15), null, reading);
+    }
+
+    // [utest->dsn~archive-overview~1]
+    // [utest->dsn~archive-lists~1]
+    // [utest->dsn~archive-marks~1]
+    @Test
+    void oneImportForEachQuarterShowsAnAbsentOne() throws Exception {
+        load(eq("e", "1"));
+        for (var minute : List.of("00", "15", "45")) {
+            load(hour("q" + minute, "2026-01-01T00:" + minute + ":00Z", EARLY, "e"));
+        }
+        var row = overview(service, T0, T1, ALL).authorities().getFirst();
+        assertThat(row.states() + row.marks()).isEqualTo("CCCC..L.");
+        // The same answer, although the request does not contain the other quarters.
+        var set = service.sets(archive, Instant.parse("2026-01-01T00:30:00Z"), Instant.parse("2026-01-01T00:45:00Z"), null, ALL).stream().filter(Sets.Set::isApplied).findFirst().orElseThrow();
+        assertThat(set.assumedFrom()).isEqualTo(Instant.parse("2026-01-01T00:30:00Z"));
+        assertThat(overview(service, "2026-01-01T00:30:00Z", "2026-01-01T00:45:00Z", ALL).authorities().getFirst().marks()).isEqualTo("L");
+        // One import for each hour is the usual case.
+        makeArchive();
+        load(eq("e", "1"));
+        load(hour("a", T0, EARLY, "e"));
+        load(hour("b", T2, EARLY, "e"));
+        assertThat(overview("2026-01-01T03:00:00Z")).isEqualTo("C-C ...");
+        assertThat(sets()).allMatch(one -> one.assumedFrom() == null && one.newerImports().count() == 0 && one.otherContents().isEmpty());
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void oneCompleteImportMakesTheLengthCertain() throws Exception {
+        load(eq("e", "1"));
+        var files = join(hour("a", T0, EARLY, "e"), hour("b", "2026-01-01T00:30:00Z", EARLY, "e"));
+        DeliveredFiles.Source damaged = receiver -> {
+            for (var file : files) {
+                receiver.xml(null, new ByteArrayInputStream(Files.bytes(file)));
+            }
+            receiver.damaged("b.zip", "damaged");
+        };
+        var first = service.start(archive, "anna", null);
+        service.upload(archive, first, null, ALL, EVERYTHING, damaged);
+        service.end(archive, first, null, ALL, EVERYTHING);
+        assertThat(overview(T1)).isEqualTo("C L");
+        assertThat(sets().getFirst().assumedFrom()).isEqualTo(Instant.parse(T0));
+        var complete = load(files);
+        assertThat(sets()).hasSize(2);
+        assertThat(overview(T1)).isEqualTo("C .");
+        service.delete(archive, complete, EVERYTHING);
+        assertThat(overview(T1)).isEqualTo("C L");
+    }
+
+    // [utest->dsn~archive-lists~1]
+    // [utest->dsn~archive-overview~1]
+    // [utest->dsn~archive-newer-imports~1]
+    @Test
+    void namesNewerImportsWithFilesOfAnUnknownTime() throws Exception {
+        load(eq("e", "1"));
+        // Without a set, this message is also necessary.
+        var before = service.start(archive, "anna", null);
+        service.upload(archive, before, null, ALL, EVERYTHING, files -> files.damaged("x.zip", "damaged"));
+        service.end(archive, before, null, ALL, EVERYTHING);
+        assertThat(overview(service, T0, T1, ALL).newerImports().imports()).extracting(Sets.Import::id).containsExactly(before);
+        load(hour("a", T0, EARLY, "e"));
+        assertThat(overview(service, T0, T1, ALL).newerImports().count()).isZero();
+        var damaged = service.start(archive, "anna", "1D");
+        service.upload(archive, damaged, null, ALL, EVERYTHING, files -> files.damaged("x.zip", "damaged"));
+        service.end(archive, damaged, null, ALL, EVERYTHING);
+        var without = load(Files.full("w", null, "SSH", T0, LATER, "1", "e"));
+        var difference = load(Files.difference("d", "b", LATER, Files.more(null, "SSH", T0)));
+        // This file has an authority, but no time. It tells nothing about others.
+        var south = load(Files.full("u", "south", "SSH", null, LATER, "1", "e"));
+        var newer = overview(service, T0, T1, ALL).newerImports();
+        assertThat(newer.count()).isEqualTo(4);
+        assertThat(newer.imports()).extracting(Sets.Import::id).containsExactly(south, difference, without, damaged);
+        assertThat(sets().getFirst().newerImports().imports()).extracting(Sets.Import::id).containsExactly(difference, without, damaged);
+        assertThat(service.overview(archive, Instant.parse(T0), Instant.parse(T1), Duration.ofHours(1), NORTH, ALL).newerImports().count()).isEqualTo(3);
+        // A user who cannot see the files does not see the imports.
+        assertThat(overview(service, T0, T1, only("SSH")).newerImports()).isEqualTo(new Sets.NewerImports(4, newer.imports()));
+        assertThat(overview(service, T0, T1, only("TP")).newerImports().count()).isEqualTo(4);
+        assertThat(overview(service, T0, T1, stranger("SSH")).newerImports().imports()).extracting(Sets.Import::id).containsExactly(south);
+        var few = service(database, "max-newer-imports", "1");
+        assertThat(overview(few, T0, T1, ALL).newerImports()).isEqualTo(new Sets.NewerImports(4, newer.imports().subList(0, 1)));
+        few.close();
+        // Now the data of the difference is known.
+        load(Files.full("b", NORTH, "SSH", "2025-12-30T00:00:00Z", EARLY, "1", "e"));
+        assertThat(sets().stream().filter(Sets.Set::isApplied).findFirst().orElseThrow().newerImports().imports()).extracting(Sets.Import::id).containsExactly(without, damaged);
+        // An import with older files that arrives later does not hide the damaged one, because it has no newer creation time.
+        makeArchive();
+        load(eq("e", "1"));
+        var mixed = service.start(archive, "anna", null);
+        service.upload(archive, mixed, null, ALL, EVERYTHING, files -> {
+            files.damaged("x.zip", "damaged");
+            files.xml(null, new ByteArrayInputStream(Files.bytes(Files.full("z", NORTH, "SSH", T2, LATER, "1", "e"))));
+        });
+        service.end(archive, mixed, null, ALL, EVERYTHING);
+        load(hour("a", T0, EARLY, "e"));
+        assertThat(sets().getFirst().newerImports().count()).isEqualTo(1);
+    }
+
+    /** A user with one profile, who did not send any file. */
+    private static Reading stranger(String profile) {
+        return new Reading() {
+            @Override
+            public boolean canRead(String authority, List<String> profiles) {
+                return authority != null && profiles.equals(List.of(profile));
+            }
+
+            @Override
+            public String user() {
+                return "max";
+            }
+        };
+    }
+
+    // [utest->dsn~archive-sets~1]
+    // [utest->dsn~archive-newer-imports~1]
+    @Test
+    void anErrorForOneAuthorityIsVisible() throws Exception {
+        load(eq("e", "1"));
+        load(hour("a", T0, EARLY, "e"));
+        database.write(connection -> Sql.update(connection, "ALTER TABLE delivered_set ADD CONSTRAINT for_this_test CHECK (authority <> 'south' OR archive <> " + archive.id() + ")"));
+        try {
+            var run = load(Files.full("x", "south", "SSH", T0, LATER, "1", "e"));
+            assertThat(overview(service, T0, T1, ALL).newerImports().imports()).extracting(Sets.Import::id).containsExactly(run);
+        } finally {
+            database.write(connection -> Sql.update(connection, "ALTER TABLE delivered_set DROP CONSTRAINT for_this_test"));
+        }
+    }
+
+    // [utest->dsn~archive-sets~1]
+    // [utest->dsn~archive-overview~1]
+    // [utest->dsn~archive-marks~1]
+    @Test
+    void marksASetWithAFileThatExistsWithOtherContent() throws Exception {
+        load(eq("e", "1"));
+        load(join(hour("a", T0, EARLY, "e"), hour("b", T1, EARLY, "f")));
+        load(eq("f", "1"));
+        assertThat(overview(T2)).isEqualTo("CC ..");
+        // The same SSH and TP, but a corrected EQ with the same identifier.
+        var corrected = load(join(new String[]{eq("e", "2")}, hour("a", T0, EARLY, "e")));
+        assertThat(overview(T2)).isEqualTo("CC V.");
+        assertThat(sets().getFirst().otherContents()).containsExactly("urn:uuid:e");
+        assertThat(sets().getLast().otherContents()).isEmpty();
+        assertThat(service.sets(archive, Instant.parse(T0), Instant.parse(T1), null, only("SSH")).getFirst().otherContents()).isEmpty();
+        service.delete(archive, corrected, EVERYTHING);
+        assertThat(overview(T2)).isEqualTo("CC ..");
+    }
+
+    // [utest->dsn~archive-lists~1]
+    // [utest->dsn~archive-permissions~1]
+    @Test
+    void theListOfImportsHasTheLimitAfterThePermissions() throws Exception {
+        var visible = new ArrayList<UUID>();
+        for (int i = 0; i < 3; i++) {
+            visible.addFirst(load(Files.full("s" + i, NORTH, "SSH", T0, EARLY, "1")));
+            for (int j = 0; j < 4; j++) {
+                load(Files.full("t" + i + j, NORTH, "TP", T0, EARLY, "1"));
+            }
+        }
+        assertThat(service.runs(archive, null, 2, stranger("SSH"))).extracting(Runs.Run::id).containsExactlyElementsOf(visible.subList(0, 2));
+        var last = service.runs(archive, null, 2, stranger("SSH")).getLast().started();
+        assertThat(service.runs(archive, last, 2, stranger("SSH"))).extracting(Runs.Run::id).containsExactly(visible.getLast());
+        assertThat(service.runs(archive, null, 5, stranger("SSH"))).hasSize(3);
+        assertThat(service.runs(archive, null, 2, stranger("DL"))).isEmpty();
+        assertThat(service.runs(archive, null, 6, ALL)).hasSize(6);
+    }
+
+    // [utest->dsn~archive-runs~1]
+    @Test
+    void anUploadDoesNotReadTheOtherFilesOfTheImport() throws Exception {
+        var run = service.start(archive, "anna", null);
+        send(service, run, hour("a", T0, EARLY, "e"));
+        var counted = new AtomicInteger();
+        var author = new Reading() {
+            @Override
+            public boolean canRead(String authority, List<String> profiles) {
+                counted.incrementAndGet();
+                return false;
+            }
+
+            @Override
+            public String user() {
+                return "anna";
+            }
+        };
+        service.upload(archive, run, null, author, EVERYTHING, files -> files.ignored("a"));
+        assertThat(counted).hasValue(0);
+    }
+
     // [utest->dsn~archive-sets~1]
     @Test
     void aDamagedArchiveStopsAssumptions() throws Exception {
@@ -314,7 +533,7 @@ class DeliveryArchivesTest {
             files.damaged("b.zip", "damaged");
         });
         service.end(archive, run, 3, ALL, EVERYTHING);
-        assertThat(overview(T2)).isEqualTo("CI ..");
+        assertThat(overview(T2)).isEqualTo("CI L.");
         assertThat(sets().getLast().missingProfiles()).containsExactly("TP");
     }
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as deliveries from '../../src/ui/lib/deliveries.js'
 
 const BRUSSELS = 'Europe/Brussels'
-const overviewOf = (from, times, authorities, step = 3600) => ({ from, step, times, authorities: authorities.map(([authority, states, marks, versions]) => (
+const overviewOf = (from, times, authorities, step = 3600) => ({ from, step, times, newerImports: { count: 0, imports: [] }, authorities: authorities.map(([authority, states, marks, versions]) => (
   { authority, states, marks: marks ?? '.'.repeat(states.length), versions: versions ?? [...states].map((state) => state === '-' ? 0 : 1) })) })
 /** An overview of whole days without data */
 const daysOf = (day, days, zone) => {
@@ -64,7 +64,7 @@ describe('the times of the week', () => {
 // [utest->dsn~ui-deliveries~1]
 describe('the cells of the week', () => {
   const overview = overviewOf('2026-12-27T23:00:00Z', 8, [
-    ['http://www.north.example/plan', 'CCOPIX--', '.T......', [1, 2, 2, 1, 1, 1, 0, 0]],
+    ['http://www.north.example/plan', 'CCOPIX--', '.TLVS...', [1, 2, 2, 1, 1, 1, 0, 0]],
     ['http://www.south.example/plan', '-C-C----'],
     ['http://www.west.example/plan', 'CC------'],
   ])
@@ -77,11 +77,18 @@ describe('the cells of the week', () => {
     for (const { text, about } of Object.values(deliveries.STATES)) expect([Boolean(text), Boolean(about)]).toEqual([true, true])
   })
   it('counts the cells', () => {
-    expect(deliveries.countStates(rows)).toEqual({ complete: 6, older: 1, partly: 1, incomplete: 1, conflict: 1, missing: 3, nothing: 11, other: 1, many: 2 })
+    expect(deliveries.countStates(rows)).toEqual({ complete: 6, older: 1, partly: 1, incomplete: 1, conflict: 1, missing: 3, nothing: 11, changed: 1, other: 1, replaced: 1, assumed: 1, many: 2 })
   })
   it('tells everything about a cell in words', () => {
     expect(deliveries.describeCell(rows[0].cells[1])).toBe('complete with a file of a different time, 2 deliveries')
+    expect(deliveries.describeCell(rows[0].cells[2])).toBe('older delivery for an assumed period, 2 deliveries')
+    expect(deliveries.describeCell(rows[0].cells[3])).toBe('only a part of the time with a file that also exists with different content')
     expect(deliveries.describeCell(rows[1].cells[0])).toBe('missing')
+  })
+  it('shows each mark with a different sign, also together with a state that has a sign', () => {
+    expect(rows[0].cells.slice(0, 6).map(deliveries.signOf)).toEqual(['', '~', '?', '≠', '↻', '×'])
+    const signs = [...Object.values(deliveries.STATES), ...Object.values(deliveries.MARKS)].map(({ symbol }) => symbol).filter(Boolean)
+    expect(new Set(signs).size).toBe(signs.length)
   })
   it('puts equal cells together for the table', () => {
     const [day] = deliveries.daysIn(overview, BRUSSELS)
@@ -134,6 +141,19 @@ describe('one hour of an authority', () => {
     vi.stubGlobal('fetch', fetch)
     await deliveries.readHour('a', 'http://a', '2026-12-28T00:00:00Z', 'PT1H')
     expect(fetch).toHaveBeenCalledTimes(1)
+  })
+  it('uses only the known part of a delivery to find the start of the hour', () => {
+    const [from, to, half] = ['2026-12-28T00:00:00Z', '2026-12-28T01:00:00Z', '2026-12-28T00:30:00Z']
+    const late = set(1, half, '2026-12-28T01:30:00Z')
+    expect(deliveries.beginOf([late], from, to)).toBe(half)
+    expect(deliveries.beginOf([{ ...late, assumedFrom: '2026-12-28T00:45:00Z' }], from, to)).toBe(from)
+    expect(deliveries.beginOf([{ ...late, assumedFrom: half }], from, to)).toBe(half)
+  })
+  it('names each mark of a delivery', () => {
+    const names = (otherContents, otherTimes, oldVersions, assumedFrom) => deliveries.marksOf({ otherContents, otherTimes, oldVersions, assumedFrom }).map(({ name }) => name)
+    expect(names([], [], [], null)).toEqual([])
+    expect(names(['urn:uuid:1'], [{ profile: 'TP' }], ['urn:uuid:2'], '2026-12-28T00:00:00Z')).toEqual(['changed', 'other', 'replaced', 'assumed'])
+    expect([deliveries.newerText({ count: 1 }), deliveries.newerText({ count: 12 })]).toEqual(['1 import with possibly newer data', '12 imports with possibly newer data'])
   })
   it('tells why a delivery applies or not', () => {
     const text = (isApplied, isOlder, status) => deliveries.verdictOf({ isApplied, isOlder, status }).text

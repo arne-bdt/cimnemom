@@ -1,6 +1,6 @@
 # Requirements: Archive of Delivered Grid Models
 
-The reasons and the later steps are in the [concept](../studies/delivery-archive.md). The words "delivery archive", "import" and "set" have the meaning of its [proposed terms](../studies/delivery-archive.md#proposed-terms) "delivery archive", "delivery run" and "delivered set".
+The reasons and the later steps are in the [concept](../studies/delivery-archive.md). The words "import" and "set" have the meaning of "delivery run" and "delivered set" in the [glossary](../glossary.md).
 
 ### Keep the Original Files
 `req~archive-original-files~1`
@@ -41,7 +41,9 @@ The server must combine the models of one import, one authority and one time to 
 
 An import can contain one time, some hours or a week. Each profile can have its own time step.
 
-If a set uses a model of a different time and no header tells this, each answer about the set must show it. If a file for a time arrived but nobody can read it, no other file must take its place.
+If the header of a model names a model of a different profile, for example a TP its SSH, the two models belong together. A set must not combine it with a model of a different time.
+
+If a set rests on an assumption, each answer about the set must show it. Examples are a model of a different time and a period that no header tells. If a time is absent between other times, it must be visible. If a file for a time arrived but nobody can read it, no other file must take its place.
 
 One incorrect file, or the files of one authority, must never prevent the sets of the others.
 
@@ -56,6 +58,8 @@ Needs: dsn
 Status: approved
 
 Imports overlap. For each authority and time, the server must tell which set is the newest complete one. The creation time in the headers must decide, and not the time of arrival. If a newer set is not usable, the older one must apply, and the answer must show this. This also applies if the newer import only has an unreadable file for this time.
+
+If the server does not know the authority or the time of a newer file, the answers must name its import. If a file arrives again with different content, the answers must show the sets that use the old content.
 
 The server must not combine models of different imports for the same time automatically, if no header tells it.
 

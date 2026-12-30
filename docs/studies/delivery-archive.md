@@ -646,13 +646,8 @@ Question 19 of the [sequence](next-steps.md#open-questions-for-the-project-owner
 
 ## Proposed terms
 
-These terms are not decided:
+The project owner accepted the terms "delivery archive", "delivery", "delivery run", "delivered set" and "connector". They are in the [glossary](../glossary.md). These terms are not decided:
 
 | Term | Meaning |
 |---|---|
-| delivery archive | The place for original files from other systems. The word "archive" alone also means a ZIP file in the present documents |
-| delivery | One model file from a different system, with its header and time of arrival |
-| delivery run | One import into the archive: one attempt of a connector to get new deliveries |
-| delivered set | The models of one import for one authority and one time, with their EQ |
-| connector | A module that gets files from one other system |
 | object registry | A list with names and codes for objects that are not in the dataset |

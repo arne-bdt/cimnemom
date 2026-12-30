@@ -26,7 +26,8 @@ CREATE TABLE delivery_run (
     waits_for text[] NOT NULL DEFAULT '{}'
 );
 CREATE INDEX delivery_run_waits ON delivery_run USING gin (waits_for) WHERE status = 'COMPLETE';
-CREATE INDEX delivery_run_archive ON delivery_run (archive, id);
+CREATE INDEX delivery_run_archive ON delivery_run (archive, started, id);
+CREATE INDEX delivery_run_error ON delivery_run (archive) WHERE status = 'COMPLETE' AND error IS NOT NULL;
 CREATE INDEX delivery_run_open ON delivery_run (archive) WHERE status = 'OPEN';
 
 -- The bytes of one original file. The hash is null until all blocks are there. Without it, nothing refers to the content.
@@ -85,6 +86,7 @@ CREATE TABLE delivered_model (
     arrived        timestamptz NOT NULL,
     UNIQUE NULLS NOT DISTINCT (archive, identifier, content)
 );
+CREATE INDEX delivered_model_conflict ON delivered_model (archive, identifier) WHERE status = 'CONFLICT';
 CREATE INDEX delivered_model_content ON delivered_model (content);
 -- A deletion must not remove a model that a difference model needs.
 CREATE INDEX delivered_model_supersedes ON delivered_model USING gin (supersedes) WHERE is_difference;
@@ -99,11 +101,14 @@ CREATE TABLE delivery_run_model (
     message text,
     -- Why the file belongs to no set of this run.
     note    text,
+    -- Nobody knows to which time this file belongs. Thus the sets do not show that it exists.
+    is_unknown boolean NOT NULL DEFAULT false,
     -- The client can send the same file again.
     received integer NOT NULL DEFAULT 1,
     arrived timestamptz NOT NULL,
     UNIQUE NULLS NOT DISTINCT (run, file, model)
 );
+CREATE INDEX delivery_run_model_unknown ON delivery_run_model (run) WHERE is_unknown;
 CREATE INDEX delivery_run_model_model ON delivery_run_model (model);
 
 -- The models of one import for one authority and one time.
@@ -117,6 +122,10 @@ CREATE TABLE delivered_set (
     chosen_hash      bytea NOT NULL,
     -- The profiles with a model of a different time, and the starts of these models. Null if there are none.
     other_times      json,
+    -- The models that a model of the set names, although the set has a newer version of them for the same time.
+    old_versions     text[] NOT NULL DEFAULT '{}',
+    -- In each import with this set, a file with an unknown time can belong to the period of the set.
+    is_uncertain     boolean NOT NULL DEFAULT false,
     status           text NOT NULL,
     reason           text,
     missing_models   text[] NOT NULL,
@@ -133,6 +142,7 @@ CREATE INDEX delivered_set_missing ON delivered_set USING gin (missing_models) W
 CREATE TABLE delivery_run_set (
     run           bigint NOT NULL REFERENCES delivery_run ON DELETE CASCADE,
     delivered_set bigint NOT NULL REFERENCES delivered_set ON DELETE CASCADE,
+    is_uncertain  boolean NOT NULL,
     PRIMARY KEY (run, delivered_set)
 );
 CREATE INDEX delivery_run_set_set ON delivery_run_set (delivered_set);

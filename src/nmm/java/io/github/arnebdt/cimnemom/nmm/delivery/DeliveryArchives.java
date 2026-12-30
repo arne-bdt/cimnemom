@@ -47,8 +47,8 @@ public final class DeliveryArchives implements AutoCloseable {
         this.meters = meters;
         this.work = new Work(limits);
         this.contents = new Contents(database);
-        this.log = new DeliveryLog(database, new SetBuilder(limits.structuralProfiles(), limits.maxChain()));
-        this.queries = new DeliveryQueries(database, limits.structuralProfiles());
+        this.log = new DeliveryLog(database, new SetBuilder(limits.structuralProfiles(), limits.maxChain(), limits.maxValidity()));
+        this.queries = new DeliveryQueries(database, limits);
         this.shared = new Upload.Shared(contents, log, work, limits);
         this.uploads = new Slots(limits.parallelUploads(), limits.uploadWait(), "uploads");
         this.uploadsOfUser = new Slots(limits.maxUploads(), limits.uploadWait(), "uploads of this user");
@@ -113,11 +113,15 @@ public final class DeliveryArchives implements AutoCloseable {
     /** Only the author can change an import, or a user who can write all data of the archive. For all others without a permission, it does not exist. */
     // [impl->dsn~archive-permissions~1]
     private DeliveryLog.OpenRun runToChange(DeliveryArchive archive, UUID id, Reading reading, Writing permission) {
-        var author = details(archive, id, reading).run().author();
-        if (!author.equals(reading.user())) {
+        var run = run(archive, id);
+        if (!run.author().equals(reading.user())) {
+            // An import can have many files. The usual client must not read all of them again for each request.
+            if (!reading.canReadAll()) {
+                details(archive, id, reading);
+            }
             permission.require(null, List.of());
         }
-        return run(archive, id);
+        return run;
     }
 
     /**

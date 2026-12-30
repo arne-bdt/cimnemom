@@ -43,6 +43,15 @@ public final class Files {
                 + "<cim:Load rdf:ID=\"_1\"><cim:Load.p>" + data + "</cim:Load.p></cim:Load>");
     }
 
+    /** A complete model with the newer form of the header. It tells the end of the period. */
+    static String dataset(String id, String authority, String profile, String start, String end, String created, String data, String... needs) {
+        return document("<dcat:Dataset xmlns:dcat=\"http://www.w3.org/ns/dcat#\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:prov=\"http://www.w3.org/ns/prov#\" rdf:about=\"urn:uuid:" + id
+                + "\">\n<dcat:isVersionOf rdf:resource=\"" + authority + "\"/><dcterms:conformsTo rdf:resource=\"" + PROFILES.get(profile) + "\"/><dcat:startDate>" + start + "</dcat:startDate>"
+                + (end == null ? "" : "<dcat:endDate>" + end + "</dcat:endDate>") + "<prov:generatedAtTime>" + created + "</prov:generatedAtTime><dcat:version>1</dcat:version>"
+                + Stream.of(needs).map(model -> "<dcterms:requires rdf:resource=\"urn:uuid:" + model + "\"/>").collect(Collectors.joining()) + "</dcat:Dataset>\n"
+                + "<cim:Load rdf:ID=\"_1\"><cim:Load.p>" + data + "</cim:Load.p></cim:Load>");
+    }
+
     /** A difference model that names only its base, or with some more properties. */
     public static String difference(String id, String base, String created, String more) {
         return document("<dm:DifferenceModel rdf:about=\"urn:uuid:" + id + "\">\n" + property("created", created) + "<dm:reverseDifferences rdf:parseType=\"Statements\"/>\n"

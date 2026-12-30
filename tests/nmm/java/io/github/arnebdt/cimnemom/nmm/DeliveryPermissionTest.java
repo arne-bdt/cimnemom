@@ -106,7 +106,7 @@ class DeliveryPermissionTest extends PermissionTestBase {
         // The start of the equipment is a year earlier. It does not tell the times of the import.
         assertThat(List.of(details.get("run").get("first").asString(), details.get("run").get("last").asString())).containsExactly(T0, T0);
         var overview = get(UPLOADER, path + "/overview" + PERIOD);
-        assertThat(overview.get("authorities").get(0).get("states").asString()).isEqualTo("C" + "-".repeat(23));
+        assertThat(overview.get("authorities").get(0).get("states").asString()).isEqualTo("CP" + "-".repeat(22));
         assertThat(overview.get("authorities").get(0).get("sets").get(0).asLong()).isEqualTo(set.get("id").asLong());
         token = UPLOADER;
         var file = send("GET", path + "/models/" + set.get("models").get(0).get("id").asLong() + "/file", null);

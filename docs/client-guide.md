@@ -199,7 +199,7 @@ curl -X POST "http://localhost:8080/delivery-archives/day-ahead/runs/RUN/end?fil
 
 After an error of the connection, send the same request again. A file that the archive has gets the result `KNOWN`. An import without its end has no sets. One user can send only [some archives at the same time](server-settings.md#delivery-archives), and the others wait.
 
-Look at the member `otherTimes` of the answer. If it is not empty, some sets use a model of a different time. This is correct if a profile has a larger distance between its times. Otherwise a file is missing in your import. The results `UNREADABLE` and `DAMAGED` show files that you must send again in a new import.
+Look at the member `otherTimes` of the answer. If it is not empty, some sets use a model of a different time, and no header tells that it belongs to them. If a TP names its SSH in its header, the service never combines it with an SSH of a different time. This is correct if a profile has a larger distance between its times. Otherwise a file is missing in your import. The results `UNREADABLE` and `DAMAGED` show files that you must send again in a new import.
 
 These requests show the states of a week, the sets of one hour, and one original file:
 
@@ -211,7 +211,7 @@ curl -O -J http://localhost:8080/delivery-archives/day-ahead/models/MODEL/file
 
 The member `imports` of a set tells who sent it and when. The answers also tell what you can do: `canSend` in the list of the archives, and `canDelete` in a single import.
 
-In the overview, a `T` in the member `marks` shows the same assumption. The design explains the [characters of the overview](design/delivery-archive.md#overview-of-a-period), and contains the list of [all requests](design/delivery-archive.md#http-interface-of-the-archives).
+In the overview, the member `marks` shows this with a `T`. An `S` shows that a file names an older version of a different file, for example a TP the SSH before its correction. An `L` shows a period that is only an assumption, for example because one import of a sequence is absent. A `V` shows that a file of the set also exists with different content. Also look at the member `newerImports`: it names imports with files whose authority or time is not known. The design explains the [marks](design/delivery-archive.md#marks-for-assumptions). The design explains the [characters of the overview](design/delivery-archive.md#overview-of-a-period), and contains the list of [all requests](design/delivery-archive.md#http-interface-of-the-archives).
 
 ## Change your program after the new name of a study
 

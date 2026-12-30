@@ -7,6 +7,7 @@
   import { uploads } from '../lib/uploads.svelte.js'
   import ArchivePage from '../parts/ArchivePage.svelte'
   import Loader from '../parts/Loader.svelte'
+  import NewerImports from '../parts/NewerImports.svelte'
   import Week from '../parts/Week.svelte'
   let { selection, data, navigate } = $props()
 
@@ -64,6 +65,7 @@
             {#if isShort}<span class="quiet">For this message, the page examined only the newest {limit} imports. <a href={link({ view: 'imports' })}>See all imports</a></span>{/if}
           </div>
         {/if}
+        {#if overview.newerImports.count}<div class="problem absent" role="status"><NewerImports newer={overview.newerImports} {selection} /></div>{/if}
         {#if overview.authorities.length}
           {#key `${day} ${count} ${size}`}<Week {overview} step={size} start={{ authority: selection.authority, time: selection.time }} onopen={(authority, time) => open(day, authority, time)} />{/key}
         {:else}
