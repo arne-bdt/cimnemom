@@ -32,7 +32,7 @@ Mit dieser Leistung heizen Leitungen und Transformatoren die Luft um sich herum.
 
 ## Ihr Heimat-Umspannwerk {#meet-your-home-substation}
 
-56 Umspannwerke kann sich niemand merken, ein einzelnes kleines schon. Ganz unten auf der Karte, am Ende einer dünnen Linie, liegt Hammarvattnet:
+56 Umspannwerke kann sich niemand merken, ein einzelnes kleines schon. Ganz unten auf der Karte, am Ende einer dünnen Leitung, liegt Hammarvattnet:
 
 <HammarvattnetDiagram />
 

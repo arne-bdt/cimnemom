@@ -32,7 +32,7 @@ Ils ont chauffé l’air autour des lignes et des transformateurs. C’est ce qu
 
 ## Voici votre poste d’attache {#meet-your-home-substation}
 
-Personne ne peut connaître par cœur un réseau de 56 postes. Un seul petit poste, en revanche, c’est faisable. En bas de la carte, au bout d’un trait fin, se trouve Hammarvattnet :
+Personne ne peut connaître par cœur un réseau de 56 postes. Un seul petit poste, en revanche, c’est faisable. En bas de la carte, au bout d’une fine ligne, se trouve Hammarvattnet :
 
 <HammarvattnetDiagram />
 
