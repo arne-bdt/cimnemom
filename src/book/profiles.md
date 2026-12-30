@@ -88,7 +88,7 @@ Nothing. These are lines, busbars and transformers from EQ. SSH wants to say whe
 You can repair the rule with a little logic: a profile that only describes breakers cannot create equipment in general, because a breaker *is* equipment. If a subclass has the mark, treat the class as marked too. In all profiles of CGMES 3.0, this changes only this one class.
 
 ::: tip Try it
-Change `cim:Breaker` in the first query to `cim:PowerTransformer`. Where is SSH? Now you know why it needed `cim:Equipment`.
+Change `cim:Breaker` in the first query of this section to `cim:PowerTransformer`. Where is SSH? Now you know why it needed `cim:Equipment`.
 :::
 
 *Sources: IEC 61970-600-2 for the profiles; the CGMES 3.0 vocabularies.*

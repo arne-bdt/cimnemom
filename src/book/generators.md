@@ -30,7 +30,7 @@ The arrows are associations. So several machines can share one control, and the 
 
 <cim-example src="machine-controls.rq"></cim-example>
 
-There are two switches for one function, both in SSH. `?takesPart` is `cim:RegulatingCondEq.controlEnabled`: does this machine take part? `?enabled` is `cim:RegulatingControl.enabled`: is the control on at all? A machine controls the voltage only if **both** say true. The control of `NORRSELE_G2` is off, although the machine says true. A program that reads only one of the two gets it wrong.
+There are two on/off values for one function, both in SSH. `?takesPart` is `cim:RegulatingCondEq.controlEnabled`: does this machine take part? `?enabled` is `cim:RegulatingControl.enabled`: is the control on at all? A machine controls the voltage only if **both** say true. The control of `NORRSELE_G2` is off, although the machine says true. A program that reads only one of the two gets it wrong.
 
 ## A target is only a wish
 
@@ -51,7 +51,7 @@ SSH and SV count reactive power as [flow into the equipment](./numbers#the-sign-
 :::
 
 ::: tip Try it
-In the SSH part, write `?control cim:RegulatingControl.enabled false .` below the line with `inService`. One machine is left. It still has exactly its target, although its control is off. Did the program that calculated this result look at both switches?
+In the SSH part, write `?control cim:RegulatingControl.enabled false .` below the line with `inService`. One machine is left. It still has exactly its target, although its control is off. Did the program that calculated this result look at both values?
 :::
 
 ## Traps
@@ -60,6 +60,6 @@ In the SSH part, write `?control cim:RegulatingControl.enabled false .` below th
 - **A deadband only belongs to steps.** If `cim:RegulatingControl.discrete` is false, as for all machines here, ignore `targetDeadband`. [Tap changers](./transformers#who-controls-the-voltage) need it.
 - **An injection is not a generator.** The `cim:EquivalentInjection` objects at the [border](./assembly) replace the neighbours. In Svedala, they have a fixed power and do not control a voltage.
 
-*Sources: descriptions in the CGMES 3.0 vocabularies of the [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP) (IEC 61970-600-2), and its rules for the sign of the reactive limits. ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4, on the two switches of a control.*
+*Sources: descriptions in the CGMES 3.0 vocabularies of the [ENTSO-E Application Profiles Library](https://github.com/entsoe/CGMES-AP) (IEC 61970-600-2), and its rules for the sign of the reactive limits. ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4, on the two on/off values of a control.*
 
 Next: [Read a power flow result](./power-flow)

@@ -58,7 +58,7 @@ Look at the table of the tap positions again. These four are at step 1, and 1 is
 `cim:TapChangerControl` is a special kind of `cim:RegulatingControl`. Generators and shunt compensators use the general class. Write `cim:RegulatingControl` in the first pattern, and remove the line with `targetDeadband` and the two lines with `BIND`. Take `?band` and `?result` out of the query too. Two rows have a target of 0, at a bus with more than 400 kV. What do they control? The property `cim:RegulatingControl.mode` in EQ tells you. The generators in this list get [their own page](./generators).
 :::
 
-A control can also be off. `cim:RegulatingControl.enabled` in SSH says so, and the query above asks only for controls that are on. The one that is missing in the second table is `XT201-T1`. Before you wonder about a voltage, look at this switch.
+A control can also be off. `cim:RegulatingControl.enabled` in SSH says so, and the query above asks only for controls that are on. The one that is missing in the table with the targets is `XT201-T1`. Before you wonder about a voltage, look at this value.
 
 *Source: classes and properties of the CGMES 3.0 vocabularies (IEC 61970-600-2). The sign and the unit of each value are in the [dictionary](./dictionary).*
 

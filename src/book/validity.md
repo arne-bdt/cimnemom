@@ -4,7 +4,7 @@
 
 Think of a letter. It can have correct spelling, correct grammar, a sensible message, and still be a lie. Grid models are the same. We climb the ladder step by step.
 
-Svedala is too well made for this page. So we took Hammarvattnet and broke it. **The errors in the first three examples are ours**, and not a part of the ENTSO-E data.
+Svedala is too well made for this page. So we took Hammarvattnet and broke it. **The errors in Hammarvattnet are ours**, and not a part of the ENTSO-E data.
 
 ## Step 1: are the values there?
 
@@ -30,7 +30,7 @@ A [boundary](./boundaries) is a model like each other model. This check uses the
 
 All points are complete. But one border has the country code `EH` on both sides, although its name says Espheim and Svedala. This is a small slip in the published test data. No calculation needs the code, so no calculation complains.
 
-The second line of the example selects only the boundaries. To check the equipment for missing nodes, as in step 2, select the equipment *and* the boundaries.
+The list of graphs below the example contains only the boundaries. To check the equipment for missing nodes, as in step 2, write the equipment *and* the boundaries there.
 
 ## Step 3: can this be true?
 
@@ -118,6 +118,6 @@ If the state says that a breaker is closed, and the breaker outside is open, the
 
 And when a check reports no problems, ask one more question: did it check anything?
 
-*Sources: ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4, for the levels; ENTSO-E Application Profiles, version 3.0.2, for the constraints and the descriptions of the profiles; ENTSO-E Network Code Application Profile Library; ENTSO-E Metadata and Dataset Distribution Specification, version 2.4.0; W3C, [The Profiles Vocabulary](https://www.w3.org/TR/dx-prof/), a Working Group Note of 2019.*
+*Sources: ENTSO-E Quality of CGMES Datasets and Calculations, version 4.1.4, for the levels; ENTSO-E Application Profiles, version 3.0.2, for the constraints and the descriptions of the profiles; ENTSO-E Network Code Application Profile Library; ENTSO-E Metadata for Dataset and Distribution Specification, version 2.4.0; W3C, [The Profiles Vocabulary](https://www.w3.org/TR/dx-prof/), a Working Group Note of 2019.*
 
 Next: [The SPARQL cookbook](./cookbook)

@@ -12,7 +12,7 @@ Now put a star behind the step, and walk as far as you can. We start at the gene
 
 <cim-example src="walk-the-grid.rq"></cim-example>
 
-One property path, and we reach all 13 nodes of the station. It works inside one `GRAPH`, because terminals, equipment and nodes are all in EQ. A path [cannot leave its graph](./profiles#folders-or-one-pile).
+One property path, and we reach all 13 nodes of the station. It works inside one graph, because terminals, equipment and nodes are all in EQ. A path [cannot leave its graph](./profiles#folders-or-one-pile).
 
 Too good to be true? Yes. `AT131_C130_STORF` is in the list, the busbar that is [cut off](./switch-state). We walked straight through open switches. A property path looks only at the arrows. It cannot stop in the middle and ask for a switch position.
 
@@ -26,7 +26,7 @@ The tool that can is called a topology processor. It takes the nodes of EQ and t
 
 <cim-example src="nodes-and-buses.rq"></cim-example>
 
-Twelve nodes became two buses. The first one has 143.3 kV. The second one is the busbar C130, alone and without a voltage.
+This query looks only at the 135 kV level. Its twelve nodes became two buses. The first one has 143.3 kV. The second one is the busbar C130, alone and without a voltage.
 
 EQ stays the same when somebody operates a switch. TP does not. Never reuse the topology of 10:30 for the state of 11:30.
 

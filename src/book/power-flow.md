@@ -118,7 +118,7 @@ A grid without an overload can still be in danger. Imagine two transformers side
 
 So an operator asks a second question after each power flow: *does the grid survive the failure of any single element?* This is the **N-1 criterion**: of the N elements, one is absent. European rules make it a daily duty of the transmission system operators.
 
-There is no trick in the data for this. A tool takes away one element, calculates the power flow again, compares the result with the limits, and puts the element back. Then it does the same with the next one. A grid with 9000 elements needs 9000 power flows.
+There is no trick in the data for this. A tool takes away one element, calculates the power flow again, compares the result with the limits, and puts the element back. Then it does the same with the next one. A grid with 9,000 elements needs 9,000 power flows.
 
 Three kinds of answers are bad news:
 

@@ -24,7 +24,7 @@ A power flow result alone is a list of voltages at unknown places. It needs the 
 
 <cim-example src="follow-dependencies.rq"></cim-example>
 
-The plus sign in `md:Model.DependentOn+` means "one or more steps". You get the complete shopping list, no matter how long the chain is. Each header is in a graph of its own, and a path [cannot leave its graph](./profiles#folders-or-one-pile). So the four `FROM` lines put the headers on one pile. Then the path can walk from one header to the next.
+The plus sign in `md:Model.DependentOn+` means "one or more steps". You get the complete shopping list, no matter how long the chain is. Each header is in a graph of its own, and a path [cannot leave its graph](./profiles#folders-or-one-pile). So the five `FROM` lines put the headers on one pile. Then the path can walk from one header to the next.
 
 ::: tip Try it
 Change `"/StateVariables-EU/3.0"` to `"/Topology-EU/3.0"`. The list gets one row shorter. Which model is not in it any more?
