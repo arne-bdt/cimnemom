@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "name": "basic-study",
+  "title": "Basic steps for a study",
+  "appliesTo": "STUDY",
+  "triggers": [{"type": "MANUAL"}, {"type": "NEW_STUDY"}],
+  "inputs": [{"name": "authority", "title": "Authority of the result", "type": "TEXT"}],
+  "timeLimit": "PT12H",
+  "steps": [
+    {"id": "copy", "title": "Copy the master data", "task": "service/COPY",
+     "status": {"done": "Master data copied"}},
+    {"id": "rules", "title": "Rules of the profiles", "task": "service/VALIDATE",
+     "after": [{"step": "copy"}],
+     "parameters": {"ruleSet": "profiles"}, "timeLimit": "PT2H",
+     "status": {"done": "The data agrees with the rules", "failed": "The data has errors, or no rules were applicable"}},
+    {"id": "cgmes", "title": "Version of CGMES", "task": "cgmes/CHECK",
+     "after": [{"step": "rules", "on": ["done", "failed"]}],
+     "answers": [
+       {"name": "cgmes-3.0", "title": "CGMES 3.0"},
+       {"name": "cgmes-2.4.15", "title": "CGMES 2.4.15"},
+       {"name": "other", "title": "Something else. The workflow calculates no power flow", "remark": true}
+     ]},
+    {"id": "solution", "title": "Is there a power flow result?", "task": "solution/CHECK",
+     "after": [{"step": "cgmes", "on": ["cgmes-3.0", "cgmes-2.4.15"]}],
+     "answers": [
+       {"name": "complete", "title": "Each scenario time has a result"},
+       {"name": "missing", "title": "Results are missing or old"}
+     ]},
+    {"id": "powerflow", "title": "Power flow", "task": "powsybl/POWER_FLOW",
+     "after": [{"step": "solution", "on": ["missing"]}],
+     "resultAuthority": {"input": "authority"},
+     "require": "ALL", "attempts": 2, "pause": "PT1M", "timeLimit": "PT6H",
+     "status": {"done": "Power flow calculated", "failed": "Power flow failed"}}
+  ],
+  "end": {"done": "Study complete", "remarks": "Study complete, with remarks", "failed": "Study not complete"}
+}

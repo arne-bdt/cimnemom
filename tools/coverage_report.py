@@ -31,7 +31,7 @@ COMMANDS = {
     "java": [["mvn", "-B", "-q", "test", "-Pcoverage"]],
     "javascript": [["npm", "run", "test:coverage"]],
     "python": [
-        [sys.executable, "-m", "coverage", "run", "--branch", "--source=tools,src/security", "-m", "unittest", "discover", "tests"],
+        [sys.executable, "-m", "coverage", "run", "--branch", "--source=tools,src/security,src/checks", "-m", "unittest", "discover", "tests"],
         [sys.executable, "-m", "coverage", "html", "--quiet", "--directory=dist/coverage/python"],
         [sys.executable, "-m", "coverage", "lcov", "--quiet", "-o", "dist/coverage/python/lcov.info"]],
     "julia": [["julia", "--project=src/sparlectra", "--threads=3,1", "--code-coverage=@src/sparlectra/src",

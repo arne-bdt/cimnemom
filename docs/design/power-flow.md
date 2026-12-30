@@ -233,11 +233,11 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~9`
+`dsn~calculation-module-interface~10`
 
 Status: approved
 
-Each module must supply this interface. It can use any language.
+Each module must supply this interface. It can use any language. A module that has only the function `CHECK` needs only `/description` and `/checks`. All others need no `/checks`.
 
 | Request | Function |
 |---|---|
@@ -245,12 +245,31 @@ Each module must supply this interface. It can use any language.
 | `PUT /calculations/{id}` | Start a calculation. The answer is 202, or an error with the member `detail` if a parameter is not correct. |
 | `GET /calculations/{id}?after=STATUS` | The status, the reason for a failure, and the result. The answer waits until the status is different from `STATUS`, but not longer than the setting `status-wait` of the module. |
 | `DELETE /calculations/{id}` | Stop the calculation if it did not end. The answer is 204. |
+| `POST /checks` | Answer [one question of a workflow](workflows.md#checks-with-a-module) |
 
 A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts. If the parameter has the member `function`, only this function uses it.
 
 The list `limits` tells the limits that a client can notice. An entry has the members `setting` (the complete name, for example `powsybl.max-outages`), `value` and, for a time, `unit` with the value `s`. The part of the name after the first point is the same for each module: `max-violations`, `max-outages`, `max-outage-violations`, `calculations`, `reports`, `kept` and `status-wait`. A module without this list also operates, but the page then cannot tell which setting an administrator can increase. The settings of [PowSyBl](../server-settings.md#module-powsybl) and [Sparlectra](../server-settings.md#module-sparlectra) contain the meanings and the defaults.
 
-The functions are `POWER_FLOW`, `OUTAGES` and `CAPACITY`. A module without the list `functions` has only the power flow.
+The functions are `POWER_FLOW`, `OUTAGES`, `CAPACITY` and `CHECK`. A module without the list `functions` has only the power flow.
+
+A request to `/checks` has this content. The list `authorities` is empty for all authorities. The list `scenarioTimes` contains the times of the study, and it can be empty.
+
+```json
+{"dataset": "tomorrow", "commit": "01a2c67b-dda7-7553-ba5d-b6b55cc19bc8",
+ "authorities": [], "scenarioTimes": ["2022-06-16T23:30:00Z", "2022-06-17T00:30:00Z"],
+ "parameters": {}, "key": "5f0c..."}
+```
+
+The answer has the status 200. The member `answer` is one of the names in the definition of the workflow. The members `text` and `values` are optional. They have the same visibility as the other texts and numbers of a module.
+
+```json
+{"answer": "missing", "text": "1 of 2 scenario times have a result that agrees with the present data.",
+ "values": [{"name": "Scenario times", "value": "2", "unit": null},
+            {"name": "With a result", "value": "1", "unit": null}]}
+```
+
+If the module cannot answer, it sends a different status with the member `detail`. The status 400 to 499 tells that a repetition does not help. The other parts of this item are about calculations.
 
 The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message`, `parameters` and `function`. The member `commit` is the version of the inputs, and `branch` gets the result. Only a power flow has a result for the model. For the other functions, `branch` is empty. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
 
@@ -356,7 +375,7 @@ Covers:
 Needs: impl, utest
 
 ### Keys for Calculations
-`dsn~calculation-keys~4`
+`dsn~calculation-keys~5`
 
 Status: approved
 
@@ -365,6 +384,8 @@ The module does not get the login of the user. It gets a random key with 256 bit
 - `GET /{dataset}/context` and `GET /{dataset}/version/changes` with the commit of the inputs
 - `POST /{dataset}/sparql` with a query and the commit of the inputs
 - `POST /{dataset}/cimxml` with the temporary branch of the calculation
+
+A [check](workflows.md#checks-with-a-module) has no temporary branch. Thus its key can only read.
 
 The service remembers if it answered a request with this key with a status of 500 or higher. A [workflow](workflows.md#tasks) needs this information.
 

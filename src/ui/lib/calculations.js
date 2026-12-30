@@ -6,7 +6,10 @@ import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } f
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
 // [impl->dsn~ui-calculation~11]
-export const readModules = (signal) => read('/modules', signal)
+/** A check is a step of a workflow. Thus a module with only this function has nothing for the form. A module without an answer has no functions. */
+// [impl->dsn~workflow-checks~1]
+export const forCalculations = (modules) => modules.map((module) => module.functions ? { ...module, functions: module.functions.filter((name) => name !== 'CHECK') } : module).filter(({ functions }) => !functions || functions.length)
+export const readModules = async (signal) => forCalculations(await read('/modules', signal))
 export const readCalculations = (base, signal) => read(`${base}/calculations`, signal)
 export const isDone = ({ status }) => ['DONE', 'FAILED', 'STOPPED'].includes(status)
 
@@ -20,7 +23,7 @@ export function valuesOf(module, setting) {
 export const changedValues = (module, values) => Object.fromEntries(module.parameters.filter((item) => values[item.name] !== item.initial).map((item) => [item.name, values[item.name]]))
 export const withValues = (setting, module, values) => ({ module: module.name, parameters: { ...setting.parameters, [module.name]: changedValues(module, values) } })
 
-const FUNCTIONS = { POWER_FLOW: 'Power flow', OUTAGES: 'Outages (N-1)', CAPACITY: 'Capacity for connections' }
+const FUNCTIONS = { POWER_FLOW: 'Power flow', OUTAGES: 'Outages (N-1)', CAPACITY: 'Capacity for connections', CHECK: 'Check' }
 export const functionText = (name) => FUNCTIONS[name] ?? valueText(name)
 /** The function and the start identify a calculation for the user. */
 export const titleOf = (name, created) => `${functionText(name)} of ${showTime(created)}`

@@ -1,12 +1,13 @@
 # 7. Deployment
 
-The [README](../../README.md) contains the commands. The file `compose.yaml` starts the first four containers:
+The [README](../../README.md) contains the commands. The file `compose.yaml` starts the first six containers:
 
 | Container | Task | Access |
 |---|---|---|
 | `nmm` | The address for all clients | Port 8080, only from the same computer |
 | `store` | SPARQL and versions | Only from `nmm`, with a [key](../design/operation.md#key-of-the-store) |
 | `powsybl` | Calculates [power flows, outages and the free capacity](../design/power-flow.md) | Only from `nmm` |
+| `cgmes`, `solution` | Answer two [questions of the supplied workflow](../design/supplied-workflows.md#modules-with-one-query) | Only from `nmm` and the other modules |
 | `database` | PostgreSQL 18 with all permanent data | Only from `store` and `nmm` |
 | `map-update` | Gets the background of the map, and then stops | Only to the source of the map. The operator [starts](../operator-guide.md#add-a-background-for-the-map) it |
 

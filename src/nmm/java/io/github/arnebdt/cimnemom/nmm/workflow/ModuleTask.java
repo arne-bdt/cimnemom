@@ -8,7 +8,6 @@ import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
-import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
@@ -17,10 +16,8 @@ import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -28,7 +25,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Calculates all scenario times with a module, and merges the results. */
-// [impl->dsn~workflow-tasks~2]
+// [impl->dsn~workflow-tasks~3]
 @Component
 class ModuleTask implements Task {
 
@@ -99,13 +96,11 @@ class ModuleTask implements Task {
 
     private Calculations.Request request(Attempt attempt, UUID commit) {
         var step = attempt.step();
-        var study = Study.of(attempt.dataset(), store.graphOrEmpty(attempt.dataset(), commit, Study.GRAPH));
         var authorities = Definition.texts(step.authorities(), attempt.inputs());
-        var times = contexts.inputTimes(attempt.dataset(), commit, authorities, study.start(), study.end());
+        var times = data.times(contexts, attempt, commit, authorities);
         var results = Definition.texts(step.resultAuthority(), attempt.inputs());
         var authority = !results.isEmpty() ? results.getFirst() : authorities.size() == 1 ? authorities.getFirst() : null;
-        var parameters = step.parameters().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> Definition.value(entry.getValue(), attempt.inputs()).asString()));
-        return new Calculations.Request(step.module(), ModuleClient.Function.valueOf(step.function()), authorities, times, authority, false, parameters);
+        return new Calculations.Request(step.module(), ModuleClient.Function.valueOf(step.function()), authorities, times, authority, false, StepData.parameters(attempt));
     }
 
     /** The text of the module does not tell if a program stopped. The signs of the service tell it. */

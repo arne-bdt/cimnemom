@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.workflow.Work.Attempt;
@@ -8,10 +10,14 @@ import io.github.arnebdt.cimnemom.nmm.workflow.Work.Call;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Operation;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /** Reads the input of a step, and saves its result one time only. */
@@ -120,6 +126,18 @@ class StepData {
             call.progress("The store or the database does not answer. The server searches for the commit and tries again.");
             Thread.sleep(limits.pauseBefore(++failures));
         }
+    }
+
+    /** The scenario times of the study. At each of them, a different set of inputs applies. */
+    // [impl->dsn~workflow-tasks~3]
+    List<Instant> times(Contexts contexts, Attempt attempt, UUID commit, List<String> authorities) {
+        var study = Study.of(attempt.dataset(), store.graphOrEmpty(attempt.dataset(), commit, Study.GRAPH));
+        return contexts.inputTimes(attempt.dataset(), commit, authorities, study.start(), study.end());
+    }
+
+    /** The parameters for a module. All of them are texts. */
+    static Map<String, String> parameters(Attempt attempt) {
+        return attempt.step().parameters().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> Definition.value(entry.getValue(), attempt.inputs()).asString()));
     }
 
     /** Somebody can delete the dataset, or its last commits, after the end of a run. */

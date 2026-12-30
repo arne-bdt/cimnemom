@@ -34,6 +34,9 @@ docker compose logs --no-log-prefix nmm | grep '"logger":"security"' | grep '"ac
 test "$(docker compose exec -T store id -u)" = 10001
 test "$(docker compose exec -T nmm id -u)" = 10001
 test "$(docker compose exec -T powsybl id -u)" = 10001
+# The supplied workflow can start, because its two modules operate.
+curl -fsS "$url/$name/workflows" | grep '"name":"basic-study"' | grep '"isSupplied":true' | grep -qv '"problems"'
+for module in cgmes solution; do curl -fsS "$url/modules" | grep -q "\"name\":\"$module\",\"available\":true"; done
 # The option makes the header of each object smaller. An unknown option stops Java.
 for service in store nmm powsybl; do
   docker compose exec -T "$service" java -XX:+PrintFlagsFinal -version 2> /dev/null | grep -q "UseCompactObjectHeaders *= true"

@@ -63,7 +63,9 @@ One `Dockerfile` makes the images `cimnemom-store`, `cimnemom-nmm` and `cimnemom
 
 The optional image `cimnemom-sparlectra` uses Wolfi, because Julia needs glibc. It contains no BusyBox. The file `compose.sparlectra.yaml` starts it.
 
-The process has the user 10001 and does not need a writable file system, except `/tmp`. The file `compose.yaml` starts the three services and PostgreSQL. Only the NMM service has a port on the computer.
+The images `cimnemom-cgmes` and `cimnemom-solution` contain the two [modules for checks](supplied-workflows.md#modules-with-one-query). They have only Alpine Linux, one language and one file.
+
+The process has the user 10001 and does not need a writable file system, except `/tmp`. The file `compose.yaml` starts the three services, the two modules for checks, and PostgreSQL. Only the NMM service has a port on the computer.
 
 The three Java services use `-XX:+UseCompactObjectHeaders`. This makes the header of each object smaller. Large graphs then need 3 to 5 % less memory (measured).
 
@@ -240,7 +242,7 @@ The script `src/security/sbom.sh` writes the lists in the format CycloneDX into 
 - `store` and `nmm`: the Java libraries. Maven also puts these lists into the programs.
 - `ui` and `book`: the JavaScript libraries, also the tools that make and test them.
 - `sparlectra`: Julia and its libraries. The script `src/security/julia.py` writes this list from `Manifest.toml`.
-- `image-store`, `image-nmm`, `image-powsybl` and `image-sparlectra`: the content of the images, with the operating system.
+- `image-store`, `image-nmm`, `image-powsybl`, `image-sparlectra`, `image-cgmes` and `image-solution`: the content of the images, with the operating system.
 
 GitHub Actions attaches the lists to each run of the workflow `security`.
 
@@ -349,7 +351,7 @@ Needs: impl, utest
 
 Status: approved
 
-The file `compose.yaml` has a network `modules` with the NMM service and the modules for calculations. The store and the database are in the network `internal`. The networks have no route to each other and no route to the outside.
+The file `compose.yaml` has a network `modules` with the NMM service and all modules. The store and the database are in the network `internal`. The networks have no route to each other and no route to the outside.
 
 With the login, a module needs the [key of its calculation](power-flow.md#keys-for-calculations) for each request to the NMM service. Without the login, the NMM service accepts all requests, also from a module.
 

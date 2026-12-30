@@ -27,8 +27,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.StringNode;
 
-/** The workflows of the datasets. They are always in the branch "main". */
-// [impl->dsn~workflow-definitions~3]
+/** The workflows of the datasets. They are always in the branch "main". The supplied ones come from files. */
+// [impl->dsn~workflow-definitions~4]
+// [impl->dsn~supplied-workflows~1]
 @Component
 public class Definitions {
 
@@ -37,10 +38,11 @@ public class Definitions {
      *
      * @param definition the JSON object. If somebody saved an incorrect text with a different function, it is a text.
      * @param problems   why the service cannot start it, or null
+     * @param isSupplied true if it comes from a file of the program or of the operator, and not from the dataset
      * @param access     the permissions of the workflow, or null without a login
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Item(String name, JsonNode definition, List<Problem> problems, WorkflowRights.State access) {
+    public record Item(String name, JsonNode definition, List<Problem> problems, boolean isSupplied, WorkflowRights.State access) {
     }
 
     /** A definition for a start, with the hash for its approval. */
@@ -57,8 +59,12 @@ public class Definitions {
     private final EngineLimits limits;
     private final Users users;
     private final WorkflowRights rights;
+    private final SuppliedWorkflows supplied;
+    private final Runs runs;
 
-    Definitions(StoreClient store, ModelChanges changes, NmmSettings settings, Users users, WorkflowRights rights) {
+    Definitions(StoreClient store, ModelChanges changes, NmmSettings settings, Users users, WorkflowRights rights, SuppliedWorkflows supplied, Runs runs) {
+        this.supplied = supplied;
+        this.runs = runs;
         this.users = users;
         this.rights = rights;
         this.store = store;
@@ -75,20 +81,27 @@ public class Definitions {
 
     public Overview list(String dataset) {
         var commit = store.head(dataset, Selector.MAIN);
-        return new Overview(commit, DatasetType.of(store, dataset), texts(dataset, commit).texts().entrySet().stream().map(entry -> {
-            var name = entry.getKey();
-            var hash = entry.getValue().hash(name);
+        var own = texts(dataset, commit).texts();
+        var all = new TreeMap<>(supplied.texts());
+        all.putAll(own);
+        return new Overview(commit, DatasetType.of(store, dataset), all.entrySet().stream().map(entry -> item(dataset, entry.getKey(), entry.getValue(), !own.containsKey(entry.getKey()))).toList());
+    }
+
+    private Item item(String dataset, String name, WorkflowTexts.Text text, boolean isSupplied) {
+        var hash = text.hash(name);
+        try {
+            var json = Definition.withPresentNames(JsonMapper.shared().readTree(text.definition()));
             try {
-                var json = Definition.withPresentNames(JsonMapper.shared().readTree(entry.getValue().definition()));
-                try {
-                    return new Item(name, json, null, rights.state(dataset, name, hash, read(name, json)));
-                } catch (ProblemsException e) {
-                    return new Item(name, json, e.problems(), rights.state(dataset, name, hash, null));
-                }
-            } catch (JacksonException e) {
-                return new Item(name, StringNode.valueOf(entry.getValue().definition()), List.of(new Problem(null, "The text is not JSON.")), rights.state(dataset, name, hash, null));
+                var definition = read(name, json);
+                // The pages propose a supplied workflow. Without a database, this would stop each new study.
+                var problems = isSupplied && !runs.isAvailable() ? List.of(new Problem(null, Runs.WITHOUT_DATABASE)) : null;
+                return new Item(name, json, problems, isSupplied, rights.state(dataset, name, hash, definition));
+            } catch (ProblemsException e) {
+                return new Item(name, json, e.problems(), isSupplied, rights.state(dataset, name, hash, null));
             }
-        }).toList());
+        } catch (JacksonException e) {
+            return new Item(name, StringNode.valueOf(text.definition()), List.of(new Problem(null, "The text is not JSON.")), isSupplied, rights.state(dataset, name, hash, null));
+        }
     }
 
     private WorkflowTexts texts(String dataset, UUID commit) {
@@ -103,12 +116,26 @@ public class Definitions {
         return definition;
     }
 
-    /** One workflow for a start. */
+    /** One workflow for a start. The own one of the dataset comes first. */
+    // [impl->dsn~supplied-workflows~1]
     Found get(String dataset, UUID commit, String name) {
-        var text = name == null ? null : texts(dataset, commit).texts().get(name);
+        var own = name == null ? null : texts(dataset, commit).texts().get(name);
+        var text = own != null || name == null ? own : supplied.texts().get(name);
         if (text == null) {
             throw new VersionException(Code.NOT_FOUND, "The branch main of the dataset " + dataset + " has no workflow " + name + ".");
         }
+        try {
+            return found(name, text);
+        } catch (VersionException e) {
+            if (own != null) {
+                throw e;
+            }
+            // The request is correct, but the operator must change a file or a setting.
+            throw new VersionException(Code.EXISTS, "The supplied workflow " + name + " cannot start with the present configuration of the server. " + e.getMessage());
+        }
+    }
+
+    private Found found(String name, WorkflowTexts.Text text) {
         try {
             return new Found(read(name, JsonMapper.shared().readTree(text.definition())), text.hash(name));
         } catch (JacksonException e) {
@@ -121,7 +148,7 @@ public class Definitions {
      *
      * @param hash the hash of the definition that the administrator read. Somebody can change the definition at the same time.
      */
-    // [impl->dsn~workflow-approval~1]
+    // [impl->dsn~workflow-approval~2]
     public void approve(String dataset, String name, String hash) {
         var found = get(dataset, store.head(dataset, Selector.MAIN), name);
         if (!found.hash().equals(hash)) {
@@ -149,6 +176,10 @@ public class Definitions {
             var texts = new TreeMap<>(WorkflowTexts.of(state.graph(WorkflowTexts.GRAPH)).texts());
             if (json == null) {
                 if (texts.remove(name) == null) {
+                    if (supplied.texts().containsKey(name)) {
+                        throw new VersionException(Code.EXISTS, "The workflow " + name + " comes from a file of the server, and not from this dataset. An operator can switch these workflows off with the setting "
+                                + SuppliedWorkflows.SETTING + ".");
+                    }
                     throw new VersionException(Code.NOT_FOUND, "The dataset " + dataset + " has no workflow " + name + ".");
                 }
             } else {

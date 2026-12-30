@@ -3,11 +3,11 @@
 The reasons and the later steps are in the concept for [workflows](../studies/workflows-and-modules.md). The [glossary](../glossary.md) contains the words of this capability.
 
 ### Definition of a Workflow
-`req~workflow-definition~2`
+`req~workflow-definition~3`
 
 Status: approved
 
-A workflow must be a list of steps. The administrator must be able to [limit](operation.md#each-limit-has-a-setting) their number. Each step must have one task. A step can name the steps before it, and tell if it needs their success or their failure. Steps without a connection must be able to operate at the same time.
+A workflow must be a list of steps. The administrator must be able to [limit](operation.md#each-limit-has-a-setting) their number. Each step must have one task. A step can name the steps before it, and tell if it needs their success, their failure, or one answer of a [check](#checks-in-a-workflow). Steps without a connection must be able to operate at the same time.
 
 A definition must contain only data. The server must reject a definition with a loop, an unknown task, or an unknown member. The answer must name each problem and its step.
 
@@ -56,7 +56,7 @@ Status: approved
 These tasks must be available:
 
 - make a study with a copy of the data
-- validate the data with a rule set
+- examine the data with a rule set (validation)
 - calculate with a module: a power flow, outages, or the free capacity
 
 A result with violations is a failure of the step. A power flow without a solution is also a failure. A step can tell if all scenario times need a result, or only one of them.
@@ -67,6 +67,37 @@ Covers:
 - `feat~workflows~1`
 - `feat~power-flow~1`
 - `feat~validation~1`
+
+Needs: dsn
+
+### Checks in a Workflow
+`req~workflow-checks~1`
+
+Status: approved
+
+A step must be able to ask a module one question about the data of a study. The definition must contain the possible answers with a title for each one. The next steps must be able to depend on the answer. Each of these answers is a success of the step.
+
+If a module gives a different answer, the step must fail. A check must not change data. All users who see the run must see the title of the answer.
+
+A module for checks must need only HTTP, JSON and SPARQL. It must not need to store anything between two requests.
+
+Covers:
+- `feat~workflows~1`
+
+Needs: dsn
+
+### Success with Remarks
+`req~workflow-remarks~1`
+
+Status: approved
+
+If a step failed and a different step handled the failure, a successful run must tell this as a remark. A definition must also be able to mark an answer of a check as a remark. The list of the runs and the page of the run must show the remarks. They must be different from a success without remarks and from a failure.
+
+Rationale: Without this, a study with errors in its data looks the same as a study without errors.
+
+Covers:
+- `feat~workflows~1`
+- `feat~web-interface~1`
 
 Needs: dsn
 

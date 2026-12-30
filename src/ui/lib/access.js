@@ -130,7 +130,7 @@ export function differencesOf({ grants, rulesRoles }, { grants: before, rulesRol
     given: rulesRoles.filter((role) => !rolesBefore.includes(role)), taken: rolesBefore.filter((role) => !rulesRoles.includes(role)) }
 }
 
-// [impl->dsn~workflow-approval~1]
+// [impl->dsn~workflow-approval~2]
 /** The approvals of definitions that a version added, and those that it ended without a new one. A text for each. */
 export function approvalsOf({ approvals = [] }, { approvals: before = [] }) {
   const has = (list, one, keys) => list.some((other) => keys.every((key) => other[key] === one[key]))

@@ -46,11 +46,11 @@ Covers:
 Needs: dsn
 
 ### Workflow for a New Study
-`req~ui-study-workflow~1`
+`req~ui-study-workflow~2`
 
 Status: approved
 
-The page for a new study must let the user select a workflow. While a run changes a study, the pages of this study must show a notice with a link to the run.
+The page for a new study must let the user select a workflow. If the choice is clear and this workflow can start, the page must select it before the user does. While a run changes a study, the pages of this study must show a notice with a link to the run.
 
 Rationale: A user must know that the data of the study is not complete.
 

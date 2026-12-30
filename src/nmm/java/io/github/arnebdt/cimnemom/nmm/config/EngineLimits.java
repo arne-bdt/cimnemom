@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
 
 /**
- * The limits for the engine of the workflows, and for the definitions of workflows.
+ * The limits for the engine of the workflows, and for the definitions of workflows. The last setting is not a limit.
  *
  * @param interval           the time between two searches for steps and for old attempts
  * @param stepsForPerson     the number of steps of one person that this server does at the same time, or null for half of the threads
@@ -28,6 +28,7 @@ import org.springframework.util.unit.DataSize;
  * @param maxAttempts        the largest number of attempts for a step in a new definition
  * @param maxProblems        the largest number of problems in the answer about an incorrect definition
  * @param longestTime        the longest time limit in a new definition, and the longest time from the creation of a run to its end
+ * @param suppliedWorkflows  the folder with the workflows that each dataset shows, or an empty text
  */
 // [impl->dsn~capability-limits~1]
 public record EngineLimits(
@@ -50,7 +51,8 @@ public record EngineLimits(
         @DefaultValue("50") int maxInputs,
         @DefaultValue("10") int maxAttempts,
         @DefaultValue("100") int maxProblems,
-        @DefaultValue("24h") Duration longestTime) {
+        @DefaultValue("24h") Duration longestTime,
+        @DefaultValue("classpath:/workflows/") String suppliedWorkflows) {
 
     /** The longest time limit that an operator can permit. */
     public static final Duration LONGEST = Duration.ofDays(30);
@@ -82,6 +84,6 @@ public record EngineLimits(
     EngineLimits withThreads(int threads) {
         return new EngineLimits(interval, stepsForPerson == null ? Integer.valueOf(Math.max(1, threads / 2)) : stepsForPerson,
                 cleaners == null ? Integer.valueOf(Math.max(4, threads / 4)) : cleaners, batch, cleanupInterval, interruptions, interruptionPause, longestPause, lockWait,
-                transactionTimeout, statusWait, requestInterval, maxRuns, maxWorkflows, maxSize, maxSteps, maxInputs, maxAttempts, maxProblems, longestTime);
+                transactionTimeout, statusWait, requestInterval, maxRuns, maxWorkflows, maxSize, maxSteps, maxInputs, maxAttempts, maxProblems, longestTime, suppliedWorkflows);
     }
 }

@@ -17,7 +17,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.apache.jena.vocabulary.RDF;
 
 /** The definitions of the workflows of a dataset by their names. Each one is one JSON text, thus a merge never mixes two versions. */
-// [impl->dsn~workflow-definitions~3]
+// [impl->dsn~workflow-definitions~4]
 public record WorkflowTexts(Map<String, Text> texts) {
 
     /**
@@ -33,7 +33,7 @@ public record WorkflowTexts(Map<String, Text> texts) {
         }
 
         /** An approval applies only to this name, this text and this version. */
-        // [impl->dsn~workflow-approval~1]
+        // [impl->dsn~workflow-approval~2]
         public String hash(String name) {
             try {
                 return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(String.join("\0", name, version, definition).getBytes(StandardCharsets.UTF_8)));
@@ -71,7 +71,7 @@ public record WorkflowTexts(Map<String, Text> texts) {
      *
      * @param revert the change that brings the old statements back
      */
-    // [impl->dsn~workflow-approval~1]
+    // [impl->dsn~workflow-approval~2]
     public static GraphChange withNewVersions(GraphChange revert) {
         var result = new GraphChange(new HashSet<>(revert.additions()), revert.deletions());
         result.additions().removeIf(triple -> triple.getPredicate().equals(VERSION));

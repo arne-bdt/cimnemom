@@ -134,7 +134,7 @@ final class Progress {
     private boolean isHandled(Row row) {
         var id = definition.steps().get(row.position).id();
         return rows.stream().anyMatch(other -> (other.status == Status.DONE || other.status == Status.FAILED)
-                && definition.steps().get(other.position).after().stream().anyMatch(after -> after.step().equals(id) && after.on().contains(Outcome.FAILED)));
+                && definition.steps().get(other.position).after().stream().anyMatch(after -> after.step().equals(id) && after.permitsFailure()));
     }
 
     void done(Row row, JsonNode result, UUID commit) {
@@ -143,7 +143,7 @@ final class Progress {
         row.error = null;
         row.isOpen = true;
         row.to(Status.DONE);
-        events.add(new Event("STEP_DONE", row.position, row.attempt, definition.steps().get(row.position).status().get(Outcome.DONE), null, true));
+        events.add(new Event("STEP_DONE", row.position, row.attempt, definition.steps().get(row.position).nameOf(Outcome.DONE, result), null, true));
     }
 
     /** A result that is a failure, or the last technical failure. */
@@ -153,7 +153,7 @@ final class Progress {
         row.error = message;
         row.isOpen = isOpen;
         row.to(Status.FAILED);
-        events.add(new Event("STEP_FAILED", row.position, attempt, definition.steps().get(row.position).status().get(Outcome.FAILED), message, isOpen));
+        events.add(new Event("STEP_FAILED", row.position, attempt, definition.steps().get(row.position).nameOf(Outcome.FAILED, null), message, isOpen));
     }
 
     void again(Row row, String message, boolean isOpen, long pauseMillis) {
@@ -180,12 +180,30 @@ final class Progress {
         if (end == null && rows.stream().allMatch(row -> row.status.isEnd())) {
             // A step can have a condition for a failure, and a second condition that does not apply.
             var failed = rows.stream().filter(row -> row.status == Status.FAILED && !isHandled(row)).findFirst();
-            end(failed.isEmpty() ? Status.DONE : Status.FAILED, failed.map(this::text).orElse(null), failed.map(row -> row.isOpen).orElse(true));
+            end(failed.isEmpty() ? Status.DONE : Status.FAILED, failed.map(this::text).orElseGet(this::remarks), failed.map(row -> row.isOpen).orElse(true));
         }
     }
 
+    /**
+     * What the user must read after a success: each failure that a different step handled, and each answer with this mark. The texts come only
+     * from the definition, thus all users of the run can read them. Without a remark, this is null.
+     */
+    // [impl->dsn~workflow-remarks~1]
+    private String remarks() {
+        var texts = new ArrayList<String>();
+        for (var row : rows) {
+            var step = definition.steps().get(row.position);
+            var answer = row.status == Status.DONE ? step.answer(row.result) : null;
+            if (row.status == Status.FAILED || answer != null && answer.isRemark()) {
+                var name = answer == null ? step.nameOf(Outcome.FAILED, null) : answer.title();
+                texts.add(Definition.sentence(step.title(), name == null ? "failed" : name));
+            }
+        }
+        return texts.isEmpty() ? null : String.join(" ", texts);
+    }
+
     private String text(Row row) {
-        return definition.steps().get(row.position).title() + ": " + row.error;
+        return Definition.label(definition.steps().get(row.position).title()) + row.error;
     }
 
     /** Test the conditions of a step that waits. */
@@ -196,10 +214,16 @@ final class Progress {
             if (!before.status.isEnd()) {
                 return false;
             }
-            isPermitted &= before.status == Status.DONE && after.on().contains(Outcome.DONE) || before.status == Status.FAILED && after.on().contains(Outcome.FAILED);
+            isPermitted &= isPermitted(after, before.status, definition.steps().get(before.position).answer(before.result));
         }
         row.to(isPermitted ? Status.READY : Status.SKIPPED);
         return true;
+    }
+
+    /** Test one condition after the end of the step before it. */
+    // [impl->dsn~workflow-checks~1]
+    static boolean isPermitted(Definition.After after, Status before, Definition.Answer answer) {
+        return before == Status.DONE && after.permits(Outcome.DONE, answer == null ? null : answer.name()) || before == Status.FAILED && after.permits(Outcome.FAILED, null);
     }
 
     /** The run ends, and with it all open steps. */
@@ -208,6 +232,15 @@ final class Progress {
         reason = text;
         isReasonOpen = isOpen;
         rows.stream().filter(row -> !row.status.isEnd()).forEach(row -> row.to(Status.STOPPED));
-        events.add(new Event("RUN_" + status, -1, null, status == Status.STOPPED ? null : definition.end().get(status == Status.DONE ? Outcome.DONE : Outcome.FAILED), text, isOpen));
+        events.add(new Event("RUN_" + status, -1, null, nameOfEnd(status, text != null), text, isOpen));
+    }
+
+    private String nameOfEnd(Status status, boolean hasText) {
+        var names = definition.end();
+        return switch (status) {
+            case DONE -> hasText ? names.getOrDefault(Outcome.REMARKS, names.get(Outcome.DONE)) : names.get(Outcome.DONE);
+            case FAILED -> names.get(Outcome.FAILED);
+            default -> null;
+        };
     }
 }

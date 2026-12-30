@@ -37,7 +37,7 @@ public class RunLog {
      * @param appliesTo the type of the data of this workflow
      * @param branch    the branch that the run operates on
      * @param source    the dataset with the definition
-     * @param reason    why the run failed or stopped
+     * @param reason    why the run failed or stopped, or the remarks of a success
      * @param person    the login name of the person who started or continued the run, or null without a login
      * @param deadline  the time when the run fails at the latest
      * @param done      the number of steps that ended
@@ -71,7 +71,7 @@ public class RunLog {
          * @param hasInputs  true if the user can see the inputs
          * @param hasWork    true if the user can see the identifiers of the calculation
          */
-        // [impl->dsn~workflow-details~1]
+        // [impl->dsn~workflow-details~2]
         Run with(BiFunction<Boolean, String, String> text, boolean hasResults, boolean hasInputs, boolean hasWork, Other waitsFor) {
             return new Run(id, workflow, title, appliesTo, dataset, branch, source, status, text.apply(isReasonOpen, reason), person, created, started, ended, deadline, done, total, current,
                     hasInputs ? inputs : null, hasInputs ? study : null, steps == null ? null : steps.stream().map(step -> step.with(text, hasResults, hasWork)).toList(),
@@ -87,7 +87,8 @@ public class RunLog {
     /**
      * One step.
      *
-     * @param statusName the name from the definition for the end of the step
+     * @param statusName the name from the definition for the end of the step. For a check, it is the title of the answer.
+     * @param skipped    why the step was not necessary, or null. The text comes from the definition.
      * @param progress   what the step does now, or why it waits
      * @param input      the commit that the step reads
      * @param commit     the commit of the step
@@ -96,14 +97,18 @@ public class RunLog {
      * @param isErrorOpen true if each user of the run can read the error
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Step(String id, String title, String task, List<String> after, String status, String statusName, String progress, String error, int attempt, int failures,
+    public record Step(String id, String title, String task, List<String> after, String status, String statusName, String skipped, String progress, String error, int attempt, int failures,
                        int interruptions, int round, Instant due, Instant started, Instant ended, UUID input, UUID commit, JsonNode result, JsonNode work,
                        @JsonIgnore boolean isProgressOpen, @JsonIgnore boolean isErrorOpen) {
 
         /** The progress is not a problem. Thus a user who cannot read it gets no text about this. */
         private Step with(BiFunction<Boolean, String, String> text, boolean hasResults, boolean hasWork) {
-            return new Step(id, title, task, after, status, statusName, isProgressOpen || hasResults ? text.apply(isProgressOpen, progress) : null, text.apply(isErrorOpen, error), attempt, failures, interruptions, round, due, started, ended, input, commit,
+            return new Step(id, title, task, after, status, statusName, skipped, isProgressOpen || hasResults ? text.apply(isProgressOpen, progress) : null, text.apply(isErrorOpen, error), attempt, failures, interruptions, round, due, started, ended, input, commit,
                     hasResults ? result : limited(result), hasWork ? work : null, isProgressOpen, isErrorOpen);
+        }
+
+        private Step because(String reason) {
+            return new Step(id, title, task, after, status, statusName, reason, progress, error, attempt, failures, interruptions, round, due, started, ended, input, commit, result, work, isProgressOpen, isErrorOpen);
         }
     }
 
@@ -194,7 +199,8 @@ public class RunLog {
         steps.addAll(query(connection, "SELECT s.*, s.result::text AS result_text, s.work::text AS work_text, s.status = 'READY' AND s.due < clock_timestamp() - ? * interval '1 second' AS is_late FROM workflow_step s WHERE run = ? ORDER BY position", row -> {
             var step = found.definition == null ? unknown(row.getString("step_id")) : found.definition.steps().get(row.getInt("position"));
             var status = Status.valueOf(row.getString("status"));
-            var name = status == Status.DONE ? step.status().get(Outcome.DONE) : status == Status.FAILED ? step.status().get(Outcome.FAILED) : null;
+            var result = json(row, "result_text");
+            var name = status == Status.DONE ? step.nameOf(Outcome.DONE, result) : status == Status.FAILED ? step.nameOf(Outcome.FAILED, null) : null;
             var progress = row.getString("progress");
             // Only a task writes this text during its work.
             var isOpen = false;
@@ -206,22 +212,39 @@ public class RunLog {
                 progress = "The server ends an attempt that possibly continues. Until then, no step starts on this branch.";
                 isOpen = true;
             }
-            return new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(), status.name(), name, progress, row.getString("error"),
+            return new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(), status.name(), name, null, progress, row.getString("error"),
                     row.getInt("attempt"), row.getInt("failures"), row.getInt("interruptions"), row.getInt("round"), status == Status.READY ? time(row, "due") : null, time(row, "started_at"),
-                    time(row, "ended_at"), row.getObject("input_commit", UUID.class), row.getObject("result_commit", UUID.class), json(row, "result_text"), json(row, "work_text"),
+                    time(row, "ended_at"), row.getObject("input_commit", UUID.class), row.getObject("result_commit", UUID.class), result, json(row, "work_text"),
                     isOpen, row.getString("error_reader") == null);
         }, LATE_SECONDS, found.number));
         if (steps.isEmpty() && found.definition != null) {
             // The run waits for its branch.
             found.definition.steps().forEach(step -> steps.add(new Step(step.id(), step.title(), step.task(), step.after().stream().map(Definition.After::step).toList(),
-                    found.status.equals("QUEUED") ? Status.WAITING.name() : Status.STOPPED.name(), null, null, null, 0, 0, 0, 0, null, null, null, null, null, null, null, true, true)));
+                    found.status.equals("QUEUED") ? Status.WAITING.name() : Status.STOPPED.name(), null, null, null, null, 0, 0, 0, 0, null, null, null, null, null, null, null, true, true)));
+        }
+        if (found.definition != null) {
+            steps.replaceAll(step -> step.status().equals(Status.SKIPPED.name()) ? step.because(whySkipped(found.definition, steps, step)) : step);
         }
         return steps;
     }
 
+    /** The first condition that did not apply. For example: "Is there a power flow result? Each scenario time has a result.". */
+    // [impl->dsn~workflow-checks~1]
+    private static String whySkipped(Definition definition, List<Step> steps, Step skipped) {
+        for (var after : definition.steps().get(definition.position(skipped.id())).after()) {
+            int position = definition.position(after.step());
+            var before = steps.get(position);
+            var status = Status.valueOf(before.status());
+            if (!Progress.isPermitted(after, status, definition.steps().get(position).answer(before.result()))) {
+                return Definition.sentence(before.title(), status == Status.SKIPPED ? "not necessary" : before.statusName() != null ? before.statusName() : status == Status.DONE ? "successful" : "failed");
+            }
+        }
+        return null;
+    }
+
     /** Only the identifier of the step is known. */
     private static Definition.Step unknown(String id) {
-        return new Definition.Step(id, id, "?", List.of(), Map.of(), null, null, false, 0, null, null, Map.of());
+        return new Definition.Step(id, id, "?", List.of(), Map.of(), null, null, false, 0, null, null, Map.of(), List.of());
     }
 
     /** @param definition null if this version of the service cannot read it */

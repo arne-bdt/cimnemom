@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -23,10 +24,10 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * One workflow. It contains only data: no script, no expression, no class name and no address.
  *
- * @param end  the names for persons, for the success and for the failure of a run
+ * @param end  the names for persons, for each end of a run
  * @param json the object that a person saved, with the present words
  */
-// [impl->dsn~workflow-definitions~3]
+// [impl->dsn~workflow-definitions~4]
 public record Definition(String name, String title, DatasetType appliesTo, Set<Trigger> triggers, List<Input> inputs, Duration timeLimit, List<Step> steps,
                          Map<Outcome, String> end, JsonNode json) {
 
@@ -36,17 +37,19 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
     static final String VALIDATE = "service/VALIDATE";
     /** The names of modules that belong to the engine. */
     static final Set<String> RESERVED = Set.of("service", "person");
-    private static final Set<String> FUNCTIONS = Set.of("POWER_FLOW", "OUTAGES", "CAPACITY");
+    private static final String CHECK = "CHECK";
+    private static final Set<String> FUNCTIONS = Set.of("POWER_FLOW", "OUTAGES", "CAPACITY", CHECK);
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
+    private static final Pattern ANSWER = Pattern.compile("[a-z][a-z0-9.-]{0,39}");
     private static final Pattern INPUT = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,39}");
 
     enum Trigger { MANUAL, NEW_STUDY }
 
     enum InputType { TEXT, NUMBER, BOOLEAN, AUTHORITIES }
 
-    /** The end of a step that other steps can use as their condition. */
+    /** The end of a step or of a run. Only a run has REMARKS: it is a success, but the user must read something. */
     enum Outcome {
-        DONE, FAILED;
+        DONE, FAILED, REMARKS;
 
         String text() {
             return name().toLowerCase(Locale.ROOT);
@@ -57,16 +60,47 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
     record Input(String name, String title, InputType type, JsonNode value) {
     }
 
-    record After(String step, Set<Outcome> on) {
+    /**
+     * One possible answer of a check.
+     *
+     * @param title    the text for persons
+     * @param isRemark true if the run must tell this answer at its end
+     */
+    // [impl->dsn~workflow-checks~1]
+    record Answer(String name, String title, boolean isRemark) {
+    }
+
+    /** The start of a text about a step. */
+    static String label(String title) {
+        return title + (title.endsWith("?") ? " " : ": ");
+    }
+
+    /** For example "Version of CGMES: CGMES 3.0." The title of a check can be a question. */
+    static String sentence(String title, String name) {
+        return label(title) + name + (name.endsWith(".") ? "" : ".");
+    }
+
+    /** @param on the ends of the step that permit the next one: "done", "failed", or the name of an answer */
+    record After(String step, Set<String> on) {
+
+        boolean permitsFailure() {
+            return on.contains(Outcome.FAILED.text());
+        }
+
+        /** @param answer the answer of a check that is complete, or null */
+        boolean permits(Outcome outcome, String answer) {
+            return on.contains(outcome.text()) || outcome == Outcome.DONE && answer != null && on.contains(answer);
+        }
     }
 
     /**
      * @param all      if true, a module must have a result for each scenario time
      * @param attempts the number of attempts after technical failures
      * @param status   the names for persons and for the history
+     * @param answers  the possible answers of a check. The list is empty for all other tasks.
      */
     record Step(String id, String title, String task, List<After> after, Map<String, JsonNode> parameters, JsonNode authorities, JsonNode resultAuthority, boolean all,
-                int attempts, Duration pause, Duration timeLimit, Map<Outcome, String> status) {
+                int attempts, Duration pause, Duration timeLimit, Map<Outcome, String> status, List<Answer> answers) {
 
         /** The module, or "service". */
         String module() {
@@ -79,6 +113,22 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
 
         String function() {
             return task.substring(task.indexOf('/') + 1);
+        }
+
+        boolean isCheck() {
+            return isModule() && function().equals(CHECK);
+        }
+
+        /** The answer in the result of a check, or null. */
+        Answer answer(JsonNode result) {
+            var name = result == null ? null : result.path(Report.ANSWER).asString(null);
+            return answers.stream().filter(answer -> answer.name().equals(name)).findFirst().orElse(null);
+        }
+
+        /** The name for persons at the end of the step, or null. */
+        String nameOf(Outcome outcome, JsonNode result) {
+            var answer = outcome == Outcome.DONE ? answer(result) : null;
+            return answer == null ? status.get(outcome) : answer.title();
         }
     }
 
@@ -113,11 +163,11 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
     /** Test if other work follows a failure of this step. */
     boolean hasWorkAfterFailure(int position) {
         var id = steps.get(position).id();
-        return steps.stream().flatMap(step -> step.after().stream()).anyMatch(after -> after.step().equals(id) && after.on().contains(Outcome.FAILED));
+        return steps.stream().flatMap(step -> step.after().stream()).anyMatch(after -> after.step().equals(id) && after.permitsFailure());
     }
 
     /** Test if the task changes the data of its branch. The copy makes its own dataset. */
-    // [impl->dsn~workflow-rights~2]
+    // [impl->dsn~workflow-rights~3]
     static boolean savesData(String task) {
         return task.endsWith("/POWER_FLOW");
     }
@@ -233,6 +283,9 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
     /** Reads the JSON and collects all problems. After a problem, each value has a correct type, thus the examination continues. */
     private static final class Reader {
 
+        /** The conditions that each step permits. */
+        private static final Set<String> ENDS = Set.of(Outcome.DONE.text(), Outcome.FAILED.text());
+
         /** Null if the service examined the definition before. */
         private final Set<String> modules;
         /** Null at the same time. An operator can decrease a limit, but the runs of older definitions must continue. */
@@ -308,7 +361,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             if (type == DatasetType.MASTER_DATA && triggers.contains(Trigger.NEW_STUDY)) {
                 problem("A workflow for master data has only the trigger MANUAL.");
             }
-            var result = new Definition(name, text(root, "title", true), type, triggers, inputs, duration(root, "timeLimit", USUAL_TIME, 1), steps, names(root, "end"), root);
+            var result = new Definition(name, text(root, "title", true), type, triggers, inputs, duration(root, "timeLimit", USUAL_TIME, 1), steps, names(root, "end", Outcome.values()), root);
             if (!problems.isEmpty()) {
                 throw new ProblemsException(problems);
             }
@@ -355,7 +408,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             for (int i = 0; i < items.size(); i++) {
                 step = items.get(i).path("id").isString() && !items.get(i).get("id").asString().isEmpty() ? items.get(i).get("id").asString() : "number " + (i + 1);
                 if (object(items.get(i), "Each step", "id", "title", "task", "after", "parameters", "authorities", "resultAuthority", "require", "attempts", "pause", "timeLimit",
-                        "status") instanceof ObjectNode item) {
+                        "status", "answers") instanceof ObjectNode item) {
                     var id = item.path("id").isString() ? item.get("id").asString() : "";
                     if (!isName(id)) {
                         problem("The identifier must start with a small letter. It has a maximum of 40 small letters, digits and hyphens.");
@@ -371,8 +424,10 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
                 for (var after : item.after()) {
                     if (!ids.containsKey(after.step()) || !before.add(after.step())) {
                         problem("The step before it, \"" + after.step() + "\", does not exist or occurs two times.");
-                    } else if (after.on().contains(Outcome.FAILED) && result.stream().anyMatch(other -> other.id().equals(after.step()) && other.task().equals(COPY))) {
+                    } else if (after.permitsFailure() && result.stream().anyMatch(other -> other.id().equals(after.step()) && other.task().equals(COPY))) {
                         problem("No step can follow a failure of the copy, because there is no data.");
+                    } else {
+                        result.stream().filter(other -> other.id().equals(after.step())).findFirst().ifPresent(other -> checkAnswers(after, other));
                     }
                 }
                 if (item.task().equals(COPY) ? item != result.getFirst() || !item.after().isEmpty() : item.after().isEmpty() && result.getFirst().task().equals(COPY)) {
@@ -383,6 +438,13 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
                 checkLoops(result);
             }
             return result;
+        }
+
+        // [impl->dsn~workflow-checks~1]
+        private void checkAnswers(After after, Step before) {
+            var known = before.answers().stream().map(Answer::name).toList();
+            after.on().stream().filter(name -> !ENDS.contains(name) && !known.contains(name)).sorted().forEach(name ->
+                    problem("The step " + before.id() + " has no answer \"" + name + "\". The member on contains \"done\", \"failed\", or names of its answers."));
         }
 
         private Step step(ObjectNode item, String id, DatasetType type, Map<String, InputType> inputs) {
@@ -396,18 +458,18 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             }
             for (var entry : conditions) {
                 if (object(entry, "Each entry of after", "step", "on") instanceof ObjectNode condition) {
-                    var on = new HashSet<Outcome>();
+                    var on = new HashSet<String>();
                     for (var value : list(condition, "on")) {
-                        if (value.isString() && List.of("done", "failed").contains(value.asString())) {
-                            on.add(value.asString().equals("done") ? Outcome.DONE : Outcome.FAILED);
+                        if (value.isString()) {
+                            on.add(value.asString());
                         } else {
-                            problem("The member on contains only \"done\" and \"failed\".");
+                            problem("The member on contains only \"done\", \"failed\", and names of answers.");
                         }
                     }
                     if (condition.has("on") && on.isEmpty()) {
                         problem("The member on needs a value.");
                     }
-                    after.add(new After(text(condition, "step", true), on.isEmpty() ? Set.of(Outcome.DONE) : on));
+                    after.add(new After(text(condition, "step", true), on.isEmpty() ? Set.of(Outcome.DONE.text()) : on));
                 }
             }
             var parameters = new LinkedHashMap<String, JsonNode>();
@@ -424,10 +486,11 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             }
             boolean isModule = !task.startsWith("service/");
             var authorities = authority(item, "authorities", InputType.AUTHORITIES, inputs, !task.equals(COPY));
-            var result = authority(item, "resultAuthority", InputType.TEXT, inputs, isModule);
+            boolean isCheck = isModule && task.endsWith("/" + CHECK);
+            var result = authority(item, "resultAuthority", InputType.TEXT, inputs, isModule && !isCheck);
             var require = item.get("require");
-            if (require != null && (!isModule || !require.isString() || !List.of("ALL", "ONE").contains(require.asString()))) {
-                problem("The member require is ALL or ONE. Only a module can have it.");
+            if (require != null && (!isModule || isCheck || !require.isString() || !List.of("ALL", "ONE").contains(require.asString()))) {
+                problem("The member require is ALL or ONE. Only a calculation can have it.");
             }
             int attempts = 1;
             if (item.has("attempts")) {
@@ -441,10 +504,41 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             var pause = duration(item, "pause", Duration.ofSeconds(10), 0);
             var limit = duration(item, "timeLimit", Duration.ofHours(1), 1);
             return new Step(id, text(item, "title", true), task, after, parameters, authorities, result, require == null || !require.asString("").equals("ONE"), attempts, pause, limit,
-                    names(item, "status"));
+                    names(item, "status", Outcome.DONE, Outcome.FAILED), answers(item, isCheck));
         }
 
-        // [impl->dsn~workflow-types~1]
+        // [impl->dsn~workflow-checks~1]
+        private List<Answer> answers(ObjectNode item, boolean isCheck) {
+            var result = new ArrayList<Answer>();
+            if (!isCheck) {
+                if (item.has("answers")) {
+                    problem("Only a task with the function " + CHECK + " has the member answers.");
+                }
+                return result;
+            }
+            if (item.has("status")) {
+                problem("A check does not use the member status. The title of its answer is the name.");
+            }
+            for (var entry : list(item, "answers")) {
+                if (object(entry, "Each answer", "name", "title", "remark") instanceof ObjectNode answer) {
+                    var name = text(answer, "name", true);
+                    if (!ANSWER.matcher(name).matches() || ENDS.contains(name) || result.stream().anyMatch(other -> other.name().equals(name))) {
+                        problem("The name of the answer \"" + name + "\" is not correct, or it occurs two times. It starts with a small letter, and it has a maximum of 40 small letters, digits, "
+                                + "points and hyphens. The names \"done\" and \"failed\" have a different meaning.");
+                    }
+                    if (answer.has("remark") && !answer.get("remark").isBoolean()) {
+                        problem("The member remark must be true or false.");
+                    }
+                    result.add(new Answer(name, text(answer, "title", true), answer.path("remark").asBoolean(false)));
+                }
+            }
+            if (result.isEmpty()) {
+                problem("A check needs the member answers with a minimum of one answer.");
+            }
+            return result;
+        }
+
+        // [impl->dsn~workflow-types~2]
         private void checkTask(String task, DatasetType type) {
             if (task.equals(VALIDATE)) {
                 return;
@@ -454,7 +548,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             if (!isModule && !task.equals(COPY)) {
                 problem("The task \"" + task + "\" does not exist, or its module is not in the configuration.");
             } else if (type == DatasetType.MASTER_DATA) {
-                problem(isModule ? "A calculation needs data with times, and master data has none. Make a study, and calculate there."
+                problem(isModule && parts[1].equals(CHECK) ? "A check with a module is only for a study." : isModule ? "A calculation needs data with times, and master data has none. Make a study, and calculate there."
                         : "The task " + COPY + " is only for a study.");
             }
         }
@@ -530,10 +624,10 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             return value == null ? "" : value.asString().strip();
         }
 
-        private Map<Outcome, String> names(ObjectNode node, String name) {
+        private Map<Outcome, String> names(ObjectNode node, String name, Outcome... outcomes) {
             var result = new HashMap<Outcome, String>();
-            if (node.has(name) && object(node.get(name), "The member " + name, "done", "failed") instanceof ObjectNode names) {
-                for (var outcome : Outcome.values()) {
+            if (node.has(name) && object(node.get(name), "The member " + name, Stream.of(outcomes).map(Outcome::text).toArray(String[]::new)) instanceof ObjectNode names) {
+                for (var outcome : outcomes) {
                     if (names.has(outcome.text())) {
                         result.put(outcome, text(names, outcome.text(), true));
                     }

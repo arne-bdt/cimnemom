@@ -33,11 +33,11 @@
   const times = $derived(period ?? defaultPeriod(model.scenarioTimes(data.entries)))
   const input = $derived({ name: name.trim(), ...times, mas, omit })
 
-  // [impl->dsn~ui-study-workflow~1]
+  // [impl->dsn~ui-study-workflow~2]
   /** The workflows that can continue after the copy */
   let offered = $state.raw([])
   let offerProblem = $state.raw(null)
-  /** The name of a workflow, or an empty text for "Nothing". Null: the user selected nothing. */
+  /** The name of a workflow, or an empty text for "Nothing". Null: the user selected nothing, and the page proposes one. */
   let selected = $state.raw(null)
   let edited = $state.raw({})
   /** The form shows only after the content above and in it. If the button moves during a click, the browser ignores the click. */
@@ -50,10 +50,13 @@
       .finally(() => { if (!request.signal.aborted) hasOffers = true })
     return () => request.abort()
   })
-  const workflow = $derived(selected === '' ? null : offered.find(({ name }) => name === selected) ?? (offered.length === 1 ? offered[0] : null))
+  const usual = $derived(workflows.usualForNewStudy(offered))
+  /** Without a selection of the user, a new study must also be possible if the usual workflow cannot start. */
+  const reasonAgainstUsual = $derived(usual ? workflows.reasonAgainstStudy(usual) : '')
+  const workflow = $derived(selected === null ? reasonAgainstUsual ? null : usual : offered.find(({ name }) => name === selected) ?? null)
   const owners = $derived(mas.length ? mas : authorities)
   const values = $derived(workflow && (edited[workflow.name] ?? workflows.firstValues(workflow, owners)))
-  const problem = $derived(problemOf(input, data.datasets) || (workflow ? workflows.reasonOfRights(workflow) || workflows.missingInputs(workflow, values) : ''))
+  const problem = $derived(problemOf(input, data.datasets) || (workflow ? workflows.reasonAgainstStudy(workflow) || workflows.missingInputs(workflow, values) : ''))
 
   const load = $derived.by(() => {
     const { datasets } = data
@@ -184,6 +187,7 @@
               <SelectItem value="" text="Nothing" />
               {#each offered as item (item.name)}<SelectItem value={item.name} text={workflows.titleOf(item)} />{/each}
             </Select>
+            {#if selected === null && reasonAgainstUsual}<p class="reason" role="status">The workflow "{workflows.titleOf(usual)}" cannot start now. {reasonAgainstUsual.replace('The workflow cannot start. ', '')}</p>{/if}
             {#if workflow}<WorkflowInputs item={workflow} {values} authorities={owners} onchange={(next) => { edited = { ...edited, [workflow.name]: next } }} />{/if}
           </div></fieldset>
       {/if}

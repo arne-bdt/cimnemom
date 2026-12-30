@@ -39,8 +39,13 @@ class RandomStopsTest extends EngineTestBase {
         return step.equals("s3") || step.equals("s6");
     }
 
+    /** The same check always gives the same answer. */
+    private static Report answer(Definition.Step step) {
+        return Report.done(ProgressTest.answer(step.id().compareTo("s4") < 0 ? "yes" : "no"), null);
+    }
+
     /**
-     * What the run must do.
+     * What the run must do, with the remarks of a success.
      *
      * @param interrupted the steps that failed after their third interruption. If a different step does its work after this failure, the run
      *                    continues, and it can have a different end than without a stop.
@@ -51,15 +56,17 @@ class RandomStopsTest extends EngineTestBase {
         progress.advance();
         while (progress.end == null) {
             var row = rows.stream().filter(item -> item.status == Status.READY).findFirst().orElseThrow();
-            var step = definition.steps().get(row.position).id();
-            if (isFailure(step) || interrupted.contains(step)) {
+            var step = definition.steps().get(row.position);
+            if (isFailure(step.id()) || interrupted.contains(step.id())) {
                 progress.failed(row, null, "bad", true);
+            } else if (step.isCheck()) {
+                progress.done(row, answer(step).result(), null);
             } else {
                 progress.done(row, null, null);
             }
             progress.advance();
         }
-        return progress.end.name();
+        return progress.end == Status.DONE ? "DONE " + progress.reason : progress.end.name();
     }
 
     /** The database can be away at each time, thus try again. */
@@ -98,6 +105,9 @@ class RandomStopsTest extends EngineTestBase {
         sometimesFreeze();
         if (isFailure(call.attempt().step().id())) {
             return Report.failed(Kind.RESULT, "bad");
+        }
+        if (call.attempt().step().isCheck()) {
+            return answer(call.attempt().step());
         }
         var report = save(call, RandomStopsTest::sometimesFreeze);
         sometimesFreeze();
@@ -215,13 +225,13 @@ class RandomStopsTest extends EngineTestBase {
             if (!canceled.contains(run.id()) || uncertain.contains(run.id())) {
                 allowed.add(expected(entry.getValue(), interrupted));
             }
-            assertThat(run.status()).as("%s, run %s: %s", message, run.id(), run.reason()).isIn(allowed);
+            assertThat(run.status().equals("DONE") ? "DONE " + run.reason() : run.status()).as("%s, run %s: %s", message, run.id(), run.reason()).isIn(allowed);
         }
         System.out.println(handled + " steps failed after 3 interruptions, and a different step continued");
         assertThat(store.commits.stream().map(Saved::operation)).as(message).doesNotHaveDuplicates();
         Map<UUID, String> saved = store.commits.stream().collect(Collectors.toMap(Saved::id, Saved::operation));
         var known = client.database.read(connection -> Sql.query(connection, "SELECT s.result_commit, 'workflow/' || r.public_id || '/' || (r.definition #>> ARRAY['steps', s.position::text, 'id']) "
-                + "|| '/' || s.round AS operation, s.status FROM workflow_step s JOIN workflow_run r ON r.id = s.run WHERE s.result_commit IS NOT NULL OR s.status = 'DONE'", row ->
+                + "|| '/' || s.round AS operation, s.status FROM workflow_step s JOIN workflow_run r ON r.id = s.run WHERE s.result_commit IS NOT NULL OR s.status = 'DONE' AND r.definition #>> ARRAY['steps', s.position::text, 'task'] <> 'm/CHECK'", row ->
                 List.of(String.valueOf(row.getObject(1)), row.getString(2))));
         assertThat(known.stream().collect(Collectors.toMap(item -> item.get(0), item -> item.get(1)))).as(message)
                 .isEqualTo(saved.entrySet().stream().collect(Collectors.toMap(item -> item.getKey().toString(), Map.Entry::getValue)));

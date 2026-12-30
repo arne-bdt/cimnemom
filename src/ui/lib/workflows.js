@@ -10,7 +10,7 @@ import { newIdentifier } from './session.js'
 
 // Definitions
 
-// [impl->dsn~ui-workflows~1]
+// [impl->dsn~ui-workflows~2]
 /** The two types of datasets: the name in a sentence, and the supplied example. */
 export const TYPES = {
   MASTER_DATA: { text: 'master data', example: masterDataExample },
@@ -34,9 +34,17 @@ export function splitWorkflows({ type, workflows }) {
   const own = workflows.filter(({ definition }) => definition?.appliesTo === type)
   return { own, others: workflows.filter((item) => !own.includes(item)) }
 }
-/** The workflows that can make a new study from this dataset. */
-// [impl->dsn~ui-study-workflow~1]
-export const forNewStudy = ({ workflows }) => workflows.filter((item) => !item.problems?.length && hasTrigger(item, 'NEW_STUDY'))
+/** The workflows for a new study from this dataset. Some of them possibly cannot start now. */
+// [impl->dsn~ui-study-workflow~2]
+export const forNewStudy = ({ workflows }) => workflows.filter((item) => hasTrigger(item, 'NEW_STUDY'))
+/** The only own workflow. Without an own one, it is the only supplied one. */
+export function usualForNewStudy(offered) {
+  const own = offered.filter(({ isSupplied }) => !isSupplied)
+  const [first, ...others] = own.length ? own : offered
+  return others.length ? null : first ?? null
+}
+/** Why a workflow cannot start with a new study, or an empty text. */
+export const reasonAgainstStudy = (item) => item.problems?.length ? `The workflow cannot start. ${item.problems[0].text}` : reasonOfRights(item)
 
 // [impl->dsn~ui-workflow-rights~1]
 /** Without a login, the service sends no member "access", and each workflow can do everything. */
@@ -51,7 +59,7 @@ export const approveWorkflow = (base, { name, access }) => change(`${base}/workf
 
 /** Why a user cannot start this workflow here, or an empty text. */
 export function reasonAgainstStart(item, type) {
-  if (item.problems?.length) return 'The definition has errors.'
+  if (item.problems?.length) return item.isSupplied ? 'The workflow cannot start with the present configuration of the server.' : 'The definition has errors.'
   if (item.definition.appliesTo !== type) return `This workflow is for ${TYPES[item.definition.appliesTo].text}.`
   return hasTrigger(item, 'MANUAL') ? reasonOfRights(item) : 'This workflow starts only together with a new study.'
 }
@@ -63,11 +71,15 @@ export function taskText(task) {
   const [module, name] = `${task ?? ''}`.split('/')
   return name ? `${functionText(name)} (${module})` : module
 }
+/** The title of a check can be a question. */
+export const withTitle = (title, text) => `${title}${title.endsWith('?') ? '' : ':'} ${text}`
 /** The steps before a step, and the condition if it is not the usual one. */
 export function afterText(step, steps) {
   const text = ({ step: id, on }) => {
     const title = steps.find((other) => other.id === id)?.title ?? id
     const outcomes = listOf(on)
+    const answers = listOf(steps.find((other) => other.id === id)?.answers).filter(({ name }) => outcomes.includes(name)).map((answer) => answer.title)
+    if (answers.length && !outcomes.includes('done')) return `${withTitle(title, answers.join(' or '))}${outcomes.includes('failed') ? ', or if it fails' : ''}`
     return !outcomes.includes('failed') ? title : outcomes.includes('done') ? `${title} (also if it fails)` : `${title} (only if it fails)`
   }
   return listOf(step.after).map(text).join(', ')
@@ -171,17 +183,21 @@ export const startRun = (base, request) => post(`${base}/runs`, request)
 
 // Runs
 
-// [impl->dsn~ui-workflow-runs~2]
+// [impl->dsn~ui-workflow-runs~3]
 export const readRuns = ({ dataset = '', status = '', limit = 100 }, signal) => read(`/runs?${new URLSearchParams({ ...dataset && { dataset }, ...status && { status }, limit })}`, signal)
 export const readRun = (id, signal) => read(`/runs/${encodeURIComponent(id)}`, signal)
 export const cancelRun = ({ id }) => post(`/runs/${id}/stop`)
 /** @param from do this step and all steps after it again, or an empty text */
 export const continueRun = ({ id }, from = '') => post(`/runs/${id}/continue`, from ? { from } : null)
 
-/** The texts, and a symbol for each status. Thus the color is never the only difference. */
+/** The texts, and a symbol for each status. A success with remarks is not a status of the service. Thus the color is never the only difference. */
 export const RUN_STATUS = { QUEUED: ['○', 'waits', 'quiet'], RUNNING: ['…', 'running', 'edited'], DONE: ['✔', 'successful', 'good'], FAILED: ['✖', 'failed', 'missing'], STOPPED: ['■', 'stopped', 'outdated'] }
-const STEP_STATUS = { ...RUN_STATUS, WAITING: ['○', 'waits for other steps', 'quiet'], READY: ['○', 'starts soon', 'quiet'], SKIPPED: ['–', 'not necessary', 'quiet'] }
+const REMARKS = 'REMARKS'
+const STEP_STATUS = { ...RUN_STATUS, WAITING: ['○', 'waits for other steps', 'quiet'], READY: ['○', 'starts soon', 'quiet'], SKIPPED: ['–', 'not necessary', 'quiet'], [REMARKS]: ['⚠', 'successful, with remarks', 'outdated'] }
 export const statusOf = (status) => { const [symbol, text, kind] = STEP_STATUS[status] ?? ['', status, 'quiet']; return { symbol, text, kind } }
+/** A successful run has a reason only if the user must read something. */
+// [impl->dsn~workflow-remarks~1]
+export const statusOfRun = ({ status, reason }) => status === 'DONE' && reason ? REMARKS : status
 export const isOpen = ({ status }) => status === 'QUEUED' || status === 'RUNNING'
 /** After the end, the server can still close an old attempt. Then the page continues to ask. */
 export const isChanging = (run) => isOpen(run) || run.steps.some(({ progress }) => progress)
@@ -205,7 +221,7 @@ const placeOfStart = ({ dataset, source }) => dataset === source ? '' : `with a 
 /** @param now the time of the last answer, for a run or a step that continues */
 export const durationOf = ({ started, ended }, now) => started ? durationText(Math.max(0, Date.parse(ended ?? now) - Date.parse(started))) : ''
 /** The runs that ended after the last answer, for a screen reader. */
-export const endsOf = (before, after) => after.filter((run) => !isOpen(run) && before.some((old) => old.id === run.id && isOpen(old))).map((run) => `${run.title}, ${placeText(run)}: ${statusOf(run.status).text}.`).join(' ')
+export const endsOf = (before, after) => after.filter((run) => !isOpen(run) && before.some((old) => old.id === run.id && isOpen(old))).map((run) => `${run.title}, ${placeText(run)}: ${statusOf(statusOfRun(run)).text}.`).join(' ')
 
 /** The inputs with their titles from the definition. */
 export const inputTexts = ({ inputs, inputTitles }) => Object.entries(inputs ?? {}).map(([name, value]) => ({ name, title: inputTitles?.[name] ?? name, text: [value].flat().map((item) => typeof item === 'string' ? showAuthority(item) : `${item}`).join(', ') }))
@@ -213,7 +229,7 @@ export const inputTexts = ({ inputs, inputTitles }) => Object.entries(inputs ?? 
 /** The study of the run, after the copy. Before it, the dataset does not exist or is empty. */
 export const hasData = (run) => run.dataset === run.source || run.steps.some(({ task, status }) => task === 'service/COPY' && status === 'DONE')
 
-const RESULTS = [['limited', () => 'examined only the data that the workflow can read'], ['validations', (count) => counted(count, 'validation')], ['violations', (count) => counted(count, 'violation')], ['warnings', (count) => count ? counted(count, 'warning') : ''], ['infos', (count) => count ? counted(count, 'info', 'infos') : ''],
+const RESULTS = [['text', (text) => text], ['limited', () => 'examined only the data that the workflow can read'], ['validations', (count) => counted(count, 'validation')], ['violations', (count) => counted(count, 'violation')], ['warnings', (count) => count ? counted(count, 'warning') : ''], ['infos', (count) => count ? counted(count, 'info', 'infos') : ''],
   ['calculated', (count, { times }) => `${count.toLocaleString('en')} of ${counted(times, 'scenario time')} with a result`], ['violatedLimits', (count) => counted(count, 'violated limit')],
   ['highestLoading', (percent) => `highest loading ${percent.toLocaleString('en', { maximumFractionDigits: 1 })} %`], ['outagesWithProblem', (count) => `${counted(count, 'outage')} with a problem`], ['places', (count) => counted(count, 'examined place')]]
 /** The numbers of a step in one text. */
@@ -243,7 +259,7 @@ const ENTRIES = { RUN_CREATED: 'Start requested', RUN_STARTED: 'The run started'
 export function entryText({ type, step, statusName }, steps) {
   const text = statusName ?? ENTRIES[type] ?? type
   const title = step && (steps.find(({ id }) => id === step)?.title ?? step)
-  return title ? type === 'RUN_CONTINUED' ? `${text} from the step ${title}` : `${title}: ${text}` : text
+  return title ? type === 'RUN_CONTINUED' ? `${text} from the step ${title}` : withTitle(title, text) : text
 }
 /** The name for the end of a run from its definition, for example "Study complete". */
 export const endName = ({ history, status }) => history?.findLast(({ type }) => type === `RUN_${status}`)?.statusName ?? ''

@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: "24"
       - run: mvn -B -q package -DskipTests
-      - run: docker compose -f compose.yaml -f compose.sparlectra.yaml build store nmm powsybl sparlectra
+      - run: docker compose -f compose.yaml -f compose.sparlectra.yaml build store nmm powsybl sparlectra cgmes solution
       - run: sh src/security/sbom.sh
       - run: sh src/security/vulnerabilities.sh
         env:

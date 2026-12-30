@@ -13,9 +13,9 @@ function start(page) {
     area: (name) => page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name, exact: true }).click(), row: (name, text) => page.getByRole('region', { name, exact: true }).getByRole('row').filter({ hasText: text }) }
 }
 
-// [utest->dsn~ui-workflows~1]
-// [utest->dsn~ui-workflow-runs~2]
-// [utest->dsn~ui-study-workflow~1]
+// [utest->dsn~ui-workflows~2]
+// [utest->dsn~ui-workflow-runs~3]
+// [utest->dsn~ui-study-workflow~2]
 test('a user can examine master data and prepare a study with workflows', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(240_000)
@@ -63,7 +63,7 @@ test('a user can examine master data and prepare a study with workflows', async 
     await expect(page.locator('.bx--inline-notification--success')).toHaveCount(1)
   })
   await test.step('a workflow for studies does not start in master data', async () => {
-    await table('Workflows for studies').getByRole('link').click()
+    await table('Workflows for studies').getByRole('link', { name: 'Prepare a study for the power flow' }).click()
     await expect(page.getByText('This workflow is for studies.')).toBeVisible()
     await expect(button('Start the workflow')).toHaveCount(0)
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText('Rules for the power flow')
@@ -114,7 +114,7 @@ test('a user can examine master data and prepare a study with workflows', async 
   })
   await test.step('make a study with a workflow', async () => {
     await area('Studies')
-    // The source has only one workflow for this. Thus the page selects it.
+    // The source has only one own workflow for this. Thus the page selects it, and not the supplied one.
     await expect(page.getByLabel('After the copy')).toHaveValue('prepare-study')
     await page.getByLabel('Name of the study').fill(study)
     await expect(page.getByText('Missing: Authority of the result.')).toBeVisible()
@@ -147,8 +147,9 @@ test('a user can examine master data and prepare a study with workflows', async 
   await test.step('see only the workflows for studies there', async () => {
     await area('Workflows')
     await expect(page.getByText('This dataset is a study.')).toBeVisible()
-    await expect(table('Workflows for studies').getByRole('row')).toHaveCount(2)
-    await expect(table('Workflows for studies')).toContainText('by a user, with a new study')
+    await expect(table('Workflows for studies').getByRole('row')).toHaveCount(3)
+    await expect(row('Workflows for studies', 'Prepare a study')).toContainText('by a user, with a new study')
+    await expect(row('Workflows for studies', 'Supplied')).toContainText('Basic steps for a study')
     await expect(table('Workflows for master data')).toBeHidden()
     await page.getByRole('link', { name: 'All runs' }).click()
     await page.locator('#runs-dataset').selectOption(study)
@@ -179,8 +180,104 @@ test('a user can examine master data and prepare a study with workflows', async 
   for (const name of [study, dataset]) await page.request.delete(`/datasets/${name}`)
 })
 
-// [utest->dsn~ui-workflow-runs~2]
-// [utest->dsn~ui-study-workflow~1]
+// [utest->dsn~basic-study~1]
+// [utest->dsn~supplied-workflows~1]
+// [utest->dsn~ui-study-workflow~2]
+// [utest->dsn~ui-workflow-runs~3]
+test('a new study gets the supplied steps without a preparation', async ({ page, browserName }) => {
+  test.setTimeout(240_000)
+  const { problems, table, button, heading, area, row } = start(page)
+  const dataset = `basic-${browserName}-${Date.now()}`
+  const study = `${dataset}-s`
+  const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
+  await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+  for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, schema(name), 'application/rdf+xml')
+  await send('POST', `/${dataset}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
+  await send('POST', `/${dataset}/cimxml`, file('src/demo/grids.zip'), 'application/zip')
+  await test.step('without its modules, the page does not select the workflow', async () => {
+    await page.route(new RegExp(`/${dataset}/workflows$`), async (route) => {
+      const answer = await (await route.fetch()).json()
+      for (const item of answer.workflows) item.problems = [{ step: 'cgmes', text: 'The module "cgmes" is not in the configuration of the service.' }]
+      await route.fulfill({ json: answer })
+    })
+    await page.goto(`/?dataset=${dataset}&view=studies`)
+    await expect(page.getByLabel('After the copy')).toHaveValue('')
+    await expect(page.getByText('The workflow "Basic steps for a study" cannot start now. The module "cgmes" is not in the configuration of the service.')).toBeVisible()
+    await page.getByLabel('Name of the study').fill(study)
+    await expect(button('Make the study')).toBeEnabled()
+    await page.getByLabel('After the copy').selectOption('basic-study')
+    await expect(button('Make the study')).toBeDisabled()
+    await page.goto(`/?dataset=${dataset}&view=workflows&group=basic-study`)
+    await expect(row('Why the workflow cannot start', 'Version of CGMES (cgmes)')).toContainText('is not in the configuration')
+    await expect(button('Start the workflow')).toHaveCount(0)
+    await page.unroute(new RegExp(`/${dataset}/workflows$`))
+  })
+  await test.step('make a study', async () => {
+    await page.reload()
+    await area('Studies')
+    await expect(page.getByLabel('After the copy')).toHaveValue('basic-study')
+    await expect(page.getByText('Rules of the profiles, Version of CGMES, Is there a power flow result?, Power flow')).toBeVisible()
+    await page.getByLabel('Name of the study').fill(study)
+    await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
+    await button('Make the study').click()
+    await expect(heading('Basic steps for a study')).toBeVisible()
+    await expect(page.locator('.facts')).toContainText('successful, with remarks: Study complete, with remarks', { timeout: 180_000 })
+    await expect(page.locator('main p.problem')).toHaveText('Rules of the profiles: The data has errors, or no rules were applicable.')
+    await expect(row('Steps', 'Check (cgmes)')).toContainText('CGMES 3.0')
+    // The grids already contain a result.
+    await expect(row('Steps', 'Check (solution)')).toContainText('1 of 1 scenario times have a result that agrees with the present data.')
+    await expect(row('Steps', 'Power flow (powsybl)')).toContainText('not necessary')
+    await expect(row('Steps', 'Power flow (powsybl)')).toContainText('Is there a power flow result? Each scenario time has a result.')
+  })
+  await test.step('start it again after the change of a load: the old result does not count', async () => {
+    const cim = 'PREFIX cim: <http://iec.ch/TC57/CIM100#>'
+    const change = `${cim} DELETE { GRAPH ?g { ?l cim:EnergyConsumer.p ?p } } INSERT { GRAPH ?g { ?l cim:EnergyConsumer.p ?n } } WHERE { { SELECT ?g ?l ?p { GRAPH ?g { ?l cim:EnergyConsumer.p ?p } } ORDER BY ?l LIMIT 1 } BIND (?p * 1.01 AS ?n) }`
+    await send('POST', `/${study}/update?scenarioTime=2022-06-16T23:30:00Z&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`, change, 'application/sparql-update')
+    await page.goto(`/?dataset=${study}&view=workflows`)
+    await expect(row('Workflows for studies', 'Supplied')).toContainText('by a user, with a new study')
+    await table('Workflows for studies').getByRole('link', { name: 'Basic steps for a study' }).click()
+    await expect(page.getByText('This workflow is a part of the installation, and each dataset shows it.')).toBeVisible()
+    await expect(button('Delete the workflow …')).toHaveCount(0)
+    await expect(row('Steps', 'Power flow (powsybl)')).toContainText('Is there a power flow result? Results are missing or old')
+    await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
+    await button('Start the workflow').click()
+    await expect(page.locator('.facts')).toContainText('successful, with remarks', { timeout: 180_000 })
+    await expect(row('Steps', 'Check (solution)')).toContainText('Results are missing or old')
+    await expect(row('Steps', 'Check (solution)')).toContainText('0 of 1 scenario times have a result that agrees with the present data.')
+    await expect(row('Steps', 'Power flow (powsybl)')).toContainText('1 of 1 scenario time with a result')
+    await page.getByRole('link', { name: 'All runs' }).click()
+    await page.locator('#runs-dataset').selectOption(study)
+    await expect(table('Runs').getByRole('row')).toHaveCount(3)
+    await expect(table('Runs').getByRole('row').nth(1)).toContainText('successful, with remarks: Rules of the profiles: The data has errors')
+  })
+  await test.step('the form for calculations does not show the modules for checks', async () => {
+    const modules = page.waitForResponse(/\/modules$/)
+    await page.goto(`/?dataset=${study}&view=calculation`)
+    expect((await (await modules).json()).map(({ name }) => name)).toEqual(expect.arrayContaining(['cgmes', 'solution', 'powsybl']))
+    await expect(page.getByRole('heading', { name: 'New calculation' })).toBeVisible()
+    await expect(page.getByText('Version of CGMES')).toHaveCount(0)
+  })
+  await test.step('an own definition replaces the supplied one until its deletion', async () => {
+    await page.goto(`/?dataset=${dataset}&view=workflows`)
+    const own = { ...JSON.parse(file('src/nmm/resources/workflows/basic-study.json')), title: 'My steps' }
+    await page.locator('#workflow-files').setInputFiles(json('basic-study.json', own))
+    const dialog = page.getByRole('dialog', { name: 'Replace this workflow?' })
+    await expect(dialog).toContainText('basic-study is a supplied workflow.')
+    await dialog.getByRole('button', { name: 'Replace' }).click()
+    await expect(page.locator('.bx--inline-notification--success')).toHaveCount(1)
+    await page.goto(`/?dataset=${dataset}&view=workflows&group=basic-study`)
+    await expect(heading('My steps')).toBeVisible()
+    await button('Delete the workflow …').click()
+    await button('Delete the workflow').click()
+    await page.goto(`/?dataset=${dataset}&view=workflows&group=basic-study`)
+    await expect(heading('Basic steps for a study')).toBeVisible()
+  })
+  expect(problems).toEqual([])
+  for (const name of [study, dataset]) await page.request.delete(`/datasets/${name}`)
+})
+
+// [utest->dsn~ui-workflow-runs~3]
+// [utest->dsn~ui-study-workflow~2]
 test('a user can cancel a run and sees when the service does not answer', async ({ page, browserName }) => {
   const { problems, table, button } = start(page)
   const dataset = `running-${browserName}-${Date.now()}`

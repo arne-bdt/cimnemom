@@ -341,9 +341,21 @@ There are two types, because the two types of data are different:
 
 You see only the workflows that fit your dataset. So nobody can calculate a power flow with master data by accident. There is no load in it that belongs to a time.
 
-A new dataset has no workflows. In the demo, let `ada` open the page and select "Example for master data" and "Example for studies". Her browser saves two small JSON files. "Add definitions" brings them back into the dataset. Change them before that, if you like. If something is wrong, nothing is saved, and a table names every problem together with its step.
+Every dataset already shows one workflow for studies: "Basic steps for a study". It copies the master data and validates it. Then it asks two small programs a question. The first one tells which version of CGMES the study contains. The second one tells whether every time already has a voltage result. Only if a result is missing does the workflow calculate the power flow.
 
-Now be `mona` and make a study. The form has a new field "After the copy", and the workflow is already selected. Choose the authority of the result and select "Make the study". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the study reminds you that the data can still change.
+In the demo, a workflow may do nothing until an administrator agrees. So let `ada` open the page of this workflow, add the permission that is missing, and approve the definition.
+
+Now be `mona` and make a study. In the field "After the copy", the workflow is already selected. Choose the authority of the result and select "Make the study". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the study reminds you that the data can still change.
+
+The grids of the demo already contain a result. So the row of the power flow says "not necessary", and it tells you why: each scenario time has a result. Now change a load in the study, and start the same workflow again on its page "Workflows". The old result no longer counts, and this time the server calculates.
+
+A run can also be **successful, with remarks**. Then something happened that you should read, for example an error in the data that did not stop the other steps.
+
+### Your own steps
+
+`ada` can add more workflows. "Example for master data" and "Example for studies" save two small JSON files. "Add definitions" brings them into the dataset. Change them before that, if you like. If something is wrong, nothing is saved, and a table names every problem together with its step.
+
+A step can also ask a program of your own. The two supplied ones have about a hundred lines each, and most of a new one is a single SPARQL query. The [tutorial](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) builds one with you.
 
 ### When a run fails
 

@@ -22,7 +22,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * A key permits one module to do one calculation. The module gets the permissions of the user, but it can only read the data of one
  * dataset and write its result into one branch. The module does not get the access token of the user.
  */
-// [impl->dsn~calculation-keys~4]
+// [impl->dsn~calculation-keys~5]
 @Component
 public class CalculationKeys {
 
@@ -71,7 +71,7 @@ public class CalculationKeys {
      * Test if a request of the module failed because of this service or the store. The text of the module does not tell this. Thus a
      * workflow knows that a repetition can help.
      */
-    // [impl->dsn~workflow-tasks~2]
+    // [impl->dsn~workflow-tasks~3]
     public boolean hasError(String key) {
         var found = keys.get(key);
         return found != null && found.hasError().get();

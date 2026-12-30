@@ -32,9 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Complete runs with a real store, a real database and a small module. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm", "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "nmm.store-timeout=3s",
         "nmm.workflow-lease=5s", "nmm.max-workflow-runs=3"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class WorkflowTest extends GridTestBase {
+class WorkflowTest extends WorkflowTestBase {
 
-    private static final String JSON = "application/json";
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
     private static final ResultModule MODULE = new ResultModule();
     private static StoreProxy store;
@@ -72,11 +71,6 @@ class WorkflowTest extends GridTestBase {
         store.reset();
     }
 
-    private JsonNode json(HttpResponse<String> response) {
-        assertThat(response.statusCode()).as(response.body()).isBetween(200, 299);
-        return JsonMapper.shared().readTree(response.body());
-    }
-
     private static String workflow(String type, String triggers, String... steps) {
         return "{\"format\":1,\"name\":\"w\",\"title\":\"Prepare\",\"appliesTo\":\"" + type + "\",\"triggers\":[" + triggers + "],\"inputs\":[{\"name\":\"tolerance\",\"title\":\"Tolerance\","
                 + "\"type\":\"NUMBER\",\"default\":0.001}],\"steps\":[" + String.join(",", steps) + "]}";
@@ -95,11 +89,6 @@ class WorkflowTest extends GridTestBase {
         json(send("PUT", "/" + dataset + "/rule-sets", "{\"rules\":[" + NAMES + "]}", "Content-Type", JSON));
     }
 
-    /** Two hours of data. The equipment has no time of its own. */
-    private void hours() throws Exception {
-        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good 1", EQ), model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "good 2", EQ));
-    }
-
     private HttpResponse<String> create(String name, String more) throws Exception {
         return create(name, "2026-01-01T02:00:00Z", more);
     }
@@ -109,29 +98,8 @@ class WorkflowTest extends GridTestBase {
                 "Content-Type", JSON);
     }
 
-    private static String name() {
-        return "s-" + UUID.randomUUID();
-    }
-
     private JsonNode get(String id) throws Exception {
         return json(send("GET", "/runs/" + id, null));
-    }
-
-    /** Wait as a page does it: with the last entry of the history. */
-    private JsonNode end(String id) throws Exception {
-        var limit = Instant.now().plusSeconds(150);
-        long last = 0;
-        while (true) {
-            var run = json(send("GET", "/runs/" + id + "?after=" + last, null));
-            for (var entry : run.get("history")) {
-                assertThat(entry.get("number").asLong()).isGreaterThan(last);
-                last = entry.get("number").asLong();
-            }
-            if (!run.get("status").asString().matches("QUEUED|RUNNING")) {
-                return run;
-            }
-            assertThat(Instant.now()).as(run.toString()).isBefore(limit);
-        }
     }
 
     /** A merge moves the branch, or it makes a commit. Before it, there is a trial. */
@@ -143,14 +111,6 @@ class WorkflowTest extends GridTestBase {
         var response = create(name, "");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
         return json(response);
-    }
-
-    private static JsonNode step(JsonNode run, String id) {
-        return run.get("steps").valueStream().filter(step -> step.get("id").asString().equals(id)).findFirst().orElseThrow();
-    }
-
-    private static void assertStatus(JsonNode run, String status) {
-        assertThat(run.get("status").asString()).as(run.toPrettyString()).isEqualTo(status);
     }
 
     private long count(String sql) throws Exception {
@@ -178,9 +138,9 @@ class WorkflowTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~workflow-start~1]
-    // [utest->dsn~workflow-tasks~2]
-    // [utest->dsn~workflow-interface~3]
+    // [utest->dsn~workflow-start~2]
+    // [utest->dsn~workflow-tasks~3]
+    // [utest->dsn~workflow-interface~4]
     // [utest->dsn~study-copy~5]
     // [utest->dsn~calculations~10]
     @Test
@@ -226,8 +186,8 @@ class WorkflowTest extends GridTestBase {
         assertThat(step(again, "flow").get("result").get("times").asInt()).isEqualTo(2);
     }
 
-    // [utest->dsn~workflow-start~1]
-    // [utest->dsn~workflow-types~1]
+    // [utest->dsn~workflow-start~2]
+    // [utest->dsn~workflow-types~2]
     @Test
     void anIncorrectStartMakesNoRun() throws Exception {
         hours();
@@ -292,7 +252,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     // [utest->dsn~workflow-step-sequence~2]
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void lostAnswersMakeNoSecondCommit() throws Exception {
         hours();
@@ -383,7 +343,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** The text for one hour, the titles of the inputs, and the run that has the branch. */
-    // [utest->dsn~workflow-interface~3]
+    // [utest->dsn~workflow-interface~4]
     @Test
     void theAnswerHasTheTextsForThePage() throws Exception {
         hours();
@@ -426,8 +386,8 @@ class WorkflowTest extends GridTestBase {
     }
 
     // [utest->dsn~workflow-leases~2]
-    // [utest->dsn~workflow-tasks~2]
-    // [utest->dsn~calculation-keys~4]
+    // [utest->dsn~workflow-tasks~3]
+    // [utest->dsn~calculation-keys~5]
     @Test
     void theSignsOfAStopStartTheCalculationAgain() throws Exception {
         hours();
@@ -445,7 +405,7 @@ class WorkflowTest extends GridTestBase {
         assertClosed(name);
     }
 
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void aShortStopOfTheModuleIsNoFailure() throws Exception {
         hours();
@@ -459,7 +419,7 @@ class WorkflowTest extends GridTestBase {
         assertThat(step(run, "flow").get("attempt").asInt()).isEqualTo(1);
     }
 
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void aStepNeedsAllTimesOrOne() throws Exception {
         hours();
@@ -482,7 +442,7 @@ class WorkflowTest extends GridTestBase {
         assertClosed(second);
     }
 
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void outagesMakeNoCommit() throws Exception {
         hours();
@@ -520,7 +480,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** A user edits the study during the calculation. */
-    // [utest->dsn~workflow-start~1]
+    // [utest->dsn~workflow-start~2]
     // [utest->dsn~workflow-step-sequence~2]
     @Test
     void aConflictIsAResult() throws Exception {
@@ -548,7 +508,7 @@ class WorkflowTest extends GridTestBase {
         assertThat(json(send("GET", "/" + name + "/version/refs", null)).toString()).doesNotContain("temporary-");
     }
 
-    // [utest->dsn~workflow-interface~3]
+    // [utest->dsn~workflow-interface~4]
     // [utest->dsn~delete-data~3]
     @Test
     void theDeletionOfADatasetStopsItsRuns() throws Exception {
@@ -570,8 +530,8 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** A project of the master data is a branch. */
-    // [utest->dsn~workflow-types~1]
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-types~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void examinesABranchOfTheMasterData() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -594,7 +554,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** A rule set without shapes for the data must not look like a success. */
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void aValidationNeedsDataAndShapes() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -616,7 +576,7 @@ class WorkflowTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~workflow-interface~3]
+    // [utest->dsn~workflow-interface~4]
     @Test
     void aUserHasALimitOfOpenRuns() throws Exception {
         hours();
@@ -661,7 +621,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** A week with quarter hours. */
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void calculatesAWeekWithQuarterHours() throws Exception {
         var start = Instant.parse("2026-01-01T00:00:00Z");
@@ -678,7 +638,7 @@ class WorkflowTest extends GridTestBase {
     }
 
     /** Hourly and quarter-hourly data together, a gap, and equipment that changes. */
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void eachChangeOfAnInputIsOneTime() throws Exception {
         var start = Instant.parse("2026-01-01T00:00:00Z");
@@ -699,5 +659,145 @@ class WorkflowTest extends GridTestBase {
         // Hour 0 has one set of inputs. Hour 2 has the quarters 0 and 1, and then only the data of the hour.
         assertThat(MODULE.started).extracting(item -> item.get("scenarioTime").asString())
                 .containsExactly("2026-01-01T00:30:00Z", "2026-01-01T02:00:00Z", "2026-01-01T02:15:00Z", "2026-01-01T02:30:00Z");
+    }
+
+    private static final String CHECK = "{\"id\":\"check\",\"title\":\"Check\",\"task\":\"test/CHECK\",\"after\":[{\"step\":\"copy\"}],\"parameters\":{\"tolerance\":{\"input\":\"tolerance\"}},"
+            + "\"answers\":[{\"name\":\"yes\",\"title\":\"It is so\"},{\"name\":\"no\",\"title\":\"It is not so\",\"remark\":true}]}";
+
+    // [utest->dsn~workflow-checks~1]
+    // [utest->dsn~calculation-keys~5]
+    @Test
+    void aCheckOnlyReadsItsCommit() throws Exception {
+        hours();
+        save(study(COPY, CHECK, FLOW.formatted("check", "").replace("{\"step\":\"check\"}", "{\"step\":\"check\",\"on\":[\"no\"]}")));
+        var statuses = new java.util.concurrent.CopyOnWriteArrayList<Integer>();
+        var key = new java.util.concurrent.atomic.AtomicReference<String>();
+        MODULE.check = request -> {
+            try {
+                var place = "/" + request.get("dataset").asString();
+                var commit = "commit=" + request.get("commit").asString();
+                key.set(request.get("key").asString());
+                for (var path : List.of("/sparql?", "/sparql?scenarioTime=" + T1 + "&")) {
+                    statuses.add(send("POST", place + path + commit, "ASK { GRAPH ?g { ?s ?p ?o } }", "Content-Type", "application/sparql-query", "Cimnemom-Calculation", key.get()).statusCode());
+                }
+                statuses.add(send("POST", place + "/sparql?branch=main", "ASK { }", "Content-Type", "application/sparql-query", "Cimnemom-Calculation", key.get()).statusCode());
+                statuses.add(send("POST", place + "/update", "CLEAR ALL", "Content-Type", "application/sparql-update", "Cimnemom-Calculation", key.get()).statusCode());
+                statuses.add(send("POST", place + "/cimxml", "x", "Content-Type", "application/xml", "Cimnemom-Calculation", key.get()).statusCode());
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return "200 {\"answer\":\"no\",\"text\":\"T\"}";
+        };
+        var name = name();
+        var run = end(start(name).get("id").asString());
+        assertStatus(run, "DONE");
+        assertThat(run.get("reason").asString()).isEqualTo("Check: It is not so.");
+        assertThat(statuses).startsWith(200, 200).hasSize(5);
+        assertThat(statuses.subList(2, 5)).allMatch(status -> status == 403);
+        var request = MODULE.checked.getFirst();
+        assertThat(request.get("dataset").asString()).isEqualTo(name);
+        assertThat(request.get("commit")).isEqualTo(step(run, "copy").get("commit"));
+        assertThat(request.get("scenarioTimes").valueStream().map(JsonNode::asString)).containsExactly(T1, T2);
+        assertThat(request.get("parameters").get("tolerance").asString()).isEqualTo("0.001");
+        assertThat(request.get("authorities")).isEmpty();
+        // The key ends together with the check.
+        assertThat(send("POST", "/" + name + "/sparql?commit=" + request.get("commit").asString(), "ASK { }", "Content-Type", "application/sparql-query", "Cimnemom-Calculation", key.get()).statusCode())
+                .isBetween(401, 403);
+        assertThat(json(send("GET", "/" + name + "/calculations", null))).hasSize(1);
+        assertProblem(send("POST", "/" + name + "/calculations?scenarioTime=" + T1, "{\"module\":\"test\",\"function\":\"CHECK\"}", "Content-Type", JSON), 400, "invalid");
+        assertClosed(name);
+    }
+
+    // [utest->dsn~workflow-checks~1]
+    @Test
+    void theReplyOfAModuleDecidesTheEndOfACheck() throws Exception {
+        hours();
+        save(study(COPY, CHECK));
+        for (var row : List.of(List.of("200 {\"answer\":\"maybe\"}", "Check: The module test gave the answer \"maybe\". The definition of the workflow permits only yes, no."),
+                List.of("200 {}", "Check: The module test sent a reply without the member answer."), List.of("400 {\"detail\":\"No data.\"}", "Check: No data."),
+                List.of("503 {\"detail\":\"No memory.\"}", "Check: No memory."))) {
+            MODULE.check = request -> row.getFirst();
+            var run = end(start(name()).get("id").asString());
+            assertStatus(run, "FAILED");
+            assertThat(run.get("reason").asString()).isEqualTo(row.getLast());
+        }
+        // A stop of the module for a short time is no failure.
+        var calls = new AtomicInteger();
+        MODULE.check = request -> calls.incrementAndGet() < 3 ? null : "200 {\"answer\":\"yes\"}";
+        var run = end(start(name()).get("id").asString());
+        assertStatus(run, "DONE");
+        assertThat(run.has("reason")).isFalse();
+        assertThat(calls).hasValue(3);
+        assertThat(step(run, "check").get("attempt").asInt()).isEqualTo(1);
+        assertThat(step(run, "check").get("statusName").asString()).isEqualTo("It is so");
+    }
+
+    /** The module gets an error of the store. This is no failure of the module or of the data. */
+    // [utest->dsn~workflow-checks~1]
+    @Test
+    void anErrorOfTheStoreInterruptsACheck() throws Exception {
+        hours();
+        save(study(COPY, CHECK));
+        var isBroken = new AtomicBoolean(true);
+        MODULE.check = request -> {
+            try {
+                if (isBroken.getAndSet(false)) {
+                    store.plan(address -> address.contains("/sparql") ? Fault.AWAY : Fault.NONE);
+                }
+                var status = send("POST", "/" + request.get("dataset").asString() + "/sparql?commit=" + request.get("commit").asString(), "ASK { }", "Content-Type", "application/sparql-query",
+                        "Cimnemom-Calculation", request.get("key").asString()).statusCode();
+                store.reset();
+                return status == 200 ? "200 {\"answer\":\"yes\"}" : status + " {\"detail\":\"The query failed.\"}";
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        var run = end(start(name()).get("id").asString());
+        assertStatus(run, "DONE");
+        assertThat(step(run, "check").get("interruptions").asInt()).isEqualTo(1);
+        assertThat(step(run, "check").get("failures").asInt()).isZero();
+        assertThat(MODULE.checked).hasSize(2);
+    }
+
+    // [utest->dsn~workflow-checks~1]
+    // [utest->dsn~workflow-cancel~2]
+    @Test
+    void aCancelEndsACheck() throws Exception {
+        hours();
+        save(study(COPY, CHECK));
+        var latch = new CountDownLatch(1);
+        MODULE.check = request -> {
+            try {
+                latch.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return "200 {\"answer\":\"yes\"}";
+        };
+        var name = name();
+        var id = start(name).get("id").asString();
+        waitUntil(() -> !MODULE.checked.isEmpty());
+        json(send("POST", "/runs/" + id + "/stop", null));
+        var run = end(id);
+        latch.countDown();
+        assertStatus(run, "STOPPED");
+        assertThat(step(run, "check").get("status").asString()).isEqualTo("STOPPED");
+        assertClosed(name);
+    }
+
+    /** This installation has no modules with the names of the supplied workflow. */
+    // [utest->dsn~supplied-workflows~1]
+    @Test
+    void aSuppliedWorkflowNeedsItsModules() throws Exception {
+        hours();
+        var found = json(send("GET", "/" + dataset + "/workflows", null)).get("workflows").get(0);
+        assertThat(found.get("name").asString()).isEqualTo("basic-study");
+        assertThat(found.get("problems").toString()).contains("cgmes", "solution", "powsybl", "configuration");
+        var name = name();
+        var wrong = send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T02:00:00Z\",\"workflow\":\"basic-study\"}", "Content-Type", JSON);
+        assertProblem(wrong, 409, "exists");
+        assertThat(wrong.body()).contains("present configuration of the server", "cgmes");
+        assertThat(json(send("GET", "/runs?dataset=" + name, null))).isEmpty();
+        assertThat(json(send("GET", "/datasets", null)).toString()).doesNotContain(name);
     }
 }

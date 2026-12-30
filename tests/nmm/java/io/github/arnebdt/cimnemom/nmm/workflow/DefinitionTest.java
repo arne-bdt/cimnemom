@@ -23,11 +23,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-// [utest->dsn~workflow-definitions~3]
+// [utest->dsn~workflow-definitions~4]
 class DefinitionTest {
 
     private static final EngineLimits LIMITS = TestSettings.with(Map.of()).engine();
-    private static final Set<String> MODULES = Set.of("powsybl");
+    private static final Set<String> MODULES = Set.of("powsybl", "cgmes", "solution");
     private static final String CORRECT = """
             {"format":1,"name":"w","title":"T","appliesTo":"STUDY","triggers":[{"type":"MANUAL"}],"inputs":[{"name":"set","title":"Set","type":"TEXT"}],
              "steps":[{"id":"a","title":"A","task":"service/VALIDATE","parameters":{"ruleSet":"x"}},
@@ -52,6 +52,7 @@ class DefinitionTest {
         for (var name : List.of("prepare-study", "check-master-data")) {
             assertThat(problems(Files.readString(Path.of("src/ui/examples", name + ".json")))).as(name).isEmpty();
         }
+        assertThat(problems(Files.readString(Path.of("src/nmm/resources/workflows/basic-study.json")))).isEmpty();
         var design = Files.readString(Path.of("docs/design/workflows.md"));
         int start = design.indexOf("```json") + 7;
         assertThat(problems(design.substring(start, design.indexOf("```", start)))).isEmpty();
@@ -135,6 +136,51 @@ class DefinitionTest {
         });
     }
 
+    private static final String CHECK = """
+            {"format":1,"name":"w","title":"T","appliesTo":"STUDY","triggers":[{"type":"MANUAL"}],
+             "steps":[{"id":"a","title":"A","task":"cgmes/CHECK","authorities":["x"],"parameters":{"p":1},"answers":[{"name":"cgmes-3.0","title":"New"},{"name":"b","title":"B","remark":true}]},
+                      {"id":"b","title":"B","task":"powsybl/POWER_FLOW","after":[{"step":"a","on":["b","failed"]}]}]}""";
+
+    // [utest->dsn~workflow-checks~1]
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '\'', nullValues = "-", value = {
+            "[\"b\",\"failed\"] | [\"c\"] | b | has no answer \"c\"",
+            "[\"b\",\"failed\"] | [5] | b | names of answers",
+            "\"name\":\"b\" | \"name\":\"c\" | b | has no answer \"b\"",
+            "\"name\":\"b\" | \"name\":\"cgmes-3.0\" | a | two times",
+            "\"name\":\"b\" | \"name\":\"done\" | a | different meaning",
+            "\"name\":\"b\" | \"name\":\"failed\" | a | different meaning",
+            "\"name\":\"b\" | \"name\":\"B\" | a | small letter",
+            "\"name\":\"b\", | '' | a | name",
+            "\"title\":\"New\" | \"title\":5 | a | title",
+            "\"remark\":true | \"remark\":1 | a | remark",
+            "\"remark\":true | \"color\":1 | a | color",
+            "\"parameters\":{\"p\":1} | \"status\":{\"done\":\"x\"} | a | status",
+            "\"parameters\":{\"p\":1} | \"resultAuthority\":\"x\" | a | resultAuthority",
+            "\"parameters\":{\"p\":1} | \"require\":\"ONE\" | a | calculation",
+            "powsybl/POWER_FLOW | cgmes/CHECK | b | minimum of one answer",
+            "cgmes/CHECK | powsybl/OUTAGES | a | only a task with the function CHECK",
+            "\"STUDY\" | \"MASTER_DATA\" | a | only for a study"})
+    void anIncorrectCheckHasAProblemWithItsStep(String part, String replacement, String step, String message) {
+        assertThat(problems(CHECK)).isEmpty();
+        assertThat(CHECK).contains(part);
+        assertThat(problems(CHECK.replace(part, replacement))).anySatisfy(problem -> {
+            assertThat(problem.step()).isEqualTo(step);
+            assertThat(problem.text()).containsIgnoringCase(message);
+        });
+    }
+
+    // [utest->dsn~workflow-checks~1]
+    @Test
+    void anAnswerHasATitle() {
+        var steps = Definition.of(CHECK).steps();
+        assertThat(steps.getFirst().answers()).containsExactly(new Definition.Answer("cgmes-3.0", "New", false), new Definition.Answer("b", "B", true));
+        assertThat(steps.getFirst().answer(ProgressTest.answer("b")).title()).isEqualTo("B");
+        assertThat(steps.getFirst().answer(ProgressTest.answer("c"))).isNull();
+        assertThat(steps.getFirst().answer(null)).isNull();
+        assertThat(steps.getLast().answers()).isEmpty();
+    }
+
     @Test
     void theProblemsAreTogether() {
         assertThat(problems(CORRECT.replace("\"title\":\"T\"", "\"title\":1").replace("\"title\":\"A\"", "\"title\":1").replace("\"attempts\":2", "\"attempts\":11"))).hasSize(3);
@@ -145,9 +191,9 @@ class DefinitionTest {
         assertThat(problems(CORRECT.replaceAll("(?s)\\[\\{\"id\".*}],\"end\"", "[" + "null,".repeat(50) + "null],\"end\""))).anyMatch(problem -> problem.text().contains("50 steps"));
     }
 
-    // [utest->dsn~workflow-types~1]
+    // [utest->dsn~workflow-types~2]
     /** A small definition must not make a large answer. */
-    // [utest->dsn~workflow-definitions~3]
+    // [utest->dsn~workflow-definitions~4]
     @Test
     void theNumberOfProblemsHasALimit() {
         var unknown = IntStream.range(0, 5000).mapToObj(i -> "\"x" + i + "\":1").collect(Collectors.joining(","));

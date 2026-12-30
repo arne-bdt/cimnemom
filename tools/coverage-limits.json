@@ -7,12 +7,14 @@
   },
   "javascript": {
     "src/book": {"lines": 97, "branches": 90},
-    "src/ui/lib": {"lines": 98, "branches": 88},
-    "src/ui/packages": {"lines": 96, "branches": 84}
+    "src/ui/lib": {"lines": 98, "branches": 89},
+    "src/ui/packages": {"lines": 97, "branches": 85},
+    "src/checks": {"lines": 95, "branches": 95}
   },
   "python": {
     "tools": {"lines": 88, "branches": 90},
-    "src/security": {"lines": 95, "branches": 82}
+    "src/security": {"lines": 95, "branches": 82},
+    "src/checks": {"lines": 97, "branches": 92}
   },
   "julia": {
     "src/sparlectra": {"lines": 94}

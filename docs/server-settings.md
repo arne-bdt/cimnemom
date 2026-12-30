@@ -176,9 +176,10 @@ The [design](design/power-flow.md#calculations-in-the-nmm-service) describes the
 | `nmm.calculations.status-wait` | NMM | The time that a request for the status waits for a change | `20s` | 1ms to 1h |
 | `nmm.calculations.status-timeout` | NMM | The time limit for the answer of a module about the status. It must be longer than the setting `status-wait` of the module. | `40s` | 1ms to 1d |
 | `nmm.calculations.start-timeout` | NMM | The time limit for all other answers of a module | `4s` | 1ms to 1d |
+| `nmm.calculations.check-timeout` | NMM | The time limit for the answer of a module to a [question of a workflow](design/workflows.md#checks-with-a-module) | `5m` | 1ms to 1d |
 | `nmm.calculations.connect-timeout` | NMM | The time limit for a connection to a module | `3s` | 1ms to 1d |
 | `nmm.calculations.user-wait` | NMM | The time that a module can give no answer. After it, the calculation of a user fails. | `30s` | 1ms to 1d |
-| `nmm.calculations.workflow-wait` | NMM | The same for a calculation of a workflow. A module can start again during this time. | `5m` | 1ms to 1d |
+| `nmm.calculations.workflow-wait` | NMM | The same for a calculation or a check of a workflow. A module can start again during this time. | `5m` | 1ms to 1d |
 | `nmm.calculations.parallel-stops` | NMM | The number of requests to the modules at the same time that stop calculations | `20` | 1 to 10000 |
 | `nmm.calculations.stop-time` | NMM | The time to stop all calculations and to delete their temporary branches when the service stops. It is a part of [`SERVICE_STOP_TIME`](#containers). | `8s` | 1ms to 1h |
 
@@ -201,13 +202,14 @@ The [design](design/workflows.md) describes the engine. More settings of the wor
 | `nmm.engine.status-wait` | NMM | The time that a request for a run waits for a change | `20s` | 1ms to 1h |
 | `nmm.engine.request-interval` | NMM | The time between two searches of such a request in the database | `500ms` | 1ms to 1h |
 | `nmm.engine.max-runs` | NMM | The number of runs in one answer, and on the page "Runs" | `500` | 1 to 1000000 |
-| `nmm.engine.max-workflows` | NMM | The number of workflows of one dataset | `100` | 1 to 10000 |
+| `nmm.engine.max-workflows` | NMM | The number of own workflows of one dataset | `100` | 1 to 10000 |
 | `nmm.engine.max-size` | NMM | The size of the definition of a workflow. This limit and the next five apply when a user saves a definition. A smaller value has no effect on stored workflows. | `256KB` | 1B to 100MB |
 | `nmm.engine.max-steps` | NMM | The number of steps in a definition | `50` | 1 to 10000 |
 | `nmm.engine.max-inputs` | NMM | The number of inputs in a definition | `50` | 1 to 10000 |
 | `nmm.engine.max-attempts` | NMM | The largest number of attempts that a definition can give to a step | `10` | 1 to 10000 |
 | `nmm.engine.max-problems` | NMM | The number of problems in one answer about an incorrect definition | `100` | 1 to 10000 |
 | `nmm.engine.longest-time` | NMM | The longest time limit that a definition can contain, for a step and for a run | `24h` | 1s to 30d |
+| `nmm.engine.supplied-workflows` | NMM | The folder with the [workflows that each dataset shows](design/supplied-workflows.md#workflows-from-files), for example `file:./config/workflows/`. An empty value switches them off. The service reads the files at its start. | `classpath:/workflows/`, a part of the program | a folder that exists, or empty |
 
 ### Delivery archives
 
@@ -330,6 +332,9 @@ Docker Compose reads these values from environment variables or from the file `.
 | `STORE_JAVA_MEMORY`, `NMM_JAVA_MEMORY`, `POWSYBL_JAVA_MEMORY` | Docker | The part of this memory for the data of Java in percent. The threads and the native libraries need the other part. | `75` | 1 to 100 |
 | `SPARLECTRA_JULIA_MEMORY` | Docker | The same for Julia. Above this value, Julia deletes unused data more frequently. | `60` | 1 to 100 |
 | `SPARLECTRA_THREADS` | Docker | The number of threads of Julia for calculations | `auto`, one for each processor | `auto`, or 1 and more |
+| `CHECKS_MEMORY`, `CHECKS_PROCESSORS` | Docker | The memory and the processors for each of the containers `cgmes` and `solution`. `0` is no limit. | `0` | As for the other containers |
+| `CHECKS_TIMEOUT` | `cgmes`, `solution` | The number of seconds for one query of these modules | `60` | more than 0 |
+| `CHECKS_LARGEST_REQUEST` | `cgmes` | The number of bytes of a request to this module. A study with many scenario times has a large request. | `1000000` | 1 and more |
 | `SERVICE_TMP_SIZE` | Docker | The size of the directory `/tmp`, which is in the memory | `256m` | 1 and more |
 | `SERVICE_STOP_TIME` | Docker | The time that Docker gives the NMM service and the modules for their stop. It must be longer than `spring.lifecycle.timeout-per-shutdown-phase`. | `40s` | 1s and more |
 | `STORE_STOP_TIME` | Docker | The same for the store. It must be 30 s longer than `STORE_STOP_TIMEOUT`. Write it with one unit, for example `150s`. The store compares the two values at its start. | `150s` | 1ms to 1d |
@@ -389,6 +394,7 @@ All numbers of threads stay at their defaults. The services then calculate these
 - **Connections:** the pools of all services, and 5 more connections, must not be more than `max_connections`. The service warns about this. If `work.threads` is much larger than `store.database.pool`, threads wait for a connection.
 - **Times:** `store.query-timeout` is shorter than `nmm.store-timeout`, and this is shorter than `nmm.calculation-timeout`. The NMM service warns about the second pair.
 - **Calculations:** `powsybl.query-threads` and `sparlectra.query-threads` are smaller than `nmm.max-queries`. If not, the NMM service rejects queries of the module. `powsybl.status-wait` and `sparlectra.status-wait` are shorter than `nmm.calculations.status-timeout`. The NMM service warns about these times when it reads the description of the module.
+- **Checks of a workflow:** `CHECKS_TIMEOUT` is for one query. The module `solution` sends one query for each scenario time, and `nmm.calculations.check-timeout` is for all of them together.
 - **Events:** `nmm.events.max-clients` is smaller than `server.tomcat.max-connections`, which has the default 8192. If not, open pages can use all connections.
 - **Workflows:** `nmm.engine.steps-for-person` is not larger than `nmm.workflow-threads`. The service warns about this.
 - **Imports:** `nmm.page-imports` is not larger than `nmm.parallel-imports`. The service warns about this. For many users who import at the same time, increase `nmm.parallel-imports`.

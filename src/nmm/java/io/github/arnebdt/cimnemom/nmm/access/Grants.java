@@ -55,7 +55,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
      * @param dataset    the dataset with the definition. The approval also applies to the copies in its studies.
      * @param definition the hash of the definition
      */
-    // [impl->dsn~workflow-approval~1]
+    // [impl->dsn~workflow-approval~2]
     public record Approval(String dataset, String workflow, String definition) {
     }
 
@@ -94,7 +94,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
             }
             operations = Set.copyOf(operations);
             approveOwn = approveOwn != null && approveOwn;
-            // [impl->dsn~workflow-rights~2]
+            // [impl->dsn~workflow-rights~3]
             if (approveOwn && subject.startsWith(WORKFLOW)) {
                 throw invalid("A workflow cannot approve changes.");
             }
@@ -106,7 +106,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
         public boolean appliesTo(User user) {
             var name = subject.substring(subject.indexOf(':') + 1);
             // Nothing of a person applies to a workflow, and nothing of a workflow applies to a person.
-            // [impl->dsn~workflow-rights~2]
+            // [impl->dsn~workflow-rights~3]
             if (user.workflow() != null || subject.startsWith(WORKFLOW)) {
                 return subject.startsWith(WORKFLOW) && name.equals(user.workflow());
             }
@@ -135,13 +135,13 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
      * New permissions with the present approvals. A workflow that loses its last permission also loses its approvals. Thus later permissions
      * need a new approval.
      */
-    // [impl->dsn~workflow-approval~1]
+    // [impl->dsn~workflow-approval~2]
     public Grants withApprovals(Grants present) {
         return new Grants(grants, rulesRoles, present.approvals.stream().filter(approval -> names(approval.workflow())).toList());
     }
 
     /** Only one definition of a workflow in a dataset has an approval. */
-    // [impl->dsn~workflow-approval~1]
+    // [impl->dsn~workflow-approval~2]
     public Grants approve(Approval approval) {
         var others = approvals.stream().filter(other -> !other.workflow().equals(approval.workflow()) || !other.dataset().equalsIgnoreCase(approval.dataset()));
         return new Grants(grants, rulesRoles, Stream.concat(others, Stream.of(approval)).toList());
@@ -153,7 +153,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
      * @param profile the short name, or null if some profile is sufficient
      * @param mas     the authority, or null if some authority is sufficient
      */
-    // [impl->dsn~workflow-rights~2]
+    // [impl->dsn~workflow-rights~3]
     public boolean permits(String profile, String mas, Set<Operation> operations) {
         return grants.stream().anyMatch(grant -> (profile == null || grant.profile().equals(ANY) || grant.profile().equals(profile))
                 && (mas == null || grant.mas().equals(ANY) || Part.owner(grant.mas()).equals(Part.owner(mas))) && grant.operations().containsAll(operations));

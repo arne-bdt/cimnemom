@@ -150,7 +150,7 @@ class InternalExportTest extends GridTestBase {
         return JsonMapper.shared().readTree(context.body()).get("models").valueStream().map(JsonNode::toString).sorted().collect(Collectors.joining("\n"));
     }
 
-    // [utest->dsn~calculation-keys~4]
+    // [utest->dsn~calculation-keys~5]
     // [utest->dsn~exact-dependencies~2]
     @Test
     void aModuleNeverGetsInternalData() throws Exception {
@@ -181,7 +181,7 @@ class InternalExportTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/models", null).body()).doesNotContain("\"outdated\":true");
     }
 
-    // [utest->dsn~calculation-keys~4]
+    // [utest->dsn~calculation-keys~5]
     @Test
     void internalDataDoesNotSelectTheDataOfAModule() throws Exception {
         load(model(id('7'), "Operation", NORTH, T2, 1, "top secret later"));

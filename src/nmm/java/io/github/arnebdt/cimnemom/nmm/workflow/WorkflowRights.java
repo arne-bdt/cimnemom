@@ -24,8 +24,8 @@ import tools.jackson.databind.JsonNode;
  * Tells what a workflow can do. A workflow has its own permissions, and it never gets those of a person. Its permissions have an effect only
  * after an administrator approved its present definition.
  */
-// [impl->dsn~workflow-rights~2]
-// [impl->dsn~workflow-approval~1]
+// [impl->dsn~workflow-rights~3]
+// [impl->dsn~workflow-approval~2]
 @Component
 class WorkflowRights {
 

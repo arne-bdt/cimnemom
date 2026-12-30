@@ -5,7 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Selector;
 
 /** The type of a dataset. Only this class decides it. */
-// [impl->dsn~workflow-types~1]
+// [impl->dsn~workflow-types~2]
 public enum DatasetType {
     /** The data has no times, and the dataset can have projects. */
     MASTER_DATA,

@@ -15,7 +15,7 @@ done
 npm sbom --sbom-format cyclonedx --package-lock-only > "$out/book.cdx.json"
 python3 src/security/julia.py "$out/sparlectra.cdx.json"
 # The images also contain an operating system and a Java or Julia runtime.
-for image in store nmm powsybl sparlectra; do
+for image in store nmm powsybl sparlectra cgmes solution; do
   if docker image inspect "cimnemom-$image" > /dev/null 2>&1; then
     "$(syft)" scan "docker:cimnemom-$image" --quiet --output "cyclonedx-json=$out/image-$image.cdx.json"
   elif [ "${1:-}" = --without-images ]; then

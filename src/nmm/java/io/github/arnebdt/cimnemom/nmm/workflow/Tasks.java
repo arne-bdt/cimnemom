@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /** Selects the task of a step, and does it with the permissions of the workflow. */
-// [impl->dsn~workflow-tasks~2]
-// [impl->dsn~workflow-rights~2]
+// [impl->dsn~workflow-tasks~3]
+// [impl->dsn~workflow-rights~3]
 @Component
 class Tasks implements Work {
 
@@ -26,15 +26,17 @@ class Tasks implements Work {
     private final CopyTask copy;
     private final ValidateTask validate;
     private final ModuleTask module;
+    private final CheckTask check;
     private final Calculations calculations;
 
-    Tasks(Users users, WorkflowRights rights, StepData data, CopyTask copy, ValidateTask validate, ModuleTask module, Calculations calculations) {
+    Tasks(Users users, WorkflowRights rights, StepData data, CopyTask copy, ValidateTask validate, ModuleTask module, CheckTask check, Calculations calculations) {
         this.users = users;
         this.rights = rights;
         this.data = data;
         this.copy = copy;
         this.validate = validate;
         this.module = module;
+        this.check = check;
         this.calculations = calculations;
     }
 
@@ -58,7 +60,7 @@ class Tasks implements Work {
     }
 
     /** The workflow does the work, and the person is only the author. Thus a person cannot approve the own changes with a workflow. */
-    // [impl->dsn~workflow-rights~2]
+    // [impl->dsn~workflow-rights~3]
     private User user(Work.Attempt attempt) {
         return User.ofWorkflow(attempt.name(), attempt.author(), attempt.person().isLocal() || !users.hasLogin());
     }
@@ -77,7 +79,7 @@ class Tasks implements Work {
         return switch (attempt.step().task()) {
             case Definition.COPY -> copy;
             case Definition.VALIDATE -> validate;
-            default -> module;
+            default -> attempt.step().isCheck() ? check : module;
         };
     }
 

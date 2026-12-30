@@ -31,6 +31,7 @@ Read only the file that you need for the task.
 | What are the parts of the system? | `docs/architecture/workspace.dsl` |
 | Why did we make a decision? | `docs/arc42/09-decisions.md`, then one ADR |
 | Which rules and assumptions does the CGMES converter use? | `docs/conversion-rules.md` |
+| How does a user make an own module for a workflow? | `docs/module-tutorial.md` |
 | What does a term mean? | `docs/glossary.md` |
 | What is not decided? | The questions in `docs/review.md`. The risks are in `docs/arc42/11-risks.md`. |
 | What did an agent decide? | `docs/review.md`, and `docs/review-archive.md` for older decisions |

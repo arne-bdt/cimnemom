@@ -20,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,6 +48,12 @@ final class ResultModule {
     volatile String service;
     volatile Function<JsonNode, Behavior> behavior;
     volatile boolean isAway;
+    /** The replies to the questions of a workflow: the status, a space and the content. Without a reply, the connection ends. */
+    volatile Function<JsonNode, String> check;
+    /** The identifiers of the models that a result used */
+    volatile Function<JsonNode, String[]> uses;
+    volatile UnaryOperator<String> edit;
+    final List<JsonNode> checked = new CopyOnWriteArrayList<>();
     final List<JsonNode> started = new CopyOnWriteArrayList<>();
     final List<String> stopped = new CopyOnWriteArrayList<>();
 
@@ -66,7 +73,17 @@ final class ResultModule {
                 var path = exchange.getRequestURI().getPath();
                 var id = path.replaceFirst(".*/", "");
                 var text = DESCRIPTION;
-                if (exchange.getRequestMethod().equals("PUT")) {
+                int status = 200;
+                if (path.equals("/checks")) {
+                    var request = JsonMapper.shared().readTree(body);
+                    checked.add(request);
+                    var reply = check.apply(request);
+                    if (reply == null) {
+                        return;
+                    }
+                    status = Integer.parseInt(reply.substring(0, 3));
+                    text = reply.substring(4);
+                } else if (exchange.getRequestMethod().equals("PUT")) {
                     var request = JsonMapper.shared().readTree(body);
                     states.put(id, state(id, "CALCULATING", null, ""));
                     started.add(request);
@@ -84,7 +101,7 @@ final class ResultModule {
                 }
                 var bytes = (text == null ? "{}" : text).getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
-                exchange.sendResponseHeaders(text == null ? 404 : 200, bytes.length);
+                exchange.sendResponseHeaders(text == null ? 404 : status, bytes.length);
                 exchange.getResponseBody().write(bytes);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -96,6 +113,10 @@ final class ResultModule {
     void reset() {
         behavior = request -> Behavior.DONE;
         isAway = false;
+        check = request -> "200 {\"answer\":\"yes\"}";
+        uses = request -> new String[0];
+        edit = text -> text;
+        checked.clear();
         started.clear();
         stopped.clear();
     }
@@ -135,7 +156,7 @@ final class ResultModule {
         }
         String problem;
         try {
-            var documents = items.values().stream().map(item -> GridTestBase.model(UUID.randomUUID().toString(), "StateVariables", GridTestBase.NORTH, item.path("scenarioTime").asString(), 1, "good result"))
+            var documents = items.values().stream().map(item -> GridTestBase.model(UUID.randomUUID().toString(), "StateVariables", GridTestBase.NORTH, item.path("scenarioTime").asString(), 1, "good result", uses.apply(item))).map(edit)
                     .toArray(String[]::new);
             var path = "/" + request.get("dataset").asString() + "/cimxml?branch=" + URLEncoder.encode(request.get("branch").asString(), StandardCharsets.UTF_8);
             var answer = client.send(HttpRequest.newBuilder(URI.create(service + path)).header("Cimnemom-Calculation", request.get("key").asString()).header("Content-Type", "application/zip")

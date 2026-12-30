@@ -6,7 +6,7 @@
   const INTERVAL = 15_000
   let runs = $state.raw([])
   const shown = $derived(runs.filter((run) => run.appliesTo === 'STUDY' && run.dataset === data.dataset && run.id !== selection.run))
-  // [impl->dsn~ui-study-workflow~1]
+  // [impl->dsn~ui-study-workflow~2]
   $effect(() => {
     const [{ dataset }, request] = [data, new AbortController()]
     void selection.view

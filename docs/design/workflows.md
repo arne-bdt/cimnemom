@@ -5,11 +5,11 @@ The requirements are in [workflows.md](../requirements/workflows.md). The decisi
 This is the first step, WF1, of the [concept for workflows](../studies/workflows-and-modules.md#steps).
 
 ### Definitions of Workflows
-`dsn~workflow-definitions~3`
+`dsn~workflow-definitions~4`
 
 Status: approved
 
-The graph `cgmes:workflows` of a dataset contains the definitions. Each one is one JSON text, thus a merge never mixes two versions of a workflow. Next to the text, the graph contains a random version identifier. Each change of the text gets a new one, also after a deletion. The [approval](#approval-of-definitions) needs it. The service always reads the definitions from the branch `main`. A new study gets a copy of the graph.
+The graph `cgmes:workflows` of a dataset contains the definitions. Each one is one JSON text, thus a merge never mixes two versions of a workflow. Next to the text, the graph contains a random version identifier. Each change of the text gets a new one, also after a deletion. The [approval](#approval-of-definitions) needs it. The service always reads the definitions from the branch `main`. It adds the [supplied workflows](supplied-workflows.md#workflows-from-files), which are not in the dataset. A new study gets a copy of the graph.
 
 ```json
 {
@@ -37,13 +37,14 @@ The graph `cgmes:workflows` of a dataset contains the definitions. Each one is o
 | Member | Rule | Default |
 |---|---|---|
 | `inputs` | The type is `TEXT`, `NUMBER`, `BOOLEAN` or `AUTHORITIES` | None |
-| `after` | The steps before this one. The member `on` contains `done`, `failed` or both. All conditions must apply. If not, the step is skipped. | The start of the run. `on` is `done`. |
+| `after` | The steps before this one. The member `on` contains `done`, `failed`, names of [answers](#checks-with-a-module), or some of them. One of them must agree. All conditions must apply. If not, the step is skipped. | The start of the run. `on` is `done`. |
 | `parameters` | A constant, or `{"input": "NAME"}` | None |
 | `authorities`, `resultAuthority` | The authorities of the data, and the one of the result. They have the same form as a parameter. | All authorities. The result needs a value if there is more than one. |
-| `require` | Only for a module: `ALL` or `ONE` tells how many scenario times need a result | `ALL` |
+| `answers` | Only for a [check](#checks-with-a-module), and mandatory there: the possible answers | None |
+| `require` | Only for a calculation: `ALL` or `ONE` tells how many scenario times need a result | `ALL` |
 | `attempts`, `pause` | The number of attempts, and a maximum of 24 hours | 1 attempt, 10 seconds |
 | `timeLimit` | The time limit for a step and for a run | 1 hour for a step, 24 hours for a run |
-| `status`, `end` | Names for persons, for the success and for the failure | None |
+| `status`, `end` | Names for persons, for the success and for the failure. The member `end` can also contain `remarks`, the name for a [success with remarks](#success-with-remarks). | None. Without `remarks`, `done` applies. |
 
 The task `service/COPY` and the trigger `NEW_STUDY` belong together: a definition has both or none.
 
@@ -54,12 +55,12 @@ These rules do not apply again when the engine reads the definition of a run. Th
 A text in a definition is never code. The service only replaces a parameter that consists completely of `{"input": "NAME"}`.
 
 Covers:
-- `req~workflow-definition~2`
+- `req~workflow-definition~3`
 
 Needs: impl, utest
 
 ### Types of Datasets for Workflows
-`dsn~workflow-types~1`
+`dsn~workflow-types~2`
 
 Status: approved
 
@@ -69,7 +70,7 @@ The member `appliesTo` is `MASTER_DATA` or `STUDY`. Each task tells the types in
 |---|---|---|
 | `service/VALIDATE` | Yes | Yes |
 | `service/COPY` | No | Yes, only as the first step |
-| `MODULE/POWER_FLOW`, `MODULE/OUTAGES`, `MODULE/CAPACITY` | No | Yes |
+| `MODULE/POWER_FLOW`, `MODULE/OUTAGES`, `MODULE/CAPACITY`, `MODULE/CHECK` | No | Yes |
 
 A definition with a task of the wrong type is an error when somebody saves it. The message for a calculation names a study as the solution.
 
@@ -83,7 +84,7 @@ Covers:
 Needs: impl, utest
 
 ### Start of a Run
-`dsn~workflow-start~1`
+`dsn~workflow-start~2`
 
 Status: approved
 
@@ -94,7 +95,7 @@ Status: approved
 
 A study gets a copy of the definitions. Thus a user can also start a workflow with the step `COPY` in a study that exists. This step is then immediately `DONE`, because the data is there.
 
-Without the member `workflow`, the request makes a study as before. Thus present clients get the same answer. The page selects the workflow if the source has exactly one with this trigger. The service never starts a workflow that the request does not name.
+Without the member `workflow`, the request makes a study as before. Thus present clients get the same answer. The page can [select a workflow](web-interface-workflows.md#workflow-on-the-page-for-studies). The service never starts a workflow that the request does not name.
 
 The run and its first status are in one transaction with the answer. Thus a stop of the service loses no start. A request can contain the member `key` with a text of the client. The same person, dataset and key give the same run again.
 
@@ -234,7 +235,7 @@ Covers:
 Needs: impl, utest
 
 ### Tasks
-`dsn~workflow-tasks~2`
+`dsn~workflow-tasks~3`
 
 Status: approved
 
@@ -244,6 +245,7 @@ Status: approved
 | `service/VALIDATE` | A [validation](validation.md) of the input commit with one rule set, for all authorities and times of the step | The complete reports about the same commit and the same rules. The task waits for a validation that operates in this server and starts no second one. |
 | `MODULE/POWER_FLOW` | A [calculation](power-flow.md#calculations-in-the-nmm-service) of all scenario times, and a merge of its results | The operation in the study |
 | `MODULE/OUTAGES`, `MODULE/CAPACITY` | A calculation without a branch | None. A new attempt calculates again. |
+| `MODULE/CHECK` | [One question](#checks-with-a-module) to a module | None. A new attempt asks again. |
 
 - **Scenario times:** a calculation has one run for each different set of inputs in the period of the study. Thus each time at which an input of the [context](contexts.md#resolution-of-a-context) changes is a scenario time. Results do not add a time. A time at which only the equipment applies, for example in a gap of the hourly data, has no run. If the files of an hour have their time in the middle of the hour, the run has this time. For example, an hourly SSH and a quarter-hourly schedule give four times in each hour, and each run uses the SSH that applies. A study with one time has one run. The setting `nmm.calculations.max-times` limits the times. With its default, a month with quarter hours (2976) is possible.
 - **Validation:** the step is successful if no result has the severity that [stops an action](validation.md#rule-sets), or a higher one. The step fails if data that a quality gate needs is missing, or if no set of shapes applies to the data. Without this rule, a validation that examined nothing would look like a success. A report with an error is never a complete report, because the reason can be a stop of the store or of the database. It counts as an [interruption](#leases-and-interruptions).
@@ -261,6 +263,85 @@ A module cannot have the name `service` or `person`, because these names belong 
 Covers:
 - `req~workflow-tasks~1`
 - `req~workflow-data~1`
+
+Needs: impl, utest
+
+### Checks with a Module
+`dsn~workflow-checks~1`
+
+Status: approved
+
+The task `MODULE/CHECK` asks a module one question. The definition contains the possible answers:
+
+```json
+{"id": "solution", "title": "Is there a power flow result?", "task": "solution/CHECK",
+ "answers": [
+   {"name": "complete", "title": "Each scenario time has a result"},
+   {"name": "missing", "title": "Results are missing or old", "remark": true}
+ ]}
+```
+
+| Member of an answer | Rule |
+|---|---|
+| `name` | A small letter first. Then small letters, digits, points and hyphens can follow. The maximum is 40 characters. It is different from `done` and `failed`, and each name occurs one time. |
+| `title` | The text that persons see as the status of the step |
+| `remark` | With `true`, the answer is a [remark](#success-with-remarks). The default is `false`. |
+
+A step after the check names the answers that it needs, for example `"after": [{"step": "solution", "on": ["missing"]}]`. The word `done` applies to each answer. An unknown name in `on` is an error when a person saves the definition. If no step needs the answer, the steps after the check are skipped, and the run continues to its end.
+
+The step can have the members `authorities` and `parameters`, but not `resultAuthority`, `require` and `status`. It does these actions:
+
+1. It reads the newest commit of the branch, and finds the [scenario times](#tasks) of the study. Their number can be zero.
+2. It makes a [key](power-flow.md#keys-for-calculations) that can only read this commit.
+3. It sends one request to the module, with the header `Content-Length`. A small server cannot read a body without this header. The [interface of a module](power-flow.md#interface-of-a-module) contains an example.
+4. It ends the key, and stores the answer, the text and the values in the result of the step.
+
+| Reply of the module | Effect |
+|---|---|
+| An answer that is in the definition | The step is `DONE`. The history shows the title of the answer. |
+| A different answer | The step is `FAILED`. The text names this answer and the permitted ones. |
+| Status 400 to 499 | The step is `FAILED` with the text of the module. The status 429 is an [interruption](#leases-and-interruptions), because the service has too many requests of this person now. |
+| Status 500 or higher | If the service itself gave such a status to this key, it is an [interruption](#leases-and-interruptions). Otherwise it is a technical failure. |
+| No connection | The step tries again, but not longer than `nmm.calculations.workflow-wait`. Then it is a technical failure. |
+| No reply before the end of `nmm.calculations.check-timeout` | A technical failure |
+
+A check is not a calculation. Thus it is not in the lists of the calculations, and `POST /{dataset}/calculations` rejects the function `CHECK`. The form for a calculation does not show a module that has only this function.
+
+We compared three interfaces for a check:
+
+| Interface | Advantage | Disadvantage |
+|---|---|---|
+| The interface of a calculation, with start, status and stop | It exists | The module needs a memory, threads and a status that waits. The service must combine the answers of all scenario times. |
+| **One request with its answer** | A module is one function. A stop of the module loses nothing, because the step asks again. | One connection stays open during the check |
+| The module asks for its tasks ([concept](../studies/workflows-and-modules.md#modules)) | The module needs no address | Accounts, a queue and a page for modules do not exist yet |
+
+The request and the answer contain nothing about the connection. Thus the third interface can use the same content later.
+
+We also compared the forms of the answers in a definition. A separate member next to `on` needs a rule for two members that disagree. If "no" were a failure of the step, a check could have only two answers. The history would also show a normal case as an error.
+
+Covers:
+- `req~workflow-checks~1`
+
+Needs: impl, utest
+
+### Success with Remarks
+`dsn~workflow-remarks~1`
+
+Status: approved
+
+A run with the status `DONE` has remarks in these two cases:
+
+- A step is `FAILED`, and a different step handled this failure.
+- The answer of a check has the mark `remark`.
+
+The member `reason` of the run then contains the title and the name of the status of each such step, in their sequence. For example: "Rules of the profiles: The data has errors, or no rules were applicable." These texts come only from the definition. Thus all users who see the run can read them. Without a remark, `reason` stays empty.
+
+If the definition has no name for the failure of a step, the word "failed" replaces it.
+
+The history shows the name `end.remarks` in the place of `end.done`. There is no new status. Thus the filters, the present clients, and the runs in the database stay valid.
+
+Covers:
+- `req~workflow-remarks~1`
 
 Needs: impl, utest
 
@@ -293,7 +374,7 @@ Covers:
 Needs: impl, utest
 
 ### Rights of a Run
-`dsn~workflow-rights~2`
+`dsn~workflow-rights~3`
 
 Status: approved
 
@@ -316,7 +397,7 @@ At the start and at "Continue", the service examines these permissions of the wo
 | Step | Necessary permissions of the workflow |
 |---|---|
 | With authorities | Read data of each authority |
-| With a module | Read the profiles EQ and SSH |
+| With a module | Read the profiles EQ and SSH. A check sees only the data that the workflow can read. |
 | `MODULE/POWER_FLOW` | Create, change and delete the data of the solution profile (`nmm.solution-profile`) for the authority of the result. For grids with connectivity nodes, this also applies to the other result profiles. The page tells this, but the start does not need it. |
 
 The service examines the table of the permissions again for each step and for each commit. The store applies them to each view and each commit. Thus a changed permission applies immediately. A study uses the entries of its [source](login.md#permissions-for-datasets).
@@ -335,7 +416,7 @@ Covers:
 Needs: impl, utest
 
 ### Approval of Definitions
-`dsn~workflow-approval~1`
+`dsn~workflow-approval~2`
 
 Status: approved
 
@@ -346,6 +427,7 @@ The approvals are a part of the [versions of the permissions](login.md#versions-
 - The administrator sends the hash of the definition that the page showed. If somebody changed the definition after this, the answer has the status 412.
 - An approval needs at least one entry for the workflow in this dataset. Thus the administrator sees what the definition can use.
 - A dataset has one approval for each workflow. The next one replaces it. An open run with the old definition then fails at its next step with a clear text.
+- For a [supplied workflow](supplied-workflows.md#workflows-from-files), the hash contains an empty version identifier. Thus the approval ends if the file changes, and also if a user saves an own definition with this name.
 - An approval for the master data also applies to the same definition in its studies.
 - If a workflow loses its last entry, its approvals end. "Restore" of an old version of the permissions does not bring them back.
 
@@ -355,7 +437,7 @@ Covers:
 Needs: impl, utest
 
 ### Visible Details of a Run
-`dsn~workflow-details~1`
+`dsn~workflow-details~2`
 
 Status: approved
 
@@ -366,6 +448,7 @@ A user sees a run if this user can see its dataset. Before the copy, the source 
 | Inputs, and the values for the study | The person who started the run, and users who can read all data. "Continue" by a different person does not change this. |
 | Texts of a module, of a validation and of the store | Users who can read all data. These texts can name equipment and authorities. All others see one general text. |
 | Texts of the engine, for example about a time limit | All users of the run. In all texts, the service replaces the names of hidden data, as in its [error messages](login.md#permissions-in-all-interfaces). |
+| Title of the answer of a check, the remarks, and why a step was skipped | All users of the run. They come from the definition. |
 | Numbers of a result | Users who can read all data |
 | Authorities and parameters of a calculation | The same users as for the inputs. Each reader of the dataset sees the messages of the commits, thus these messages do not contain the values. |
 | Progress of a step | Users who can read all data, except for the texts of the engine. All others see only the status, because this is not a problem. |
@@ -384,15 +467,15 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Workflows
-`dsn~workflow-interface~3`
+`dsn~workflow-interface~4`
 
 Status: approved
 
 | Request | Right | Function |
 |---|---|---|
-| `GET /{dataset}/workflows` | Read | All definitions of the branch `main`. With a login, the member `access` contains the hash of the definition, its approval, the permissions and the missing permissions. |
+| `GET /{dataset}/workflows` | Read | All definitions of the branch `main`. With a login, the member `access` contains the hash of the definition, its approval, the permissions and the missing permissions. The member `isSupplied` tells if the definition is a [supplied one](supplied-workflows.md#workflows-from-files). The list `problems` tells why it cannot start with the present configuration. |
 | `PUT /{dataset}/workflows/{name}` | Configure | Save one definition. The answer to an incorrect one has the status 400 and the list `problems`. |
-| `DELETE /{dataset}/workflows/{name}` | Configure | Delete the definition. Its runs stay. |
+| `DELETE /{dataset}/workflows/{name}` | Configure | Delete the definition. Its runs stay. For a supplied workflow, the answer has the status 409. |
 | `PUT /{dataset}/workflows/{name}/approval` | Grant | [Approve](#approval-of-definitions) the definition with the hash in the member `definition` |
 | `POST /{dataset}/runs` | Edit | [Start a run](#start-of-a-run) with the members `workflow`, `branch`, `inputs` and `key` |
 | `GET /runs` | Read | The runs of all visible datasets, from new to old. The parameters `dataset`, `branch`, `status` and `limit` select them. An answer never contains more runs than `nmm.engine.max-runs`. |
@@ -400,14 +483,16 @@ Status: approved
 | `POST /runs/{id}/stop` | Edit or Configure | [Cancel](#cancel-and-continue) |
 | `POST /runs/{id}/continue` | Edit | Continue, with the optional member `from` |
 
+The member `skipped` of a step tells the first condition that did not apply. For example: "Is there a power flow result? Each scenario time has a result." The text uses only titles and names from the definition.
+
 The address of a run does not contain the dataset, because the dataset does not exist before the copy. Thus no dataset can have the name `runs`.
 
 A user can have 20 open runs (`nmm.max-workflow-runs`). The next start or "Continue" gets the status 429. An action that does not agree with the status of the run gets the status 409. The service deletes a run 90 days after its end (`nmm.workflow-retention`). If somebody deletes a dataset, the service first cancels its open runs. After the deletion, it deletes all runs that are closed. A step on a deleted branch fails.
 
-If the task `COPY` ends after it made the dataset, an empty dataset stays. "Continue" uses it again. The person of the run can also delete it. The store must confirm that this run made the present dataset, and the dataset must have no data.
+If the task `COPY` ends after it made the dataset, an empty dataset stays. "Continue" uses it again. The person of the run can also delete it. The store must first prove that this run made the present dataset, and the dataset must have no data.
 
 Covers:
-- `req~workflow-definition~2`
+- `req~workflow-definition~3`
 - `req~workflow-start~1`
 - `req~workflow-limits~1`
 - `req~workflow-rights~2`
@@ -449,6 +534,7 @@ Each program shows its start value for the random numbers, thus a person can rep
 - Each complete step that changed data has exactly one commit, and each commit of an operation belongs to a step.
 - After a cancel, no commit arrives after the engine closed the step.
 - The data is equal to the data of a run without stops.
+- Each [module for checks](#checks-with-a-module) gives the same answer as in a run without stops.
 - No temporary branch, open calculation, open lease or step that is not closed stays.
 - The database reports no deadlock.
 

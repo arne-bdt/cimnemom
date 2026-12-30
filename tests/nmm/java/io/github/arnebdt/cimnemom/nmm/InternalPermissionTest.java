@@ -108,7 +108,7 @@ class InternalPermissionTest extends PermissionTestBase {
         assertThat(complete.headers().firstValue(HEADER)).isEmpty();
     }
 
-    // [utest->dsn~calculation-keys~4]
+    // [utest->dsn~calculation-keys~5]
     @Test
     void aModuleGetsLessThanItsUser() throws Exception {
         MODULE.started.clear();

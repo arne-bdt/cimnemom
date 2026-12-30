@@ -8,6 +8,7 @@
 !src/powsybl
 !src/sparlectra
 !src/ui
+!src/checks
 !src/map
 !src/demo
 !tests/nmm/resources/schemas/cgmes-3.0

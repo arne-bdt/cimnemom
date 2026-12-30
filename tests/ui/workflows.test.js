@@ -6,9 +6,10 @@ import * as workflows from '../../src/ui/lib/workflows.js'
 afterEach(() => vi.unstubAllGlobals())
 const example = (name) => { const text = readFileSync(new URL(`../../src/ui/examples/${name}.json`, import.meta.url), 'utf8'); return { name, definition: JSON.parse(text), text } }
 const [master, study] = [example('check-master-data'), example('prepare-study')]
+const basic = { name: 'basic-study', isSupplied: true, definition: JSON.parse(readFileSync(new URL('../../src/nmm/resources/workflows/basic-study.json', import.meta.url), 'utf8')) }
 const answer = (status, body) => vi.fn(async () => new Response(JSON.stringify(body), { status }))
 
-// [utest->dsn~ui-workflows~1]
+// [utest->dsn~ui-workflows~2]
 describe('the workflows of a dataset', () => {
   const broken = { name: 'broken', definition: 'no JSON', problems: [{ step: null, text: 'The text is not JSON.' }] }
   const all = [master, study, broken]
@@ -50,6 +51,14 @@ describe('the workflows of a dataset', () => {
     expect(workflows.settingsOf(steps[2], workflows.inputsOf(study))).toEqual([['Authority of the result', 'input "Authority of the result"'], ['Attempts', '2']])
     expect(workflows.settingsOf({ parameters: { ruleSet: 'profiles', limit: 3 }, authorities: ['http://a.example/x', 'http://b.example'], require: 'ONE' }, [])).toEqual([['Rule set', 'profiles'], ['Authorities', 'a.example/x, b.example'], ['limit', '3'], ['Necessary results', 'one scenario time']])
   })
+  // [utest->dsn~workflow-checks~1]
+  it('show the answers of a check in words', () => {
+    const steps = workflows.stepsOf(basic)
+    expect(workflows.taskText('cgmes/CHECK')).toBe('Check (cgmes)')
+    expect(steps.map((step) => workflows.afterText(step, steps))).toEqual(['', 'Copy the master data', 'Rules of the profiles (also if it fails)', 'Version of CGMES: CGMES 3.0 or CGMES 2.4.15', 'Is there a power flow result? Results are missing or old'])
+    const after = (on) => workflows.afterText({ after: [{ step: 'solution', on }] }, steps)
+    expect([after(['missing', 'failed']), after(['done']), after(['failed']), after(['done', 'missing'])]).toEqual(['Is there a power flow result? Results are missing or old, or if it fails', 'Is there a power flow result?', 'Is there a power flow result? (only if it fails)', 'Is there a power flow result?'])
+  })
   it('never break the page with an incorrect definition', () => {
     for (const definition of ['text', null, {}, [], { title: 5, steps: 'x', inputs: 3, triggers: {} }, { steps: [null, 1] }]) {
       const item = { name: 'n', definition, problems: [{}] }
@@ -63,7 +72,7 @@ describe('the workflows of a dataset', () => {
   })
 })
 
-// [utest->dsn~ui-workflows~1]
+// [utest->dsn~ui-workflows~2]
 describe('a file with a definition', () => {
   it('gives a problem if it is not JSON', () => {
     const { problems, definition } = workflows.readDefinition('{ "format": 1,')
@@ -87,7 +96,7 @@ describe('a file with a definition', () => {
   })
 })
 
-// [utest->dsn~ui-workflows~1]
+// [utest->dsn~ui-workflows~2]
 describe('the start of a workflow', () => {
   const item = { name: 'n', definition: { inputs: [{ name: 'limit', title: 'Limit', type: 'NUMBER', default: 0.001 }, { name: 'isFast', type: 'BOOLEAN' }, { name: 'grids', type: 'AUTHORITIES' }, { name: 'owner', title: 'Owner', type: 'TEXT' }, { name: 'note', type: 'TEXT' }], steps: [{ id: 'a', resultAuthority: { input: 'owner' } }] } }
   it('proposes the defaults and the only authority', () => {
@@ -128,12 +137,27 @@ describe('the start of a workflow', () => {
   })
 })
 
-// [utest->dsn~ui-study-workflow~1]
-it('a new study offers only correct workflows with this trigger', () => {
-  expect(workflows.forNewStudy({ workflows: [master, study, { ...study, problems: [{ text: 'x' }] }] })).toEqual([study])
+// [utest->dsn~ui-study-workflow~2]
+describe('the workflows for a new study', () => {
+  const access = { isApproved: true, missing: [] }
+  it('have this trigger', () => {
+    expect(workflows.forNewStudy({ workflows: [master, study, basic, { name: 'x', definition: 'no JSON', problems: [{ text: 'x' }] }] })).toEqual([study, basic])
+  })
+  it('have a usual one: the only own workflow, then the only supplied one', () => {
+    const other = { ...study, name: 'other' }
+    expect([[], [basic], [study], [basic, study], [study, other], [basic, { ...basic, name: 'b' }], [basic, study, other]].map((list) => workflows.usualForNewStudy(list)?.name ?? null))
+      .toEqual([null, 'basic-study', 'prepare-study', 'prepare-study', null, null, null])
+  })
+  it('tell why they cannot start', () => {
+    expect(workflows.reasonAgainstStudy(basic)).toBe('')
+    expect(workflows.reasonAgainstStudy({ ...basic, access })).toBe('')
+    expect(workflows.reasonAgainstStudy({ ...basic, access: { ...access, isApproved: false } })).toContain('must approve')
+    expect(workflows.reasonAgainstStudy({ ...basic, problems: [{ step: 'cgmes', text: 'No module cgmes.' }] })).toBe('The workflow cannot start. No module cgmes.')
+    expect(workflows.reasonAgainstStart({ ...basic, problems: [{ text: 'x' }] }, 'STUDY')).toBe('The workflow cannot start with the present configuration of the server.')
+  })
 })
 
-// [utest->dsn~ui-workflow-runs~2]
+// [utest->dsn~ui-workflow-runs~3]
 describe('the runs', () => {
   const run = (id, status, more) => ({ id, title: 'T', workflow: 't', status, dataset: 'd', source: 'd', branch: 'main', person: 'mona', current: [], created: '2026-01-01T00:00:00Z', steps: [], ...more })
   const session = { user: 'mona', rights: ['READ', 'EDIT'] }
@@ -155,6 +179,11 @@ describe('the runs', () => {
     expect(workflows.causeOf(run('1', 'QUEUED', { branch: 'b' }))).toBe('A different run operates on the branch b.')
     expect(workflows.causeOf(run('1', 'RUNNING', { current: ['A', 'B'] }))).toBe('A, B')
     expect(workflows.causeOf(run('1', 'DONE'))).toBe('')
+    // [utest->dsn~workflow-remarks~1]
+    const remarks = run('1', 'DONE', { reason: 'Rules: The data has errors.' })
+    expect([remarks, run('1', 'DONE'), run('1', 'FAILED', { reason: 'x' })].map((item) => workflows.statusOf(workflows.statusOfRun(item)).text)).toEqual(['successful, with remarks', 'successful', 'failed'])
+    expect(workflows.causeOf(remarks)).toBe('Rules: The data has errors.')
+    expect(workflows.statusOf(workflows.statusOfRun(remarks)).symbol).not.toBe(workflows.statusOf('DONE').symbol)
     for (const status of ['QUEUED', 'RUNNING', 'DONE', 'FAILED', 'STOPPED', 'WAITING', 'READY', 'SKIPPED']) expect(workflows.statusOf(status).symbol).not.toBe('')
     expect(new Set(Object.values(workflows.RUN_STATUS).map(([symbol]) => symbol)).size).toBe(5)
   })
@@ -186,7 +215,7 @@ describe('the runs', () => {
   })
 })
 
-// [utest->dsn~ui-workflow-runs~2]
+// [utest->dsn~ui-workflow-runs~3]
 describe('the steps of a run', () => {
   const step = (id, status, after = [], more = {}) => ({ id, title: id.toUpperCase(), task: 'service/VALIDATE', status, after, attempt: 1, failures: 0, interruptions: 0, ...more })
   const names = (steps, from) => workflows.stepsAgain({ steps }, from).map(({ id }) => id)
@@ -214,12 +243,14 @@ describe('the steps of a run', () => {
     expect(workflows.resultText({ times: 672, calculated: 671, violatedLimits: 1, highestLoading: 126.72 })).toBe('671 of 672 scenario times with a result, 1 violated limit, highest loading 126.7 %')
     expect(workflows.resultText({ limited: true })).toBe('examined only the data that the workflow can read')
     expect(workflows.resultText(undefined)).toBe('')
+    expect(workflows.resultText({ answer: 'missing', text: '1 of 2 scenario times have a result.', values: [{ name: 'N', value: '2' }] })).toBe('1 of 2 scenario times have a result.')
     expect([workflows.attemptText(step('a', 'DONE')), workflows.attemptText({ attempt: 0 }), workflows.attemptText({ attempt: 3, failures: 1, interruptions: 2 })]).toEqual(['1', '', '1 failure, 2 interruptions'])
   })
   it('have a history with the names of the definition', () => {
     const steps = [step('a', 'DONE')]
     expect([{ type: 'STEP_STARTED', step: 'a' }, { type: 'STEP_DONE', step: 'a', statusName: 'Data copied' }, { type: 'RUN_CONTINUED', step: 'a' }, { type: 'RUN_CONTINUED' }, { type: 'RUN_DONE', statusName: 'Complete' }, { type: 'STEP_NOT_COMPLETE', step: 'a' }, { type: 'NEW_TYPE' }].map((entry) => workflows.entryText(entry, steps)))
       .toEqual(['A: started', 'A: Data copied', 'Continued from the step A', 'Continued', 'Complete', 'A: some actions after the commit are missing', 'NEW_TYPE'])
+    expect(workflows.entryText({ type: 'STEP_DONE', step: 'q', statusName: 'Yes' }, [{ id: 'q', title: 'Is it so?' }])).toBe('Is it so? Yes')
     expect(workflows.endName({ status: 'DONE', history: [{ type: 'RUN_FAILED', statusName: 'Bad' }, { type: 'RUN_DONE', statusName: 'Good' }] })).toBe('Good')
     expect(workflows.endName({ status: 'RUNNING', history: [{ type: 'RUN_FAILED', statusName: 'Bad' }] })).toBe('')
   })

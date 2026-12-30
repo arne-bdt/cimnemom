@@ -1037,6 +1037,8 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
     await expect(table('Datasets')).toBeVisible()
     for (const name of [one, two]) {
       await page.getByLabel('Name of the study').fill(name)
+      // This test needs only the copy, and not the supplied workflow.
+      await page.getByLabel('After the copy').selectOption('')
       await button('Make the study').click()
       await done(name)
       await expect(page.getByRole('link', { name: `Open the study ${name}` })).toHaveAttribute('href', new RegExp(`dataset=${name}(&|$)`))

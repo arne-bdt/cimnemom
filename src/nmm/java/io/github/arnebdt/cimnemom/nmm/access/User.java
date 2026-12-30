@@ -24,7 +24,7 @@ public record User(String name, String displayName, Set<Role> roles, List<String
 
     static final User LOCAL = new User(null, null, Set.of(), List.of(), true, false, null);
     /** A workflow can never approve a change, and it cannot change a setting. */
-    // [impl->dsn~workflow-rights~2]
+    // [impl->dsn~workflow-rights~3]
     private static final Set<Right> OF_WORKFLOWS = Collections.unmodifiableSet(EnumSet.of(Right.READ, Right.EDIT));
 
     /**
@@ -32,7 +32,7 @@ public record User(String name, String displayName, Set<Role> roles, List<String
      *
      * @param starter the login name of the person who started the run, or null without a login
      */
-    // [impl->dsn~workflow-rights~2]
+    // [impl->dsn~workflow-rights~3]
     public static User ofWorkflow(String workflow, String starter, boolean isLocal) {
         return new User(starter, starter, Set.of(), List.of(), isLocal, false, workflow);
     }
@@ -49,7 +49,7 @@ public record User(String name, String displayName, Set<Role> roles, List<String
     }
 
     /** The name for reports and for the security log. The person who started a workflow is not alone responsible for its actions. */
-    // [impl->dsn~workflow-rights~2]
+    // [impl->dsn~workflow-rights~3]
     String nameWithWorkflow(String person) {
         return workflow == null || isLocal ? person : "workflow " + workflow + ", started by " + person;
     }

@@ -45,7 +45,7 @@ class SettingsTest {
     }
 
     // [utest->dsn~capability-limits~1]
-    // [utest->dsn~calculation-module-interface~9]
+    // [utest->dsn~calculation-module-interface~10]
     @Test
     void theDescriptionContainsTheLimits() {
         int processors = Runtime.getRuntime().availableProcessors();

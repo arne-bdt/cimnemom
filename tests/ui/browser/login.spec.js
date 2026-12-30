@@ -425,7 +425,7 @@ test('the settings of a user apply on each computer, and an administrator select
 })
 
 // [utest->dsn~ui-workflow-rights~1]
-// [utest->dsn~workflow-approval~1]
+// [utest->dsn~workflow-approval~2]
 test('a workflow operates only after an administrator gave it permissions and approved it', async ({ browser, baseURL, browserName }) => {
   test.skip(browserName !== 'chromium', 'One browser is sufficient.')
   test.setTimeout(120_000)
@@ -495,6 +495,16 @@ test('a workflow operates only after an administrator gave it permissions and ap
     await expect(max.locator('.facts')).toContainText(maxName)
     // The dataset is empty, thus the validation cannot be successful.
     await expect(max.locator('.facts')).toContainText('failed', { timeout: 60_000 })
+  })
+  // [utest->dsn~supplied-workflows~1]
+  // [utest->dsn~ui-study-workflow~2]
+  await test.step('a supplied workflow also needs an administrator, and it does not stop a new study', async () => {
+    await max.goto(`${list}&group=basic-study`)
+    await expect(max.getByText('This workflow has no permissions.')).toBeVisible()
+    await expect(start).toHaveCount(0)
+    await max.goto(`/?view=studies&dataset=${dataset}`)
+    await expect(max.getByLabel('After the copy')).toHaveValue('')
+    await expect(max.getByText('The workflow "Basic steps for a study" cannot start now. The workflow does not have all necessary permissions.')).toBeVisible()
   })
   await test.step('a changed definition needs a new approval', async () => {
     await admin.goto(list)

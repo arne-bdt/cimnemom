@@ -70,7 +70,7 @@ test('a permission can apply to an archive of deliveries', () => {
   expect(access.grantsOfNewArchive([{ dataset: '*' }, { dataset: 'demo' }, { dataset: 'archive:day-ahead' }])).toEqual([{ dataset: '*' }])
 })
 
-// [utest->dsn~workflow-rights~2]
+// [utest->dsn~workflow-rights~3]
 test('a workflow has permissions, but it cannot approve changes', () => {
   const form = { ...access.grantOfWorkflow('prepare-study', 'demo'), profile: 'SV', approveOwn: true }
   expect(access.grantOf(form)).toEqual({ subject: 'workflow:prepare-study', dataset: 'demo', mas: '*', profile: 'SV', operations: ['READ'], approveOwn: false })
@@ -79,7 +79,7 @@ test('a workflow has permissions, but it cannot approve changes', () => {
   expect(access.subjectText('workflow:prepare-study')).toBe('workflow prepare-study')
 })
 
-// [utest->dsn~workflow-approval~1]
+// [utest->dsn~workflow-approval~2]
 test('the history shows new and ended approvals', () => {
   const approval = (workflow, definition) => ({ dataset: 'demo', workflow, definition })
   expect(access.approvalsOf({ approvals: [approval('a', '2'), approval('b', '1')] }, { approvals: [approval('a', '1'), approval('b', '1'), approval('c', '1')] })).toEqual({ approved: ['workflow a in demo'], ended: ['workflow c in demo'] })

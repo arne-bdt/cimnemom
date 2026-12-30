@@ -54,7 +54,7 @@ public class WorkflowEngine implements SmartLifecycle {
         }
     }
 
-    // [impl->dsn~workflow-interface~3]
+    // [impl->dsn~workflow-interface~4]
     private void deleteOld() {
         try {
             runs.deleteOld(retention);

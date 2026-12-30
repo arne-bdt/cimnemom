@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /** Workflows and their runs. */
-// [impl->dsn~workflow-definitions~3]
+// [impl->dsn~workflow-definitions~4]
 @RestController
 class WorkflowController {
 
@@ -62,7 +62,7 @@ class WorkflowController {
     record Approval(String definition) {
     }
 
-    // [impl->dsn~workflow-approval~1]
+    // [impl->dsn~workflow-approval~2]
     @Needs(value = Right.GRANT, action = "permission-change")
     @PutMapping("/{dataset}/workflows/{name}/approval")
     ResponseEntity<Void> approve(@PathVariable String dataset, @PathVariable String name, @RequestBody Approval body) {
@@ -76,14 +76,14 @@ class WorkflowController {
         return ResponseEntity.accepted().location(URI.create("/runs/" + run.id())).body(run);
     }
 
-    // [impl->dsn~workflow-interface~3]
+    // [impl->dsn~workflow-interface~4]
     @Needs(Right.EDIT)
     @PostMapping("/{dataset}/runs")
     ResponseEntity<Object> start(@PathVariable String dataset, @RequestBody Workflows.Start body) {
         return accepted(workflows.start(dataset, body));
     }
 
-    // [impl->dsn~workflow-interface~3]
+    // [impl->dsn~workflow-interface~4]
     @Needs(Right.READ)
     @GetMapping("/runs")
     List<Run> runs(@RequestParam(required = false) String dataset, @RequestParam(required = false) String branch, @RequestParam(required = false) String status,
@@ -92,7 +92,7 @@ class WorkflowController {
     }
 
     /** The parameter "after" contains the last number of the history that the client knows. Then the answer waits some seconds for a newer entry. */
-    // [impl->dsn~workflow-interface~3]
+    // [impl->dsn~workflow-interface~4]
     @Needs(Right.READ)
     @GetMapping("/runs/{id}")
     Run run(@PathVariable UUID id, @RequestParam(required = false) Long after) {

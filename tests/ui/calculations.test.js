@@ -15,6 +15,12 @@ describe('the calculations', () => {
     expect(calculations.chosenModule([module, { ...module, name: 'c' }], { module: 'c' }).name).toBe('c')
     expect(calculations.chosenModule([absent], {})).toBeNull()
   })
+  // [utest->dsn~workflow-checks~1]
+  it('do not show the function of a workflow', async () => {
+    const [both, check, absent] = [{ name: 'a', functions: ['CHECK', 'POWER_FLOW'] }, { name: 'b', functions: ['CHECK'] }, { name: 'c', available: false }]
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([both, check, absent]))))
+    expect(await calculations.readModules()).toEqual([{ name: 'a', functions: ['POWER_FLOW'] }, absent])
+  })
   it('keep only the changed parameters', () => {
     const setting = { module: 'a', parameters: { a: { steps: '20', old: 'x' }, b: { y: '1' } } }
     const values = calculations.valuesOf(module, setting)

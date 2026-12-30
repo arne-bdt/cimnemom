@@ -83,7 +83,7 @@ public class Datasets {
     }
 
     /** Give an error if nobody can make a dataset with this name now. The store examines the name again when it makes the dataset. */
-    // [impl->dsn~workflow-start~1]
+    // [impl->dsn~workflow-start~2]
     public void requireFree(String name) {
         checkName(name);
         if (!Selector.isName(name)) {

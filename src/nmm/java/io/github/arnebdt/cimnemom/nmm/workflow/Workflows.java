@@ -29,8 +29,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What the user of a request can do with runs. */
-// [impl->dsn~workflow-interface~3]
-// [impl->dsn~workflow-rights~2]
+// [impl->dsn~workflow-interface~4]
+// [impl->dsn~workflow-rights~3]
 @Component
 public class Workflows {
 
@@ -99,7 +99,7 @@ public class Workflows {
         return found;
     }
 
-    // [impl->dsn~workflow-start~1]
+    // [impl->dsn~workflow-start~2]
     public Run start(String dataset, Start request) {
         if (!runs.isAvailable()) {
             // A missing dataset gives the same error as in all other functions.
@@ -136,7 +136,7 @@ public class Workflows {
      * @param selector the version of the source
      * @param message  the message for the commit, or an empty text
      */
-    // [impl->dsn~workflow-start~1]
+    // [impl->dsn~workflow-start~2]
     // [impl->dsn~study-copy~5]
     public Run startWithStudy(String source, Start request, StudyCopy.Request study, Selector selector, Commit.Info info) {
         runs.database();
@@ -168,7 +168,7 @@ public class Workflows {
      * The permission of a person to start a workflow: the right EDIT, and some permission to change data of this dataset if the workflow saves
      * results. Without the second part, a user who can only read this dataset occupies it with long calculations.
      */
-    // [impl->dsn~workflow-rights~2]
+    // [impl->dsn~workflow-rights~3]
     private void requireChange(String dataset, Stream<String> tasks) {
         if (tasks.anyMatch(Definition::savesData) && !users.canChangeSome(dataset)) {
             throw new VersionException(Code.FORBIDDEN, "This workflow saves results in the dataset " + dataset + ", but you have no permission to change its data.");
@@ -179,7 +179,7 @@ public class Workflows {
      * The end of a step can tell if there is data of an authority. Thus a person can enter only authorities whose data this person can read. The
      * answer for a hidden authority is the same as for an unknown one.
      */
-    // [impl->dsn~workflow-details~1]
+    // [impl->dsn~workflow-details~2]
     private void requireReadable(String dataset, UUID commit, Definition definition, Map<String, JsonNode> inputs) {
         var entered = definition.steps().stream().flatMap(step -> Stream.of(step.authorities(), step.resultAuthority()).filter(Definition::isInput))
                 .flatMap(parameter -> Definition.texts(parameter, inputs).stream()).distinct().toList();
@@ -215,7 +215,7 @@ public class Workflows {
             return Objects.equals(name, users.current().name());
         }
 
-        // [impl->dsn~workflow-details~1]
+        // [impl->dsn~workflow-details~2]
         private Run show(Run run) {
             boolean canReadAll = complete.computeIfAbsent(run.source(), users::canReadAll);
             var limits = access.computeIfAbsent(run.source(), users::forReading);
@@ -307,7 +307,7 @@ public class Workflows {
      * Test if a run of the user made this dataset, and nobody saved data in it. If the copy ends before its commit, the empty dataset does not
      * know who made it. Only the store knows if a different person deleted this dataset, and then made a new one with the same name.
      */
-    // [impl->dsn~workflow-interface~3]
+    // [impl->dsn~workflow-interface~4]
     public boolean madeEmpty(String dataset) {
         if (!runs.isAvailable() || runs.copies(dataset, users.current().name()).stream().noneMatch(operation -> store.isMadeBy(dataset, operation))) {
             return false;

@@ -14,7 +14,7 @@ CI measures which lines and branches the tests execute. The command in [AGENTS.m
 | Part | Tool | CI workflow |
 |---|---|---|
 | Java modules | JaCoCo, in the Maven profile `coverage`. One report contains the tests of all modules. | `book` |
-| JavaScript of the book and of the web interface | Vitest with V8 | `book` |
+| JavaScript of the book, of the web interface and of the module `solution` | Vitest with V8 | `book` |
 | Programs in Python | coverage.py from `tools/requirements.txt` | `docs` |
 | Sparlectra module | Julia. It measures lines only. | `containers`, job `sparlectra` |
 

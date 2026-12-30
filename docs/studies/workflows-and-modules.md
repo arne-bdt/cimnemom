@@ -518,6 +518,7 @@ Each step is a release. The size is a rough estimate: S, M or L. Each step first
 |---|---|---|---|---|
 | QG | Quality gates with own severities, their right, and their results on the page of a scenario | See for which purpose the data is ready | M | – |
 | WF1 | Engine with runs in PostgreSQL. Inputs, rights, and the definition as a JSON file. Triggers: manual, and new scenario. Tasks: copy, validation, and the present modules. List of runs with cancel and continue. Master data: validation, started by a person | Get a new scenario with a complete validation and power flow, without more work. Examine a project with several rule sets in one action | L | QG |
+| Basic workflow | A supplied workflow for each study, steps that depend on the answer of a small module, and a [tutorial](../module-tutorial.md). [Complete](../design/supplied-workflows.md) | See the basic functions without a preparation, and exchange a step | S | WF1 |
 | WF2 | Diagram of a definition and of a run. Subscription for the events of all runs | See the progress, and let other systems react | M | WF1 |
 | WF3 | Tasks: hours, import of series, SPARQL update | Get a scenario of 24 hours with schedules | S | WF1, TS6 and TS10 of the [time series](time-series.md#steps) |
 | WF4 | Version 2 of the module interface, accounts, page for modules, limits for each role and module, tutorial, test kit | Connect an own system, for example for outages. Complete the first example, except for TP | L | WF1 |

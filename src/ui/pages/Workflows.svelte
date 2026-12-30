@@ -31,6 +31,8 @@
   let waiting = $state.raw([])
   /** The names of the workflows whose present definition has an approval */
   let approved = $state.raw([])
+  /** The names of the workflows that are a part of the installation */
+  let supplied = $state.raw([])
   let deleting = $state.raw(null)
   let isDeleting = $state(false)
   /** The list for the other type of data is open. After the user added such a workflow, it opens. */
@@ -58,6 +60,7 @@
     results = read.filter(({ problems }) => problems.length)
     waiting = correct.filter(isPresent)
     approved = present.filter((item) => item.access?.isApproved).map(({ name }) => name)
+    supplied = present.filter(({ isSupplied }) => isSupplied).map(({ name }) => name)
     const next = correct.filter((item) => !isPresent(item))
     if (next.some(({ definition }) => definition.appliesTo !== type)) hasOthers = true
     if (next.length) await add(next)
@@ -102,8 +105,8 @@
 {#snippet list(label, items, type)}
   <Table {label} columns={['Workflow', 'Steps', 'Start', 'Short name']}>
     {#each items as item (item.name)}
-      <tr><th scope="row"><a href={link({ group: item.name })}>{workflows.titleOf(item)}</a></th>
-        <td class="text wide">{#if item.problems?.length}<span class="missing">{counted(item.problems.length, 'error')} in the definition</span>{:else}{workflows.stepsOf(item).map(({ title }) => title).join(', ')}{/if}</td>
+      <tr><th scope="row"><a href={link({ group: item.name })}>{workflows.titleOf(item)}</a>{#if item.isSupplied} <span class="mark quiet">Supplied</span>{/if}</th>
+        <td class="text wide">{#if item.problems?.length}<span class="missing">{item.isSupplied ? 'It cannot start with the present configuration' : `${counted(item.problems.length, 'error')} in the definition`}</span>{:else}{workflows.stepsOf(item).map(({ title }) => title).join(', ')}{/if}</td>
         <td class="text">{item.problems?.length ? '' : type === item.definition.appliesTo ? workflows.startText(item) : 'not in this dataset'}</td><td><code>{item.name}</code></td></tr>
     {/each}
   </Table>
@@ -150,9 +153,11 @@
         <p role="status">This dataset has no workflow with the name {selection.group}.</p>
       {:else}
         {const reason = $derived(workflows.reasonAgainstStart(item, type))}
+        {const heading = $derived(item.isSupplied ? 'Why the workflow cannot start' : 'Errors in the definition')}
+        {#if item.isSupplied}<p>This workflow is a part of the installation, and each dataset shows it.{may('CONFIGURE') ? ' To change it, save it as a file, and add the changed file to the dataset. The own definition then has priority.' : ''}</p>{/if}
         {#if item.problems?.length}
-          <h2>Errors in the definition</h2>
-          {@render problemTable('Errors in the definition', [item])}
+          <h2>{heading}</h2>
+          {@render problemTable(heading, [item])}
         {:else}
           {const steps = $derived(workflows.stepsOf(item))}
           <h2>Steps</h2>
@@ -183,7 +188,7 @@
         {/if}
         <div class="row">
           <Button size="small" kind="tertiary" on:click={() => keep(item)}>Save as a file</Button>
-          {#if may('CONFIGURE')}<Button size="small" kind="danger-tertiary" disabled={Boolean(task.text)} on:click={() => { deleting = item; isDeleting = true }}>Delete the workflow …</Button>{/if}
+          {#if may('CONFIGURE') && !item.isSupplied}<Button size="small" kind="danger-tertiary" disabled={Boolean(task.text)} on:click={() => { deleting = item; isDeleting = true }}>Delete the workflow …</Button>{/if}
         </div>
       {/if}
     {:else}
@@ -222,7 +227,8 @@
 
 <Modal size="sm" open={waiting.length > 0} modalHeading={waiting.length === 1 ? 'Replace this workflow?' : 'Replace these workflows?'} primaryButtonText="Replace" secondaryButtonText="Keep the present version"
   on:click:button--secondary={() => { waiting = [] }} on:close={() => { waiting = [] }} on:submit={() => { const chosen = waiting; waiting = []; if (chosen.length) add(chosen) }}>
-  <p>The dataset already contains {waiting.map(({ name }) => name).join(', ')}. Runs that exist keep their own copy of the definition. The history keeps the old version.</p>
+  {#if waiting.some(({ name }) => !supplied.includes(name))}<p>The dataset already contains {waiting.map(({ name }) => name).filter((name) => !supplied.includes(name)).join(', ')}. Runs that exist keep their own copy of the definition. The history keeps the old version.</p>{/if}
+  {#if waiting.some(({ name }) => supplied.includes(name))}<p>{waiting.map(({ name }) => name).filter((name) => supplied.includes(name)).join(', ')} is a supplied workflow. The dataset then uses its own definition. If you delete this one, the supplied workflow shows again.</p>{/if}
   {#if waiting.some(({ name }) => approved.includes(name))}<p>The new version cannot run before an administrator approves it. After this approval, open runs of the old version stop.</p>{/if}
 </Modal>
 <Modal danger size="sm" bind:open={isDeleting} modalHeading="Delete this workflow?" primaryButtonText="Delete the workflow" secondaryButtonText="Keep it"

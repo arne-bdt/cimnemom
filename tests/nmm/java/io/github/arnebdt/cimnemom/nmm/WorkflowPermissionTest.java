@@ -40,7 +40,9 @@ class WorkflowPermissionTest extends PermissionTestBase {
         set("nmm.database.url", POSTGRES::getJdbcUrl);
         set("nmm.database.user", POSTGRES::getUsername);
         set("nmm.database.password", POSTGRES::getPassword);
-        set("nmm.modules.test", MODULE::address);
+        for (var name : List.of("test", "cgmes", "solution", "powsybl")) {
+            set("nmm.modules." + name, MODULE::address);
+        }
     }
 
     @BeforeEach
@@ -106,8 +108,8 @@ class WorkflowPermissionTest extends PermissionTestBase {
         }
     }
 
-    // [utest->dsn~workflow-rights~2]
-    // [utest->dsn~workflow-details~1]
+    // [utest->dsn~workflow-rights~3]
+    // [utest->dsn~workflow-details~2]
     // [utest->dsn~workflow-step-sequence~2]
     @Test
     void aRunHasThePermissionsOfItsWorkflow() throws Exception {
@@ -142,8 +144,84 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertThat(json(as(BOSS, "GET", "/calculations", null)).get(0).get("status").asString()).isEqualTo("DONE");
     }
 
+    private HttpResponse<String> supplied(String user, String name) throws Exception {
+        return as(user, "POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\",\"workflow\":\"basic-study\",\"inputs\":{\"authority\":\""
+                + NORTH + "\"}}", "Content-Type", JSON);
+    }
+
+    private static JsonNode step(JsonNode run, int number) {
+        return run.get("steps").get(number);
+    }
+
+    /** The files of the installation give no right. An administrator decides for each dataset. */
+    // [utest->dsn~supplied-workflows~1]
+    // [utest->dsn~workflow-approval~2]
+    // [utest->dsn~workflow-rights~3]
+    // [utest->dsn~workflow-details~2]
+    // [utest->dsn~workflow-remarks~1]
+    @Test
+    void aSuppliedWorkflowNeedsPermissionsAndAnApproval() throws Exception {
+        assertThat(access(ANNA, dataset, "basic-study").get("missing").toString()).contains("has no permissions in this dataset");
+        var denied = supplied(BOSS, "s-" + UUID.randomUUID());
+        assertDenied(denied);
+        assertThat(denied.body()).contains("The workflow basic-study cannot start.");
+        grant(MANAGER, OTHERS, WORKFLOWS, workflow("basic-study", "*", ALL));
+        denied = supplied(BOSS, "s-" + UUID.randomUUID());
+        assertDenied(denied);
+        assertThat(denied.body()).contains("No administrator approved this version");
+        approve("basic-study");
+
+        MODULE.check = request -> request.get("scenarioTimes").isEmpty() ? "400 {}" : MODULE.checked.size() % 2 == 1 ? "200 {\"answer\":\"cgmes-3.0\",\"text\":\"private text\",\"values\":[{\"name\":\"N\",\"value\":\"77.125\"}]}"
+                : "200 {\"answer\":\"missing\",\"text\":\"private text\"}";
+        var name = "s-" + UUID.randomUUID();
+        var id = json(supplied(ANNA, name)).get("id").asString();
+        var run = wait(ANNA, id, "DONE|FAILED");
+        assertThat(run.get("status").asString()).as(run.toPrettyString()).isEqualTo("DONE");
+        // Anna cannot read the load. She sees the answers and the remarks, because they come from the definition.
+        assertThat(run.get("reason").asString()).isEqualTo("Rules of the profiles: The data has errors, or no rules were applicable.");
+        assertThat(step(run, 2).get("statusName").asString()).isEqualTo("CGMES 3.0");
+        assertThat(step(run, 3).get("statusName").asString()).isEqualTo("Results are missing or old");
+        assertThat(run.toString()).doesNotContain("private text", "77.125", "cgmes-3.0", "highestLoading");
+        assertThat(json(as(BOSS, "GET", "/runs/" + id, null)).toString()).contains("private text", "77.125", "highestLoading");
+        // The approval of the master data applies to its studies.
+        assertThat(access(ADMIN, name, "basic-study").get("isApproved").asBoolean()).isTrue();
+
+        // An own definition with the same name is a different version.
+        var definition = json(as(ADMIN, "GET", "/" + dataset + "/workflows", null)).get("workflows").valueStream().filter(item -> item.path("isSupplied").asBoolean()).findFirst().orElseThrow().get("definition").toString();
+        json(save("basic-study", definition));
+        assertThat(access(ADMIN, dataset, "basic-study").get("isApproved").asBoolean()).isFalse();
+        assertDenied(supplied(BOSS, "s-" + UUID.randomUUID()));
+    }
+
+    /** The check reads with the permissions of the workflow, and it stops together with them. */
+    // [utest->dsn~workflow-checks~1]
+    // [utest->dsn~workflow-rights~3]
+    @Test
+    void aRemovedPermissionStopsTheChecks() throws Exception {
+        grant(MANAGER, OTHERS, WORKFLOWS, workflow("basic-study", "*", ALL));
+        approve("basic-study");
+        var isAsked = new CountDownLatch(1);
+        var mayAnswer = new CountDownLatch(1);
+        MODULE.check = request -> {
+            isAsked.countDown();
+            try {
+                mayAnswer.await(60, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return "200 {\"answer\":\"cgmes-3.0\"}";
+        };
+        var id = json(supplied(BOSS, "s-" + UUID.randomUUID())).get("id").asString();
+        assertThat(isAsked.await(60, TimeUnit.SECONDS)).isTrue();
+        grant(MANAGER, OTHERS, WORKFLOWS);
+        mayAnswer.countDown();
+        var run = wait(BOSS, id, "DONE|FAILED");
+        assertThat(run.get("status").asString()).as(run.toPrettyString()).isEqualTo("FAILED");
+        assertThat(step(run, 4).get("status").asString()).isNotEqualTo("DONE");
+    }
+
     /** The permissions of the person who starts the workflow do not help it. */
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void aNewWorkflowHasNoPermissions() throws Exception {
         grant(MANAGER, OTHERS);
@@ -175,7 +253,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertThat(wait(ANNA, json(request(ANNA)).get("id").asString(), "DONE|FAILED").get("status").asString()).isEqualTo("DONE");
     }
 
-    // [utest->dsn~workflow-approval~1]
+    // [utest->dsn~workflow-approval~2]
     @Test
     void aChangedDefinitionNeedsANewApproval() throws Exception {
         var old = access(ADMIN, dataset, "w").get("definition").asString();
@@ -200,7 +278,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The name is equal, but this is a different workflow. */
-    // [utest->dsn~workflow-approval~1]
+    // [utest->dsn~workflow-approval~2]
     @Test
     void aWorkflowWithAnOldNameGetsNoOldPermissions() throws Exception {
         json(as(ADMIN, "DELETE", "/" + dataset + "/workflows/w", null));
@@ -228,7 +306,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** "Undo" brings the old text back. An administrator possibly deleted or changed it because it was not safe. */
-    // [utest->dsn~workflow-approval~1]
+    // [utest->dsn~workflow-approval~2]
     @Test
     void undoBringsNoApprovalBack() throws Exception {
         for (var isDeleted : List.of(true, false)) {
@@ -242,7 +320,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** Each reader of the study can read the messages of its commits. */
-    // [utest->dsn~workflow-details~1]
+    // [utest->dsn~workflow-details~2]
     // [utest->dsn~calculations~10]
     @Test
     void theCommitsDoNotContainTheInputs() throws Exception {
@@ -259,7 +337,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** A person must not be responsible in the log for an action that only the workflow did. */
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void theLogNamesTheWorkflow() throws Exception {
         var latch = new CountDownLatch(1);
@@ -283,7 +361,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** A study has a copy of the definition. Nobody must approve each copy. */
-    // [utest->dsn~workflow-approval~1]
+    // [utest->dsn~workflow-approval~2]
     @Test
     void theApprovalAppliesToTheCopyInAStudy() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -297,7 +375,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The workflow loses a permission during a step. */
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void aChangedPermissionAppliesToTheNextAction() throws Exception {
         MODULE.behavior = request -> Behavior.ENDLESS;
@@ -333,7 +411,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The service was updated during this run. The run ends with a clear message for all its users. */
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void aRunFromBeforeTheUpdateStops() throws Exception {
         MODULE.behavior = request -> Behavior.ENDLESS;
@@ -350,7 +428,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertDenied(as(ANNA, "POST", "/runs/" + id + "/continue", null));
     }
 
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void theAnswerHidesData() throws Exception {
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
@@ -377,7 +455,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** Without a login, all people have all rights. A run from this time must not keep them. */
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void aRunWithoutALoginStops() throws Exception {
         MODULE.behavior = request -> Behavior.ENDLESS;
@@ -394,7 +472,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The text of a module can name equipment and authorities. A text of the engine names no data. */
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void onlyReadersOfAllDataReadTheTextOfAModule() throws Exception {
         MODULE.behavior = request -> Behavior.FAILED;
@@ -419,7 +497,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** A different person continues the run. This changes neither the permissions nor the author. */
-    // [utest->dsn~workflow-details~1]
+    // [utest->dsn~workflow-details~2]
     // [utest->dsn~workflow-cancel~2]
     @Test
     void theRunBelongsToThePersonOfTheStart() throws Exception {
@@ -462,7 +540,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The role permits changes, but no entry for the data does. */
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void aReaderStartsNoCalculation() throws Exception {
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
@@ -483,9 +561,9 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The validation runs in the background, and the background can read all data. */
-    // [utest->dsn~workflow-rights~2]
-    // [utest->dsn~workflow-details~1]
-    // [utest->dsn~workflow-tasks~2]
+    // [utest->dsn~workflow-rights~3]
+    // [utest->dsn~workflow-details~2]
+    // [utest->dsn~workflow-tasks~3]
     @Test
     void aValidationExaminesTheDataOfTheWorkflow() throws Exception {
         token = BOSS;
@@ -542,7 +620,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** If the copy ends before its commit, the empty dataset does not know its creator. */
-    // [utest->dsn~workflow-interface~3]
+    // [utest->dsn~workflow-interface~4]
     @Test
     void thePersonDeletesTheEmptyDataset() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -553,7 +631,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The run of anna made no dataset. Later, somebody else makes a dataset with this name. */
-    // [utest->dsn~workflow-interface~3]
+    // [utest->dsn~workflow-interface~4]
     @Test
     void theNameOfADatasetGivesNoRight() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -563,7 +641,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** Somebody else saves data in the empty dataset. */
-    // [utest->dsn~workflow-interface~3]
+    // [utest->dsn~workflow-interface~4]
     @Test
     void aDatasetWithDataIsNotEmpty() throws Exception {
         var name = "s-" + UUID.randomUUID();

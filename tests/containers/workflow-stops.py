@@ -8,6 +8,7 @@ Start the system without a login, and only for this test. The test prints its st
 exact times. For a long test, use for example --seconds 3600 --pause 25.
 """
 # [utest->dsn~workflow-stops~1]
+# [utest->dsn~workflow-checks~1]
 
 import argparse
 import collections
@@ -24,7 +25,7 @@ import uuid
 from modules import OPENER, URL, add_times, call, make_dataset, svedala
 
 AUTHORITY = "http://svedala.sd/CGMES"
-SERVICES = ["nmm", "store", "database", "powsybl"]
+SERVICES = ["nmm", "store", "database", "powsybl", "cgmes", "solution"]
 # The first and the last scenario time of a study
 PERIODS = [(0, 1), (0, 3), (2, 7)]
 SHAPES = """@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix cim: <http://iec.ch/TC57/CIM100#> . @prefix : <http://example.org/> .
@@ -35,8 +36,10 @@ WORKFLOW = {
     "steps": [
         {"id": "copy", "title": "Copy", "task": "service/COPY"},
         {"id": "rules", "title": "Rules", "after": [{"step": "copy"}], **RULES},
-        {"id": "flow", "title": "Power flow", "task": "powsybl/POWER_FLOW", "after": [{"step": "rules"}], "resultAuthority": AUTHORITY},
-        {"id": "results", "title": "Rules of the results", "after": [{"step": "flow"}], **RULES}]}
+        {"id": "version", "title": "Version", "task": "cgmes/CHECK", "after": [{"step": "rules"}], "answers": [{"name": "cgmes-3.0", "title": "3.0"}, {"name": "other", "title": "Other"}]},
+        {"id": "flow", "title": "Power flow", "task": "powsybl/POWER_FLOW", "after": [{"step": "version", "on": ["cgmes-3.0"]}], "resultAuthority": AUTHORITY},
+        {"id": "solution", "title": "Solution", "task": "solution/CHECK", "after": [{"step": "flow"}], "answers": [{"name": "complete", "title": "Complete"}, {"name": "missing", "title": "Missing"}]},
+        {"id": "results", "title": "Rules of the results", "after": [{"step": "solution", "on": ["complete"]}], **RULES}]}
 
 
 def docker(*arguments, is_checked=True):
@@ -288,6 +291,9 @@ def examine(run, answer, before, expected):
             problems.append(f"{name}: the step {step['id']} has the commits {found}: {json.dumps(step)}")
         if answer["status"] == "DONE" and ("commit" in step) != (step["id"] in ("copy", "flow")):
             problems.append(f"{name}: the step {step['id']} has an unexpected result: {json.dumps(step)}")
+        # A wrong answer of a check skips the steps after it.
+        if answer["status"] == "DONE" and step["status"] != "DONE":
+            problems.append(f"{name}: the step {step['id']} is not complete: {json.dumps(step)}")
     if commits and "temporary-" in json.dumps(get(f"/{run.dataset}/version/refs")):
         problems.append(f"{name}: a temporary branch stays.")
     if answer["status"] == "DONE":

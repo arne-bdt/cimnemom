@@ -7,6 +7,8 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.ServiceClient;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -16,11 +18,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,7 +38,9 @@ public class ModuleClient {
 
     /** What a module can calculate. */
     public enum Function {
-        POWER_FLOW("Power flow"), OUTAGES("Outages (N-1)"), CAPACITY("Capacity for connections");
+        POWER_FLOW("Power flow"), OUTAGES("Outages (N-1)"), CAPACITY("Capacity for connections"),
+        /** Only a workflow uses it. It is one question, and not a calculation. */
+        CHECK("Check");
 
         private final String title;
 
@@ -206,12 +213,60 @@ public class ModuleClient {
     record State(UUID id, Status status, String message, Result result) {
     }
 
+    /**
+     * A question of a workflow about the data of one commit.
+     *
+     * @param authorities   the authorities of the data, or an empty list for all
+     * @param scenarioTimes the times of the study. The list can be empty.
+     * @param key           permits only to read this commit
+     */
+    // [impl->dsn~workflow-checks~1]
+    public record CheckRequest(String dataset, String commit, List<String> authorities, List<Instant> scenarioTimes, Map<String, String> parameters, String key) {
+    }
+
+    /**
+     * The answer of a module to a question.
+     *
+     * @param answer the name of one of the answers in the definition of the workflow
+     * @param text   more information for persons, or null
+     * @param values numbers for persons, or null
+     */
+    public record Answer(String answer, String text, List<Value> values) {
+    }
+
+    /**
+     * How a question ended.
+     *
+     * @param status the status of the answer, or 0 if there is no answer
+     * @param answer null without a success
+     * @param detail the text of the module about its problem, or null
+     */
+    public record Reply(Kind kind, int status, Answer answer, String detail) {
+
+        public enum Kind {
+            ANSWER,
+            /** The status is 400 to 499. */
+            REJECTED,
+            /** The status is 500 or higher, or nobody can read the answer. */
+            ERROR,
+            TOO_LATE,
+            /** There is no connection, or it ended before the answer. */
+            SILENCE
+        }
+
+        private static Reply without(Kind kind) {
+            return new Reply(kind, 0, null, null);
+        }
+    }
+
     private final Map<String, URI> addresses;
     private final Duration statusTimeout;
     /** A module that is very slow must not stop the page with the other modules. */
     private final RestClient quick;
     /** An answer about the status can wait for some seconds. */
     private final RestClient patient;
+    /** A check has one request, and its answer needs the time of its queries. */
+    private final RestClient checker;
 
     ModuleClient(NmmSettings settings, RestClient.Builder builder) {
         addresses = settings.modules();
@@ -219,6 +274,7 @@ public class ModuleClient {
         var http = new ServiceClient(HttpClient.newBuilder().connectTimeout(settings.calculations().connectTimeout()).proxy(HttpClient.Builder.NO_PROXY));
         quick = client(builder, http, settings.calculations().startTimeout());
         patient = client(builder, http, settings.calculations().statusTimeout());
+        checker = client(builder, http, settings.calculations().checkTimeout());
     }
 
     private static RestClient client(RestClient.Builder builder, HttpClient http, Duration timeout) {
@@ -264,17 +320,46 @@ public class ModuleClient {
         try {
             quick.put().uri(address(name, "/calculations/" + id)).body(request).retrieve().toBodilessEntity();
         } catch (HttpClientErrorException e) {
-            throw new VersionException(Code.INVALID, detail(e));
+            throw new VersionException(Code.INVALID, detail(e, "The module rejected the calculation."));
         } catch (RestClientException e) {
             throw new VersionException(Code.NOT_LOADED, "The module " + name + " does not answer.");
         }
     }
 
-    private static String detail(HttpClientErrorException error) {
+    /** @param other the text for an answer without the member detail */
+    private static String detail(RestClientResponseException error, String other) {
         try {
-            return JsonMapper.shared().readTree(error.getResponseBodyAsByteArray()).path("detail").asString("The module rejected the calculation.");
+            return JsonMapper.shared().readTree(error.getResponseBodyAsByteArray()).path("detail").asString(other);
         } catch (JacksonException e) {
-            return "The module rejected the calculation.";
+            return other;
+        }
+    }
+
+    /** Ask a module one question, and wait for its answer. */
+    // [impl->dsn~workflow-checks~1]
+    public Reply check(String name, CheckRequest request) {
+        var address = address(name, "/checks");
+        // Bytes have a known length. A small server, for example that of Python, cannot read a body in parts.
+        var body = JsonMapper.shared().writeValueAsBytes(request);
+        try {
+            var answer = checker.post().uri(address).contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(Answer.class);
+            return answer != null && answer.answer() != null ? new Reply(Reply.Kind.ANSWER, 200, answer, null)
+                    : new Reply(Reply.Kind.ERROR, 200, null, "The module " + name + " sent a reply without the member answer.");
+        } catch (RestClientResponseException e) {
+            boolean isRejected = e.getStatusCode().is4xxClientError();
+            return new Reply(isRejected ? Reply.Kind.REJECTED : Reply.Kind.ERROR, e.getStatusCode().value(), null,
+                    detail(e, "The module " + name + " answered with the status " + e.getStatusCode().value() + "."));
+        } catch (RestClientException e) {
+            LOG.warn("The module {} gave no answer: {}", name, e.getMessage());
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                if (cause instanceof HttpTimeoutException && !(cause instanceof HttpConnectTimeoutException)) {
+                    return Reply.without(Reply.Kind.TOO_LATE);
+                }
+                if (cause instanceof HttpMessageConversionException) {
+                    return new Reply(Reply.Kind.ERROR, 200, null, "The module " + name + " sent a reply that is not correct.");
+                }
+            }
+            return Reply.without(Reply.Kind.SILENCE);
         }
     }
 

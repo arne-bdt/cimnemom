@@ -48,7 +48,7 @@ class ServerSettings(unittest.TestCase):
     def test_page_contains_each_variable_of_the_containers(self):
         page = (ROOT / "docs/server-settings.md").read_text(encoding="utf-8")
         files = [*ROOT.glob("compose*.yaml"), ROOT / "src/demo/compose.yaml", ROOT / "Dockerfile"]
-        names = {name for file in files for name in re.findall(r"\$\{((?:STORE|NMM|POWSYBL|SPARLECTRA|SERVICE|DATABASE|LOGIN|PROXY|DEMO)_\w+|START_PERIOD)", file.read_text(encoding="utf-8"))}
+        names = {name for file in files for name in re.findall(r"\$\{((?:STORE|NMM|POWSYBL|SPARLECTRA|CHECKS|SERVICE|DATABASE|LOGIN|PROXY|DEMO)_\w+|START_PERIOD)", file.read_text(encoding="utf-8"))}
         self.assertGreater(len(names), 20)
         self.assertEqual(set(), {name for name in names if f"`{name}`" not in page})
 

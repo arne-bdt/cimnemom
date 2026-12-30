@@ -103,6 +103,40 @@ EXPOSE 8082
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/actuator/health/readiness"]
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
 
+# The two modules for the checks of a workflow. Each has only a language and one file.
+# [impl->dsn~example-modules~1]
+FROM alpine:3.22 AS check
+RUN apk upgrade --no-cache
+WORKDIR /app
+USER 10001:10001
+ENV HOST=0.0.0.0
+
+FROM check AS cgmes
+LABEL org.opencontainers.image.title="cimnemom-cgmes" \
+      org.opencontainers.image.description="Tells cimnemom which version of CGMES a study contains" \
+      org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
+      org.opencontainers.image.licenses="Apache-2.0"
+USER root
+RUN apk add --no-cache python3
+USER 10001:10001
+COPY src/checks/cgmes.py ./
+EXPOSE 8084
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8084/description"]
+ENTRYPOINT ["python3", "-B", "cgmes.py"]
+
+FROM check AS solution
+LABEL org.opencontainers.image.title="cimnemom-solution" \
+      org.opencontainers.image.description="Tells cimnemom if each time of a study has a result of a power flow" \
+      org.opencontainers.image.source="https://github.com/arne-bdt/cimnemom" \
+      org.opencontainers.image.licenses="Apache-2.0"
+USER root
+RUN apk add --no-cache nodejs
+USER 10001:10001
+COPY src/checks/solution.mjs ./
+EXPOSE 8085
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8085/description"]
+ENTRYPOINT ["node", "solution.mjs"]
+
 # Julia for each type of processor. The checksums come from https://julialang-s3.julialang.org/bin/checksums/julia-1.12.7.sha256.
 FROM scratch AS julia-amd64
 ADD --checksum=sha256:4e7e9e776634d24835250de67cde39b0d4af15bc432eb20697e6be6c28ea69e8 https://julialang-s3.julialang.org/bin/linux/x64/1.12/julia-1.12.7-linux-x86_64.tar.gz /julia.tar.gz

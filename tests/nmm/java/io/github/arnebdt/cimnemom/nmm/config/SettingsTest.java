@@ -117,7 +117,7 @@ class SettingsTest {
                 Map.entry("projects.check-threads", "0"), Map.entry("projects.rule-threads", "0"), Map.entry("projects.max-findings", "0"), Map.entry("projects.future-grids", "0"),
                 Map.entry("projects.max-differences", "0"), Map.entry("projects.max-needs", "0"),
                 Map.entry("calculations.max-times", "0"), Map.entry("calculations.kept", "0"), Map.entry("calculations.status-wait", "2h"), Map.entry("calculations.status-timeout", "0s"),
-                Map.entry("calculations.start-timeout", "0s"), Map.entry("calculations.connect-timeout", "0s"), Map.entry("calculations.user-wait", "0s"),
+                Map.entry("calculations.start-timeout", "0s"), Map.entry("calculations.connect-timeout", "0s"), Map.entry("calculations.check-timeout", "2d"), Map.entry("calculations.user-wait", "0s"),
                 Map.entry("calculations.workflow-wait", "2d"), Map.entry("calculations.parallel-stops", "0"), Map.entry("calculations.stop-time", "0s"),
                 Map.entry("events.max-clients", "0"), Map.entry("events.heartbeat", "0s"), Map.entry("events.longest", "31d"),
                 Map.entry("engine.interval", "0s"), Map.entry("engine.steps-for-person", "0"), Map.entry("engine.cleaners", "0"), Map.entry("engine.batch", "0"),
@@ -135,8 +135,8 @@ class SettingsTest {
         wrong.forEach((name, value) -> assertThatThrownBy(() -> TestSettings.with(Map.of("nmm." + name, value))).rootCause()
                 .hasMessageStartingWith("The setting nmm." + name + " has the value ").hasMessageContaining("It must be from "));
         long limits = java.util.stream.Stream.of(CacheLimits.class, ComparisonLimits.class, ProjectLimits.class, CalculationLimits.class, EventLimits.class, EngineLimits.class, ArchiveLimits.class)
-                .mapToLong(type -> type.getRecordComponents().length).sum() - 2;
-        // Nobody can add a limit without a range. The two lists with the profiles of the archives are not limits.
+                .mapToLong(type -> type.getRecordComponents().length).sum() - 3;
+        // Nobody can add a limit without a range. The two lists with the profiles of the archives and the folder of the supplied workflows are not limits.
         assertThat(wrong).hasSize((int) limits);
     }
 

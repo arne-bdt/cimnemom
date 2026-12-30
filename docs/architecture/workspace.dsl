@@ -37,6 +37,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
             }
             powsybl = container "PowSyBl module" "Calculates power flows, outages and the free capacity. Other modules with the same interface can operate at the same time." "Java, Spring Boot, PowSyBl"
             sparlectra = container "Sparlectra module" "Calculates power flows and outages with a second library. It is optional." "Julia, Sparlectra"
+            checks = container "Modules for checks" "Two small modules that answer a question of a workflow. One finds the version of CGMES, the other one the results of a power flow." "Python, Node.js"
             mapupdate = container "Map update" "Gets the background of the map. It operates only when the operator starts it." "Shell, pmtiles"
             converter = container "Converter" "Converts files between CGMES 2.4.15 and 3.0. It operates without the services." "Java"
             login = container "Login service" "Identifies users and programs, and gives them roles. It is optional." "Keycloak"
@@ -71,6 +72,8 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         calculation -> storeclient "Uses"
         calculation -> powsybl "Starts calculations and reads their status" "HTTP, JSON"
         powsybl -> nweb "Reads the grid and sends the result" "SPARQL protocol, Jelly"
+        calculation -> checks "Asks a question of a workflow" "HTTP, JSON"
+        checks -> nweb "Read the data of the question" "SPARQL protocol"
         calculation -> sparlectra "Starts calculations and reads their status" "HTTP, JSON"
         sparlectra -> nweb "Reads the grid and sends the result" "SPARQL protocol, Jelly"
         nweb -> storeclient "Uses"

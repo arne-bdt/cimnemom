@@ -51,6 +51,7 @@ public class Runs {
 
     private static final Logger LOG = LoggerFactory.getLogger(Runs.class);
     static final String QUEUED = "QUEUED";
+    static final String WITHOUT_DATABASE = "Workflows need a PostgreSQL database. This service keeps its data only in memory.";
     private static final String UNREADABLE = "This version of the service cannot read the definition of the run. Start a new run.";
     /** The pause after which "Continue" looks again for the lock of its run. */
     private static final Duration LOCK_PAUSE = Duration.ofMillis(50);
@@ -121,7 +122,7 @@ public class Runs {
 
     Database database() {
         if (database == null) {
-            throw new VersionException(Code.BUSY, "Workflows need a PostgreSQL database. This service keeps its data only in memory.");
+            throw new VersionException(Code.BUSY, WITHOUT_DATABASE);
         }
         return database;
     }
@@ -168,7 +169,7 @@ public class Runs {
     }
 
     /** @param maximum the number of open runs of one person */
-    // [impl->dsn~workflow-start~1]
+    // [impl->dsn~workflow-start~2]
     UUID start(Start start, int maximum) {
         return write((connection, after) -> {
             lockPerson(connection, start.person());
@@ -196,7 +197,7 @@ public class Runs {
     }
 
     /** The caller has the lock of the person. */
-    // [impl->dsn~workflow-interface~3]
+    // [impl->dsn~workflow-interface~4]
     private static void checkMaximum(Connection connection, Person person, int maximum) throws SQLException {
         long open = query(connection, "SELECT count(*) FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING') AND person ->> 'name' IS NOT DISTINCT FROM ?",
                 row -> row.getLong(1), person.name()).getFirst();
@@ -676,14 +677,14 @@ public class Runs {
     }
 
     /** Test if an open run makes this dataset. */
-    // [impl->dsn~workflow-start~1]
+    // [impl->dsn~workflow-start~2]
     boolean isPlanned(String dataset) {
         return database().read(connection -> query(connection, "SELECT EXISTS (SELECT FROM workflow_run WHERE study IS NOT NULL AND status IN ('QUEUED', 'RUNNING') AND lower(dataset) = lower(?))",
                 row -> row.getBoolean(1), dataset)).getFirst();
     }
 
     /** The operations of the runs of this person that possibly made the dataset. Only the store knows if one of them made the present one. */
-    // [impl->dsn~workflow-interface~3]
+    // [impl->dsn~workflow-interface~4]
     List<String> copies(String dataset, String person) {
         return database().read(connection -> query(connection, "SELECT r.public_id, s.step_id, s.round FROM workflow_run r JOIN workflow_step s ON s.run = r.id AND s.position = 0 "
                         + "WHERE r.study IS NOT NULL AND s.attempt > 0 AND lower(r.dataset) = lower(?) AND (r.person ->> 'name' = ? OR r.starter = ?)",
@@ -743,7 +744,7 @@ public class Runs {
     }
 
     /** Null for a text that all users of the run can read. Only users who can read all data can read the others. */
-    // [impl->dsn~workflow-details~1]
+    // [impl->dsn~workflow-details~2]
     private static String reader(boolean isOpen) {
         return isOpen ? null : "";
     }

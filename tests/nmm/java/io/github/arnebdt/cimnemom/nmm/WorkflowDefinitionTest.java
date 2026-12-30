@@ -10,8 +10,8 @@ import org.springframework.test.context.TestPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The definitions of workflows, with a login. */
-// [utest->dsn~workflow-definitions~3]
-@TestPropertySource(properties = "nmm.modules.powsybl=http://localhost:1")
+// [utest->dsn~workflow-definitions~4]
+@TestPropertySource(properties = {"nmm.modules.powsybl=http://localhost:1", "nmm.engine.supplied-workflows="})
 class WorkflowDefinitionTest extends PermissionTestBase {
 
     private HttpResponse<String> save(String user, String name, String text) throws Exception {
@@ -51,7 +51,7 @@ class WorkflowDefinitionTest extends PermissionTestBase {
     }
 
     /** The graph is a setting. Thus a SPARQL update cannot avoid the right. */
-    // [utest->dsn~workflow-rights~2]
+    // [utest->dsn~workflow-rights~3]
     @Test
     void anUpdateCannotAvoidTheRight() throws Exception {
         branch(ANNA, "work");
@@ -67,7 +67,7 @@ class WorkflowDefinitionTest extends PermissionTestBase {
 
     /** An update of cimnemom does not change the stored text, thus its approval stays. */
     // [utest->dsn~study-names~1]
-    // [utest->dsn~workflow-approval~1]
+    // [utest->dsn~workflow-approval~2]
     @Test
     void aDefinitionWithTheOldWordsStaysTheSame() throws Exception {
         var old = json2(example("prepare-study")).toString().replace("\"STUDY\"", "\"SCENARIO\"").replace("NEW_STUDY", "NEW_SCENARIO");

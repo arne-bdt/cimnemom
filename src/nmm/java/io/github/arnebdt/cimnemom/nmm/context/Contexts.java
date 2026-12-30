@@ -55,7 +55,7 @@ public class Contexts {
     }
 
     /** The context for a calculation. Internal data has no effect on it, also not on the selection of the other data. */
-    // [impl->dsn~calculation-keys~4]
+    // [impl->dsn~calculation-keys~5]
     public Context resolveForModule(String dataset, ContextRequest request) {
         var access = internal.hide(users.forReading(dataset), List.of());
         var commit = sources.store().resolve(dataset, request.selector());
@@ -171,7 +171,7 @@ public class Contexts {
      *
      * @param end the first time after the period
      */
-    // [impl->dsn~workflow-tasks~2]
+    // [impl->dsn~workflow-tasks~3]
     public List<Instant> inputTimes(String dataset, UUID commit, List<String> authorities, Instant start, Instant end) {
         var access = internal.hide(users.forReading(dataset), List.of());
         var slots = sources.cache().slots(dataset, commit);

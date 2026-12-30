@@ -62,7 +62,7 @@
   const definitionLink = $derived(run && model.writeSelection({ ...selection, ...model.NO_DETAILS, dataset: run.source, view: 'workflows', group: run.workflow, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '' }))
   /** The definition of a study is also in the study. There, the copy is complete, thus the user needs no new study. */
   const newRun = $derived(run && link({ view: 'workflows', group: run.workflow }))
-  const spoken = $derived(run ? [`Run: ${workflows.statusOf(run.status).text}`, ...run.steps.filter(({ status }) => !['WAITING', 'SKIPPED'].includes(status)).map((step) => `${step.title}: ${step.statusName ?? workflows.statusOf(step.status).text}`)].join('. ') : '')
+  const spoken = $derived(run ? [`Run: ${workflows.statusOf(workflows.statusOfRun(run)).text}`, ...run.steps.filter(({ status }) => !['WAITING', 'SKIPPED'].includes(status)).map((step) => workflows.withTitle(step.title, step.statusName ?? workflows.statusOf(step.status).text))].join('. ') : '')
 </script>
 
 <svelte:head><title>{run?.title ?? 'Run of a workflow'} – cimnemom</title></svelte:head>
@@ -79,7 +79,7 @@
   {const name = $derived(workflows.endName(run))}
   <div role="status" class="hidden">{spoken}</div>
   <dl class="facts">
-    <div><dt>Status</dt><dd><RunStatus status={run.status} />{name ? `: ${name}` : ''}</dd></div>
+    <div><dt>Status</dt><dd><RunStatus status={workflows.statusOfRun(run)} />{name ? `: ${name}` : ''}</dd></div>
     <div><dt>Data</dt><dd>{#if workflows.hasData(run)}<a href={link({ view: 'objects' })}>{workflows.placeText(run)}</a>{:else}{workflows.placeText(run)} (does not exist yet){/if}</dd></div>
     <div><dt>Workflow</dt><dd><a href={definitionLink}>{run.workflow}</a></dd></div>
     <div><dt>Start</dt><dd><Time time={run.created} /></dd></div>
@@ -100,7 +100,7 @@
     {#each run.steps as step (step.id)}
       {const calculation = $derived(step.work?.traces?.calculation)}
       <tr><th scope="row">{step.title}</th>
-        <td class="text"><RunStatus status={step.status} />{#if step.statusName}<div>{step.statusName}</div>{/if}{#if step.progress}<div class="quiet">{step.progress}</div>{/if}{#if step.due && Date.parse(step.due) > Date.parse(now)}<div class="quiet">Next attempt: <Time time={step.due} /></div>{/if}</td>
+        <td class="text"><RunStatus status={step.status} />{#if step.statusName}<div>{step.statusName}</div>{/if}{#if step.skipped}<div class="quiet">{step.skipped}</div>{/if}{#if step.progress}<div class="quiet">{step.progress}</div>{/if}{#if step.due && Date.parse(step.due) > Date.parse(now)}<div class="quiet">Next attempt: <Time time={step.due} /></div>{/if}</td>
         <td class="text">{#if step.error}<div class={step.status === 'FAILED' ? 'missing' : 'quiet'}>{step.status === 'FAILED' ? '' : 'Last attempt: '}{step.error}</div>{/if}
           {#if workflows.resultText(step.result)}<div>{workflows.resultText(step.result)}</div>{/if}
           {#if step.commit}<div><a href={link({ view: 'commit', commit: step.commit })}>Show the commit<span class="hidden"> of {step.title}</span></a></div>{/if}

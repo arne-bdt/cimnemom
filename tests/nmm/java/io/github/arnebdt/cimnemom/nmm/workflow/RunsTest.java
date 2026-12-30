@@ -58,7 +58,35 @@ class RunsTest extends EngineTestBase {
         assertClosed();
     }
 
-    // [utest->dsn~workflow-start~1]
+    // [utest->dsn~workflow-checks~1]
+    // [utest->dsn~workflow-remarks~1]
+    @Test
+    void aCheckSelectsTheNextSteps() throws Exception {
+        tasks.put("a", call -> Report.done(ProgressTest.answer("no"), null));
+        tasks.put("bad", call -> Report.failed(Kind.RESULT, "bad"));
+        new Engine(4).start();
+        var run = end(start(definition("a?", "b after a:yes", "c after a:no", "d after b:done", "bad after a:done", "last after bad:failed"), "grid"));
+        assertThat(states(run)).isEqualTo("DONE: DONE SKIPPED DONE SKIPPED FAILED DONE");
+        assertThat(run.steps()).extracting(RunLog.Step::statusName).containsExactly("No", null, "c done", null, null, "last done");
+        assertThat(run.steps()).extracting(RunLog.Step::skipped).containsExactly(null, "a? No.", null, "b: not necessary.", null, null);
+        assertThat(run.history()).anySatisfy(entry -> assertThat(List.of(entry.type(), String.valueOf(entry.statusName()))).containsExactly("STEP_DONE", "No"));
+        // All users of the run can read the remarks.
+        assertThat(run.reason()).isEqualTo("a? No. bad: failed.");
+        assertThat(count("SELECT count(*) FROM workflow_run WHERE reason_reader IS NULL")).isEqualTo(1);
+        assertThat(run.history().getLast().statusName()).isEqualTo("complete, with remarks");
+        assertClosed();
+
+        // "Do again" removes the old remarks.
+        tasks.put("a", call -> Report.done(ProgressTest.answer("yes"), null));
+        tasks.put("bad", this::saveOne);
+        client.runs.resume(run.id(), "a", person("ada"), 10);
+        run = end(run.id());
+        assertThat(states(run)).isEqualTo("DONE: DONE DONE SKIPPED DONE DONE SKIPPED");
+        assertThat(run.reason()).isNull();
+        assertThat(run.steps().getLast().skipped()).isEqualTo("bad: bad done.");
+    }
+
+    // [utest->dsn~workflow-start~2]
     @Test
     void onlyOneRunOperatesOnABranch() throws Exception {
         var latch = new CountDownLatch(1);
@@ -81,7 +109,7 @@ class RunsTest extends EngineTestBase {
         assertClosed();
     }
 
-    // [utest->dsn~workflow-start~1]
+    // [utest->dsn~workflow-start~2]
     @Test
     void theSameKeyGivesTheSameRun() throws Exception {
         var ids = new ArrayList<CompletableFuture<UUID>>();

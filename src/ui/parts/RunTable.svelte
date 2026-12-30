@@ -20,7 +20,7 @@
   {#each runs as run (run.id)}
     {const cause = $derived(workflows.causeOf(run))}
     <tr><th scope="row" class="text"><a href={linkOf(run)}>{run.title}<span class="hidden"> of {model.showTime(run.created)}</span></a></th>
-      <td class="text"><RunStatus status={run.status} />{#if cause}: {cause}{/if}</td>
+      <td class="text"><RunStatus status={workflows.statusOfRun(run)} />{#if cause}: {cause}{/if}</td>
       <td>{#if workflows.mayCancel(run, getSession())}<button type="button" class="plain" onclick={() => oncancel(run)}>Cancel …<span class="hidden"> {run.title} of {model.showTime(run.created)}</span></button>{/if}</td>
       <td class="number">{run.done} of {run.total}</td>
       <td class="text">{workflows.placeText(run)}</td>

@@ -15,6 +15,7 @@ These parts operate after the start. The files `compose.yaml`, `compose.sparlect
 | `nmm` | `compose.yaml` | 8080 | This computer, port 8080. With encryption: no other computer | none |
 | `store` | `compose.yaml` | 8081 | The container `nmm`, with a key | `graphs`, only a cache |
 | `powsybl` | `compose.yaml` | 8082 | The container `nmm` | none |
+| `cgmes`, `solution` | `compose.yaml` | 8084, 8085 | The container `nmm` and the other modules | none |
 | `sparlectra` | `compose.sparlectra.yaml` | 8083 | The container `nmm` and the other modules | none |
 | `database` | `compose.yaml` | 5432 | The containers `nmm`, `store`, `backup` and `restore` | `database` |
 | `login` | `compose.login.yaml` | 8080 | This computer, port 8180 | none |
@@ -22,11 +23,12 @@ These parts operate after the start. The files `compose.yaml`, `compose.sparlect
 | `proxy` | `compose.tls.yaml` | 443 | All computers | `certificates` |
 
 - Without the login, each person on this computer has all rights. With the login, a new person has no role.
-- `nmm`, `store`, `powsybl` and `sparlectra` cannot write to their own files, and they have no rights of an administrator in the container.
+- `nmm`, `store`, `powsybl`, `sparlectra`, `cgmes` and `solution` cannot write to their own files, and they have no rights of an administrator in the container.
 - All passwords are in the directory `secrets`. There is no initial password.
 - A module for calculations cannot connect to `store` and `database`. If you add a module in a file of your own, use the network `modules`.
 - Use only [one active container](arc42/07-deployment.md#one-active-container) of `store` and of `nmm`. A restart deletes unsaved work, and it ends the calculations. Tell the users before a restart.
 - cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Datasets and branches".
+- Each dataset shows the workflow "Basic steps for a study". Without a login, each user can start it. With a login, it can do nothing before an administrator gives it [permissions and an approval](#supplied-workflow).
 - An administrator can write a notice in "Settings". Each user must confirm it after a login.
 
 ## Size the server
@@ -160,6 +162,14 @@ Open `http://localhost:8180/admin/` and log in as `admin` with the password from
 3. At the start, each role has access to all profiles. If a profile contains secret data, delete these entries. Then give each role only the profiles that it needs.
 4. At the start, a model manager can approve own changes. If a second person must approve them, delete the entry and add it again without "Approve own changes".
 5. A workflow does not get the permissions of the person who starts it. On the page of the workflow, select "Add a permission for this workflow" and add what the page shows as missing. Then select "Approve this definition". After each change of a definition, approve it again. After an update from a version without this function, do this for each workflow. The [design](design/workflows.md#rights-of-a-run) tells what happens to open runs.
+
+### Supplied workflow
+
+The workflow [`basic-study`](design/supplied-workflows.md#basic-study) is a part of the installation. To permit it with a login, do step 5 for each dataset with master data. The permission needs all four operations for the profiles of the grid, because the workflow also makes the study and saves its result. Its studies need no more permission if the entry applies to all datasets or to the names of the studies.
+
+To change the workflow for all datasets, copy the file `src/nmm/resources/workflows/basic-study.json` into the folder `config/workflows`. Then set [`nmm.engine.supplied-workflows`](server-settings.md#engine-of-the-workflows) to `file:./config/workflows/` and start the NMM service again. An empty value switches the supplied workflows off. If one of the containers `cgmes` and `solution` does not operate, a run waits for it and then fails. The other functions of the system do not need them. The [tutorial](module-tutorial.md) tells how to add a module of your own.
+
+### Accounts of other services
 
 The realm contains connections for other accounts. They are not active until you complete them:
 

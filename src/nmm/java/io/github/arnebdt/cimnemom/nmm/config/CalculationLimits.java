@@ -12,6 +12,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param statusWait     how long a request for the status waits for a change
  * @param statusTimeout  the time limit for the status of a module. It must be longer than the time that the module waits for a change.
  * @param startTimeout   the time limit for all other answers of a module
+ * @param checkTimeout   the time limit for the answer to a question of a workflow
  * @param connectTimeout the time limit for a connection to a module
  * @param userWait       how long a module can give no answer during a calculation of a user
  * @param workflowWait   the same for a calculation of a workflow
@@ -25,6 +26,7 @@ public record CalculationLimits(
         @DefaultValue("20s") Duration statusWait,
         @DefaultValue("40s") Duration statusTimeout,
         @DefaultValue("4s") Duration startTimeout,
+        @DefaultValue("5m") Duration checkTimeout,
         @DefaultValue("3s") Duration connectTimeout,
         @DefaultValue("30s") Duration userWait,
         @DefaultValue("5m") Duration workflowWait,
@@ -37,6 +39,7 @@ public record CalculationLimits(
         Range.time("nmm.calculations.status-wait", statusWait, Range.SHORT, Duration.ofHours(1));
         Range.time("nmm.calculations.status-timeout", statusTimeout, Range.SHORT, Range.DAY);
         Range.time("nmm.calculations.start-timeout", startTimeout, Range.SHORT, Range.DAY);
+        Range.time("nmm.calculations.check-timeout", checkTimeout, Range.SHORT, Range.DAY);
         Range.time("nmm.calculations.connect-timeout", connectTimeout, Range.SHORT, Range.DAY);
         Range.time("nmm.calculations.user-wait", userWait, Range.SHORT, Range.DAY);
         Range.time("nmm.calculations.workflow-wait", workflowWait, Range.SHORT, Range.DAY);

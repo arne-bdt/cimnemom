@@ -157,10 +157,10 @@ In a browser, use `new EventSource(address)`. The [design](design/contexts.md#me
 
 ## Start a workflow
 
-A [workflow](design/workflows.md) does some steps in sequence, for example a copy, a validation and a power flow. An administrator saves its definition in the dataset. The repository contains [two examples](../src/ui/examples). This request makes a study and starts the workflow of its source:
+A [workflow](design/workflows.md) does some steps in sequence, for example a copy, a validation and a power flow. Each dataset shows the supplied workflow [`basic-study`](design/supplied-workflows.md#basic-study). An administrator can save more definitions in the dataset. The repository contains [two examples](../src/ui/examples). This request makes a study and starts the workflow of its source:
 
 ```sh
-curl -H "Content-Type: application/json" -d '{"name":"tomorrow","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","workflow":"prepare-study","inputs":{"authority":"http://example.org/north"},"key":"tomorrow-1"}' http://localhost:8080/grid/studies
+curl -H "Content-Type: application/json" -d '{"name":"tomorrow","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","workflow":"basic-study","inputs":{"authority":"http://example.org/north"},"key":"tomorrow-1"}' http://localhost:8080/grid/studies
 ```
 
 With a login, a run has only the [permissions of its workflow](design/workflows.md#rights-of-a-run), and not yours. If the workflow has no permission or no approval, the answer has the status 403 and tells what is missing. `GET /grid/workflows` shows this before the start.
@@ -172,6 +172,10 @@ curl "http://localhost:8080/runs/ID?after=0"
 ```
 
 With `after`, the answer waits until the history has an entry with a larger number, but not longer than the server permits. The default is 20 seconds. After you corrected the data, `POST /runs/ID/continue` starts the failed step again. The [interface](design/workflows.md#interface-for-workflows) lists all requests.
+
+If a run with the status `DONE` has the member `reason`, it has [remarks](design/workflows.md#success-with-remarks). For example, the data had errors, but the next steps operated. The member `skipped` of a step tells why the workflow did not need it. If a step [asks a question](design/workflows.md#checks-with-a-module), `statusName` is the title of the answer, and `result.answer` is its name for programs.
+
+A workflow can also ask your own program. The [tutorial](module-tutorial.md) makes such a module with one SPARQL query.
 
 ## Send files to a delivery archive
 

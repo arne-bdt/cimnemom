@@ -243,6 +243,9 @@ public class Calculations implements DisposableBean {
 
     /** @param from the name of the branch, or null if the user selected a commit */
     public Calculation start(String dataset, String from, UUID commit, Request request) {
+        if (request.function() == Function.CHECK) {
+            throw new VersionException(Code.INVALID, "A check is a step of a workflow, and not a calculation.");
+        }
         var module = modules.describe(request.module());
         if (!module.available()) {
             throw new VersionException(Code.NOT_LOADED, "The module " + module.name() + " does not answer.");
@@ -328,7 +331,7 @@ public class Calculations implements DisposableBean {
      * @param keeper gets the identifiers before the module knows the calculation
      */
     // [impl->dsn~calculations~10]
-    // [impl->dsn~workflow-tasks~2]
+    // [impl->dsn~workflow-tasks~3]
     public End execute(String dataset, String from, UUID commit, Request request, String note, Keeper keeper) throws InterruptedException {
         var module = await(request.module());
         var calculation = prepare(dataset, from, commit, request, module, note);
@@ -498,7 +501,7 @@ public class Calculations implements DisposableBean {
      *
      * @param note the start of the message for a workflow, or an empty text
      */
-    // [impl->dsn~workflow-details~1]
+    // [impl->dsn~workflow-details~2]
     private static String message(ModuleClient.Module module, UUID commit, Request request, String note) {
         var isOfWorkflow = !note.isEmpty();
         var text = note + request.function().title() + " with " + module.title() + " (" + module.version() + ") for the commit " + commit;
@@ -604,7 +607,7 @@ public class Calculations implements DisposableBean {
     }
 
     /** A workflow can read data that the person who started it cannot read. */
-    // [impl->dsn~workflow-details~1]
+    // [impl->dsn~workflow-details~2]
     private boolean canRead(Calculation calculation) {
         return calculation.workflow() == null || users.canReadAll(calculation.dataset());
     }

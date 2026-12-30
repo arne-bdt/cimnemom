@@ -9,7 +9,7 @@ const alias = readdirSync(packages).map((name) => ({ find: new RegExp(`^@cimnemo
 // Only "npm run test:coverage" uses this. A file that no test loads counts as 0 %.
 // The components of Svelte are absent: the unit tests cannot compile them.
 const coverage = {
-  include: ['src/book/lib/**/*.js', 'src/ui/{lib,packages}/**/*.js'],
+  include: ['src/book/lib/**/*.js', 'src/ui/{lib,packages}/**/*.js', 'src/checks/*.mjs'],
   reporter: ['lcovonly', 'html'],
   reportsDirectory: 'dist/coverage/javascript',
 }

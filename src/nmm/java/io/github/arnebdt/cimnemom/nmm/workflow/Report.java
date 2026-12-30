@@ -16,6 +16,10 @@ record Report(Kind kind, JsonNode result, UUID commit, String message, boolean i
     /** This member of a result tells that the workflow could not read all data. It names no data. Thus all users of the run can see it. */
     static final String LIMITED = "limited";
 
+    /** This member of a result contains the name of the answer of a check. The definition contains its title for persons. */
+    // [impl->dsn~workflow-checks~1]
+    static final String ANSWER = "answer";
+
     enum Kind {
         DONE,
         /** The answer is a failure. A repetition has no use. */

@@ -88,6 +88,9 @@ services:
       NMM_INTERNAL_PROFILES:
       # Each module for calculations has a name and an address. More than one module can operate at the same time.
       NMM_MODULES_POWSYBL: http://powsybl:8082
+      # The two modules answer a question of the supplied workflow "basic-study".
+      NMM_MODULES_CGMES: http://cgmes:8084
+      NMM_MODULES_SOLUTION: http://solution:8085
       # The modules use the first name.
       ACCESS_ALLOWED_HOSTS: nmm${ACCESS_ALLOWED_HOSTS:+,${ACCESS_ALLOWED_HOSTS}}
       # The host and the port of a syslog server for the security log, for example logs.example.org:514
@@ -112,6 +115,38 @@ services:
       JDK_JAVA_OPTIONS: ${POWSYBL_JAVA_MEMORY:+-XX:MaxRAMPercentage=${POWSYBL_JAVA_MEMORY}}
       POWSYBL_NMM_URL: http://nmm:8080
       ACCESS_ALLOWED_HOSTS: powsybl
+    networks: [modules]
+
+  # Two small modules for the workflow "basic-study". They only read. The system also operates without them.
+  # [impl->dsn~example-modules~1]
+  cgmes:
+    <<: *service
+    build: {context: ., target: cgmes}
+    image: cimnemom-cgmes
+    # The first process of a container ignores the signal to stop. Thus it is a small program that sends the signal on.
+    init: true
+    mem_limit: ${CHECKS_MEMORY:-0}
+    cpus: ${CHECKS_PROCESSORS:-0}
+    environment:
+      NMM_URL: http://nmm:8080
+      # The number of seconds for one query of the module
+      TIMEOUT: ${CHECKS_TIMEOUT:-60}
+      # The number of bytes of a request
+      LARGEST_REQUEST: ${CHECKS_LARGEST_REQUEST:-1000000}
+    volumes: []
+    networks: [modules]
+
+  solution:
+    <<: *service
+    build: {context: ., target: solution}
+    image: cimnemom-solution
+    init: true
+    mem_limit: ${CHECKS_MEMORY:-0}
+    cpus: ${CHECKS_PROCESSORS:-0}
+    environment:
+      NMM_URL: http://nmm:8080
+      TIMEOUT: ${CHECKS_TIMEOUT:-60}
+    volumes: []
     networks: [modules]
 
   # Gets the background of the map. It operates only when the operator starts it:
