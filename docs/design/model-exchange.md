@@ -289,7 +289,7 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~14`
+`dsn~cimxml-interface~15`
 
 Status: approved
 
