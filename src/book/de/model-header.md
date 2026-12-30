@@ -14,7 +14,7 @@ Auf Dateinamen ist kein Verlass. Zum Glück beginnt jede CIMXML-Datei mit einem 
 | `md:Model.scenarioTime` | Der Zeitpunkt, den das Modell beschreibt |
 | `md:Model.created` | Der Zeitpunkt, zu dem die Datei geschrieben wurde |
 | `md:Model.version` | Eine Nummer für Menschen. Sie steigt, wenn sich der Inhalt ändert. |
-| `md:Model.modelingAuthoritySet` | Wer für diesen Teil des Modells verantwortlich ist, also die Modellierungsstelle |
+| `md:Model.modelingAuthoritySet` | Wer für diesen Teil des Modells verantwortlich ist, also der Modellverantwortliche |
 | `md:Model.DependentOn` | Die Modelle, auf denen dieses hier aufbaut |
 | `md:Model.Supersedes` | Die Modelle, die dieses hier ersetzt |
 

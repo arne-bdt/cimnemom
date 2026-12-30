@@ -54,11 +54,11 @@ Ein Verdächtiger bleibt übrig: `FT41_SVC-S(1)`. Er ist in Betrieb und geschlos
 Fügen Sie `cim:Switch.retained ?retained ;` nach `?s cim:Switch.normalOpen ?normal ;` ein und ergänzen Sie `?retained` in der Zeile mit `SELECT`. Nur bei einem Schalter steht dort `true`. Raten Sie mal, bei welchem.
 :::
 
-Ein **beibehaltener** Schalter (retained) bleibt in der Berechnung sichtbar. Deshalb bekommt er zwei topologische Knoten, auch wenn er geschlossen ist. Fall gelöst. Wenn eine Prüfung etwas findet, hat sie also nicht immer recht. Aber etwas gelernt haben Sie auf jeden Fall, über die Daten oder über die Prüfung.
+Ein **Retained Switch** bleibt in der Berechnung sichtbar. Deshalb bekommt er zwei topologische Knoten, auch wenn er geschlossen ist. Fall gelöst. Wenn eine Prüfung etwas findet, hat sie also nicht immer recht. Aber etwas gelernt haben Sie auf jeden Fall, über die Daten oder über die Prüfung.
 
 ## Zwei Arten von Modellen {#two-kinds-of-model}
 
-Modelle mit Verbindungsknoten und Schaltern heißen Node-Breaker-Modelle. Es gibt aber auch Modelle ohne Verbindungsknoten, die höchstens die beibehaltenen Schalter enthalten. Dort hängen die Terminals direkt an topologischen Knoten. Solche Modelle heißen Knoten-Zweig-Modelle (bus-branch models). Bei ihnen ist TP kein Ergebnis: Niemand kann es berechnen, also muss es jemand pflegen, genau wie EQ. Aus einem Node-Breaker-Modell kann man ein Knoten-Zweig-Modell berechnen. Umgekehrt geht es nicht, denn die Schalter sind weg.
+Modelle mit Verbindungsknoten und Schaltern heißen Node-Breaker-Modelle. Es gibt aber auch Modelle ohne Verbindungsknoten, die höchstens noch die Retained Switches enthalten. Dort hängen die Terminals direkt an topologischen Knoten. Solche Modelle heißen Knoten-Zweig-Modelle (bus-branch models). Bei ihnen ist TP kein Ergebnis: Niemand kann es berechnen, also muss es jemand pflegen, genau wie EQ. Aus einem Node-Breaker-Modell kann man ein Knoten-Zweig-Modell berechnen. Umgekehrt geht es nicht, denn die Schalter sind weg.
 
 *Quellen: Beschreibungen in den Vokabularen von CGMES 3.0; ENTSO-E Quality of CGMES Datasets and Calculations, Version 4.1.4, für die Regeln zu Schaltern und topologischen Knoten.*
 

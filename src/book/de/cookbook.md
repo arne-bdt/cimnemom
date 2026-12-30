@@ -56,7 +56,7 @@ Was hineinfließt, muss auch hinausfließen. Diese Abfrage zeigt nur Knoten mit 
 
 <cim-example src="recipe-bus-balance.rq"></cim-example>
 
-Zweimal dieselbe Zahl, einmal mit Plus und einmal mit Minus: Die 203 MW fließen vom einen Knoten zum anderen, und zwar durch den beibehaltenen Leistungsschalter aus [Ein Gang durch das Netz](./topology#check-the-topology-processor). Leistungsschalter stehen nicht in der Liste der Klassen, deshalb zählt die Abfrage ihren Fluss nicht mit.
+Zweimal dieselbe Zahl, einmal mit Plus und einmal mit Minus: Die 203 MW fließen vom einen Knoten zum anderen, und zwar durch den Leistungsschalter, der als Retained Switch gekennzeichnet ist. Sie kennen ihn aus [Ein Gang durch das Netz](./topology#check-the-topology-processor). Leistungsschalter stehen nicht in der Liste der Klassen, deshalb zählt die Abfrage ihren Fluss nicht mit.
 
 ## Welche Leitungen verlieren am meisten? {#which-lines-lose-the-most}
 

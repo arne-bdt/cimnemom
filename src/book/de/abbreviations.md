@@ -30,7 +30,7 @@ Die Abkürzungen aus diesem Buch und den Dokumenten von ENTSO-E, jeweils mit der
 | DSO | Distribution system operator (Verteilernetzbetreiber, VNB) | Er betreibt ein regionales oder lokales Netz. |
 | HVDC | High-voltage direct current (Hochspannungs-Gleichstrom-Übertragung, HGÜ) | Eine Leitung für Gleichstrom mit einem Konverter an jedem Ende |
 | IGM | Individual grid model (Einzelnetzmodell) | Das Modell [eines Betreibers](./exchange#from-individual-to-common) |
-| MAS | Modelling authority set | Der Teil eines Modells, für den [eine Modellierungsstelle](./model-header) verantwortlich ist |
+| MAS | Modelling authority set | Der Teil eines Modells, für den [ein Modellverantwortlicher](./model-header) zuständig ist |
 | N-1 | Alle Elemente bis auf eines | [Was, wenn eine Leitung ausfällt?](./power-flow#what-if-a-line-fails) |
 | PATL | Permanent admissible transmission loading (dauerhafte Strombelastbarkeit) | Der [Grenzwert](./numbers#is-the-line-overloaded), der auf Dauer gilt |
 | RCC | Regional coordination centre (regionales Koordinierungszentrum) | Es führt die Modelle seiner Region zusammen. |

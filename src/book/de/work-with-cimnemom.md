@@ -22,7 +22,7 @@ docker compose -f compose.demo.yaml up --build --wait
 |---|---|---|
 | `uma` | Model user (Benutzerin) | Liest |
 | `mona` | Modeler (Modelliererin) | Ändert Daten in Branches und bittet um ein Review |
-| `max` | Model manager (Modellverantwortlicher) | Gibt Änderungen für den Branch `main` frei |
+| `max` | Model manager (Modellverwalter) | Gibt Änderungen für den Branch `main` frei |
 | `ada` | Model administrator (Administratorin) | Verwaltet Schemas, Regeln, Datasets und Berechtigungen |
 
 Beginnen Sie als `mona`. Um gleichzeitig `max` zu sein, öffnen Sie ein privates Fenster.
@@ -244,7 +244,7 @@ cimnemom liest die Werte noch nicht aus der anderen Datenbank. Im Moment ist die
 
 *Das Problem: Wer „Was wäre, wenn?“ fragt, muss viel ändern, was hinterher niemand behalten möchte.*
 
-Eine **Studie** ist eine getrennte Kopie der Daten für einen Zeitraum, in einem eigenen Dataset. Gehen Sie zu „Studies“, geben Sie einen Namen, einen Anfang und ein Ende ein und klicken Sie auf „Make the study“. Alles müssen Sie nicht kopieren: Sie können Profile weglassen und nur einige Modellierungsstellen auswählen. In der Weboberfläche heißen sie „authorities“. Jede ist für einen Teil des Modells verantwortlich, und welche das ist, steht im Header.
+Eine **Studie** ist eine getrennte Kopie der Daten für einen Zeitraum, in einem eigenen Dataset. Gehen Sie zu „Studies“, geben Sie einen Namen, einen Anfang und ein Ende ein und klicken Sie auf „Make the study“. Alles müssen Sie nicht kopieren: Sie können Profile weglassen und nur einige Modellverantwortliche auswählen. In der Weboberfläche heißen sie „authorities“. Jeder ist für einen Teil des Modells zuständig, und wer das ist, steht im Header.
 
 Ändern Sie, was Sie möchten. Die Quelle bekommt davon nichts mit, und umgekehrt ändern neue Daten in der Quelle nichts an der Studie. „Compare“ zeigt, was Sie seit dem Kopieren geändert haben oder was in einer zweiten Studie anders ist. Auf der Seite „Compare“ steht das unter „Studies“.
 
@@ -262,7 +262,7 @@ Wann nimmt man also was?
 
 *Das Problem: „Nimm die neueste Datei jedes Profils“ [ergibt ein falsches Bild](./model-header#the-result-that-is-too-old).*
 
-Ein Dataset kann viele Netze, Stunden und Versionen enthalten. Der **Kontext** ist der Teil, der gerade für Sie gilt. Die Leiste über jeder Seite mit Daten zeigt die Modellierungsstellen und den Szenariozeitpunkt, und beides lässt sich dort ändern. Der Server geht dann so vor:
+Ein Dataset kann viele Netze, Stunden und Versionen enthalten. Der **Kontext** ist der Teil, der gerade für Sie gilt. Die Leiste über jeder Seite mit Daten zeigt die Modellverantwortlichen und den Szenariozeitpunkt, und beides lässt sich dort ändern. Der Server geht dann so vor:
 
 1. Er nimmt die neuesten Eingaben für diesen Zeitpunkt, zum Beispiel EQ und SSH.
 2. Er folgt ihren Verweisen zu den anderen Modellen, die sie brauchen, zum Beispiel zur Boundary.
@@ -351,7 +351,7 @@ Sie sehen nur die Workflows, die zu Ihrem Dataset passen. So kann niemand aus Ve
 
 Ein neues Dataset hat keine Workflows. Öffnen Sie die Seite in der Demo als `ada`, und klicken Sie auf „Example for master data“ und „Example for studies“. Der Browser speichert dann zwei kleine JSON-Dateien, die Sie nach Belieben anpassen können. Mit „Add definitions“ kommen sie zurück in das Dataset. Stimmt etwas nicht, wird nichts gespeichert, und eine Tabelle zeigt, in welchem Schritt welches Problem steckt.
 
-Schlüpfen Sie jetzt in die Rolle von `mona`, und legen Sie eine Studie an. Das Formular hat ein neues Feld „After the copy“ (nach dem Kopieren), und der Workflow ist schon ausgewählt. Wählen Sie die Modellierungsstelle für das Ergebnis und klicken Sie auf „Make the study“. Sie landen auf der Seite des **Laufs** (run): einer einzelnen Ausführung des Workflows. Zu jedem Schritt steht dort, was er macht, wie lange er braucht und was er gefunden hat, mit einem Link zum Commit, zu den Berichten oder zur Berechnung. Bis der Lauf fertig ist, erinnert jede Seite der Studie daran, dass sich die Daten noch ändern können.
+Schlüpfen Sie jetzt in die Rolle von `mona`, und legen Sie eine Studie an. Das Formular hat ein neues Feld „After the copy“ (nach dem Kopieren), und der Workflow ist schon ausgewählt. Wählen Sie den Modellverantwortlichen für das Ergebnis und klicken Sie auf „Make the study“. Sie landen auf der Seite des **Laufs** (run): einer einzelnen Ausführung des Workflows. Zu jedem Schritt steht dort, was er macht, wie lange er braucht und was er gefunden hat, mit einem Link zum Commit, zu den Berichten oder zur Berechnung. Bis der Lauf fertig ist, erinnert jede Seite der Studie daran, dass sich die Daten noch ändern können.
 
 ### Wenn ein Lauf fehlschlägt {#when-a-run-fails}
 
@@ -359,7 +359,7 @@ Ein Lauf hält beim ersten Schritt an, der fehlschlägt, und nennt den Grund. Me
 
 Korrigieren Sie die Daten und klicken Sie auf „Continue“. Was schon fertig ist, bleibt fertig, und die übrigen Schritte verwenden Ihre korrigierten Daten. Möchten Sie einen Schritt wiederholen, der erfolgreich war? „Do again“ startet ihn noch einmal, zusammen mit allem, was danach kommt. Vorher zeigt Ihnen die Seite, welche Schritte das sind.
 
-„Continue“ behält, was Sie am Anfang eingegeben haben. Wenn Sie die falsche Modellierungsstelle gewählt haben, nehmen Sie stattdessen „Start a new run with different inputs“. Das Formular enthält noch Ihre alten Werte, und die Studie bleibt dieselbe.
+„Continue“ behält, was Sie am Anfang eingegeben haben. Wenn Sie den falschen Modellverantwortlichen gewählt haben, nehmen Sie stattdessen „Start a new run with different inputs“. Das Formular enthält noch Ihre alten Werte, und die Studie bleibt dieselbe.
 
 „All runs“ zeigt die Läufe aller Datasets, die Sie sehen können. Ihre eigenen Läufe können Sie dort abbrechen. Die Daten der fertigen Schritte bleiben.
 
@@ -367,11 +367,11 @@ Korrigieren Sie die Daten und klicken Sie auf „Continue“. Was schon fertig i
 
 *Das Problem: Der Empfänger muss genau wissen, was Sie gesendet haben.*
 
-Gehen Sie zu „Import and export“ und dort zu „Export“. Wählen Sie die Modellierungsstellen und den Zeitpunkt und klicken Sie auf „Export models“. Sie bekommen ein Archiv mit CIMXML-Dateien für alle Modelle des Kontexts. Enthalten die Daten viele Szenariozeitpunkte, können Sie einen ganzen Tag wählen: Ein Archiv enthält dann alle Stunden.
+Gehen Sie zu „Import and export“ und dort zu „Export“. Wählen Sie die Modellverantwortlichen und den Zeitpunkt und klicken Sie auf „Export models“. Sie bekommen ein Archiv mit CIMXML-Dateien für alle Modelle des Kontexts. Enthalten die Daten viele Szenariozeitpunkte, können Sie einen ganzen Tag wählen: Ein Archiv enthält dann alle Stunden.
 
 Manche Daten sind nur für die eigenen Kollegen bestimmt, zum Beispiel die Namen interner Systeme. Wer den Server betreibt, kann solche Profile als intern kennzeichnen. Ein Export lässt sie dann weg, und die Seite nennt sie. Wenn der Empfänger solche Daten haben darf, nehmen Sie das Profil für diese eine Datei wieder dazu. Der nächste Export lässt es erneut weg.
 
-Für alle Stunden einer Studie gehen Sie zu „Studies“ und klicken auf „Export …“. Dabei wägen Sie Größe gegen Sicherheit ab. Vollständige Modelle ergeben die größte Datei, dafür kommt jede Stunde ohne die anderen aus. Speichert man für jede Stunde nur die Differenz zur Stunde davor, ist die Datei meistens am kleinsten, aber eine verlorene Stunde macht alle Stunden danach unbrauchbar. Differenzen zur ersten Stunde sind ein Mittelweg: Nur die erste Stunde jeder Modellierungsstelle darf nicht verloren gehen.
+Für alle Stunden einer Studie gehen Sie zu „Studies“ und klicken auf „Export …“. Dabei wägen Sie Größe gegen Sicherheit ab. Vollständige Modelle ergeben die größte Datei, dafür kommt jede Stunde ohne die anderen aus. Speichert man für jede Stunde nur die Differenz zur Stunde davor, ist die Datei meistens am kleinsten, aber eine verlorene Stunde macht alle Stunden danach unbrauchbar. Differenzen zur ersten Stunde sind ein Mittelweg: Nur die erste Stunde jedes Modellverantwortlichen darf nicht verloren gehen.
 
 Erst ein Export gibt einem geänderten Modell einen neuen Identifikator und eine neue Versionsnummer. Ihre zwanzig kleinen Commits davor gehen niemanden etwas an. Hat sich nichts geändert, bekommen Sie dieselben Modelle noch einmal, mit denselben Identifikatoren.
 
