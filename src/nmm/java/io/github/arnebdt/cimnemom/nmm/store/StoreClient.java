@@ -54,7 +54,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Sends requests to the store. It uses only the public interface of the store. */
-// [impl->dsn~store-client~2]
+// [impl->dsn~store-client~3]
 @Component
 public class StoreClient {
 

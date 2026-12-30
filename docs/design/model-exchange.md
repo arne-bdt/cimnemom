@@ -534,13 +534,15 @@ Covers:
 Needs: impl
 
 ### Connection to the Store
-`dsn~store-client~2`
+`dsn~store-client~3`
 
 Status: approved
 
 The NMM service uses only the public HTTP interface of the store. It reads the graphs of one commit, and only the graphs that it needs. The commit does not change, thus all data of one request has the same version.
 
 Only `GET` and `HEAD` use a connection again. Each other request gets a new connection. The HTTP client of Java 25 has an error ([JDK-8357639](https://bugs.openjdk.org/browse/JDK-8357639)): on a connection that it uses again, it can lose the answer. The server did the request, thus the client must not repeat it. The requests between the NMM service and the PowSyBl module obey the same rule.
+
+Java usually keeps a network address for 30 seconds. If an operator updates one service, its new container can have a different address. The other services then cannot connect to it. Thus they ask for the address again after the time in `SERVICE_ADDRESS_TIME`.
 
 Covers:
 - `req~standalone-store~1`

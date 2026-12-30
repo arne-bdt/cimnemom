@@ -56,7 +56,7 @@ services:
     environment:
       STORE_STOP_TIMEOUT:
       STORE_STOP_TIME: ${STORE_STOP_TIME:-150s}
-      JDK_JAVA_OPTIONS: ${STORE_JAVA_MEMORY:+-XX:MaxRAMPercentage=${STORE_JAVA_MEMORY}}
+      JDK_JAVA_OPTIONS: -Dsun.net.inetaddr.ttl=${SERVICE_ADDRESS_TIME:-1} ${STORE_JAVA_MEMORY:+-XX:MaxRAMPercentage=${STORE_JAVA_MEMORY}}
       STORE_DATABASE_URL: jdbc:postgresql://database/cimnemom
       STORE_DATABASE_USER: cimnemom
       ACCESS_ALLOWED_HOSTS: store
@@ -78,7 +78,7 @@ services:
     mem_limit: ${NMM_MEMORY:-0}
     cpus: ${NMM_PROCESSORS:-0}
     environment:
-      JDK_JAVA_OPTIONS: ${NMM_JAVA_MEMORY:+-XX:MaxRAMPercentage=${NMM_JAVA_MEMORY}}
+      JDK_JAVA_OPTIONS: -Dsun.net.inetaddr.ttl=${SERVICE_ADDRESS_TIME:-1} ${NMM_JAVA_MEMORY:+-XX:MaxRAMPercentage=${NMM_JAVA_MEMORY}}
       NMM_STORE_URL: http://store:8081
       NMM_DATABASE_URL: jdbc:postgresql://database/cimnemom
       NMM_DATABASE_USER: cimnemom
@@ -112,7 +112,7 @@ services:
     mem_limit: ${POWSYBL_MEMORY:-0}
     cpus: ${POWSYBL_PROCESSORS:-0}
     environment:
-      JDK_JAVA_OPTIONS: ${POWSYBL_JAVA_MEMORY:+-XX:MaxRAMPercentage=${POWSYBL_JAVA_MEMORY}}
+      JDK_JAVA_OPTIONS: -Dsun.net.inetaddr.ttl=${SERVICE_ADDRESS_TIME:-1} ${POWSYBL_JAVA_MEMORY:+-XX:MaxRAMPercentage=${POWSYBL_JAVA_MEMORY}}
       POWSYBL_NMM_URL: http://nmm:8080
       ACCESS_ALLOWED_HOSTS: powsybl
     networks: [modules]

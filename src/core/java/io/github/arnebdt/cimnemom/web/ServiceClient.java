@@ -25,7 +25,7 @@ import javax.net.ssl.SSLParameters;
  * message is "header parser received no bytes". The server did the request, thus a repetition could do a write two times. Java
  * itself repeats GET and HEAD. All other requests get a client of their own, and thus a new connection.
  */
-// [impl->dsn~store-client~2]
+// [impl->dsn~store-client~3]
 public final class ServiceClient extends HttpClient {
 
     private static final Set<String> REPEATED = Set.of("GET", "HEAD");

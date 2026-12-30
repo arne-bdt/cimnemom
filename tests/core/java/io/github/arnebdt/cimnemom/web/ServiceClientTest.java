@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-// [utest->dsn~store-client~2]
+// [utest->dsn~store-client~3]
 class ServiceClientTest {
 
     private static final byte[] PART = new byte[64 * 1024];

@@ -46,7 +46,7 @@ USER 10001:10001
 # In a container, the platform controls the access to the port. The log goes to the standard output as JSON.
 ENV SERVER_ADDRESS=0.0.0.0 \
     LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs \
-    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+UseCompactObjectHeaders --enable-native-access=ALL-UNNAMED"
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -XX:+UseCompactObjectHeaders --enable-native-access=ALL-UNNAMED -Dsun.net.inetaddr.ttl=1"
 
 FROM base AS store
 LABEL org.opencontainers.image.title="cimnemom-store" \

@@ -337,6 +337,7 @@ Docker Compose reads these values from environment variables or from the file `.
 | `CHECKS_TIMEOUT` | `cgmes`, `solution` | The number of seconds for one query of these modules | `60` | more than 0 |
 | `CHECKS_LARGEST_REQUEST` | `cgmes` | The number of bytes of a request to this module. A study with many scenario times has a large request. | `1000000` | 1 and more |
 | `SERVICE_TMP_SIZE` | Docker | The size of the directory `/tmp`, which is in the memory | `256m` | 1 and more |
+| `SERVICE_ADDRESS_TIME` | store, NMM service, PowSyBl module | The seconds for which a service uses a network address again without a new question to the DNS. A new container can have a different address. | `1` | 0 and more |
 | `SERVICE_STOP_TIME` | Docker | The time that Docker gives the NMM service and the modules for their stop. It must be longer than `spring.lifecycle.timeout-per-shutdown-phase`. | `40s` | 1s and more |
 | `STORE_STOP_TIME` | Docker | The same for the store. It must be 30 s longer than `STORE_STOP_TIMEOUT`. Write it with one unit, for example `150s`. The store compares the two values at its start. | `150s` | 1ms to 1d |
 | `START_PERIOD` | Docker | The time until Docker reports that the NMM service or a module is not ready | `60s` | 0 and more |
