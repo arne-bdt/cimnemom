@@ -1,5 +1,5 @@
 ---
-original: "58a7d3400f1d"
+original: "59877bc97ddd"
 ---
 
 # Transformatoren en spanningsregeling
@@ -20,7 +20,7 @@ Kijk naar `x`: 2,67 Ω aan zijde 1 en 0 aan zijde 2. De tweede waarde ontbreekt 
 
 ## De trappenschakelaar {#the-tap-changer}
 
-Sommige wikkelingen hebben aftakkingen. Een trappenschakelaar (tap changer) kiest er één uit, en de overzetverhouding verandert in kleine trappen:
+Sommige wikkelingen hebben niet alleen aansluitingen aan de uiteinden, maar ook op een aantal plaatsen ertussen. Die heten **aftakkingen**. Welke aftakking in gebruik is, bepaalt hoeveel windingen meetellen. Het apparaat dat ertussen omschakelt, is de **trappenschakelaar** (in het Engels *tap changer*). Met elke trap verandert de overzetverhouding een beetje:
 
 <cim-example src="tap-positions.rq"></cim-example>
 

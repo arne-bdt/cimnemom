@@ -1,5 +1,5 @@
 ---
-original: "58a7d3400f1d"
+original: "59877bc97ddd"
 ---
 
 # Transformateurs et réglage de la tension
@@ -20,7 +20,7 @@ Regardez `x` : 2,67 Ω à l’extrémité 1 et 0 à l’extrémité 2. Ce zér
 
 ## Le changeur de prises {#the-tap-changer}
 
-Certains enroulements ont des prises. Un changeur de prises (tap changer) en choisit une, et le rapport varie par petits échelons :
+Certains enroulements ont des points de raccordement non seulement à leurs extrémités, mais aussi à plusieurs endroits entre les deux. Ce sont les **prises**. Selon la prise utilisée, le nombre de spires qui comptent n’est pas le même. L’appareil qui passe de l’une à l’autre est le **changeur de prises** (*tap changer* en anglais). À chaque prise, le rapport varie un peu :
 
 <cim-example src="tap-positions.rq"></cim-example>
 

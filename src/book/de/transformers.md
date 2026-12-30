@@ -1,5 +1,5 @@
 ---
-original: "58a7d3400f1d"
+original: "59877bc97ddd"
 ---
 
 # Transformatoren und Spannungsregelung
@@ -20,7 +20,7 @@ Nun zu `x`: 2,67 Ω auf Seite 1 und 0 auf Seite 2. Der zweite Wert fehlt nicht. 
 
 ## Der Stufenschalter {#the-tap-changer}
 
-Manche Wicklungen haben Anzapfungen. Ein Stufenschalter (tap changer) wählt eine davon aus, und das Übersetzungsverhältnis ändert sich in kleinen Stufen:
+Manche Wicklungen haben nicht nur an ihren Enden Anschlüsse, sondern auch an mehreren Stellen dazwischen. Diese Anschlüsse heißen **Anzapfungen**. Je nachdem, welche gerade benutzt wird, zählen mehr oder weniger Windungen. Das Gerät, das zwischen ihnen umschaltet, ist der **Stufenschalter**, auch Stufensteller genannt (englisch *tap changer*). Mit jeder Stufe ändert sich das Übersetzungsverhältnis ein wenig:
 
 <cim-example src="tap-positions.rq"></cim-example>
 

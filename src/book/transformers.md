@@ -16,7 +16,7 @@ Look at `x`: 2.67 Ω at end 1 and 0 at end 2. The second value is not missing. W
 
 ## The tap changer
 
-Some windings have taps. A tap changer selects one of them, and the ratio changes in small steps:
+Some windings have **taps**. These are connection points at different places of the winding. The tap in use decides how many turns of the wire count. The device that selects a tap is the **tap changer**. With each tap, the ratio changes by a small step:
 
 <cim-example src="tap-positions.rq"></cim-example>
 
