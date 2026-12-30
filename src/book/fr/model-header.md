@@ -1,5 +1,5 @@
 ---
-original: "39503bf36c50"
+original: "400b735781f3"
 ---
 
 # Lire l’étiquette : l’en-tête du modèle
@@ -52,7 +52,7 @@ Entre-temps, le centre de coordination Jotunheim a mis à jour l’état de Sved
 
 Cette ligne est un avertissement. La topologie est un fichier parfaitement valide, mais elle a été établie à partir d’un état qui n’est plus d’actualité. Et c’est à partir de cette topologie que les tensions ont été calculées. Si vous les combinez avec le nouvel état, les chiffres ne concordent plus. Pourtant, aucun fichier, pris isolément, ne paraît faux.
 
-Voilà pourquoi « prendre le fichier le plus récent de chaque profil » n’est pas une règle sûre. Partez du résultat, suivez `DependentOn`, puis cherchez `Supersedes`.
+Voilà pourquoi « prendre le fichier le plus récent de chaque profil » n’est pas une règle sûre. Partez du résultat, suivez `DependentOn`, puis cherchez `Supersedes`. Le [modèle de frontière](./assembly#the-boundary-is-an-exception) fait exception : pour la fusion, c’est sa version officielle qui compte, et non celle de l’en-tête.
 
 ## Bon à savoir {#good-to-know}
 

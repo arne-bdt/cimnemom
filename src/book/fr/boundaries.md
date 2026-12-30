@@ -1,5 +1,5 @@
 ---
-original: "22368cd2391e"
+original: "4033d24048c2"
 ---
 
 # La frontière entre deux réseaux
@@ -110,6 +110,7 @@ Divisez `?x1` par `?km1`, et `?x2` par `?km2`. Pour quelle ligne les deux moiti�
 ## Bon à savoir {#good-to-know}
 
 - **L’identifiant du nœud est une promesse.** S’il change, tous les réseaux à cette frontière doivent changer aussi. Mettez-vous d’abord d’accord sur une nouvelle version du modèle de frontière.
+- **La version citée dans un en-tête n’est qu’un indice.** Tout le monde ne passe pas à une nouvelle version le même jour. Pour la fusion, [une seule version officielle](./assembly#the-boundary-is-an-exception) vaut pour tous les modèles, même si un en-tête en cite une plus ancienne.
 - **Un fichier par frontière**, c’est pratique. Une modification entre Svedala et Espheim ne touche alors pas Belgovia.
 - **Une copie n’est pas forcément une erreur.** Si la frontière passe à l’intérieur d’un poste, les deux réseaux peuvent répéter les objets partagés de la frontière, à condition de garder les mêmes identifiants. Au programme qui fusionne les réseaux de les reconnaître. Il en va de même pour les données communes, sauf que là, c’est toujours le fichier commun qui fait foi.
 - **Les frontières contiennent aussi des erreurs.** Quand vous connaîtrez SHACL, nous [contrôlerons la frontière](./validity#the-border-needs-a-check-too) et nous en trouverons une.

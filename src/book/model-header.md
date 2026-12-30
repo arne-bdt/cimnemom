@@ -48,7 +48,7 @@ Now the coordination centre Jotunheim has updated the state of Svedala. This is 
 
 The row is a warning. The topology is a perfectly valid file, but it was made from a state that is no longer the current one. The voltages, in turn, were made from this topology. If you combine them with the new state, the numbers do not fit together, and no single file looks wrong.
 
-This is why "take the newest file of each profile" is not a safe rule. Start at the result, follow `DependentOn`, and then look for `Supersedes`.
+This is why "take the newest file of each profile" is not a safe rule. Start at the result, follow `DependentOn`, and then look for `Supersedes`. The [boundary](./assembly#the-boundary-is-an-exception) is an exception: a merge uses its official version, and not the one in the header.
 
 ## Good to know
 

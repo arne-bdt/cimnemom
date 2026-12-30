@@ -106,6 +106,7 @@ Divide `?x1` by `?km1`, and `?x2` by `?km2`. For which line do both halves have 
 ## Good to know
 
 - **The identifier of the node is a promise.** If it changes, all grids at this border must change too. Agree on a new version of the boundary first.
+- **The version in a header is only a hint.** Not everybody gets a new boundary on the same day. A merge uses [one official version](./assembly#the-boundary-is-an-exception) for all models, also if a header names an older one.
 - **One file for each border** is practical. A change between Svedala and Espheim then does not touch Belgovia.
 - **A copy can be correct.** If the border is inside a substation, both grids can repeat the shared objects of the boundary. They must keep the same identifiers. The program that merges the grids must recognise them. The same is true for common data, and there the common file is always right.
 - **Boundaries have errors too.** After you know SHACL, we [check the border](./validity#the-border-needs-a-check-too) and find one.

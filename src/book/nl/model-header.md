@@ -1,5 +1,5 @@
 ---
-original: "39503bf36c50"
+original: "400b735781f3"
 ---
 
 # Lees het etiket: de modelheader
@@ -52,7 +52,7 @@ Intussen heeft het coördinatiecentrum Jotunheim de toestand van Svedala bijgewe
 
 De rij is een waarschuwing. De topologie is een volkomen geldig bestand, maar het is afgeleid van een toestand die inmiddels achterhaald is. De spanningen zijn op hun beurt uit deze topologie berekend. Combineer je ze met de nieuwe toestand, dan passen de getallen niet bij elkaar, terwijl er aan geen enkel bestand iets te zien is.
 
-Daarom is "neem van elk profiel het nieuwste bestand" geen veilige regel. Begin bij het resultaat, volg `DependentOn`, en zoek daarna naar `Supersedes`.
+Daarom is "neem van elk profiel het nieuwste bestand" geen veilige regel. Begin bij het resultaat, volg `DependentOn`, en zoek daarna naar `Supersedes`. De [boundary](./assembly#the-boundary-is-an-exception) is een uitzondering: bij het samenvoegen geldt de officiële versie, en niet die uit de header.
 
 ## Goed om te weten {#good-to-know}
 

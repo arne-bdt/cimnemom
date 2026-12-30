@@ -1,5 +1,5 @@
 ---
-original: "22368cd2391e"
+original: "4033d24048c2"
 ---
 
 # Die Grenze zwischen zwei Netzen
@@ -110,6 +110,7 @@ Teilen Sie `?x1` durch `?km1` und `?x2` durch `?km2`. Bei welcher Leitung haben 
 ## Gut zu wissen {#good-to-know}
 
 - **Der Identifikator des Knotens ist ein Versprechen.** Ändert er sich, müssen alle Netze an dieser Grenze mitziehen. Einigen Sie sich also zuerst auf eine neue Version der Boundary.
+- **Die Version im Header ist nur ein Hinweis.** Nicht alle setzen eine neue Boundary am selben Tag ein. Beim Zusammenführen gilt [eine offizielle Version](./assembly#the-boundary-is-an-exception) für alle Modelle, auch wenn ein Header noch eine ältere nennt.
 - **Eine Datei pro Grenze** ist praktisch. Eine Änderung zwischen Svedala und Espheim berührt Belgovia dann nicht.
 - **Eine Kopie muss kein Fehler sein.** Liegt die Grenze innerhalb eines Umspannwerks, können beide Netze die gemeinsamen Objekte der Boundary wiederholen. Die Identifikatoren müssen dabei gleich bleiben, und das Programm, das die Netze zusammenführt, muss die Kopien erkennen. Dasselbe gilt für die gemeinsamen Daten. Weicht dort eine Kopie ab, hat immer die gemeinsame Datei recht.
 - **Auch Boundaries haben Fehler.** Sobald wir SHACL kennen, [prüfen wir die Grenze](./validity#the-border-needs-a-check-too) und finden einen.

@@ -1,5 +1,5 @@
 ---
-original: "22368cd2391e"
+original: "4033d24048c2"
 ---
 
 # De grens tussen twee netten
@@ -110,6 +110,7 @@ Deel `?x1` door `?km1`, en `?x2` door `?km2`. Voor welke lijn hebben beide helft
 ## Goed om te weten {#good-to-know}
 
 - **De identificatie van het knooppunt is een belofte.** Verandert die, dan moeten alle netten aan deze grens meeveranderen. Spreek eerst een nieuwe versie van de boundary af.
+- **De versie in een header is maar een aanwijzing.** Niet iedereen gebruikt een nieuwe boundary vanaf dezelfde dag. Bij het samenvoegen geldt [één officiële versie](./assembly#the-boundary-is-an-exception) voor alle modellen, ook als een header nog een oudere noemt.
 - **Eén bestand per grens** is praktisch. Een wijziging tussen Svedala en Espheim raakt Belgovia dan niet.
 - **Een kopie kan correct zijn.** Loopt de grens door een station, dan mogen beide netten de gedeelde objecten van de boundary herhalen. Wel moeten de identificaties dan gelijk blijven, zodat het programma dat de netten samenvoegt, de objecten herkent. Hetzelfde geldt voor gemeenschappelijke data, en daar heeft het gemeenschappelijke bestand altijd gelijk.
 - **Ook boundaries bevatten fouten.** Zodra je SHACL kent, [controleren we de grens](./validity#the-border-needs-a-check-too), en dan vinden we er een.

@@ -1,5 +1,5 @@
 ---
-original: "db0fbb58ff96"
+original: "8ab37250fae1"
 ---
 
 # Nachbarn: mehrere Netze zusammenführen
@@ -26,7 +26,7 @@ In der Praxis sind die Differenzen anfangs viel größer, denn die beiden Seiten
 
 ## Vor dem Zusammenführen {#before-you-merge}
 
-- Verwenden alle Modelle dieselbe Version der Boundary und der gemeinsamen Daten? Vergleichen Sie `md:Model.DependentOn` in den [Headern](./model-header).
+- Welche Version der Boundary und der gemeinsamen Daten verwenden Sie? Sie brauchen eine offizielle Version für alle Modelle. In den Headern können verschiedene Versionen stehen, und [das ist normal](#the-boundary-is-an-exception).
 - Beschreiben sie denselben Zeitpunkt? Vergleichen Sie `md:Model.scenarioTime`.
 - Beschreiben zwei Modelle dasselbe Objekt? Außerhalb der Boundary darf das nicht vorkommen. Prüfen Sie es nach:
 
@@ -35,6 +35,18 @@ In der Praxis sind die Differenzen anfangs viel größer, denn die beiden Seiten
 Null Zeilen. Ausnahmsweise ist das genau das, was wir sehen wollen.
 
 - Lassen Sie jedes Modell in seinem eigenen Graphen. Wenn die Summe nicht stimmt, wollen Sie wissen, wen Sie anrufen müssen.
+
+## Die Ausnahme: die Boundary {#the-boundary-is-an-exception}
+
+Normalerweise führt `md:Model.DependentOn` Sie zu genau dem Modell, das Sie brauchen. Auf der [Seite über die Header](./model-header) gehen wir diesen Weg Schritt für Schritt. Für die Boundary ist die Regel gelockert.
+
+Der Grund ist der Alltag: Eine neue Version der Boundary ist nicht bei allen Betreibern am selben Tag im Einsatz. Im Header von Svedala kann also noch die alte Version stehen, während Belgovia schon die neue verwendet. Beide Header sagen die Wahrheit, nämlich welche Boundary beim Erstellen des Modells verwendet wurde.
+
+In einem zusammengeführten Netz kann es aber von jeder Boundary nur eine Version geben. Deshalb nimmt man beim Zusammenführen die offizielle Version, die zum Szenariozeitpunkt gilt, egal was in den Headern steht. Eine abweichende Version im Header ist kein Grund, ein Modell abzulehnen.
+
+Es kommt auf den Inhalt an: Enthält die offizielle Boundary jeden Knoten, den die Modelle verwenden? Fehlt einer, führt die Leitung dieses Modells ins Leere.
+
+Bei den gemeinsamen Daten ist es ähnlich. Enthält ein Modell eine Kopie davon, gilt trotzdem die offizielle gemeinsame Datei.
 
 *Quellen: ENTSO-E Boundary and Common Data Exchange Specification, Version 1.0.0; ENTSO-E CGM Building Process Implementation Guide, Version 2.0.*
 

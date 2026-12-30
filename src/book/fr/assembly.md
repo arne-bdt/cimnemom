@@ -1,5 +1,5 @@
 ---
-original: "db0fbb58ff96"
+original: "8ab37250fae1"
 ---
 
 # Assembler son réseau avec ceux des voisins
@@ -26,7 +26,7 @@ Dans la réalité, les écarts sont bien plus grands quand les modèles individu
 
 ## Avant de fusionner {#before-you-merge}
 
-- Tous les modèles utilisent-ils la même version du modèle de frontière et des données communes ? Comparez `md:Model.DependentOn` dans les [en-têtes](./model-header).
+- Quelle version du modèle de frontière et des données communes utilisez-vous ? Il en faut une seule, la version officielle, pour tous les modèles. Les en-têtes peuvent en citer d’autres, et [c’est normal](#the-boundary-is-an-exception).
 - Décrivent-ils le même instant ? Comparez `md:Model.scenarioTime`.
 - Deux modèles décrivent-ils le même objet ? En dehors de la frontière, la réponse doit être non. Vérifions :
 
@@ -35,6 +35,18 @@ Dans la réalité, les écarts sont bien plus grands quand les modèles individu
 Zéro ligne. Pour une fois, c’est ce que nous voulons.
 
 - Gardez chaque modèle dans son propre graphe. Le jour où la somme est fausse, vous saurez qui appeler.
+
+## L’exception : le modèle de frontière {#the-boundary-is-an-exception}
+
+D’habitude, `md:Model.DependentOn` vous mène exactement au modèle dont vous avez besoin. La [page sur les en-têtes](./model-header) suit ce chemin pas à pas. Pour le modèle de frontière, la règle est plus souple.
+
+La raison est toute pratique : les gestionnaires ne passent pas tous à une nouvelle version le même jour. L’en-tête de Svedala peut donc encore citer l’ancienne, alors que Belgovia utilise déjà la nouvelle. Les deux en-têtes disent vrai : ils indiquent la version utilisée au moment de créer le modèle.
+
+Mais dans un réseau fusionné, il ne peut y avoir qu’une version de chaque modèle de frontière. Pour la fusion, on prend donc la version officielle valable à l’instant du scénario, quoi que disent les en-têtes. Une autre version dans un en-tête n’est pas une raison de refuser un modèle.
+
+C’est le contenu qui compte. La version officielle contient-elle tous les nœuds que les modèles utilisent ? S’il en manque un, la ligne de ce modèle ne mène nulle part.
+
+Pour les données communes, l’idée est semblable : si un modèle en contient une copie, c’est quand même le fichier commun officiel qui fait foi.
 
 *Sources : ENTSO-E Boundary and Common Data Exchange Specification, version 1.0.0 ; ENTSO-E CGM Building Process Implementation Guide, version 2.0.*
 

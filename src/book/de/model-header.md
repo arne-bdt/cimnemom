@@ -1,5 +1,5 @@
 ---
-original: "39503bf36c50"
+original: "400b735781f3"
 ---
 
 # Das Etikett lesen: der Modell-Header
@@ -52,7 +52,7 @@ Inzwischen hat das Koordinierungszentrum Jotunheim den Zustand von Svedala aktua
 
 Die Zeile ist eine Warnung. Die Topologie ist eine völlig gültige Datei, aber sie wurde aus einem Zustand berechnet, der nicht mehr aktuell ist. Aus dieser Topologie wiederum stammen die Spannungen. Kombiniert man sie mit dem neuen Zustand, passen die Zahlen nicht zusammen, obwohl jede Datei für sich genommen richtig aussieht.
 
-Auf die Regel „Nimm von jedem Profil die neueste Datei“ ist deshalb kein Verlass. Fangen Sie lieber beim Ergebnis an, folgen Sie `DependentOn` und suchen Sie dann nach `Supersedes`.
+Auf die Regel „Nimm von jedem Profil die neueste Datei“ ist deshalb kein Verlass. Fangen Sie lieber beim Ergebnis an, folgen Sie `DependentOn` und suchen Sie dann nach `Supersedes`. Eine Ausnahme ist die [Boundary](./assembly#the-boundary-is-an-exception): Beim Zusammenführen gilt ihre offizielle Version und nicht die aus dem Header.
 
 ## Gut zu wissen {#good-to-know}
 
