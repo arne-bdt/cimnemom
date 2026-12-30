@@ -31,7 +31,7 @@ class PostgresBackgroundSaveTest extends BackgroundSaveTest {
     @Override
     EventLogs logs() {
         database = Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 4), "store").orElseThrow();
-        database.write(connection -> connection.createStatement().execute("TRUNCATE dataset, event, delta, snapshot, content, loaded_branch"));
+        database.write(connection -> connection.createStatement().execute("TRUNCATE dataset, event, delta, snapshot, content, loaded_branch, server, unsaved_content"));
         return new PostgresEventLogs(database);
     }
 

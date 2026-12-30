@@ -59,6 +59,18 @@ public interface EventLogs extends AutoCloseable {
     /** Delete each snapshot from before this time, if its graph has a newer one. The changes always stay. */
     int deleteSnapshots(Instant before);
 
+    /**
+     * Give a sign of life to the other servers, and delete the contents of unsaved commits that nobody needs: of discarded ones, and of servers that
+     * stopped without a cleanup.
+     *
+     * @return false if a different server decided that this one stopped. Then it deleted the contents of all unsaved commits.
+     */
+    // [impl->dsn~unsaved-contents~1]
+    boolean keepUnsaved();
+
+    /** The number of the bytes of these contents of this server. */
+    long unsavedSize();
+
     /** Tell if the server can read and write now. */
     boolean isReady();
 

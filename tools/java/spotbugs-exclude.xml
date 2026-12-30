@@ -29,8 +29,6 @@
   <!-- A file always has a name. The command rejects the output directory "/", because it is not empty. -->
   <Match><Class name="io.github.arnebdt.cimnemom.converter.Main"/><Method name="~add|convert"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
   <Match><Class name="io.github.arnebdt.cimnemom.converter.Source"/><Method name="of"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
-  <!-- The constructor accepts only an SQLException as the cause. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.data.Database$DatabaseException"/><Method name="~isReference|isDuplicate|isAboutData"/><Bug pattern="BC_UNCONFIRMED_CAST_OF_RETURN_VALUE"/></Match>
   <!-- The filter compares the origin with the permitted ones before it writes the header. -->
   <Match><Class name="io.github.arnebdt.cimnemom.web.AccessFilter"/><Method name="doFilterInternal"/><Bug pattern="HRS_REQUEST_PARAMETER_TO_HTTP_HEADER"/></Match>
   <!-- All changes of lastEvent hold the lock of the store. SpotBugs does not follow the lock into other methods. -->

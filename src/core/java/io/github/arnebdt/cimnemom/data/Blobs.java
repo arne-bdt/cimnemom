@@ -5,6 +5,7 @@ import com.github.luben.zstd.ZstdOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.GraphTasks;
 import io.github.arnebdt.cimnemom.version.NodePool;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -23,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,10 +32,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
+import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
@@ -52,13 +56,31 @@ public final class Blobs {
     private static final int CHANGES = 0x434e4331;
     /** The first bytes of changes that also contain new graphs: "CNC2". */
     private static final int CHANGES_WITH_NEW = 0x434e4332;
+    /** The first bytes of changes that also contain references to new graphs: "CNC3". */
+    private static final int CHANGES_WITH_REFERENCES = 0x434e4333;
     /** What the entry of a graph contains in this format. */
     private static final int CHANGE = 0;
     private static final int NEW = 1;
     private static final int NEW_WITH_BASE = 2;
+    private static final int REFERENCE = 3;
+    /** The entry of a reference contains no triples. */
+    private static final byte[] NOTHING = new byte[0];
 
-    /** @param base the name of the base of a new graph, or null */
-    private record GraphEntry(Node name, int kind, Node base) {
+    /**
+     * @param base       the name of the base of a new graph, or null
+     * @param statements the number of the triples of a graph that is only a reference, or 0
+     */
+    private record GraphEntry(Node name, int kind, Node base, int statements) {
+    }
+
+    /**
+     * Finds the content of a reference.
+     *
+     * @param <T> the form of the content
+     */
+    // [impl->dsn~graph-references~1]
+    public interface References<T> {
+        T find(Node name, int statements);
     }
 
     private Blobs() {
@@ -99,26 +121,35 @@ public final class Blobs {
     }
 
     /** Write all changes for the transfer to a different service. */
-    // [impl->dsn~changes-transfer~2]
+    // [impl->dsn~changes-transfer~3]
     public static void writeChanges(Changes changes, OutputStream target) {
         try {
             var out = new DataOutputStream(target);
             var graphs = List.copyOf(changes.graphs().entrySet());
             var created = graphs.stream().map(graph -> changes.created(graph.getKey())).toList();
-            // An older store can read the first format. Thus the second one is only for changes that need it.
-            boolean hasNew = created.stream().anyMatch(Optional::isPresent);
-            out.writeInt(hasNew ? CHANGES_WITH_NEW : CHANGES);
+            // An older store can read the first format. Thus the others are only for changes that need them.
+            boolean hasReferences = graphs.stream().anyMatch(graph -> changes.isReference(graph.getKey()));
+            boolean hasNew = hasReferences || created.stream().anyMatch(Optional::isPresent);
+            out.writeInt(hasReferences ? CHANGES_WITH_REFERENCES : hasNew ? CHANGES_WITH_NEW : CHANGES);
             out.writeInt(graphs.size());
             // Two blobs for each graph: the deletions and the additions
             var blobs = new byte[graphs.size() * 2][];
             forEach(blobs.length, changes.isLarge(), i -> {
+                if (changes.isReference(graphs.get(i / 2).getKey())) {
+                    blobs[i] = NOTHING;
+                    return;
+                }
                 var change = created.get(i / 2).filter(item -> item.base() != null).map(Changes.Created::step).orElse(graphs.get(i / 2).getValue());
                 blobs[i] = write((i % 2 == 0 ? change.deletions() : change.additions()).stream());
             });
             for (int i = 0; i < blobs.length; i++) {
                 if (i % 2 == 0) {
-                    writeName(out, graphs.get(i / 2).getKey());
-                    if (hasNew) {
+                    var name = graphs.get(i / 2).getKey();
+                    writeName(out, name);
+                    if (changes.isReference(name)) {
+                        out.writeByte(REFERENCE);
+                        out.writeInt(graphs.get(i / 2).getValue().additions().size());
+                    } else if (hasNew) {
                         writeKind(out, created.get(i / 2));
                     }
                 }
@@ -157,14 +188,24 @@ public final class Blobs {
     }
 
     public static Changes readChanges(InputStream source) {
+        return readChanges(source, null);
+    }
+
+    /** @param references makes the reader of a new graph that the changes only refer to, or null if they must contain all triples */
+    // [impl->dsn~graph-references~1]
+    public static Changes readChanges(InputStream source, References<Supplier<Graph>> references) {
         var entries = new ArrayList<GraphEntry>();
-        var blobs = readBlobs(source, entries);
-        if (entries.stream().anyMatch(entry -> entry.kind() != CHANGE)) {
+        var blobs = readBlobs(source, entries, references != null);
+        if (entries.stream().anyMatch(entry -> entry.kind() == NEW || entry.kind() == NEW_WITH_BASE)) {
             throw new VersionException(Code.INVALID, "Only a commit can contain new graphs in the binary format.");
         }
         var sets = readAll(blobs);
         var changes = new Changes();
         for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i).kind() == REFERENCE) {
+                changes.refer(entries.get(i).name(), entries.get(i).statements(), references.find(entries.get(i).name(), entries.get(i).statements()));
+                continue;
+            }
             var change = changes.in(entries.get(i).name());
             sets.get(2 * i).forEach(change::delete);
             sets.get(2 * i + 1).forEach(change::add);
@@ -176,13 +217,20 @@ public final class Blobs {
      * Read changes for a commit. Nobody can change the result, but it contains the bytes that the commit needs. Thus the service does
      * not write the same triples again.
      */
-    // [impl->dsn~changes-transfer~2]
+    // [impl->dsn~changes-transfer~3]
     public static Changes readFinalChanges(InputStream source) {
+        return readFinalChanges(source, null);
+    }
+
+    /** @param references finds the content of a new graph that the changes only refer to, or null if they must contain all triples */
+    // [impl->dsn~graph-references~1]
+    public static Changes readFinalChanges(InputStream source, References<GraphContent> references) {
         var entries = new ArrayList<GraphEntry>();
-        var blobs = readBlobs(source, entries);
+        var blobs = readBlobs(source, entries, references != null);
         var sets = readAll(blobs);
         var changes = new Changes();
         var created = new LinkedHashMap<Node, Changes.Created>();
+        var bytes = new HashMap<Node, byte[]>();
         for (int i = 0; i < entries.size(); i++) {
             var entry = entries.get(i);
             var name = Changes.key(entry.name());
@@ -191,9 +239,16 @@ public final class Blobs {
             if (changes.graphs().containsKey(name) || created.containsKey(name) || additions.stream().anyMatch(deletions::contains)) {
                 throw new VersionException(Code.INVALID, "The changes contain a graph two times, or they add and delete the same statement.");
             }
+            if (entry.kind() == REFERENCE) {
+                changes.adopt(name, references.find(name, entry.statements()));
+                continue;
+            }
             if (entry.kind() != CHANGE) {
                 if (entry.kind() == NEW && !deletions.isEmpty()) {
                     throw new VersionException(Code.INVALID, "The new graph " + name + " has no base, thus it cannot delete statements.");
+                }
+                if (entry.kind() == NEW) {
+                    bytes.put(name, blobs.get(2 * i + 1));
                 }
                 created.put(name, new Changes.Created(entry.base() == null ? null : Changes.key(entry.base()), new GraphChange(additions, deletions)));
                 continue;
@@ -201,38 +256,47 @@ public final class Blobs {
             changes.put(name, new GraphChange(Collections.unmodifiableSet(additions), Collections.unmodifiableSet(deletions)),
                     new Changes.Blobs(blobs.get(2 * i + 1), blobs.get(2 * i)));
         }
-        changes.createAll(created);
+        changes.createAll(created, bytes);
         return changes;
     }
 
     private static List<Set<Triple>> readAll(List<byte[]> blobs) {
         var sets = new ArrayList<Set<Triple>>(Collections.nCopies(blobs.size(), null));
         try {
-            forEach(blobs.size(), blobs.stream().mapToLong(blob -> blob.length).sum() > 50_000, i -> sets.set(i, readTriples(blobs.get(i))));
+            forEach(blobs.size(), blobs.stream().mapToLong(blob -> blob.length).sum() > 50_000, i -> sets.set(i, blobs.get(i) == NOTHING ? new HashSet<>() : readTriples(blobs.get(i))));
         } catch (UncheckedIOException | RiotException e) {
             throw new VersionException(Code.INVALID, "The changes in the binary format are not complete: " + e.getMessage());
         }
         return sets;
     }
 
-    /** Read the entries of the graphs, and two blobs for each of them. */
-    private static List<byte[]> readBlobs(InputStream source, List<GraphEntry> entries) {
+    /**
+     * Read the entries of the graphs, and two blobs for each of them.
+     *
+     * @param permitsReferences if false, the changes must contain all triples
+     */
+    private static List<byte[]> readBlobs(InputStream source, List<GraphEntry> entries, boolean permitsReferences) {
         var blobs = new ArrayList<byte[]>();
         try {
             var in = new DataInputStream(new BufferedInputStream(source));
             int format = in.readInt();
-            if (format != CHANGES && format != CHANGES_WITH_NEW) {
+            if (format == CHANGES_WITH_REFERENCES && !permitsReferences) {
+                throw new VersionException(Code.INVALID, "Only the merge of a service can refer to the graphs of a different commit.");
+            }
+            if (format != CHANGES && format != CHANGES_WITH_NEW && format != CHANGES_WITH_REFERENCES) {
                 throw new VersionException(Code.INVALID, "The request does not contain changes in the binary format.");
             }
             for (int graphs = in.readInt(); graphs > 0; graphs--) {
                 var name = readName(in);
                 int kind = format == CHANGES ? CHANGE : in.readByte();
-                if (kind < CHANGE || kind > NEW_WITH_BASE) {
+                if (kind < CHANGE || kind > (format == CHANGES_WITH_REFERENCES ? REFERENCE : NEW_WITH_BASE)) {
                     throw new VersionException(Code.INVALID, "The changes in the binary format have an unknown entry for the graph " + name + ".");
                 }
-                entries.add(new GraphEntry(name, kind, kind == NEW_WITH_BASE ? readName(in) : null));
-                blobs.add(readBytes(in));
-                blobs.add(readBytes(in));
+                entries.add(new GraphEntry(name, kind, kind == NEW_WITH_BASE ? readName(in) : null, kind == REFERENCE ? in.readInt() : 0));
+                var deletions = readBytes(in);
+                var additions = readBytes(in);
+                blobs.add(kind == REFERENCE ? NOTHING : deletions);
+                blobs.add(kind == REFERENCE ? NOTHING : additions);
             }
         } catch (IOException e) {
             throw new VersionException(Code.INVALID, "The changes in the binary format are not complete: " + e.getMessage());
@@ -273,8 +337,8 @@ public final class Blobs {
     }
 
     /** Test triples that come from a blob. Thus the format can contain them, but the characters of a name can be incorrect. */
-    public static void requireCorrect(Set<Triple> triples) {
-        if (!triples.stream().allMatch(Blobs::isCorrect)) {
+    public static void requireCorrect(Stream<Triple> triples) {
+        if (!triples.allMatch(Blobs::isCorrect)) {
             throw incorrect();
         }
     }

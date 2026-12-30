@@ -980,7 +980,7 @@ class ServerTest extends ServerTestBase {
         assertThat(entries("")).hasSize(2).contains(M1 + ".xml").doesNotContain(M2 + ".xml");
     }
 
-    // [utest->dsn~changes-transfer~2]
+    // [utest->dsn~changes-transfer~3]
     @Test
     void blankNodesKeepTheirIdentityBetweenTheServices() throws Exception {
         var model = full(M1, "a", false).replace("</cim:Breaker>", "<cim:IdentifiedObject.address><cim:StreetAddress><cim:StreetAddress.town>x</cim:StreetAddress.town>"

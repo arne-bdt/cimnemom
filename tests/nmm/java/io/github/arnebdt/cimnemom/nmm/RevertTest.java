@@ -253,7 +253,7 @@ class RevertTest extends GridTestBase {
     }
 
     // [utest->dsn~delete-steps~1]
-    // [utest->dsn~temporary-branches~1]
+    // [utest->dsn~temporary-branches~2]
     @Test
     void aStepDisappearsAfterTheRulesRejectedIt() throws Exception {
         assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), SHORT_NAMES, "Content-Type", TURTLE).statusCode()).isBetween(200, 299);

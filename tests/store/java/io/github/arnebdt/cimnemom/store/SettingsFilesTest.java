@@ -68,6 +68,8 @@ class SettingsFilesTest {
     void anIncorrectValueStopsTheStart() throws Exception {
         assertThat(start(Map.of("store.properties", "store.max-queries=0\n"), Map.of())).doesNotContain(STARTED)
                 .contains("The setting store.max-queries has the value 0. It must be from 1 to 10000.");
+        assertThat(start(Map.of("store.properties", "store.temporary-data.owner-timeout=1s\n"), Map.of())).doesNotContain(STARTED)
+                .contains("The setting store.temporary-data.owner-timeout has the value 1s. It must be from 10s to 1d.");
         // Tomcat would read this as "no limit".
         assertThat(start(Map.of(), Map.of("SERVER_TOMCAT_MAX_SWALLOW_SIZE", "-1"))).doesNotContain(STARTED)
                 .contains("The setting server.tomcat.max-swallow-size has the value -1B. It must be from 1B to ");
@@ -92,7 +94,8 @@ class SettingsFilesTest {
     void theLogTellsThatTwoSettingsDoNotAgree() throws Exception {
         assertThat(start(Map.of("common.properties", "access.max-update-size=200MB\n"), Map.of())).contains(STARTED)
                 .contains("The setting server.tomcat.max-swallow-size is smaller than access.max-update-size.");
-        var small = start(Map.of("store.properties", "store.unsaved-limit=180MB\nstore.stop-timeout=150s\n"), Map.of("STORE_STOP_TIME", "150s"));
-        assertThat(small).contains(STARTED).contains("store.unsaved-limit permits 180MB").contains("store.stop-timeout is not shorter than store.stop-time");
+        var small = start(Map.of("store.properties", "store.unsaved-limit=180MB\nstore.stop-timeout=150s\nstore.temporary-data.limit=1GB\n"), Map.of("STORE_STOP_TIME", "150s"));
+        assertThat(small).contains(STARTED).contains("store.unsaved-limit permits 180MB").contains("store.stop-timeout is not shorter than store.stop-time")
+                .contains("store.temporary-data.branch-limit is larger than store.temporary-data.limit");
     }
 }

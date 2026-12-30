@@ -2,14 +2,19 @@ package io.github.arnebdt.cimnemom.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
+import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.MissingGraphException;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
 import io.github.arnebdt.cimnemom.web.Access.Rule;
 import io.github.arnebdt.cimnemom.web.ServiceClient;
+import io.github.arnebdt.cimnemom.web.VersionHeaders;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.net.URI;
@@ -19,11 +24,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.apache.jena.graph.GraphMemFactory;
+import org.apache.jena.graph.NodeFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -60,7 +68,7 @@ class StoreServiceTest {
             public Object postProcessAfterInitialization(Object bean, String name) {
                 return bean instanceof EventLogs ? failing(EventLogs.class, bean) : bean;
             }
-        })).run("--server.port=0", "--store.database.url=memory:", "--store.refresh-interval=1h");
+        })).run("--server.port=0", "--store.database.url=memory:", "--store.refresh-interval=1h", "--store.temporary-data.min-statements=3");
     }
 
     private static <T> T failing(Class<T> type, Object target) {
@@ -263,7 +271,7 @@ class StoreServiceTest {
 
     /** The user must know if a second attempt is useful, and if the change possibly had an effect. */
     // [utest->dsn~error-responses~1]
-    // [utest->dsn~graph-files~1]
+    // [utest->dsn~graph-files~2]
     @Test
     void anErrorOfTheDatabaseChangesNothing() throws Exception {
         var before = update("main", insert(OPEN, 1));
@@ -280,9 +288,90 @@ class StoreServiceTest {
             assertThat(head("main")).isEqualTo(before);
             assertThat(values()).isEqualTo("g,o urn:open,1");
         }
+        // The operator must do something, and a repetition does not help.
+        // [utest->dsn~temporary-limits~1]
+        failure = new DatabaseException(new SQLException("password of the database", "53100"));
+        var full = send("POST", "/" + dataset + "/update", UPDATE, insert(OPEN, 2));
+        assertProblem(full, 507, "no_space", "The disk of the database is full");
+        assertThat(full.body()).doesNotContain("password");
         failure = null;
         update("main", insert(OPEN, 3));
         assertThat(values()).isEqualTo("g,o urn:open,1 urn:open,3");
+    }
+
+    private HttpResponse<byte[]> sendBytes(String path, String type, byte[] body, String... headers) throws Exception {
+        int port = ((WebServerApplicationContext) service).getWebServer().getPort();
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/" + dataset + path)).header("Content-Type", type).POST(HttpRequest.BodyPublishers.ofByteArray(body));
+        if (access != null) {
+            request.header(Access.HEADER, access);
+        }
+        if (headers.length > 0) {
+            request.headers(headers);
+        }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private void assertRefused(String merged, byte[] changes, int status, String text, String... headers) throws Exception {
+        var response = sendBytes("/version/commits?branch=main" + merged, VersionHeaders.CHANGES, changes, headers);
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(new String(response.body(), StandardCharsets.UTF_8)).contains(text).doesNotContain("urn:s9");
+    }
+
+    private static byte[] reference(String graph, int statements) {
+        var changes = new Changes();
+        changes.refer(NodeFactory.createURI(graph), statements, () -> {
+            throw new IllegalStateException("Nobody must read this graph.");
+        });
+        var out = new ByteArrayOutputStream();
+        Blobs.writeChanges(changes, out);
+        return out.toByteArray();
+    }
+
+    // [utest->dsn~graph-references~1]
+    // [utest->dsn~graph-permissions~1]
+    @Test
+    void aServiceSavesANewGraphWithItsName() throws Exception {
+        var first = update("main", insert(OPEN, 1));
+        var branch = json(version("POST", "branches", "{\"temporary\":true}")).get("name").asString();
+        update(branch, insert(SECRET, 2) + " ; " + insert(SECRET, 3) + " ; " + insert(SECRET, 9) + " ; " + insert("urn:small", 4));
+        var from = head(branch);
+        var merge = ("{\"into\":\"main\",\"from\":\"" + branch + "\"}").getBytes(StandardCharsets.UTF_8);
+
+        var complete = sendBytes("/version/merge?trial=true", JSON, merge);
+        assertThat(Blobs.readChanges(new ByteArrayInputStream(complete.body())).additions()).isEqualTo(4);
+        var trial = sendBytes("/version/merge?trial=true", JSON, merge, VersionHeaders.REFERENCES, "true");
+        var names = new HashMap<String, Integer>();
+        var changes = Blobs.readChanges(new ByteArrayInputStream(trial.body()), (name, statements) -> {
+            names.put(name.getURI(), statements);
+            return GraphMemFactory::empty;
+        });
+        assertThat(names).isEqualTo(Map.of(SECRET, 3));
+        assertThat(changes.graphs().get(NodeFactory.createURI("urn:small")).additions()).hasSize(1);
+
+        var merged = "&merged=" + from;
+        var valid = reference(SECRET, 3);
+        // Only the other service sets the header. It never sends this header of a user.
+        assertRefused(merged, valid, 400, "Only the merge of a service");
+        assertRefused("", valid, 400, "Only the merge of a service", VersionHeaders.REFERENCES, "true");
+        for (var wrong : List.of(reference(SECRET, 2), reference(SECRET, 0), reference("urn:absent", 3), reference("urn:absent", 0))) {
+            assertRefused(merged, wrong, 400, "does not contain this version", VersionHeaders.REFERENCES, "true");
+        }
+        assertRefused("&merged=" + first, reference(OPEN, 1), 400, "contains the", VersionHeaders.REFERENCES, "true");
+        assertRefused("&merged=" + UUID.randomUUID(), valid, 404, "no commit", VersionHeaders.REFERENCES, "true");
+        // The permissions apply to the statements of the graph.
+        access = permission(OPEN);
+        assertRefused(merged, valid, 403, "permission", VersionHeaders.REFERENCES, "true");
+        access = new Access(List.of(new Rule("**", List.of(), Set.of(Operation.READ, Operation.UPDATE)))).encode();
+        assertRefused(merged, valid, 403, "CREATE", VersionHeaders.REFERENCES, "true");
+        access = null;
+        assertThat(head("main")).isEqualTo(first);
+
+        var saved = sendBytes("/version/commits?branch=main" + merged, VersionHeaders.CHANGES, valid, VersionHeaders.REFERENCES, "true");
+        assertThat(saved.statusCode()).isEqualTo(201);
+        assertThat(values()).isEqualTo("g,o urn:open,1 urn:secret,2 urn:secret,3 urn:secret,9");
+        // The branch contains the graph now. A reference must not replace it.
+        update(branch, insert("urn:small", 5));
+        assertRefused("&merged=" + head(branch), valid, 400, "cannot create it", VersionHeaders.REFERENCES, "true");
     }
 
     // [utest->dsn~background-saving~2]

@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -353,7 +354,8 @@ class VersionController {
             throw new VersionException(Code.INVALID, "The parameters graph and disable need the parameter shapes.");
         }
         boolean binary = request.getContentType().startsWith(VersionHeaders.CHANGES);
-        Changes changes = binary ? Blobs.readFinalChanges(request.getInputStream()) : Changes.read(request.getInputStream());
+        Changes changes = binary ? Blobs.readFinalChanges(request.getInputStream(), Version.hasReferences(request) && merged != null ? content(store, merged) : null)
+                : Changes.read(request.getInputStream());
         // Statements without an effect disappear later. Without this examination, the answer tells if a hidden statement exists.
         Version.access(request).requireRead(changes);
         Function<DatasetState, Changes> edit = state -> {
@@ -378,6 +380,18 @@ class VersionController {
         }
     }
 
+    /** Find the graphs of the merged commit. The request names only the graph, thus it cannot select a different content of the database. */
+    // [impl->dsn~graph-references~1]
+    private static Blobs.References<GraphContent> content(VersionStore store, UUID merged) {
+        var state = store.state(merged);
+        return (name, statements) -> {
+            if (statements == 0 || state.size(name) != statements) {
+                throw new VersionException(Code.INVALID, "The merged commit does not contain this version of the graph " + name + ".");
+            }
+            return state.state(name).content();
+        };
+    }
+
     /** Make a commit with graphs of a different dataset. The parameters are the same as for a usual commit. */
     // [impl->dsn~graph-copies~1]
     @PostMapping(path = "/copies", consumes = VersionHeaders.COPIES)
@@ -400,7 +414,11 @@ class VersionController {
         var operation = Version.operation(request);
         var info = version.info("Merge " + body.from() + " into " + body.into());
         if (VersionHeaders.isTrial(request)) {
-            Version.write(response, body.into(), info, visibleConflicts(request, () -> store.attemptMerge(body.into(), from, version.expected(), ours(body.ours()))));
+            var trial = visibleConflicts(request, () -> store.attemptMerge(body.into(), from, version.expected(), ours(body.ours())));
+            if (Version.hasReferences(request)) {
+                trial.changes().referTo(settings.temporaryData().minStatements());
+            }
+            Version.write(response, body.into(), info, trial);
             return null;
         }
         rejectOurs(body.ours());

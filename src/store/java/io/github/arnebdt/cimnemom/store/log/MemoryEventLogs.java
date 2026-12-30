@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import org.apache.jena.graph.Node;
 
@@ -140,6 +141,16 @@ public final class MemoryEventLogs implements EventLogs {
     }
 
     @Override
+    public boolean keepUnsaved() {
+        return true;
+    }
+
+    @Override
+    public long unsavedSize() {
+        return 0;
+    }
+
+    @Override
     public boolean isReady() {
         return true;
     }
@@ -166,6 +177,21 @@ public final class MemoryEventLogs implements EventLogs {
         private final Map<UUID, Map<Node, Snapshot>> snapshots = new ConcurrentHashMap<>();
 
         private final Set<String> loaded = ConcurrentHashMap.newKeySet();
+
+        @Override
+        public long writeUnsaved(UUID commit, Map<GraphContent, byte[]> contents, LongConsumer claim) {
+            throw new UnsupportedOperationException("There is no database.");
+        }
+
+        @Override
+        public boolean canWriteUnsaved() {
+            return false;
+        }
+
+        @Override
+        public void discardUnsaved(Collection<UUID> commits) {
+            // These commits are only in the memory of the store.
+        }
 
         @Override
         public Set<String> loaded() {

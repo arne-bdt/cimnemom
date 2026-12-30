@@ -23,10 +23,17 @@ count() {
   curl -fsS -H "Accept: text/csv" --data-urlencode "query=SELECT (COUNT(*) AS ?n) { GRAPH <urn:test:g> { ?s ?p ?o } }" "$url/$name/sparql" | tr -d '\r' | tail -1
 }
 insert() { curl -fsS -o /dev/null -X POST -H "Content-Type: application/sparql-update" --data "INSERT DATA { GRAPH <urn:test:g> { <urn:test:a> <urn:test:p> $1 } }" "$url/$name/update"; }
+# [utest->dsn~unsaved-contents~1]
+unsaved() { sql database cimnemom "SELECT count(*) FROM store.unsaved_content u JOIN store.dataset d ON d.id = u.dataset WHERE d.name = '$name'"; }
 
 if [ "$services" = "nmm store" ]; then
   curl -fsS -X PUT "$url/datasets/$name"
   insert "1, 2"
+  # A large graph of a temporary branch. The database contains it, but not its commit.
+  branch=$(curl -fsS -H "Content-Type: application/json" --data '{"from":"main","temporary":true}' "$url/$name/version/branches" | sed 's/.*"name" *: *"\([^"]*\)".*/\1/')
+  seq 1 2000 | sed 's/.*/<urn:test:s&> <urn:test:p> "&" ./' |
+    curl -fsS -o /dev/null -X PUT -H "Content-Type: application/n-triples" --data-binary @- "$url/$name/data?graph=urn:test:large&branch=$branch"
+  test "$(unsaved)" = 1
 fi
 change before
 save() { docker compose run --rm backup < /dev/null | tr -d '\r' | sed -n 's/^The backup is complete: \([^ ]*\).*/\1/p'; }
@@ -45,6 +52,8 @@ rejected "" "$backup"
 if [ "$services" = "nmm store" ]; then insert 3; test "$(count)" = 3; fi
 # shellcheck disable=SC2086
 docker compose stop $services
+# The unsaved work disappears with the store.
+if [ "$services" = "nmm store" ]; then test "$(unsaved)" = 0; fi
 # Nothing changes during this backup. Thus each table must be equal after the restore.
 last=$(save)
 saved="$(content database cimnemom)"
@@ -71,6 +80,8 @@ docker compose run --rm restore "$backup" < /dev/null
 sql database cimnemom "DROP TABLE public.backup_test"
 docker compose up --detach --wait
 if [ "$services" = "nmm store" ]; then
+  # The backup contains the unsaved graph of a store that does not exist now. This is harmless until the store deletes it.
+  test "$(unsaved)" = 1
   # The third statement came after the backup.
   test "$(count)" = 2
   insert 4

@@ -30,7 +30,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | package | A part of the web interface with its own entry point and version, for example the map | - |
 | package contract | The list of the classes and properties that each function of a package needs | - |
 | shared diagram | A diagram that shows the grids of more than one authority and is common data | - |
-| temporary branch | A branch that exists only in the memory of one server | - |
+| temporary branch | A branch that only one server knows. It disappears if this server stops | - |
 | migration | A change of models and schemas to a new version of the schemas, in one commit | - |
 | module | A program that uses the network models for one task, for example a power flow calculation | - |
 | NMM service | The service for network models, their headers and their files | - |

@@ -34,6 +34,13 @@ describe('a problem with the service', () => {
     expect(error).toMatchObject({ message: 'The service returned the status 502.', conflicts: [], reports: [], start: null })
     expect(api.canRetry(error)).toBe(true)
   })
+  // [utest->dsn~temporary-limits~1]
+  it('shows which limit is full and permits a second try after the user discarded work', async () => {
+    serve(answer({ detail: 'The unsaved work needs more space than the limit.', code: 'no_space' }, 507))
+    const error = await api.read('/a').catch((problem) => problem)
+    expect(error).toMatchObject({ message: 'The unsaved work needs more space than the limit.', code: 'no_space' })
+    expect(api.canRetry(error)).toBe(true)
+  })
   // [utest->dsn~ui-session~1]
   it('opens the login after the end of the session', async () => {
     const reload = vi.fn()

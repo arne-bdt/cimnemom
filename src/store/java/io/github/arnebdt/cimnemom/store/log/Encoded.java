@@ -35,7 +35,7 @@ public record Encoded(byte[] additions, byte[] deletions) {
         if (known.isEmpty()) {
             return Blobs.writeChecked(triples);
         }
-        Blobs.requireCorrect(triples);
+        Blobs.requireCorrect(triples.stream());
         return known.get();
     }
 
@@ -44,7 +44,8 @@ public record Encoded(byte[] additions, byte[] deletions) {
         return of(changes, Set.of());
     }
 
-    static Map<Node, Encoded> of(Changes changes, Set<Node> omitted) {
+    /** @param omitted the graphs whose changes the caller stores itself */
+    public static Map<Node, Encoded> of(Changes changes, Set<Node> omitted) {
         var names = changes.graphs().keySet().stream().filter(name -> !omitted.contains(name)).toList();
         var additions = new ConcurrentHashMap<Node, byte[]>();
         var deletions = new ConcurrentHashMap<Node, byte[]>();

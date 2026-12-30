@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.data;
 
 import com.zaxxer.hikari.HikariDataSource;
 import io.github.arnebdt.cimnemom.settings.Range;
+import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -78,13 +79,22 @@ public final class Database implements AutoCloseable {
 
     /** The database did not do the action. */
     public static final class DatabaseException extends RuntimeException {
+        /** The code of the error from the SQL standard, or null. */
+        private final String state;
+
         public DatabaseException(SQLException cause) {
-            super("The database did not do the action: " + cause.getMessage(), cause);
+            super("The database did not do the action: " + first(cause).getMessage(), first(cause));
+            state = first(cause).getSQLState();
+        }
+
+        /** The error of a batch contains the statement with all its bytes. That is too much for a log. */
+        private static SQLException first(SQLException cause) {
+            return cause instanceof BatchUpdateException && cause.getNextException() != null ? cause.getNextException() : cause;
         }
 
         /** The row refers to a row that does not exist, or a different row still refers to it. */
         public boolean isReference() {
-            return "23503".equals(((SQLException) getCause()).getSQLState());
+            return "23503".equals(state);
         }
 
         /**
@@ -93,13 +103,18 @@ public final class Database implements AutoCloseable {
          */
         // [impl->dsn~background-saving~2]
         public boolean isAboutData() {
-            var state = ((SQLException) getCause()).getSQLState();
             return state != null && (state.startsWith("22") || state.startsWith("23") || state.startsWith("54"));
+        }
+
+        /** The disk of the database, or the space that it can use, is full. */
+        // [impl->dsn~temporary-limits~1]
+        public boolean isFull() {
+            return "53100".equals(state);
         }
 
         /** The other process was faster, or the name exists. */
         public boolean isDuplicate() {
-            return "23505".equals(((SQLException) getCause()).getSQLState());
+            return "23505".equals(state);
         }
     }
 

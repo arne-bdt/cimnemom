@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.store.log;
 
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import org.apache.jena.graph.Node;
 
@@ -66,6 +68,24 @@ public interface EventLog {
      * @throws VersionException     if the operation has a newer attempt or a commit
      */
     void append(LongSupplier number, List<Entry> entries, Collection<UUID> deleted, Operation operation);
+
+    /**
+     * Store the contents of an unsaved commit now. They belong to this server until {@link #append} stores the commit, or until somebody discards it.
+     *
+     * @param contents the complete new graphs, each with its bytes from the client, or with null
+     * @param claim    gets the number of the bytes of the contents directly before the transaction. An exception stops the action.
+     * @return the number of these bytes. A content that a saved commit uses also does not count.
+     * @throws VersionException if the temporary data of all servers needs more space than the limit
+     */
+    // [impl->dsn~unsaved-contents~1]
+    long writeUnsaved(UUID commit, Map<GraphContent, byte[]> contents, LongConsumer claim);
+
+    /** Tell if {@link #writeUnsaved} is possible. Without a database, all data is in memory. */
+    boolean canWriteUnsaved();
+
+    /** Nobody needs these unsaved commits now. Their contents disappear later, because a query can still read them. */
+    // [impl->dsn~unsaved-contents~1]
+    void discardUnsaved(Collection<UUID> commits);
 
     /** The branches that must be in memory. */
     // [impl->dsn~loaded-branches~2]

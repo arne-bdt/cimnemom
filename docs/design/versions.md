@@ -36,13 +36,13 @@ Covers:
 Needs: impl, utest
 
 ### Temporary Branches
-`dsn~temporary-branches~1`
+`dsn~temporary-branches~2`
 
 Status: approved
 
 `POST /{dataset}/version/branches` with `{"from": "main", "temporary": true}` makes a temporary branch. The server selects its name, which starts with `temporary-`. All functions for data and versions can use this name. The list of the branches does not contain it.
 
-The branch and its commits exist only in the memory of one server. The branch is not a secret: a client that knows the name can use it. If the server stops, the branch and its commits disappear. The server also discards a branch that nobody used for the time `store.temporary-branch-timeout`. The default is 24 hours. A client can delete the branch at any time.
+Only one server knows the branch and its commits. Its large new graphs are already [in the database](#graphs-of-unsaved-work), and all other data is only in the memory of this server. The branch is not a secret: a client that knows the name can use it. If the server stops, the branch and its commits disappear. The server also discards a branch that nobody used for the time `store.temporary-branch-timeout`. The default is 24 hours. A client can delete the branch at any time.
 
 To save the data, the client merges the temporary branch into a usual branch:
 
@@ -56,6 +56,52 @@ A new branch or a tag at a temporary commit also stores the commits.
 
 Covers:
 - `req~temporary-branches~1`
+
+Needs: impl, utest
+
+### Graphs of Unsaved Work
+`dsn~unsaved-contents~1`
+
+Status: approved
+
+A power flow for a week makes hundreds of large graphs in one [temporary branch](#temporary-branches). The store writes each new graph into the table `content` before the unsaved commit exists. This applies to a graph that the branch did not contain before, with at least `store.temporary-data.min-statements` statements. The memory then contains the graph only if other graphs also stay there after a save. For the graphs of `store.files.graphs`, this is a [file](#graph-files). Changes of existing graphs, small graphs and the commit itself stay in the memory.
+
+- **Owner:** the table `unsaved_content` tells which server and which unsaved commit use a content. While a row exists, a foreign key and each cleanup keep the content.
+- **Save:** the commit refers to the content that is already in the database. The same transaction deletes the rows of the unsaved commit.
+- **Discard:** the branch and its data disappear immediately. The store deletes the contents after `store.query-timeout`, thus a query that already operates can complete. The same applies to a deleted step, to a branch without a use, and to a rejected merge beside a branch.
+- **Stop:** the store deletes its contents, because the unsaved commits also disappear.
+- **Crash:** each server with such contents has a row in the table `server`, and increases a number in it regularly. If a different server sees the same number for `store.temporary-data.owner-timeout`, it deletes the row and the contents. A server compares only times of its own clock. After an interruption of its own work, it starts to observe again. Thus it does not delete the contents of a server that operates.
+- **Lost row:** a server without a connection to the database for a longer time can find that its row is absent. It then discards the temporary branches with such contents. Their users get the status 404, as after a restart.
+- **Backup:** a backup contains the unsaved contents, but not their commits. After a restore, the store deletes them as after a crash.
+
+If the database rejects the write, the unsaved commit does not exist. With the address `memory:`, all graphs stay in the memory.
+
+Covers:
+- `req~large-results~1`
+- `req~temporary-branches~1`
+
+Needs: impl, utest
+
+### Limits for Unsaved Work
+`dsn~temporary-limits~1`
+
+Status: approved
+
+Two settings limit the size of the [graphs of unsaved work](#graphs-of-unsaved-work) in the database. Each content counts with its compressed size.
+
+| Setting | Limit | Precision |
+|---|---|---|
+| `store.temporary-data.limit` | All unsaved commits of all servers with the same database | A server counts its own contents exactly. It reads the size of the others regularly. Thus several servers together can go a small amount above the limit. |
+| `store.temporary-data.branch-limit` | The unsaved commits in one temporary branch | Exact |
+
+There is no limit for each user, because the store does not know who uses a branch.
+
+If a commit needs more space, the store rejects it with the status 507 and the code `no_space`. The branch does not change. The message tells the limit, what the user can do, and which setting the operator can change. A calculation shows this message as the reason of its failure. A full disk of the database gives the same status and code, but tells the user to inform the operator. The NMM service knows that a request with the status 507 had no effect.
+
+The space is free again immediately after a save or a discard, also if the store deletes the contents later. The metric `cimnemom_temporary_data_bytes` shows the size of the contents of one server.
+
+Covers:
+- `req~temporary-space~1`
 
 Needs: impl, utest
 
@@ -274,7 +320,7 @@ Covers:
 Needs: impl, utest
 
 ### Graph Files
-`dsn~graph-files~1`
+`dsn~graph-files~2`
 
 Status: approved
 
@@ -291,7 +337,7 @@ The store keeps [packed graphs](#packed-graphs) in the directory `store.files.di
 
 A different server can delete a snapshot before this server reads it. The data in the database can also be damaged, and then its hash value is different. In these cases, the request fails with the status 503. The store then calculates the graph from the changes for the next request.
 
-A graph of a temporary branch stays in memory, because the database does not contain it.
+The same applies to the [large new graphs](#graphs-of-unsaved-work) of a temporary branch. After such a commit, the store makes the files in the background. All other graphs of a temporary branch stay in memory, because the database does not contain them.
 
 Covers:
 - `req~large-results~1`

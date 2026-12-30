@@ -125,7 +125,8 @@ public class Datasets {
 
     private Open open(String name, EventLog log) {
         try {
-            var open = new Open(new VersionStore(log, clock, settings.vocabulary(), PATIENCE, limit, TIME_BEFORE_NEXT_SAVE));
+            var open = new Open(new VersionStore(log, clock, settings.vocabulary(), PATIENCE, limit, TIME_BEFORE_NEXT_SAVE,
+                    new VersionStore.TemporaryLimits(settings.temporaryData().minStatements(), settings.temporaryData().branchLimit().toBytes())));
             stores.put(name, open);
             damaged.remove(name);
             return open;
@@ -168,6 +169,15 @@ public class Datasets {
                 stores.remove(name, open);
             }
         }));
+        if (!logs.keepUnsaved()) {
+            stores.values().forEach(open -> open.store.discardLost());
+        }
+    }
+
+    /** The bytes of the temporary data in the database. */
+    // [impl->dsn~temporary-limits~1]
+    double temporarySize() {
+        return logs.unsavedSize();
     }
 
     private static Set<String> find(Map<String, Set<String>> loaded, String name) {
@@ -193,7 +203,7 @@ public class Datasets {
     }
 
     /** A search did not find a graph in the database. The next request calculates it from the changes. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     public void forgetMissing() {
         stores.values().forEach(open -> open.store.forgetMissing());
     }

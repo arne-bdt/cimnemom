@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.store.log;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.version.GraphContent;
@@ -22,9 +23,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -41,6 +44,7 @@ public final class PostgresEventLogs implements EventLogs {
 
     private final Database database;
     private final Contents contents;
+    private final UnsavedContents unsaved;
 
     public PostgresEventLogs(Database database) {
         this(database, null);
@@ -48,8 +52,25 @@ public final class PostgresEventLogs implements EventLogs {
 
     /** @param files the files for large graphs, or null if all graphs are in memory */
     public PostgresEventLogs(Database database, GraphFiles files) {
+        this(database, files, UnsavedContents.Limits.DEFAULT);
+    }
+
+    /** @param limits the limits for the contents of unsaved commits */
+    public PostgresEventLogs(Database database, GraphFiles files, UnsavedContents.Limits limits) {
         this.database = database;
         this.contents = new Contents(database, files);
+        this.unsaved = new UnsavedContents(database, contents, limits);
+    }
+
+    // [impl->dsn~unsaved-contents~1]
+    @Override
+    public boolean keepUnsaved() {
+        return unsaved.keep();
+    }
+
+    @Override
+    public long unsavedSize() {
+        return unsaved.size();
     }
 
     @Override
@@ -219,6 +240,8 @@ public final class PostgresEventLogs implements EventLogs {
                 }
             }
             deleteCommits(connection, "dataset = ?", dataset);
+            // Without its dataset, nobody can use the unsaved work, also the work in a different server.
+            deleteContents(connection, delete(connection, "unsaved_content", "dataset = ?", "content", dataset));
             for (var table : List.of("loaded_branch WHERE dataset", "event WHERE dataset", "dataset WHERE id")) {
                 execute(connection, "DELETE FROM " + table + " = ?", dataset);
             }
@@ -243,6 +266,10 @@ public final class PostgresEventLogs implements EventLogs {
      * transactions. Then the second attempt keeps this content.
      */
     private <T> T delete(Database.Action<T> action) {
+        return delete(database, action);
+    }
+
+    static <T> T delete(Database database, Database.Action<T> action) {
         for (int attempt = 1; ; attempt++) {
             try {
                 return database.write(action);
@@ -268,7 +295,7 @@ public final class PostgresEventLogs implements EventLogs {
     }
 
     /** Delete rows and find the contents that they used. */
-    private static List<Long> delete(Connection connection, String table, String condition, String columns, Object... parameters) throws SQLException {
+    static List<Long> delete(Connection connection, String table, String condition, String columns, Object... parameters) throws SQLException {
         var contents = new ArrayList<Long>();
         try (var statement = connection.prepareStatement("DELETE FROM " + table + " WHERE " + condition + " RETURNING " + columns)) {
             set(statement, parameters);
@@ -287,11 +314,12 @@ public final class PostgresEventLogs implements EventLogs {
 
     /** Delete contents, but keep each content that a different graph uses. */
     // [impl->dsn~graph-copies~1]
-    private static void deleteContents(Connection connection, List<Long> contents) throws SQLException {
+    static void deleteContents(Connection connection, List<Long> contents) throws SQLException {
         // After the deletion of a content, possibly nobody uses its base.
         for (var ids = contents; !ids.isEmpty(); ) {
             ids = delete(connection, "content", "id = ANY (?) AND NOT EXISTS (SELECT 1 FROM snapshot WHERE content = content.id) "
                     + "AND NOT EXISTS (SELECT 1 FROM delta WHERE additions = content.id) AND NOT EXISTS (SELECT 1 FROM delta WHERE deletions = content.id) "
+                    + "AND NOT EXISTS (SELECT 1 FROM unsaved_content WHERE content = content.id) "
                     + "AND NOT EXISTS (SELECT 1 FROM content relative WHERE relative.base = content.id)", "base",
                     connection.createArrayOf("bigint", ids.toArray()));
         }
@@ -317,6 +345,7 @@ public final class PostgresEventLogs implements EventLogs {
 
     @Override
     public void close() {
+        unsaved.close();
         contents.close();
         database.close();
     }
@@ -416,6 +445,7 @@ public final class PostgresEventLogs implements EventLogs {
                 }
             }
             var created = entries.stream().flatMap(entry -> entry.created().values().stream()).map(GraphState::content).toList();
+            var commits = entries.stream().map(entry -> entry.event().commit()).filter(Objects::nonNull).map(Commit::id).toList();
             boolean hasCopies = entries.stream().anyMatch(entry -> !entry.copies().isEmpty());
             try {
                 contents.write(created, !hasCopies && deleted.isEmpty(), () -> {
@@ -425,6 +455,8 @@ public final class PostgresEventLogs implements EventLogs {
                         for (var entry : entries) {
                             append(connection, next++, entry, deltas.getOrDefault(entry.event(), Map.of()), ids);
                         }
+                        // The changes now refer to the contents of the commits that were unsaved.
+                        unsaved.save(connection, dataset, commits);
                         if (!deleted.isEmpty()) {
                             deleteCommits(connection, "dataset = ? AND commit = ANY (?)", dataset, connection.createArrayOf("uuid", deleted.toArray()));
                         }
@@ -441,6 +473,7 @@ public final class PostgresEventLogs implements EventLogs {
                 // After a conflict about a content, the caller tries again.
                 throw e.isDuplicate() || e.isReference() && !deleted.isEmpty() ? new OutdatedException(e) : e;
             }
+            unsaved.saved(commits);
         }
 
         // [impl->dsn~named-operations~1]
@@ -452,6 +485,22 @@ public final class PostgresEventLogs implements EventLogs {
                     throw operation.isOld();
                 }
             }
+        }
+
+        // [impl->dsn~unsaved-contents~1]
+        @Override
+        public long writeUnsaved(UUID commit, Map<GraphContent, byte[]> graphs, LongConsumer claim) {
+            return unsaved.write(dataset, commit, graphs, claim);
+        }
+
+        @Override
+        public boolean canWriteUnsaved() {
+            return true;
+        }
+
+        @Override
+        public void discardUnsaved(Collection<UUID> commits) {
+            unsaved.discard(dataset, commits);
         }
 
         @Override

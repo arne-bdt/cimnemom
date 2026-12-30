@@ -22,6 +22,7 @@ import org.springframework.util.unit.DataSize;
  * @param temporaryBranchTimeout the time without a use, after which the server discards a temporary branch
  * @param vocabulary      the start of the names of the graphs with schemas
  * @param files           the files for large graphs
+ * @param temporaryData   the graphs of temporary branches in the database
  * @param maxQueries      the number of queries, updates and validations at the same time
  * @param unsavedLimit    the memory for the commits of all datasets that the store saves in the background, or null for one quarter of the Java memory
  * @param stopTimeout     the time to save these commits at the stop of the store
@@ -37,6 +38,7 @@ public record StoreSettings(
         @DefaultValue("24h") Duration temporaryBranchTimeout,
         @DefaultValue("cgmes:schema:") String vocabulary,
         @DefaultValue Files files,
+        @DefaultValue TemporaryData temporaryData,
         @DefaultValue("32") int maxQueries,
         DataSize unsavedLimit,
         @DefaultValue("2m") Duration stopTimeout,
@@ -66,7 +68,29 @@ public record StoreSettings(
         if (stopTime != null && stopTimeout.compareTo(stopTime) >= 0) {
             result.add("The setting store.stop-timeout is not shorter than store.stop-time. Then the platform can stop the store before it saved all imports.");
         }
+        if (temporaryData.branchLimit().compareTo(temporaryData.limit()) > 0) {
+            result.add("The setting store.temporary-data.branch-limit is larger than store.temporary-data.limit. Then the unsaved work of one user can use all the space.");
+        }
         return result;
+    }
+
+    /**
+     * The large new graphs of temporary branches. They are in the database, also before a user saves them.
+     *
+     * @param minStatements the number of statements from which a new graph goes into the database. The save then uses only a reference to it.
+     * @param limit         the maximum size of these graphs in the database, for all servers together
+     * @param branchLimit   the maximum size of these graphs for one branch
+     * @param ownerTimeout  the time without a sign of life of a server, after which a different one deletes its graphs
+     */
+    // [impl->dsn~temporary-limits~1]
+    public record TemporaryData(@DefaultValue("1000") int minStatements, @DefaultValue("20GB") DataSize limit, @DefaultValue("5GB") DataSize branchLimit,
+                                @DefaultValue("5m") Duration ownerTimeout) {
+        public TemporaryData {
+            Range.number("store.temporary-data.min-statements", minStatements, 1, Integer.MAX_VALUE);
+            Range.size("store.temporary-data.limit", limit, Range.BYTE, DataSize.ofTerabytes(1024));
+            Range.size("store.temporary-data.branch-limit", branchLimit, Range.BYTE, DataSize.ofTerabytes(1024));
+            Range.time("store.temporary-data.owner-timeout", ownerTimeout, Duration.ofSeconds(10), Range.DAY);
+        }
     }
 
     /**

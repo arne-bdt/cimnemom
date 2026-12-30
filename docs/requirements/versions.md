@@ -107,7 +107,7 @@ Status: approved
 
 The server must confirm a change only after the database contains it and all commits before it.
 
-There are two exceptions. The changes in a temporary branch are only in the memory. A client can also select that the server [saves an import in the background](model-exchange.md#save-an-import-in-the-background).
+There are two exceptions. A temporary branch and its changes disappear with the server. A client can also select that the server [saves an import in the background](model-exchange.md#save-an-import-in-the-background).
 
 Rationale: A person cannot repeat an edit as easily as an import.
 
@@ -325,6 +325,20 @@ Status: approved
 The server must let a client change data in a temporary branch. Only a merge into a usual branch must make the changes permanent and visible in that branch. If there is a conflict, the merge must change nothing.
 
 Rationale: A user edits data in many steps, and then saves all steps together. A process with many steps works in the same way. Nobody blocks the data for other users.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
+### Limit the Space for Unsaved Work
+`req~temporary-space~1`
+
+Status: approved
+
+A setting must limit the space that the data of all temporary branches uses in the database. A second setting must limit the space for one temporary branch. If a change needs more space, the server must reject it and tell the user what to do. The change must then have no effect.
+
+Rationale: The results of one power flow for a week need some gigabytes. Without a limit, the calculations of few users can fill the disk, and then nobody can save.
 
 Covers:
 - `feat~versions~1`

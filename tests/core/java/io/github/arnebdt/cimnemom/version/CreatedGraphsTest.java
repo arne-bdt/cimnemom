@@ -121,7 +121,7 @@ class CreatedGraphsTest {
     }
 
     private static void assertRejected(Map<Node, Created> created, String message) {
-        assertThatThrownBy(() -> new Changes().createAll(created)).isInstanceOfSatisfying(VersionException.class,
+        assertThatThrownBy(() -> new Changes().createAll(created, Map.of())).isInstanceOfSatisfying(VersionException.class,
                 e -> assertThat(e.code()).isEqualTo(VersionException.Code.INVALID)).hasMessageContaining(message);
     }
 
@@ -147,7 +147,7 @@ class CreatedGraphsTest {
     void anEqualGraphUsesTheContentOfItsBase() {
         var none = change(Set.of(), Set.of());
         var changes = new Changes();
-        changes.createAll(Map.of(name(0), new Created(name(1), none), name(1), new Created(null, change(content(5, "a"), Set.of()))));
+        changes.createAll(Map.of(name(0), new Created(name(1), none), name(1), new Created(null, change(content(5, "a"), Set.of()))), Map.of());
         var state = DatasetState.EMPTY.with(changes);
         assertThat(state.state(name(0)).content()).isSameAs(state.state(name(1)).content());
     }

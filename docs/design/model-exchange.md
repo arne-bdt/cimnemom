@@ -562,15 +562,38 @@ Covers:
 Needs: impl, utest
 
 ### Transfer of Changes
-`dsn~changes-transfer~2`
+`dsn~changes-transfer~3`
 
 Status: approved
 
 The two services exchange changes with the media type `application/vnd.cimnemom.changes`. It contains the same blobs as the database. The blank nodes keep their identity.
 
-If all changes of a graph have an effect, the store writes the received blobs into the database. It does not make them again. It rejects changes that add and delete the same statement. For more than 10,000 changes, the two services make and read the blobs at the same time.
+If all changes of a graph have an effect, the store writes the received blobs into the database. It does not make them again. It rejects changes that add and delete the same statement. For more than 10,000 changes, the two services make and read the blobs at the same time. The NMM service sends them as a stream. Thus only one graph, and not the complete request, must be smaller than 2 GB.
 
 Covers:
+- `req~atomic~1`
+
+Needs: impl, utest
+
+### References to Large Graphs
+`dsn~graph-references~1`
+
+Status: approved
+
+A save of calculated results adds many complete new graphs to the usual branch. The store [already has](versions.md#graphs-of-unsaved-work) these graphs. Thus the two services exchange only a reference for each of them: the name of the graph and the number of its statements.
+
+- The NMM service sends the header `SPARQL-VC-References: true` with the [calculation of the merge](#changes-with-correct-information). The store then answers with a reference for each complete new graph with at least `store.temporary-data.min-statements` statements.
+- The NMM service gets the statements only if a test needs them, for example for the information about the models.
+- The commit contains the same references, the header, and the merged commit in the parameter `merged`. The store takes each graph from this commit. If the commit does not contain a graph with this name and this number of statements, the status is 400.
+
+A reference contains no identifier and no hash value of a content. Thus nobody can select a content of the database with it. The store tests the permissions on the statements of the graph, as without a reference. It does not accept a reference without the header or without a merged commit. The NMM service does not forward the header of a client.
+
+A client that does not send the header gets and sends all statements. Thus the two services can have different versions during an update.
+
+This is different from [graph copies](versions.md#graph-copies), which copy the data of a different dataset.
+
+Covers:
+- `req~large-results~1`
 - `req~atomic~1`
 
 Needs: impl, utest

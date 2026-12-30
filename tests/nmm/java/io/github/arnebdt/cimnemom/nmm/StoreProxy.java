@@ -38,6 +38,12 @@ final class StoreProxy {
     private final IntSupplier port;
     private volatile Plan plan = NOTHING;
     final List<String> faults = new CopyOnWriteArrayList<>();
+    /** The requests that the store did, or null if nobody needs them. */
+    volatile List<Traffic> traffic;
+
+    /** @param request the method and the path with its parameters */
+    record Traffic(String request, byte[] body, byte[] answer) {
+    }
 
     StoreProxy(IntSupplier port) throws IOException {
         this.port = port;
@@ -78,6 +84,9 @@ final class StoreProxy {
                 }
             });
             var answer = client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+            if (traffic != null) {
+                traffic.add(new Traffic(name, body, answer.body()));
+            }
             if (fault == Fault.LOST) {
                 return;
             }

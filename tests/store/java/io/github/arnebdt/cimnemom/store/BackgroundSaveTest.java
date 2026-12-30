@@ -457,7 +457,7 @@ class BackgroundSaveTest {
             var bad = Triple.create(G, P, NodeFactory.createURI("http://example.org/a b"));
             var changes = new Changes();
             changes.createAll(Map.of(base, new Changes.Created(null, new GraphChange(isInBase ? Set.of(value(1), bad) : Set.of(value(1)), Set.of())),
-                    name, new Changes.Created(base, new GraphChange(isInBase ? Set.of(value(2)) : Set.of(bad), Set.of()))));
+                    name, new Changes.Created(base, new GraphChange(isInBase ? Set.of(value(2)) : Set.of(bad), Set.of()))), Map.of());
             assertCode(() -> later(MAIN, changes), Code.INVALID);
         }
         assertThat(store.saves().size()).isZero();
@@ -704,7 +704,7 @@ class BackgroundSaveTest {
 
     @Test
     void theDeletionOfTheDatasetEndsTheQueue() throws Exception {
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ofSeconds(10), null, null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, Duration.ofSeconds(10), null, null));
         for (boolean isOtherServer : new boolean[] {true, false}) {
             datasets.create("gone");
             var gone = datasets.get("gone");
@@ -732,7 +732,7 @@ class BackgroundSaveTest {
     @Test
     void copiesASavedImportIntoANewDataset() {
         permits.release(100);
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ofSeconds(10), null, null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, Duration.ofSeconds(10), null, null));
         datasets.create("source");
         datasets.create("target");
         var commit = datasets.get("source").commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, add(1), state -> { }).orElseThrow();

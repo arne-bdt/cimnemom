@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.settings.WorkConfiguration;
 import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
+import io.github.arnebdt.cimnemom.store.log.UnsavedContents;
 import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.store.query.CorrectOptimizer;
@@ -58,12 +59,13 @@ public class StoreApplication {
 
     @Bean
     EventLogs eventLogs(StoreSettings settings) {
-        return Database.open(settings.database(), "store").<EventLogs>map(database -> new PostgresEventLogs(database, files(settings.files())))
+        return Database.open(settings.database(), "store").<EventLogs>map(database -> new PostgresEventLogs(database, files(settings.files()),
+                        new UnsavedContents.Limits(settings.temporaryData().limit().toBytes(), settings.temporaryData().ownerTimeout(), settings.queryTimeout())))
                 .orElseGet(MemoryEventLogs::new);
     }
 
     /** The files for large graphs, or null if the operator did not select a directory. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     private static GraphFiles files(StoreSettings.Files settings) {
         return settings.directory() == null ? null : new GraphFiles(settings.directory(), settings.limit().toBytes(), settings.graphs());
     }
@@ -84,6 +86,7 @@ public class StoreApplication {
     MeterBinder unsavedCommits(Datasets datasets) {
         return registry -> {
             Gauge.builder("cimnemom.commits.unsaved", datasets, Datasets::unsaved).description("Commits that the database does not contain").register(registry);
+            Gauge.builder("cimnemom.temporary.data", datasets, Datasets::temporarySize).baseUnit("bytes").description("The unsaved graphs of this server in the database").register(registry);
             Gauge.builder("cimnemom.commits.unsaved.age", datasets, Datasets::unsavedAge).baseUnit("seconds").description("The age of the oldest unsaved commit").register(registry);
         };
     }

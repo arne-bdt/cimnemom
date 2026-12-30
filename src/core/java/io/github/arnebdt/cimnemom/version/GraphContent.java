@@ -94,13 +94,13 @@ public final class GraphContent {
      *
      * @param source opens the file
      */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     public static GraphContent inFile(Node name, int triples, Supplier<Graph> source) {
         return new GraphContent(BaseGraphs.series(name), null, NOTHING, NOTHING, new LazyGraph(triples, source));
     }
 
     /** Release the memory of a complete content. The next search opens the file. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     public void moveToFile(Supplier<Graph> source) {
         view = new LazyGraph(view.size(), source);
     }

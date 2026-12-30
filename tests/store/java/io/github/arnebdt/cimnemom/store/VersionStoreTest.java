@@ -502,7 +502,7 @@ class VersionStoreTest {
         return logs.newest(List.of(log)).get(log);
     }
 
-    // [utest->dsn~temporary-branches~1]
+    // [utest->dsn~temporary-branches~2]
     @Test
     void savesATemporaryBranchAsOneStep() {
         put(MAIN, ":a :p 1 . :b :p 1");
@@ -537,7 +537,7 @@ class VersionStoreTest {
         assertContent(Selector.DEFAULT, ":a :p 3 . :b :p 9");
     }
 
-    // [utest->dsn~temporary-branches~1]
+    // [utest->dsn~temporary-branches~2]
     @Test
     void aConflictSavesNothing() {
         put(MAIN, ":a :p 1");
@@ -686,7 +686,7 @@ class VersionStoreTest {
         assertThat(store.reverted(Selector.DEFAULT, at(wrong))).containsExactlyInAnyOrder(new VersionStore.Reverted(cancelled, again), new VersionStore.Reverted(wrong, step));
     }
 
-    // [utest->dsn~temporary-branches~1]
+    // [utest->dsn~temporary-branches~2]
     // [utest->dsn~delete-steps~1]
     @Test
     void aMergeBesideTheBranchDoesNotSaveTheSteps() {
@@ -891,7 +891,7 @@ class VersionStoreTest {
         }
     }
 
-    // [utest->dsn~temporary-branches~1]
+    // [utest->dsn~temporary-branches~2]
     @Test
     void discardsATemporaryBranch() {
         put(MAIN, ":a :p 1");
@@ -938,7 +938,7 @@ class VersionStoreTest {
     }
 
     static Datasets datasets(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null, null));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, Duration.ZERO, null, null));
     }
 
     // [utest->dsn~graph-copies~1]
@@ -1163,7 +1163,7 @@ class VersionStoreTest {
     }
 
     /** The temporary branch has no commits of its own. Thus it only moves, and the database gets no event. */
-    // [utest->dsn~temporary-branches~1]
+    // [utest->dsn~temporary-branches~2]
     @Test
     void aTemporaryBranchGetsNewDataOfItsBranch() {
         var start = put(MAIN, ":a :p 1").orElseThrow();

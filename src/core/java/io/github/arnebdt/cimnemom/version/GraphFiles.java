@@ -36,7 +36,7 @@ import org.slf4j.LoggerFactory;
  * A directory with {@link PackedGraph packed graphs}. It is a cache: the database can supply each graph again. The name of a file is the
  * hash value of the data in the database. Thus a file can never belong to different data, also after somebody restores a backup.
  */
-// [impl->dsn~graph-files~1]
+// [impl->dsn~graph-files~2]
 public final class GraphFiles implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(GraphFiles.class);

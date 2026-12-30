@@ -65,7 +65,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         database = Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 4), "store")
                 .orElseThrow();
         database.write(connection -> connection.createStatement()
-                .execute("TRUNCATE dataset, event, delta, snapshot, content, loaded_branch"));
+                .execute("TRUNCATE dataset, event, delta, snapshot, content, loaded_branch, server, unsaved_content"));
         return newLogs();
     }
 
@@ -185,7 +185,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         }
 
         // The base stays in the database while a different graph uses it.
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, 32, null, Duration.ZERO, null, null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, Duration.ZERO, null, null));
         datasets.create("two");
         var last = NodeFactory.createURI("urn:SSH:20260101T190000Z");
         datasets.copy("two", "main", null, null, info, new GraphCopies("one", Map.of(last, one.branches().get("main")), new Changes()));

@@ -59,6 +59,12 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
         return Access.decode(request.getHeader(Access.HEADER));
     }
 
+    /** Tell if the client is a service that can use references to the graphs of the merged commit. */
+    // [impl->dsn~graph-references~1]
+    static boolean hasReferences(HttpServletRequest request) {
+        return "true".equals(request.getHeader(VersionHeaders.REFERENCES));
+    }
+
     static View view(HttpServletRequest request, VersionStore store) {
         return View.of(request.getHeader(ViewHeader.NAME), access(request), store::state);
     }

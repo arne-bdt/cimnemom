@@ -43,7 +43,7 @@ Use one active container of `store` and one of `nmm`. Important data is only in 
 
 | Container | Data in the memory | Effect of a restart |
 |---|---|---|
-| `store` | Temporary branches with unsaved work and with the results of calculations | They disappear. |
+| `store` | Temporary branches with unsaved work and with the results of calculations | They disappear. The store also deletes their [graphs in the database](../design/versions.md#graphs-of-unsaved-work). |
 | `store` | Imports that the store [saves in the background](../design/versions.md#save-in-the-background) | A normal stop saves them first. After a crash, they disappear, and the exchange log names them. |
 | `nmm` | Sessions, calculations and their keys | The users log in again. The list of the calculations is empty. |
 

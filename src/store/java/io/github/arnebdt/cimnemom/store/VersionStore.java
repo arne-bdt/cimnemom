@@ -6,9 +6,11 @@ import io.github.arnebdt.cimnemom.store.log.Event;
 import io.github.arnebdt.cimnemom.store.log.EventLog;
 import io.github.arnebdt.cimnemom.store.log.EventLog.Stored;
 import io.github.arnebdt.cimnemom.store.log.EventLog.OutdatedException;
+import io.github.arnebdt.cimnemom.store.log.UnsavedContents;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.RevertChoice;
@@ -30,6 +32,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -67,6 +70,7 @@ public final class VersionStore {
     private static final int MAX_ATTEMPTS = 20;
     /** The database has an index of the graph names. */
     private static final int MAX_GRAPH_NAME = 600;
+    private static final byte[] NO_BYTES = new byte[0];
 
     private static final class Temporary {
         private volatile UUID head;
@@ -81,8 +85,22 @@ public final class VersionStore {
         }
     }
 
-    /** @param number the position in the sequence of all unsaved commits. A parent has a smaller number. */
-    private record Unsaved(Changes changes, boolean beside, long number) {
+    /**
+     * The limits for the commits of temporary branches.
+     *
+     * @param minStatements a new graph of this size goes into the database immediately
+     * @param branch        the maximum number of the bytes in the database that the unsaved commits of one branch need
+     */
+    // [impl->dsn~temporary-limits~1]
+    record TemporaryLimits(int minStatements, long branch) {
+        static final TemporaryLimits DEFAULT = new TemporaryLimits(1000, Long.MAX_VALUE);
+    }
+
+    /**
+     * @param number the position in the sequence of all unsaved commits. A parent has a smaller number.
+     * @param size   the number of the bytes of its contents in the database, or null if the commit is only in memory
+     */
+    private record Unsaved(Changes changes, boolean beside, long number, Long size) {
     }
 
     private final EventLog log;
@@ -120,7 +138,7 @@ public final class VersionStore {
     /** Only one thread at a time calculates a state. The other threads then find it in memory. */
     private final ReentrantLock loading = new ReentrantLock();
     private final States states = new States();
-    /** The branches that exist only in the memory of this server. */
+    /** The temporary branches. The database contains only their large new graphs. */
     private final Map<String, Temporary> temporary = new ConcurrentHashMap<>();
     /** The commits that are not in the database. */
     private final Map<UUID, Unsaved> unsaved = new ConcurrentHashMap<>();
@@ -131,6 +149,7 @@ public final class VersionStore {
     /** The commits that a different thread writes into the database. */
     private final SaveQueue saves;
     private final SaveLimit limit;
+    private final TemporaryLimits temporaryLimits;
 
     public VersionStore(EventLog log, Clock clock) {
         this(log, clock, "");
@@ -145,11 +164,16 @@ public final class VersionStore {
         this(log, clock, vocabulary, patience, new SaveLimit(Runtime.getRuntime().maxMemory() / 4), Duration.ofSeconds(1));
     }
 
+    VersionStore(EventLog log, Clock clock, String vocabulary, Duration patience, SaveLimit limit, Duration pause) {
+        this(log, clock, vocabulary, patience, limit, pause, TemporaryLimits.DEFAULT);
+    }
+
     /**
      * @param limit the memory for unsaved commits. All datasets share it.
      * @param pause the time between the first two attempts to save a commit in the background
      */
-    VersionStore(EventLog log, Clock clock, String vocabulary, Duration patience, SaveLimit limit, Duration pause) {
+    VersionStore(EventLog log, Clock clock, String vocabulary, Duration patience, SaveLimit limit, Duration pause, TemporaryLimits temporaryLimits) {
+        this.temporaryLimits = temporaryLimits;
         this.patience = patience;
         this.limit = limit;
         this.saves = new SaveQueue(log, new SaveQueue.Owner() {
@@ -273,7 +297,7 @@ public final class VersionStore {
     private <T> T write(Operation of, String branch, Runnable wait, Supplier<T> change) {
         return write(wait, () -> {
             if (of != null && temporary.containsKey(branch)) {
-                throw new VersionException(Code.INVALID, "A temporary branch is only in memory. Thus its changes cannot have an operation.");
+                throw new VersionException(Code.INVALID, "The commits of a temporary branch are only in memory. Thus its changes cannot have an operation.");
             }
             operation = of;
             try {
@@ -338,7 +362,7 @@ public final class VersionStore {
     }
 
     /** Store an event. If it uses commits that are only in memory, the same transaction stores them also. */
-    // [impl->dsn~temporary-branches~1]
+    // [impl->dsn~temporary-branches~2]
     private void append(Event event, Changes changes, Collection<UUID> deleted) {
         append(event, changes, Map.of(), Map.of(), deleted);
     }
@@ -347,7 +371,10 @@ public final class VersionStore {
         var entries = new ArrayList<EventLog.Entry>();
         for (var id : unsavedBefore(event)) {
             var commit = commits.get(id);
-            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), unsaved.get(id).changes(), Map.of(), Map.of()));
+            var earlier = unsaved.get(id).changes();
+            // The database contains the large graphs already, thus it gets only references to them.
+            var known = earlier.contents().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> GraphState.of(entry.getValue())));
+            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), earlier, known, Map.of()));
         }
         var stored = new HashMap<Node, Stored>();
         copies.forEach((name, copy) -> stored.put(name, copy.stored()));
@@ -382,12 +409,12 @@ public final class VersionStore {
     // Temporary branches
 
     /**
-     * Make a branch that exists only in the memory of this server. Its commits are not in the database. A merge into a usual
-     * branch stores them.
+     * Make a branch that only this server knows. The database contains only its large new graphs, and not its commits. A merge into a
+     * usual branch stores them.
      *
      * @return the name of the branch
      */
-    // [impl->dsn~temporary-branches~1]
+    // [impl->dsn~temporary-branches~2]
     public String createTemporaryBranch(Selector from) {
         return createEdit(from, null, null);
     }
@@ -506,6 +533,7 @@ public final class VersionStore {
     }
 
     private void forget(Set<UUID> deleted) {
+        log.discardUnsaved(deleted);
         commits.keySet().removeAll(deleted);
         numbers.keySet().removeAll(deleted);
         unsaved.keySet().removeAll(deleted);
@@ -513,8 +541,43 @@ public final class VersionStore {
         temporary.values().removeIf(branch -> deleted.contains(branch.head));
     }
 
+    /** The unsaved commits that a commit contains, and the commit itself if it is unsaved. */
+    private Set<UUID> unsavedIn(UUID head) {
+        var found = new HashSet<UUID>();
+        var next = new ArrayDeque<>(List.of(head));
+        while (!next.isEmpty()) {
+            var id = next.pop();
+            if (unsaved.containsKey(id) && found.add(id)) {
+                next.addAll(commit(id).parents());
+            }
+        }
+        return found;
+    }
+
+    /** Without this limit, the calculation of one user can use all space for the unsaved work of all users. */
+    // [impl->dsn~temporary-limits~1]
+    private void requireSpace(String branch, UUID head, long size) {
+        long used = unsavedIn(head).stream().map(id -> unsaved.get(id).size()).filter(Objects::nonNull).mapToLong(bytes -> bytes).sum();
+        if (used > temporaryLimits.branch() - size) {
+            throw new VersionException(Code.NO_SPACE, "The unsaved work in the branch " + branch + " needs more space than the limit for one branch. Save or discard it, or calculate fewer times. "
+                    + "The operator can increase store.temporary-data.branch-limit (now " + UnsavedContents.megabytes(temporaryLimits.branch()) + ").");
+        }
+    }
+
+    /** A different server deleted the contents of the unsaved commits. The branches that use them have no data now. */
+    // [impl->dsn~unsaved-contents~1]
+    void discardLost() {
+        lock.lock();
+        try {
+            temporary.entrySet().stream().filter(entry -> unsavedIn(entry.getValue().head).stream().anyMatch(id -> unsaved.get(id).size() != null))
+                    .map(Map.Entry::getKey).toList().forEach(this::discard);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** Discard the temporary branches that nobody used for this time. */
-    // [impl->dsn~temporary-branches~1]
+    // [impl->dsn~temporary-branches~2]
     void discardUnused(Duration limit) {
         if (temporary.isEmpty() || !lock.tryLock()) {
             return;
@@ -545,10 +608,27 @@ public final class VersionStore {
         return number;
     }
 
-    private Commit storeInMemory(String branch, Commit commit, Changes changes, DatasetState state, boolean beside) {
+    /** @param created the graphs that the branch did not contain before */
+    // [impl->dsn~unsaved-contents~1]
+    private Commit storeInMemory(String branch, Commit commit, Changes changes, Map<Node, GraphState> created, DatasetState state, boolean beside) {
+        var large = new HashMap<Node, GraphContent>();
+        if (log.canWriteUnsaved()) {
+            created.forEach((name, graph) -> {
+                if (graph.content().size() >= temporaryLimits.minStatements()) {
+                    large.put(name, graph.content());
+                }
+            });
+        }
         // Find an incorrect value now, and not at the end when the user saves the branch.
-        Encoded.of(changes);
-        unsaved.put(commit.id(), new Unsaved(changes, beside, ++unsavedNumber));
+        Encoded.of(changes, large.keySet());
+        Long size = null;
+        if (!large.isEmpty()) {
+            var bytes = new HashMap<GraphContent, byte[]>();
+            large.forEach((name, content) -> bytes.merge(content, content.isComplete() && changes.bytes(name) != null ? changes.bytes(name) : NO_BYTES, (one, other) -> one == NO_BYTES ? other : one));
+            bytes.replaceAll((content, known) -> known == NO_BYTES ? null : known);
+            size = log.writeUnsaved(commit.id(), bytes, added -> requireSpace(branch, commit.parents().getFirst(), added));
+        }
+        unsaved.put(commit.id(), new Unsaved(large.isEmpty() ? changes : changes.with(large), beside, ++unsavedNumber, size));
         add(commit);
         if (!beside) {
             temporary.get(branch).head = commit.id();
@@ -1135,7 +1215,7 @@ public final class VersionStore {
         effective.graphs().keySet().stream().filter(loader::isVocabulary).forEach(name -> Vocabulary.add(state.graph(name)));
         // A commit beside a branch has no name. Alone, it must not save the steps before it, for example if the rules reject a merge.
         if (options.beside() ? parents.stream().anyMatch(unsaved::containsKey) : temporary.containsKey(branch)) {
-            return Optional.of(storeInMemory(branch, commit, effective, state, options.beside()));
+            return Optional.of(storeInMemory(branch, commit, effective, created(before, effective, state), state, options.beside()));
         }
         if (space != null) {
             storeLater(branch, commit, effective, created(before, effective, state), state, space);
@@ -1189,6 +1269,7 @@ public final class VersionStore {
         lock.lock();
         try {
             saves.close("Somebody deleted the dataset.");
+            log.discardUnsaved(unsaved.keySet());
         } finally {
             lock.unlock();
         }
@@ -1235,7 +1316,7 @@ public final class VersionStore {
     }
 
     /** Forget the states that cannot get a graph from the database. The next request calculates them again. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     void forgetMissing() {
         states.removeMissing();
     }

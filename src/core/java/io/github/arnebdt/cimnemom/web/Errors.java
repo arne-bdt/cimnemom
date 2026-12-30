@@ -49,6 +49,7 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
             case TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
             case BUSY -> HttpStatus.SERVICE_UNAVAILABLE;
             case TOO_MANY -> HttpStatus.TOO_MANY_REQUESTS;
+            case NO_SPACE -> HttpStatus.INSUFFICIENT_STORAGE;
         };
         var problem = problem(status, e.code().name().toLowerCase(Locale.ROOT), e.getMessage());
         if (!e.conflicts().isEmpty()) {

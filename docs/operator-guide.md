@@ -38,6 +38,8 @@ The memory of the store decides how much data you can use at the same time. Only
 | Store: grids, without SV | 0.16 GB for each million statements | [Grids of 20 authorities](arc42/11-risks.md#risks-and-technical-debt) |
 | Store: a study, or one more hour of SSH | Only the values that are different | [Similar graphs](adr/0016-share-similar-graphs-in-memory.md#consequences) |
 | Store: SV | Disk space in the volume `graphs`, and almost no memory | [Files for large graphs](adr/0026-read-large-graphs-from-files.md#result) |
+| Store: new results of calculations that nobody saved | Disk space in the volumes `database` and `graphs`, up to [a limit](design/versions.md#limits-for-unsaved-work), and almost no memory | Decision R912 in the [review log](review.md) |
+| Store: unsaved results that replace saved ones | 60 MB of memory for each time of a grid with 180,000 SV statements | The same decision |
 | `powsybl` | 1.5 GB for a grid with 56 substations and four threads | [Comparison of the modules](adr/0030-calculate-with-sparlectra-in-a-second-module.md#comparison-of-the-speed) |
 | `sparlectra` | 0.6 GB for the same grid | The same comparison |
 
@@ -47,7 +49,7 @@ To count the statements of a dataset, send this query to its address `/sparql`. 
 SELECT (COUNT(*) AS ?statements) WHERE { GRAPH ?g { ?s ?p ?o } }
 ```
 
-An example: 10 grids with one million statements each need approximately 1.6 GB in the store. Imports, queries and unsaved work need more memory. Thus start with two times the value, and [watch the memory](#watch-the-system). The [test with many users](#test-with-many-users) shows that this is sufficient.
+An example: 10 grids with one million statements each need approximately 1.6 GB in the store. Imports, queries and unsaved changes need more memory. Thus start with two times the value, and [watch the memory](#watch-the-system). The [test with many users](#test-with-many-users) shows that this is sufficient.
 
 Java uses a maximum of 75 % of the memory that a container can have. Without a limit, each of the three Java containers can take 75 % of the computer. Thus set a limit for each one in the file `.env` beside `compose.yaml`:
 
@@ -281,6 +283,7 @@ docker stats --no-stream
 | A service is not ready | `readiness`, or `docker compose ps` | Read the log with `docker compose logs`. Frequently, the database does not answer |
 | Memory of the store | `jvm_memory_used_bytes` and `jvm_memory_max_bytes` with the id `G1 Old Gen`. With less than 2 GB for the container, the id is `Tenured Gen`. | If it stays above 70 % for some hours, [unload data](#delete-data-that-you-do-not-need) or give more memory |
 | Imports that the database does not contain | `cimnemom_commits_unsaved` and `cimnemom_commits_unsaved_age_seconds` of the store | If the age is more than some minutes, the database does not answer, its disk is full, or it accepts no changes. A restart of the store then deletes these imports |
+| Unsaved graphs in the database | `cimnemom_temporary_data_bytes` of the store | Compare it with `store.temporary-data.limit`. At the limit, users get the status 507 and the code `no_space`. Ask them to save or discard their results, or [increase the limit](server-settings.md#settings-that-must-agree) |
 | Slow or rejected requests | `http_server_requests_seconds`, with the status 503 | Look for large queries. Then compare the number of users with [the limits](#settings) |
 | Free space on the disk | Your tool for the computer | The volumes `database` and `graphs`, and the directory `backups` grow |
 | Age of the last backup | The names in the directory `backups` | Examine the task that starts the backup |
@@ -299,7 +302,7 @@ The history grows with each import, and the server deletes no saved version auto
 curl -X DELETE "http://localhost:8080/study/version/branches/draft?data=true"
 ```
 
-The store itself deletes old [snapshots](design/versions.md#snapshots), files of SV graphs and forgotten unsaved work. The [settings](#settings) contain the times and the limit.
+The store itself deletes old [snapshots](design/versions.md#snapshots), files of SV graphs forgotten unsaved work, and the unsaved graphs of a store that stopped with an error. The [settings](#settings) contain the times and the limit.
 
 ## Delete a branch with unsaved work
 

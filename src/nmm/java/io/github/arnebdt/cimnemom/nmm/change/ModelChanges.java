@@ -373,7 +373,7 @@ public class ModelChanges {
         var path = StoreClient.path(dataset, "/version/merge");
         var body = JSON.writeValueAsBytes(new MergeRequest(request.into(), commit == null ? request.from() : commit.toString(), Part.INFOS));
         return repeat(dataset, request.into(), headers, () -> {
-            try (var trial = store.send(HttpMethod.POST, trial(path), headers, body)) {
+            try (var trial = store.tryMerge(trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);
                 if (result.equals("NOTHING_TO_DO")) {
                     return new Merged(result, users.forReading(dataset).visible(store.commit(dataset, trial.commit())));
@@ -385,7 +385,7 @@ public class ModelChanges {
                     var moved = advance(dataset, request.into(), trial.commit(), from, headers, access, operation);
                     return new Merged(moved.result(), users.forReading(dataset).visible(moved.commit()));
                 }
-                var changes = StoreClient.changes(trial);
+                var changes = store.mergeChanges(dataset, trial);
                 var unchanged = mergeInfos(dataset, trial, changes);
                 var merged = complete(dataset, trial, headers, changes, unchanged, CommitOptions.NONE.withMerged(trial.header(VersionHeaders.FROM)).withOperation(operation), access);
                 merges.add(merged.commit().id());

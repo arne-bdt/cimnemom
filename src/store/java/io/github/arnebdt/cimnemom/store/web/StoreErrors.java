@@ -42,7 +42,7 @@ class StoreErrors extends Errors {
     }
 
     /** For example, a different server deleted a snapshot that this server did not read. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     @ExceptionHandler
     ResponseEntity<Object> missing(MissingGraphException e, HttpServletResponse response) {
         LOG.warn("The server calculates a graph again, because its complete copy is not in the database.", e);
@@ -53,6 +53,10 @@ class StoreErrors extends Errors {
     @ExceptionHandler
     ResponseEntity<Object> database(DatabaseException e, HttpServletResponse response) {
         LOG.error("Error in the database", e);
+        if (e.isFull()) {
+            // [impl->dsn~temporary-limits~1]
+            return send(problem(HttpStatus.INSUFFICIENT_STORAGE, "no_space", "The disk of the database is full, thus the change has no effect. Tell the operator."), response, e);
+        }
         return send(problem(HttpStatus.SERVICE_UNAVAILABLE, "database", "The database is not available. After a change, read the history before you try again."),
                 response, e);
     }

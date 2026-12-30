@@ -31,6 +31,8 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Reads and writes the complete graphs in the table "content". A graph that is similar to a different graph contains only the
@@ -39,6 +41,7 @@ import org.apache.jena.graph.Node;
 // [impl->dsn~content-base~1]
 final class Contents {
 
+    private static final Logger LOG = LoggerFactory.getLogger(Contents.class);
     private static final int MAX_ATTEMPTS = 5;
 
     /**
@@ -62,6 +65,12 @@ final class Contents {
     /** An action in the same transaction, after the server wrote the contents. */
     interface Action {
         void execute(Connection connection, Map<GraphContent, Long> ids) throws SQLException;
+    }
+
+    /** Makes the action after the encoding, directly before the transaction. */
+    interface Preparation {
+        /** @param bytes the size of each content that the database gets now */
+        Action prepare(Map<GraphContent, Long> bytes);
     }
 
     /** @param removed the removed triples of the base, or null if the content is complete */
@@ -150,7 +159,7 @@ final class Contents {
         }
     }
 
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     private Supplier<Graph> source(long id, String hash) {
         return () -> files.open(hash, () -> {
             var data = blobs(List.of(id)).get(id).additions();
@@ -164,7 +173,7 @@ final class Contents {
     }
 
     /** Get the description of a content. An earlier version of the server did not write it. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     private Description describe(long id) {
         var known = database.read(connection -> {
             try (var statement = connection.prepareStatement("SELECT encode(hash, 'hex'), triples FROM content WHERE id = ? AND hash IS NOT NULL")) {
@@ -219,7 +228,7 @@ final class Contents {
     }
 
     /** The contents whose triples are not in the memory. The database must keep them while a state uses them. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     List<Long> inFiles() {
         return known.entrySet().stream().filter(entry -> {
             var content = entry.getValue().get();
@@ -234,7 +243,7 @@ final class Contents {
     }
 
     /** Delete the files of the contents that the database does not contain now. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     void cleanFiles() {
         if (files == null) {
             return;
@@ -258,13 +267,17 @@ final class Contents {
     /**
      * Write contents that are not in the database, and execute an action in the same transaction.
      *
-     * @param action makes the action after the encoding, directly before the transaction
      * @param repeat if true, the method tries again after a different transaction deleted a content. If not, it throws the exception.
      */
     void write(Collection<GraphContent> contents, boolean repeat, Supplier<Action> action) {
+        write(contents, Map.of(), repeat, bytes -> action.get());
+    }
+
+    /** @param known the bytes of complete contents that a client sent. The method does not make them again. */
+    void write(Collection<GraphContent> contents, Map<GraphContent, byte[]> known, boolean repeat, Preparation action) {
         for (int attempt = 1; ; attempt++) {
             try {
-                writeOnce(contents, action);
+                writeOnce(contents, known, action);
                 return;
             } catch (DatabaseException e) {
                 if (!repeat || !e.isReference() || attempt == MAX_ATTEMPTS) {
@@ -274,7 +287,7 @@ final class Contents {
         }
     }
 
-    private void writeOnce(Collection<GraphContent> contents, Supplier<Action> prepare) {
+    private void writeOnce(Collection<GraphContent> contents, Map<GraphContent, byte[]> known, Preparation preparation) {
         forgetDeleted(contents);
         var ids = new IdentityHashMap<GraphContent, Long>();
         Set<GraphContent> added = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -293,11 +306,18 @@ final class Contents {
             if (!content.isComplete() && (added.contains(root) || root.id(this) != null)) {
                 relative.add(new Row(content, Blobs.writeChecked(content.added()), Blobs.writeChecked(content.removed()), null));
             } else {
-                var data = Blobs.writeChecked(new HashSet<>(content.view().find().toList()));
+                var data = content.isComplete() ? known.get(content) : null;
+                if (data == null) {
+                    data = Blobs.writeChecked(new HashSet<>(content.view().find().toList()));
+                } else {
+                    Blobs.requireCorrect(content.view().stream());
+                }
                 complete.add(new Row(content, data, null, Description.of(data, content.size())));
             }
         });
-        var action = prepare.get();
+        var sizes = new IdentityHashMap<GraphContent, Long>();
+        Stream.concat(complete.stream(), relative.stream()).forEach(row -> sizes.put(row.content(), row.data().length + (row.removed() == null ? 0L : row.removed().length)));
+        var action = preparation.prepare(sizes);
         database.write(connection -> {
             var rows = Stream.concat(complete.stream(), relative.stream()).toList();
             var next = nextIds(connection, rows.size());
@@ -328,6 +348,25 @@ final class Contents {
         added.forEach(content -> remember(ids.get(content), content));
         complete.stream().filter(row -> row.content().isComplete() && files != null && files.accepts(row.content().series(), row.content().size()))
                 .forEach(row -> row.content().moveToFile(source(ids.get(row.content()), row.description().hash())));
+        if (!known.isEmpty()) {
+            makeFiles(complete);
+        }
+    }
+
+    /** Make the files of calculated results before a user needs them. The bytes are still in memory. */
+    // [impl->dsn~unsaved-contents~1]
+    private void makeFiles(List<Row> complete) {
+        var rows = complete.stream().filter(row -> row.content().isComplete() && row.content().usesFile()).toList();
+        if (!rows.isEmpty()) {
+            Thread.ofVirtual().name("make-files").start(() -> GraphTasks.forEach(rows, row -> {
+                try {
+                    files.open(row.description().hash(), row::data);
+                } catch (RuntimeException e) {
+                    // The first search tries again, for example with the bytes from the database.
+                    LOG.debug("The server could not make the file of a new graph.", e);
+                }
+            }));
+        }
     }
 
     private static List<Long> nextIds(Connection connection, int number) throws SQLException {

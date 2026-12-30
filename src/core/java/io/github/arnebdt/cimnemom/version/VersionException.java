@@ -19,6 +19,8 @@ public class VersionException extends RuntimeException {
         BUSY,
         /** The user has too much open work. */
         TOO_MANY,
+        /** The unsaved work needs more space than the limit of the server. */
+        NO_SPACE,
         /** A newer attempt of the same operation exists, or the operation is complete. */
         OLD_ATTEMPT,
         /** The import that must come before this one failed, or the server does not know it. */

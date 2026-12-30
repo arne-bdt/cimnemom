@@ -72,7 +72,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 
 To read an old version, add `?commit=`, `?tag=`, `?branch=` or `?asOf=` to a request. The [design](design/versions.md) contains the details.
 
-To edit data in many steps, make a [temporary branch](design/versions.md#temporary-branches). It exists only in memory. A merge saves all steps as one commit, or it changes nothing if there is a conflict:
+To edit data in many steps, make a [temporary branch](design/versions.md#temporary-branches). It disappears if the store stops. A merge saves all steps as one commit, or it changes nothing if there is a conflict:
 
 ```sh
 curl -H "Content-Type: application/json" -d '{"from":"main","temporary":true}' http://localhost:8080/grid/version/branches

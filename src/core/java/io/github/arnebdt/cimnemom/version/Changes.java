@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
@@ -52,7 +53,8 @@ public final class Changes {
     public record Created(Node base, GraphChange step) {
     }
 
-    private record Prepared(GraphChange change, Created created, GraphContent content) {
+    /** @param bytes all triples of the graph in the format of the database, or null */
+    private record Prepared(GraphChange change, Created created, GraphContent content, byte[] bytes) {
     }
 
     /** More data about new graphs. The other changes contain all their triples also. Thus each test of the changes includes them. */
@@ -68,7 +70,7 @@ public final class Changes {
     public void create(Node name, Graph content, Created created) {
         var change = new GraphChange(new GraphStatements(() -> content), Set.of());
         graphs.put(key(name), change);
-        this.created.put(key(name), new Prepared(change, created, null));
+        this.created.put(key(name), new Prepared(change, created, null, null));
     }
 
     /** Tell how to make a new graph. The result is empty if a graph is not new, or if somebody changed it later. */
@@ -86,6 +88,91 @@ public final class Changes {
         return prepared(graph).map(Prepared::content);
     }
 
+    /** The new graphs that a receiver finds in a different commit. The key is the name, and the value is the change with all their triples. */
+    private final Map<Node, GraphChange> references = new HashMap<>();
+
+    /**
+     * Add a graph that the dataset does not contain now, with a content that exists already.
+     *
+     * @param content all its triples. The changes make no copy of them.
+     */
+    // [impl->dsn~graph-references~1]
+    public void adopt(Node name, GraphContent content) {
+        var change = new GraphChange(new GraphStatements(content::view), Set.of());
+        graphs.put(key(name), change);
+        created.put(key(name), new Prepared(change, null, content, null));
+    }
+
+    /** Take the changes of one graph from different changes, with all that they know about it. */
+    // [impl->dsn~graph-references~1]
+    public void take(Node name, Changes source) {
+        var change = source.graphs.get(name);
+        graphs.put(name, change);
+        source.prepared(name).ifPresent(item -> created.put(name, item));
+    }
+
+    /**
+     * Add a new graph that the receiver of these changes finds itself. If somebody changes it later, it is a usual change.
+     *
+     * @param statements the number of its triples
+     * @param content    reads the graph. This occurs only if somebody uses the triples.
+     */
+    // [impl->dsn~graph-references~1]
+    public void refer(Node name, int statements, Supplier<Graph> content) {
+        var graph = new LazyGraph(statements, content);
+        refer(key(name), new GraphChange(new GraphStatements(() -> graph), Set.of()));
+    }
+
+    private void refer(Node name, GraphChange change) {
+        graphs.put(name, change);
+        references.put(name, change);
+    }
+
+    /** Write only references to the large new graphs whose content exists already. The receiver must know the commit that contains them. */
+    // [impl->dsn~graph-references~1]
+    public void referTo(int smallest) {
+        contents().forEach((name, content) -> {
+            if (content.size() >= smallest) {
+                refer(name, graphs.get(name));
+            }
+        });
+    }
+
+    public boolean isReference(Node graph) {
+        return references.containsKey(graph) && references.get(graph) == graphs.get(graph);
+    }
+
+    /** The new graphs whose content exists already. */
+    // [impl->dsn~unsaved-contents~1]
+    public Map<Node, GraphContent> contents() {
+        var contents = new HashMap<Node, GraphContent>();
+        created.keySet().forEach(name -> content(name).ifPresent(content -> contents.put(name, content)));
+        return contents;
+    }
+
+    /** The bytes of a new graph from a client, or null. */
+    // [impl->dsn~unsaved-contents~1]
+    public byte[] bytes(Node graph) {
+        return prepared(graph).map(Prepared::bytes).orElse(null);
+    }
+
+    /**
+     * The same changes, but with contents that the database has now. Thus the changes keep no triples and no bytes of these graphs.
+     *
+     * @param stored contents of new graphs
+     */
+    // [impl->dsn~unsaved-contents~1]
+    public Changes with(Map<Node, GraphContent> stored) {
+        var result = effective((name, change) -> change);
+        stored.forEach(result::adopt);
+        return result;
+    }
+
+    /** Tell if the changes contain a reference to a graph of a different commit. */
+    public boolean hasReferences() {
+        return graphs.keySet().stream().anyMatch(this::isReference);
+    }
+
     /** The graphs that must not exist before the commit. */
     public Set<Node> newGraphs() {
         return created.keySet().stream().filter(name -> prepared(name).isPresent()).collect(Collectors.toSet());
@@ -94,10 +181,11 @@ public final class Changes {
     /**
      * Prepare the contents of new graphs from a client.
      *
+     * @param bytes the bytes of the graphs without a base
      * @throws VersionException if a graph does not agree with its base
      */
     // [impl->dsn~created-graphs~1]
-    public void createAll(Map<Node, Created> request) {
+    public void createAll(Map<Node, Created> request, Map<Node, byte[]> bytes) {
         var bases = new HashSet<Node>();
         request.forEach((name, item) -> {
             if (item.base() == null) {
@@ -122,7 +210,7 @@ public final class Changes {
             }
             var change = new GraphChange(new GraphStatements(content::view), Set.of());
             graphs.put(name, change);
-            created.put(name, new Prepared(change, null, content));
+            created.put(name, new Prepared(change, null, content, bytes.get(name)));
         });
     }
 

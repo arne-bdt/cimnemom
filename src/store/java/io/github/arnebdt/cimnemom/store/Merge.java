@@ -43,10 +43,11 @@ final class Merge {
     static Result merge(DatasetState base, DatasetState ours, DatasetState theirs, List<String> keep, List<Conflict> conflicts) {
         var ourChanges = base.changesTo(ours).graphs();
         var result = new Result(new Changes(), new HashSet<>());
-        base.changesTo(theirs).graphs().forEach((graph, their) -> {
+        var theirChanges = base.changesTo(theirs);
+        theirChanges.graphs().forEach((graph, their) -> {
             var our = ourChanges.get(graph);
             if (our == null) {
-                result.changes().graphs().put(graph, their);
+                result.changes().take(graph, theirChanges);
             } else if (our.equals(their)) {
                 return;
             } else if (keep.stream().anyMatch(graph.toString()::startsWith)) {
@@ -74,17 +75,17 @@ final class Merge {
     static Result revert(DatasetState base, DatasetState ours, DatasetState theirs, List<String> keep, List<RevertChoice> choices,
                          List<Conflict> conflicts) {
         var ourChanges = base.changesTo(ours).graphs();
-        var theirChanges = base.changesTo(theirs).graphs();
+        var theirChanges = base.changesTo(theirs);
         var states = List.of(base, ours, theirs);
         var open = choices.stream().collect(Collectors.groupingBy(choice -> choice.graph().equals(Commit.DEFAULT_GRAPH) ? Quad.defaultGraphIRI.toString() : choice.graph()));
         var result = new Result(new Changes(), new HashSet<>());
-        theirChanges.forEach((graph, their) -> {
+        theirChanges.graphs().forEach((graph, their) -> {
             var our = ourChanges.getOrDefault(graph, new GraphChange());
             var chosen = open.remove(graph.toString());
             boolean isPart = isSame(states, state -> state.contains(graph));
             if (chosen == null) {
                 if (our.isEmpty()) {
-                    result.changes().graphs().put(graph, their);
+                    result.changes().take(graph, theirChanges);
                     return;
                 }
                 if (our.equals(their)) {
@@ -231,7 +232,7 @@ final class Merge {
             difference.stream().map(t -> new Property(t.getSubject(), t.getPredicate())).distinct()
                     .map(property -> property.conflict(graph))
                     .forEach(conflicts::add);
-            result.changes().graphs().put(graph, first);
+            result.changes().take(graph, one.changes());
         }
         return result;
     }

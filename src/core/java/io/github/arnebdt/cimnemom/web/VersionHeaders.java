@@ -23,6 +23,13 @@ public final class VersionHeaders {
     /** In the answer to a trial of a merge: the graphs that the client must merge. It is missing if there are too many. */
     public static final String KEPT = "SPARQL-VC-Kept";
 
+    /**
+     * If the value is "true", the client of the store can read and send references to complete new graphs of the merged commit. Only a service uses it:
+     * it must never forward this header from a user.
+     */
+    // [impl->dsn~graph-references~1]
+    public static final String REFERENCES = "SPARQL-VC-References";
+
     /** The name of the change and the number of the attempt, for a client that wants to save the change only one time. */
     public static final String OPERATION = "SPARQL-VC-Operation";
 

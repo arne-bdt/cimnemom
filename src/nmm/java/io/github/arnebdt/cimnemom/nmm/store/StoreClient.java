@@ -111,7 +111,7 @@ public class StoreClient {
 
         /** The store refused the request, thus nothing changed. After other errors, nobody knows this. */
         public boolean isRejection() {
-            return status < 500 || status == HttpStatus.SERVICE_UNAVAILABLE.value();
+            return status < 500 || status == HttpStatus.SERVICE_UNAVAILABLE.value() || status == HttpStatus.INSUFFICIENT_STORAGE.value();
         }
 
         public int status() {
@@ -492,9 +492,13 @@ public class StoreClient {
         var headers = headers(VersionHeaders.CHANGES, expected, info);
         limit(headers, access);
         name(headers, options.operation());
-        var patch = new ByteArrayOutputStream();
-        Blobs.writeChanges(changes, patch);
-        return send(HttpMethod.POST, path(dataset, "/version/commits?branch=" + encode(branch) + options.parameters()), headers, patch.toByteArray());
+        if (changes.hasReferences()) {
+            headers.set(VersionHeaders.REFERENCES, "true");
+        }
+        // One array for the complete request would limit its size to 2 GB.
+        // [impl->dsn~changes-transfer~3]
+        return exchange(request(HttpMethod.POST, path(dataset, "/version/commits?branch=" + encode(branch) + options.parameters()), headers)
+                .body(out -> Blobs.writeChanges(changes, out)));
     }
 
     private static HttpHeaders headers(String type, UUID expected, Commit.Info info) {
@@ -561,6 +565,26 @@ public class StoreClient {
     public static Changes changes(Answer answer) {
         try (var in = answer.body()) {
             return Blobs.readChanges(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Ask for a merge, but only for references to its complete new graphs. */
+    // [impl->dsn~graph-references~1]
+    public Answer tryMerge(String path, HttpHeaders headers, byte[] body) {
+        var all = new HttpHeaders();
+        all.addAll(headers);
+        all.set(VersionHeaders.REFERENCES, "true");
+        return send(HttpMethod.POST, path, all, body);
+    }
+
+    /** The changes of a merge. This service reads a complete new graph only if it uses the statements. */
+    // [impl->dsn~graph-references~1]
+    public Changes mergeChanges(String dataset, Answer trial) {
+        var from = UUID.fromString(trial.header(VersionHeaders.FROM));
+        try (var in = trial.body()) {
+            return Blobs.readChanges(in, (name, statements) -> () -> graph(dataset, from, name));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

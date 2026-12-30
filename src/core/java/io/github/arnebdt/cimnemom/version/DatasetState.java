@@ -67,7 +67,7 @@ public final class DatasetState implements State {
     }
 
     /** Tell if a search could not get a graph from the database. A new calculation of the state is then necessary. */
-    // [impl->dsn~graph-files~1]
+    // [impl->dsn~graph-files~2]
     public boolean isMissingGraph() {
         return graphs.values().stream().anyMatch(graph -> graph.content().isMissing());
     }
@@ -168,6 +168,10 @@ public final class DatasetState implements State {
         names.addAll(other.graphs.keySet());
         names.removeIf(filter.negate());
         for (var name : names) {
+            if (!contains(name)) {
+                changes.adopt(name, other.state(name).content());
+                continue;
+            }
             var change = state(name).changesTo(other.state(name));
             if (!change.isEmpty()) {
                 changes.graphs().put(name, change);

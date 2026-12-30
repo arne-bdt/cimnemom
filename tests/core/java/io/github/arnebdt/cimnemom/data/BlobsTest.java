@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.github.luben.zstd.ZstdOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.Changes;
+import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.ByteArrayInputStream;
@@ -16,6 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.apache.jena.datatypes.TypeMapper;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -67,7 +71,7 @@ class BlobsTest {
                 .hasMessageContaining(message);
     }
 
-    // [utest->dsn~changes-transfer~2]
+    // [utest->dsn~changes-transfer~3]
     @Test
     void theTransferKeepsAllKindsOfTerms() throws IOException {
         var changes = new Changes();
@@ -86,7 +90,7 @@ class BlobsTest {
         }
     }
 
-    // [utest->dsn~changes-transfer~2]
+    // [utest->dsn~changes-transfer~3]
     @Test
     void rejectsChangesThatContradictEachOther() throws IOException {
         assertThat(read(request(blob(triple(1)), blob(triple(2)))).additions()).isEqualTo(1);
@@ -94,7 +98,7 @@ class BlobsTest {
         assertInvalid(() -> read(request(blob(), blob(triple(1)), blob(), blob(triple(2)))), "a graph two times");
     }
 
-    // [utest->dsn~changes-transfer~2]
+    // [utest->dsn~changes-transfer~3]
     @Test
     void rejectsIncompleteOrDamagedChanges() throws IOException {
         var correct = request(blob(triple(1)), blob(triple(2)));
@@ -123,7 +127,7 @@ class BlobsTest {
     }
 
     /** The service reads large changes with more than one thread. */
-    // [utest->dsn~changes-transfer~2]
+    // [utest->dsn~changes-transfer~3]
     @Test
     void rejectsDamagedLargeChanges() throws IOException {
         var random = new java.util.Random(1);
@@ -158,10 +162,73 @@ class BlobsTest {
                 triple(NodeFactory.createTripleTerm(A, A, NodeFactory.createTripleTerm(space, A, A))))) {
             assertInvalid(() -> Blobs.writeChecked(Set.of(triple(1), incorrect)), "not correct RDF");
         }
-        assertInvalid(() -> Blobs.requireCorrect(Set.of(triple(1), triple(space))), "not correct RDF");
+        assertInvalid(() -> Blobs.requireCorrect(Stream.of(triple(1), triple(space))), "not correct RDF");
         var correct = Set.of(triple(1), triple(NodeFactory.createURI("urn:ä%20b")), triple(NodeFactory.createLiteralLang("a", "de-CH")),
                 triple(NodeFactory.createTripleTerm(A, A, A)));
         assertThat(Blobs.readTriples(Blobs.writeChecked(correct))).isEqualTo(correct);
-        Blobs.requireCorrect(correct);
+        Blobs.requireCorrect(correct.stream());
+    }
+
+    private static byte[] written(Changes changes) {
+        var bytes = new ByteArrayOutputStream();
+        Blobs.writeChanges(changes, bytes);
+        return bytes.toByteArray();
+    }
+
+    private static GraphContent content(Triple... triples) {
+        return GraphContent.of(A, Set.of(triples));
+    }
+
+    // [utest->dsn~graph-references~1]
+    @Test
+    void aReferenceContainsOnlyTheNameAndTheNumber() {
+        var large = content(triple(1), triple(2));
+        var small = content(triple(3));
+        var changes = new Changes();
+        changes.adopt(A, large);
+        changes.adopt(NodeFactory.createURI("urn:small"), small);
+        changes.referTo(2);
+        assertThat(changes.hasReferences()).isTrue();
+        var bytes = written(changes);
+        assertThat(new String(bytes, StandardCharsets.ISO_8859_1)).startsWith("CNC3");
+
+        // The service that asked for the merge reads the statements only if it uses them.
+        var reads = new AtomicInteger();
+        var received = Blobs.readChanges(new ByteArrayInputStream(bytes), (name, statements) -> () -> {
+            assertThat(name).isEqualTo(A);
+            assertThat(statements).isEqualTo(2);
+            reads.incrementAndGet();
+            return large.view();
+        });
+        assertThat(received.isReference(A)).isTrue();
+        assertThat(received.graphs().get(A).additions()).hasSize(2);
+        var again = written(received);
+        assertThat(reads).hasValue(0);
+        assertThat(received.graphs().get(A).additions()).containsExactlyInAnyOrder(triple(1), triple(2));
+        assertThat(reads).hasValue(1);
+
+        var last = Blobs.readFinalChanges(new ByteArrayInputStream(again), (name, statements) -> large);
+        assertThat(last.contents()).containsEntry(A, large);
+        assertThat(last.graphs().get(NodeFactory.createURI("urn:small")).additions()).containsExactly(triple(3));
+
+        // After a change, the receiver needs all statements.
+        received.graphs().put(A, new GraphChange(Set.of(triple(1), triple(2), triple(4)), Set.of()));
+        assertThat(received.isReference(A)).isFalse();
+        assertThat(received.hasReferences()).isFalse();
+        assertThat(Blobs.readChanges(new ByteArrayInputStream(written(received))).graphs().get(A).additions()).hasSize(3);
+    }
+
+    // [utest->dsn~graph-references~1]
+    @Test
+    void onlyAReaderThatKnowsTheCommitAcceptsAReference() {
+        var changes = new Changes();
+        changes.adopt(A, content(triple(1)));
+        changes.referTo(1);
+        var bytes = written(changes);
+        assertInvalid(() -> read(bytes), "Only the merge of a service can refer to the graphs of a different commit.");
+        // The older format has no references.
+        var old = bytes.clone();
+        old[3] = '2';
+        assertInvalid(() -> Blobs.readFinalChanges(new ByteArrayInputStream(old), (name, statements) -> content(triple(1))), "unknown entry for the graph");
     }
 }
