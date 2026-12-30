@@ -1,5 +1,5 @@
 ---
-original: "580f17ced7d1"
+original: "54b145f422b5"
 ---
 
 # Werken met cimnemom
@@ -347,9 +347,21 @@ Er zijn twee soorten workflows, omdat er ook twee soorten data zijn:
 
 Je ziet alleen de workflows die bij je dataset passen. Zo kan niemand per ongeluk een loadflow met stamgegevens berekenen. Daar zitten namelijk geen belastingen in die bij een tijdstip horen.
 
-Een nieuwe dataset heeft nog geen workflows. Open in de demo de pagina als `ada` en klik op "Example for master data" en "Example for studies". Je browser slaat dan twee kleine JSON-bestanden op. Als je wilt, pas je ze nog aan. Met "Add definitions" (definities toevoegen) zet je ze daarna in de dataset. Klopt er iets niet, dan wordt er niets opgeslagen, en staat elk probleem in een tabel, met de stap erbij.
+Elke dataset heeft al één workflow voor studies: "Basic steps for a study" (de basisstappen voor een studie). Die kopieert de stamgegevens en valideert ze. Daarna stelt hij twee kleine programma's een vraag. Het eerste vertelt welke versie van CGMES er in de studie zit. Het tweede vertelt of er voor elk tijdstip al berekende spanningen zijn. Alleen als er een resultaat ontbreekt, berekent de workflow de loadflow.
 
-Meld je nu aan als `mona` en maak een studie. Het formulier heeft een nieuw veld "After the copy" (na de kopie), en de workflow is al gekozen. Geef aan wie de modelverantwoordelijke van het resultaat is en klik op "Make the study". Je komt op de pagina van de **run**: één uitvoering van de workflow. Bij elke stap zie je wat hij doet, hoe lang hij duurt en wat hij heeft gevonden, met een link naar zijn commit, zijn rapporten of zijn berekening. Tot de run klaar is, herinnert elke pagina van de studie je eraan dat de data nog kan veranderen.
+In de demo mag een workflow pas iets doen als een beheerder dat goedvindt. Open dus als `ada` de pagina van deze workflow, voeg het ontbrekende recht toe en keur de definitie goed.
+
+Meld je nu aan als `mona` en maak een studie. In het veld "After the copy" (na de kopie) is de workflow al gekozen. Geef aan wie de modelverantwoordelijke van het resultaat is en klik op "Make the study". Je komt op de pagina van de **run**: één uitvoering van de workflow. Bij elke stap zie je wat hij doet, hoe lang hij duurt en wat hij heeft gevonden, met een link naar zijn commit, zijn rapporten of zijn berekening. Tot de run klaar is, herinnert elke pagina van de studie je eraan dat de data nog kan veranderen.
+
+De netten van de demo hebben al een resultaat. Bij de loadflow staat daarom "not necessary" (niet nodig), met de reden erbij: er is voor elk tijdstip een resultaat. Verander nu een belasting in de studie en start dezelfde workflow nog eens op de pagina "Workflows". Het oude resultaat telt niet meer mee, en deze keer rekent de server wel.
+
+Een run kan ook **geslaagd zijn, met opmerkingen** (successful, with remarks). Dan is er iets gebeurd wat je even moet lezen, bijvoorbeeld een fout in de data die de andere stappen niet heeft tegengehouden.
+
+### Je eigen stappen {#your-own-steps}
+
+Als `ada` kun je meer workflows toevoegen. Met "Example for master data" en "Example for studies" sla je twee kleine JSON-bestanden op, die je naar wens aanpast. Met "Add definitions" (definities toevoegen) zet je ze daarna in de dataset. Dat kan ook met "Basic steps for a study": haal de validatie eruit, of laat Sparlectra rekenen in plaats van PowSyBl. Voor dat laatste verander je maar één woord in het bestand. De [handleiding](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (in het Engels) laat beide zien. Klopt er iets niet, dan wordt er niets opgeslagen, en staat elk probleem in een tabel, met de stap erbij.
+
+Een stap kan ook een programma van jezelf iets vragen. De twee meegeleverde programma's zijn elk zo'n honderd regels lang, en een nieuw programma bestaat vooral uit één SPARQL-query. In de [handleiding](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) bouw je er stap voor stap een.
 
 ### Als een run mislukt {#when-a-run-fails}
 

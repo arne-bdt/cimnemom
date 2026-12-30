@@ -1,5 +1,5 @@
 ---
-original: "580f17ced7d1"
+original: "54b145f422b5"
 ---
 
 # Travailler avec cimnemom
@@ -345,9 +345,21 @@ Il y a deux types de workflows, un pour chaque type de données :
 
 Vous ne voyez que les workflows qui conviennent à votre jeu de données. Personne ne peut donc lancer par mégarde un calcul de répartition sur des données structurelles : elles ne contiennent aucune charge qui corresponde à un instant.
 
-Un nouveau jeu de données n’a pas de workflows. Dans la démo, connectez-vous en tant que `ada`, ouvrez la page et cliquez sur « Example for master data » et sur « Example for studies ». Le navigateur enregistre deux petits fichiers JSON. Modifiez-les si vous le souhaitez, puis chargez-les dans le jeu de données avec « Add definitions ». Si quelque chose est faux, rien n’est enregistré, et un tableau vous montre chaque problème et l’étape concernée.
+Chaque jeu de données propose d’emblée un workflow pour les études : « Basic steps for a study » (les étapes de base d’une étude). Il copie les données structurelles et les valide. Ensuite, il interroge deux petits programmes. Le premier dit quelle version de CGMES l’étude contient. Le second dit si les tensions sont déjà calculées pour chaque instant. Le workflow ne calcule la répartition que s’il manque un résultat.
 
-Redevenez maintenant `mona` et créez une étude. Le formulaire a un nouveau champ « After the copy » (après la copie), et le workflow est déjà sélectionné. Choisissez l’autorité de modélisation à laquelle appartiendra le résultat, puis cliquez sur « Make the study ». Vous arrivez sur la page de l’**exécution** (run), où vous suivez le déroulement du workflow. Chaque étape vous dit ce qu’elle fait, combien de temps il lui faut et ce qu’elle a trouvé, avec un lien vers son commit, ses rapports ou son calcul. Tant que l’exécution n’est pas terminée, chaque page de l’étude vous rappelle que les données peuvent encore changer.
+Dans la démo, un workflow ne peut rien faire sans l’accord d’un administrateur. En tant que `ada`, ouvrez donc la page de ce workflow, ajoutez l’autorisation qui manque et approuvez la définition.
+
+Redevenez maintenant `mona` et créez une étude. Dans le champ « After the copy » (après la copie), le workflow est déjà sélectionné. Choisissez l’autorité de modélisation à laquelle appartiendra le résultat, puis cliquez sur « Make the study ». Vous arrivez sur la page de l’**exécution** (run), où vous suivez le déroulement du workflow. Chaque étape vous dit ce qu’elle fait, combien de temps il lui faut et ce qu’elle a trouvé, avec un lien vers son commit, ses rapports ou son calcul. Tant que l’exécution n’est pas terminée, chaque page de l’étude vous rappelle que les données peuvent encore changer.
+
+Les réseaux de la démo contiennent déjà un résultat. Le calcul de répartition est donc marqué « not necessary » (pas nécessaire), et la raison est indiquée : il y a un résultat pour chaque instant. Modifiez maintenant une charge dans l’étude, puis relancez le même workflow depuis sa page « Workflows ». L’ancien résultat ne compte plus, et cette fois le serveur calcule.
+
+Une exécution peut aussi être **réussie, avec des remarques** (successful, with remarks). Il s’est alors passé quelque chose qui mérite votre attention, par exemple une erreur dans les données qui n’a pas empêché les autres étapes de se dérouler.
+
+### Vos propres étapes {#your-own-steps}
+
+En tant que `ada`, vous pouvez ajouter d’autres workflows. « Example for master data » et « Example for studies » enregistrent deux petits fichiers JSON. Modifiez-les si vous le souhaitez, puis chargez-les dans le jeu de données avec « Add definitions ». Vous pouvez faire de même avec « Basic steps for a study » : retirez la validation, ou confiez le calcul à Sparlectra plutôt qu’à PowSyBl. Pour cela, il suffit de changer un seul mot dans le fichier. Le [tutoriel](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (en anglais) montre les deux. Si quelque chose est faux, rien n’est enregistré, et un tableau vous montre chaque problème et l’étape concernée.
+
+Une étape peut aussi interroger un programme que vous avez écrit. Les deux programmes fournis font chacun une centaine de lignes, et l’essentiel d’un nouveau programme tient dans une seule requête SPARQL. Le [tutoriel](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) vous accompagne pour en construire un.
 
 ### Quand une exécution échoue {#when-a-run-fails}
 

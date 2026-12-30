@@ -1,5 +1,5 @@
 ---
-original: "580f17ced7d1"
+original: "54b145f422b5"
 ---
 
 # Arbeiten mit cimnemom
@@ -349,9 +349,21 @@ Es gibt zwei Arten von Workflows, denn es gibt auch zwei Arten von Daten:
 
 Sie sehen nur die Workflows, die zu Ihrem Dataset passen. So kann niemand aus Versehen eine Lastflussberechnung mit Stammdaten starten. Stammdaten enthalten ja keine Lasten für einen bestimmten Zeitpunkt.
 
-Ein neues Dataset hat keine Workflows. Öffnen Sie die Seite in der Demo als `ada`, und klicken Sie auf „Example for master data“ und „Example for studies“. Der Browser speichert dann zwei kleine JSON-Dateien, die Sie nach Belieben anpassen können. Mit „Add definitions“ kommen sie zurück in das Dataset. Stimmt etwas nicht, wird nichts gespeichert, und eine Tabelle zeigt, in welchem Schritt welches Problem steckt.
+Einen Workflow für Studien bringt jedes Dataset schon mit: „Basic steps for a study“ (die Grundschritte für eine Studie). Er kopiert die Stammdaten und validiert sie. Danach fragt er zwei kleine Programme. Das erste sagt, welche CGMES-Version in der Studie steckt. Das zweite sagt, ob es schon für jeden Zeitpunkt berechnete Spannungen gibt. Nur wenn ein Ergebnis fehlt, berechnet der Workflow den Lastfluss.
 
-Schlüpfen Sie jetzt in die Rolle von `mona`, und legen Sie eine Studie an. Das Formular hat ein neues Feld „After the copy“ (nach dem Kopieren), und der Workflow ist schon ausgewählt. Wählen Sie den Modellverantwortlichen für das Ergebnis und klicken Sie auf „Make the study“. Sie landen auf der Seite des **Laufs** (run): einer einzelnen Ausführung des Workflows. Zu jedem Schritt steht dort, was er macht, wie lange er braucht und was er gefunden hat, mit einem Link zum Commit, zu den Berichten oder zur Berechnung. Bis der Lauf fertig ist, erinnert jede Seite der Studie daran, dass sich die Daten noch ändern können.
+In der Demo darf ein Workflow erst etwas tun, wenn die Administration zustimmt. Öffnen Sie also als `ada` die Seite dieses Workflows, ergänzen Sie die fehlende Berechtigung und geben Sie die Definition frei.
+
+Schlüpfen Sie jetzt in die Rolle von `mona`, und legen Sie eine Studie an. Im Feld „After the copy“ (nach dem Kopieren) ist der Workflow schon ausgewählt. Wählen Sie den Modellverantwortlichen für das Ergebnis und klicken Sie auf „Make the study“. Sie landen auf der Seite des **Laufs** (run): einer einzelnen Ausführung des Workflows. Zu jedem Schritt steht dort, was er macht, wie lange er braucht und was er gefunden hat, mit einem Link zum Commit, zu den Berichten oder zur Berechnung. Bis der Lauf fertig ist, erinnert jede Seite der Studie daran, dass sich die Daten noch ändern können.
+
+Die Netze der Demo enthalten schon ein Ergebnis. Beim Lastfluss steht deshalb „not necessary“ (nicht nötig), und der Grund gleich dabei: Für jeden Zeitpunkt gibt es ein Ergebnis. Ändern Sie nun eine Last in der Studie, und starten Sie denselben Workflow auf ihrer Seite „Workflows“ noch einmal. Das alte Ergebnis zählt jetzt nicht mehr, und diesmal rechnet der Server.
+
+Ein Lauf kann auch **erfolgreich, aber mit Anmerkungen** enden (successful, with remarks). Dann ist etwas passiert, das Sie sich ansehen sollten, zum Beispiel ein Fehler in den Daten, der die übrigen Schritte nicht aufgehalten hat.
+
+### Eigene Schritte {#your-own-steps}
+
+Als `ada` können Sie weitere Workflows hinzufügen. Mit „Example for master data“ und „Example for studies“ speichern Sie zwei kleine JSON-Dateien, die Sie nach Belieben anpassen können. Mit „Add definitions“ kommen sie in das Dataset. Das geht auch mit „Basic steps for a study“: Lassen Sie die Validierung weg, oder lassen Sie Sparlectra statt PowSyBl rechnen. Dafür ändern Sie nur ein einziges Wort in der Datei. Wie beides geht, zeigt die [Anleitung](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (auf Englisch). Stimmt etwas nicht, wird nichts gespeichert, und eine Tabelle zeigt, in welchem Schritt welches Problem steckt.
+
+Ein Schritt kann auch ein Programm fragen, das Sie selbst geschrieben haben. Die beiden mitgelieferten sind nur rund hundert Zeilen lang, und ein neues besteht zum größten Teil aus einer einzigen SPARQL-Abfrage. In der [Anleitung](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) bauen Sie Schritt für Schritt eines.
 
 ### Wenn ein Lauf fehlschlägt {#when-a-run-fails}
 
