@@ -46,7 +46,7 @@ The project owner decided this order on 2026-12-30. If a table below shows a dif
 | Place | Work | Steps |
 |---|---|---|
 | 1 | Basic workflow for studies with two small modules | Part of WF1 and WF4 |
-| 2 | Move objects and substations. At the same time, the names test after the quicker test suite | F1a, F1c, SD1 |
+| 2 | Move objects and substations. At the same time, the names test after the quicker test suite, and the versions of boundaries | F1a, F1c, SD1, BV1 |
 | 3 | Archive: get deliveries automatically and delete old files | D2 |
 | 4 | Master data without times | TY1, TY2, TY3 |
 | 5 | Converter in the import and export, prepared deliveries, studies from deliveries | C2, D8, D3 |
@@ -130,6 +130,7 @@ The project owner decided this order on 2026-12-30. If a table below shows a dif
 |---|---|:-:|---|---|
 | C1 | [Converter](frames-and-conversion.md#steps-for-the-converter) for bus-branch grids, both directions. Library and command line. **Complete** | L | – | Convert the present deliveries with a command |
 | C2 | Converter in the import and the export, also for difference models | M | C1 | Receive a day in 2.4.15, change it, and send the changes back |
+| BV1 | A context uses the boundary and the common data that are valid at the scenario time. The version in a header is only a note in the report. An object that the selected version does not contain is an error | M | – | Merge grids whose authorities used different versions of a boundary |
 | D1 | [Archive](delivery-archive.md#steps) with overlapping imports and the overview of a week. **Complete** | L | – | See who delivered which hour in which import |
 | D2 | Connector with an own schedule, and automatic retention | M | D1 | The archive fills itself and does not grow for ever |
 | D8 | [Prepared data](delivery-archive.md#prepared-data) after the arrival, converted | L | D1, SZ7. C2 for files in 2.4.15 | The next step becomes quick |
