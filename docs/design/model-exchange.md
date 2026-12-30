@@ -576,15 +576,15 @@ Covers:
 Needs: impl, utest
 
 ### References to Large Graphs
-`dsn~graph-references~1`
+`dsn~graph-references~2`
 
 Status: approved
 
-A save of calculated results adds many complete new graphs to the usual branch. The store [already has](versions.md#graphs-of-unsaved-work) these graphs. Thus the two services exchange only a reference for each of them: the name of the graph and the number of its statements.
+A save of calculated results adds many complete new graphs to the usual branch. The store [already has](versions.md#graphs-of-unsaved-work) these graphs. Thus the two services exchange only a reference for each of them: the name of the graph and the number of its statements. If new results [replace saved ones](versions.md#replaced-graphs), the reference contains the numbers of the added and of the deleted statements.
 
-- The NMM service sends the header `SPARQL-VC-References: true` with the [calculation of the merge](#changes-with-correct-information). The store then answers with a reference for each complete new graph with at least `store.temporary-data.min-statements` statements.
+- The NMM service sends the header `SPARQL-VC-References: all` with the [calculation of the merge](#changes-with-correct-information). The store then answers with a reference for each complete new graph and for each replaced graph with at least `store.temporary-data.min-statements` statements. With the value `true`, it uses references only for new graphs. An NMM service of an earlier version sends this value.
 - The NMM service gets the statements only if a test needs them, for example for the information about the models.
-- The commit contains the same references, the header, and the merged commit in the parameter `merged`. The store takes each graph from this commit. If the commit does not contain a graph with this name and this number of statements, the status is 400.
+- The commit contains the same references, the header, and the merged commit in the parameter `merged`. The store takes each graph from this commit. If the commit does not contain a graph with this name and this number of statements, the status is 400. For a replaced graph, the store compares the merged commit with the commit in `If-Match`. If the numbers are different, or if this header is absent, the status is also 400.
 
 A reference contains no identifier and no hash value of a content. Thus nobody can select a content of the database with it. The store tests the permissions on the statements of the graph, as without a reference. It does not accept a reference without the header or without a merged commit. The NMM service does not forward the header of a client.
 

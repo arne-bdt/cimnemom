@@ -31,6 +31,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.sparql.core.Quad;
 import org.springframework.http.MediaType;
@@ -354,7 +355,7 @@ class VersionController {
             throw new VersionException(Code.INVALID, "The parameters graph and disable need the parameter shapes.");
         }
         boolean binary = request.getContentType().startsWith(VersionHeaders.CHANGES);
-        Changes changes = binary ? Blobs.readFinalChanges(request.getInputStream(), Version.hasReferences(request) && merged != null ? content(store, merged) : null)
+        Changes changes = binary ? Blobs.readFinalChanges(request.getInputStream(), Version.hasReferences(request) && merged != null ? references(store, version, merged) : null)
                 : Changes.read(request.getInputStream());
         // Statements without an effect disappear later. Without this examination, the answer tells if a hidden statement exists.
         Version.access(request).requireRead(changes);
@@ -381,14 +382,26 @@ class VersionController {
     }
 
     /** Find the graphs of the merged commit. The request names only the graph, thus it cannot select a different content of the database. */
-    // [impl->dsn~graph-references~1]
-    private static Blobs.References<GraphContent> content(VersionStore store, UUID merged) {
+    // [impl->dsn~graph-references~2]
+    private static Blobs.References<GraphContent> references(VersionStore store, Version version, UUID merged) {
         var state = store.state(merged);
-        return (name, statements) -> {
-            if (statements == 0 || state.size(name) != statements) {
-                throw new VersionException(Code.INVALID, "The merged commit does not contain this version of the graph " + name + ".");
+        return new Blobs.References<>() {
+            @Override
+            public GraphContent find(Node name, int statements) {
+                if (statements == 0 || state.size(name) != statements) {
+                    throw new VersionException(Code.INVALID, "The merged commit does not contain this version of the graph " + name + ".");
+                }
+                return state.state(name).content();
             }
-            return state.state(name).content();
+
+            // [impl->dsn~replaced-graphs~1]
+            @Override
+            public void replace(Changes changes, Node name, int deletions, int additions) {
+                if (version.expected() == null) {
+                    throw new VersionException(Code.INVALID, "A reference to the change of a graph needs the header If-Match.");
+                }
+                changes.graphs().put(name, store.replacement(version.expected(), merged, name, deletions, additions));
+            }
         };
     }
 
@@ -417,6 +430,9 @@ class VersionController {
             var trial = visibleConflicts(request, () -> store.attemptMerge(body.into(), from, version.expected(), ours(body.ours())));
             if (Version.hasReferences(request)) {
                 trial.changes().referTo(settings.temporaryData().minStatements());
+                if (Version.hasReplacements(request)) {
+                    trial.changes().referToReplacements(settings.temporaryData().minStatements());
+                }
             }
             Version.write(response, body.into(), info, trial);
             return null;

@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-// [utest->dsn~unsaved-contents~1]
+// [utest->dsn~unsaved-contents~2]
 class SignsOfLifeTest {
 
     /** Without this, a different server deletes the unsaved work of a server with a slow cleanup, or after one error. */

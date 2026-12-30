@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** The save of calculated results: the service sends the names of the new graphs, and not their statements. */
-// [utest->dsn~graph-references~1]
+// [utest->dsn~graph-references~2]
 class SaveReferencesTest extends PermissionTestBase {
 
     private static final String REFERENCES = "SPARQL-VC-References";
@@ -75,6 +76,53 @@ class SaveReferencesTest extends PermissionTestBase {
         // Only the information about the model has statements, because it gets a new revision.
         assertThat(proxy.traffic.stream().map(Traffic::request).filter(request -> request.contains("/data?")).toList()).noneMatch(request -> request.contains(encode(SECRET)));
         assertThat(select("SSH", mas(NORTH)).body()).contains("top secret");
+        assertThat(versions(context(mas(NORTH)).get("models"))).containsExactly("EQ 1", "SSH 1");
+    }
+
+    /** A model with more statements than each small graph, whose values come from one calculation. */
+    private static String large(int version, String values) {
+        var objects = new StringBuilder();
+        for (int i = 0; i < 700; i++) {
+            objects.append("<cim:Line rdf:ID=\"_").append(new UUID(7, i)).append("\"><cim:IdentifiedObject.name>").append(values).append(' ').append(i).append("</cim:IdentifiedObject.name></cim:Line>");
+        }
+        return model(version == 1 ? SSH1 : SSH2, "SteadyStateHypothesis", NORTH, T1, version, values, EQ).replace("</rdf:RDF>", objects + "</rdf:RDF>");
+    }
+
+    /** The second calculation of the same time. */
+    // [utest->dsn~replaced-graphs~1]
+    @Test
+    void theSaveOfNewResultsForSavedOnesSendsNoStatements() throws Exception {
+        loadEquipment();
+        token = BOSS;
+        load(large(1, "first"));
+        assertThat(branch(BOSS, "old").statusCode()).isEqualTo(201);
+        var branch = temporaryBranch(BOSS);
+        var response = load(zip(large(2, "top secret")), "application/zip", "branch=" + branch);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        var from = json(as(BOSS, "GET", "/" + dataset + "/version/branches/" + branch, null)).get("commit").asString();
+        assertDenied(merge(ANNA, branch, "main"));
+        proxy.traffic.clear();
+        var merged = json(merge(BOSS, branch, "main"));
+        assertThat(merged.get("commit").get("additions").asInt()).isGreaterThan(700);
+        assertThat(sent("/version/merge").getFirst().answer()).hasSizeLessThan(3000);
+        var commit = sent("/version/commits?branch=main").getFirst().body();
+        assertThat(commit).hasSizeLessThan(3000);
+        assertThat(start(commit)).isEqualTo("CNC3");
+        assertThat(proxy.traffic.stream().map(Traffic::request).filter(request -> request.contains("/data?")).toList()).noneMatch(request -> request.contains(encode(SECRET)));
+        assertThat(select("SSH", mas(NORTH)).body()).contains("top secret 699").doesNotContain("first");
+        assertThat(versions(context(mas(NORTH)).get("models"))).containsExactly("EQ 1", "SSH 2");
+
+        // A difference model between the two versions contains the real statements.
+        var difference = as(BOSS, "GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH&difference=true&base=urn:uuid:" + SSH1, null);
+        assertThat(difference.statusCode()).as(difference.body()).isEqualTo(200);
+        assertThat(difference.body()).contains("DifferenceModel", "first 699", "top secret 699");
+
+        // A user cannot send the same reference.
+        var used = client.send(request("POST", "/" + dataset + "/version/commits?branch=old&merged=" + from, commit, "Content-Type", CHANGES, REFERENCES, "all"), HttpResponse.BodyHandlers.ofString());
+        assertProblem(used, 400, "invalid");
+        // The undo brings the first results back.
+        json(as(BOSS, "POST", "/" + dataset + "/version/revert", "{\"commit\":\"" + merged.get("commit").get("id").asString() + "\"}", "Content-Type", JSON));
+        assertThat(select("SSH", mas(NORTH)).body()).contains("first 699").doesNotContain("top secret");
         assertThat(versions(context(mas(NORTH)).get("models"))).containsExactly("EQ 1", "SSH 1");
     }
 

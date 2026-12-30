@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.version;
 
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Triple;
@@ -14,6 +15,19 @@ public record GraphChange(Set<Triple> additions, Set<Triple> deletions) {
 
     public boolean isEmpty() {
         return additions.isEmpty() && deletions.isEmpty();
+    }
+
+    /** The two contents of this change, if it comes from them. */
+    // [impl->dsn~replaced-graphs~1]
+    public Optional<Replacement> replacement() {
+        return additions instanceof GraphStatements statements && statements.replacement() != null && statements.replacement().change() == this
+                ? Optional.of(statements.replacement()) : Optional.empty();
+    }
+
+    /** The content after this change, if it is known and if the change starts from this content. */
+    // [impl->dsn~replaced-graphs~1]
+    Optional<GraphContent> resultFrom(GraphContent content) {
+        return replacement().filter(item -> item.before() == content).map(Replacement::after);
     }
 
     public int size() {

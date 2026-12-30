@@ -14,7 +14,7 @@ import org.apache.jena.graph.impl.GraphBase;
 import org.apache.jena.util.iterator.ExtendedIterator;
 
 /** A graph that opens its file at the first search. The size is known before. */
-// [impl->dsn~graph-files~2]
+// [impl->dsn~graph-files~3]
 final class LazyGraph extends GraphBase {
 
     private final int size;

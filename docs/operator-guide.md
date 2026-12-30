@@ -38,8 +38,7 @@ The memory of the store decides how much data you can use at the same time. Only
 | Store: grids, without SV | 0.16 GB for each million statements | [Grids of 20 authorities](arc42/11-risks.md#risks-and-technical-debt) |
 | Store: a study, or one more hour of SSH | Only the values that are different | [Similar graphs](adr/0016-share-similar-graphs-in-memory.md#consequences) |
 | Store: SV | Disk space in the volume `graphs`, and almost no memory | [Files for large graphs](adr/0026-read-large-graphs-from-files.md#result) |
-| Store: new results of calculations that nobody saved | Disk space in the volumes `database` and `graphs`, up to [a limit](design/versions.md#limits-for-unsaved-work), and almost no memory | Decision R912 in the [review log](review.md) |
-| Store: unsaved results that replace saved ones | 60 MB of memory for each time of a grid with 180,000 SV statements | The same decision |
+| Store: results of calculations that nobody saved, also if they replace saved ones | Disk space in the volumes `database` and `graphs`, up to [a limit](design/versions.md#limits-for-unsaved-work), and almost no memory | Decisions R912 and R962 in the [review log](review.md) |
 | `powsybl` | 1.5 GB for a grid with 56 substations and four threads | [Comparison of the modules](adr/0030-calculate-with-sparlectra-in-a-second-module.md#comparison-of-the-speed) |
 | `sparlectra` | 0.6 GB for the same grid | The same comparison |
 
@@ -292,7 +291,17 @@ If Java has no more memory, the container stops, and Docker starts it again. Thi
 
 ## Delete data that you do not need
 
-The history grows with each import, and the server deletes no saved version automatically. These functions help:
+The history grows with each import and each saved calculation, and the server deletes no saved version automatically. An example for the SV of all 168 hours of a week, with 180,000 statements for each hour:
+
+| Saved version | Space in the database |
+|---|---|
+| First results | 0.5 GB |
+| Each later calculation that replaces them | 1.0 GB |
+| The same calculation, after the store deleted its complete copies | 0.4 GB |
+
+The store keeps the complete copies for at least `store.snapshot-retention`, and always those of the newest version. The values come from decision R963 in the [review log](review.md).
+
+These functions help:
 
 - **Unload a branch** on the page "Datasets and branches". This makes memory free and deletes nothing. A user can load it again.
 - **Delete a study or a dataset** on the page "Studies". This deletes all its versions. Only a backup can bring them back.

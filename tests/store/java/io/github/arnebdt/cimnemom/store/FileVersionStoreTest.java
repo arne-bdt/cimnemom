@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Runs all tests of the version store with a PostgreSQL database and with files for all graphs, also for the smallest ones. */
-// [utest->dsn~graph-files~2]
+// [utest->dsn~graph-files~3]
 class FileVersionStoreTest extends PostgresVersionStoreTest {
 
     private static final Commit.Info INFO = new Commit.Info("Ada", "");

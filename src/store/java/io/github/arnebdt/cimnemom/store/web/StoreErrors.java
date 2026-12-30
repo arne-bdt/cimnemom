@@ -42,7 +42,7 @@ class StoreErrors extends Errors {
     }
 
     /** For example, a different server deleted a snapshot that this server did not read. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     @ExceptionHandler
     ResponseEntity<Object> missing(MissingGraphException e, HttpServletResponse response) {
         LOG.warn("The server calculates a graph again, because its complete copy is not in the database.", e);

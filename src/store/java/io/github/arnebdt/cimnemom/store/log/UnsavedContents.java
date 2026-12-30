@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
  * The contents of the graphs of unsaved commits. The commits are only in the memory of this server. Thus each content has an owner in the database: the
  * server that has the commit. If a server stops without a cleanup, a different one deletes its contents.
  */
-// [impl->dsn~unsaved-contents~1]
+// [impl->dsn~unsaved-contents~2]
 public final class UnsavedContents {
 
     /**

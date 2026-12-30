@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
  * Tells the other servers that this one operates, and deletes the unsaved contents that nobody needs. The two actions have their own threads. Thus no
  * other work of the server, and no large cleanup, can delay a sign until a different server deletes the unsaved work of this one.
  */
-// [impl->dsn~unsaved-contents~1]
+// [impl->dsn~unsaved-contents~2]
 final class SignsOfLife implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(SignsOfLife.class);

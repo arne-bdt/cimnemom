@@ -11,10 +11,21 @@ import org.apache.jena.graph.Triple;
 final class GraphStatements extends AbstractSet<Triple> {
 
     private final Supplier<Graph> graph;
+    /** The change that these triples are a part of, or null. */
+    private final Replacement replacement;
 
     /** @param graph supplies the graph for each use, because the process can move its triples to a file */
     GraphStatements(Supplier<Graph> graph) {
+        this(graph, null);
+    }
+
+    GraphStatements(Supplier<Graph> graph, Replacement replacement) {
         this.graph = graph;
+        this.replacement = replacement;
+    }
+
+    Replacement replacement() {
+        return replacement;
     }
 
     @Override

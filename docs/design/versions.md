@@ -60,11 +60,11 @@ Covers:
 Needs: impl, utest
 
 ### Graphs of Unsaved Work
-`dsn~unsaved-contents~1`
+`dsn~unsaved-contents~2`
 
 Status: approved
 
-A power flow for a week makes hundreds of large graphs in one [temporary branch](#temporary-branches). The store writes each new graph into the table `content` before the unsaved commit exists. This applies to a graph that the branch did not contain before, with at least `store.temporary-data.min-statements` statements. The memory then contains the graph only if other graphs also stay there after a save. For the graphs of `store.files.graphs`, this is a [file](#graph-files). Changes of existing graphs, small graphs and the commit itself stay in the memory.
+A power flow for a week makes hundreds of large graphs in one [temporary branch](#temporary-branches). The store writes each new graph into the table `content` before the unsaved commit exists. This applies to a graph that the branch did not contain before, with at least `store.temporary-data.min-statements` statements. The memory then contains the graph only if other graphs also stay there after a save. For the graphs of `store.files.graphs`, this is a [file](#graph-files). The same applies to a large graph that gets a [new content](#replaced-graphs). Small changes, small graphs and the commit itself stay in the memory.
 
 - **Owner:** the table `unsaved_content` tells which server uses a content for an unsaved commit. All rows of one write operation have the same identifier. While a row exists, a foreign key and each cleanup keep the content.
 - **Save:** the commit refers to the content that is already in the database. The same transaction deletes the rows of the unsaved commit. It first locks the row of its server, and a cleanup does the same. Thus the two do not wait for each other.
@@ -76,6 +76,30 @@ A power flow for a week makes hundreds of large graphs in one [temporary branch]
 - **Backup:** a backup contains the unsaved contents, but not their commits. After a restore, the store deletes them as after a crash.
 
 If the database rejects the write, the unsaved commit does not exist. With the address `memory:`, all graphs stay in the memory.
+
+Covers:
+- `req~large-results~1`
+- `req~temporary-branches~1`
+
+Needs: impl, utest
+
+### Replaced Graphs
+`dsn~replaced-graphs~1`
+
+Status: approved
+
+A user often calculates again, for example after a change of a load. The new results then replace the saved ones. For the store, this is a change of an existing graph: many deleted and many added statements.
+
+If the new version of a graph is a [complete content](#contents-with-a-base), the change is a pair of contents: the one before and the one after. The store keeps no statements for it. To get the added statements, a function reads the new content and leaves out the statements of the earlier one. Thus the summary of the objects, the permissions and the merge use the real statements. They read one statement after the other. If both contents are in [files](#graph-files), the change needs almost no memory.
+
+- **Unsaved commit:** the store writes three contents into the database as [graphs of unsaved work](#graphs-of-unsaved-work): the new graph, the added statements and the deleted statements. This applies to a new graph with at least `store.temporary-data.min-statements` statements. All three count for the [limits](#limits-for-unsaved-work).
+- **Save:** if only the temporary branch changed the graph, the new commit refers to the same three contents. The new graph becomes a [snapshot](#snapshots) in the same transaction. Thus the save writes no statements. The NMM service gets and sends only a [reference](model-exchange.md#references-to-large-graphs).
+- **More than one calculation in the branch:** the store writes the added and the deleted statements from the saved results to the last ones again. This occurs during the save.
+- **Both sides changed the graph:** the usual [merge](#three-way-merge) applies.
+- **Revert:** the store exchanges the two contents. If it still knows the change, it writes no statements. After a save, it calculates the change again.
+- **Comparison:** the same applies to two versions of a graph with at least 1000 statements, if they have no common base. The store writes the statements to the client and does not collect them.
+
+The format of the commits in the database is the same as for each other change. Thus the store reads old commits as before, and an earlier version of the store can read the new ones. The database keeps the two sets of statements permanently. It keeps the complete graph of an old version only until the store deletes the snapshot.
 
 Covers:
 - `req~large-results~1`
@@ -223,11 +247,11 @@ Covers:
 Needs: impl, utest
 
 ### Snapshots
-`dsn~snapshots~3`
+`dsn~snapshots~4`
 
 Status: approved
 
-A snapshot is a complete copy of one graph at one commit. After the last snapshot of a graph, the server counts its new versions and its changed triples. It writes the next snapshot after 10 versions, or if the changes are larger than one third of the graph and than 1,000 triples. The first version of a graph needs no snapshot, because its changes contain all triples. A different thread writes the snapshots. If a graph changes again on the same branch before its snapshot, only the newest version gets one. If this fails, the commit stays permanent.
+A snapshot is a complete copy of one graph at one commit. After the last snapshot of a graph, the server counts its new versions and its changed triples. It writes the next snapshot after 10 versions, or if the changes are larger than one third of the graph and than 1,000 triples. The first version of a graph needs no snapshot, because its changes contain all triples. A different thread writes the snapshots. Only the snapshot of a [replaced graph](#replaced-graphs) can be a part of the commit, because the database already contains it. If a graph changes again on the same branch before its snapshot, only the newest version gets one. If this fails, the commit stays permanent.
 
 Each hour, the server deletes the snapshots that are older than `store.snapshot-retention`, if the same graph has a newer one. The default is 7 days. The server never deletes the changes in this operation. Thus it can always calculate each version, but an old version needs more time.
 
@@ -321,7 +345,7 @@ Covers:
 Needs: impl, utest
 
 ### Graph Files
-`dsn~graph-files~2`
+`dsn~graph-files~3`
 
 Status: approved
 
@@ -338,7 +362,7 @@ The store keeps [packed graphs](#packed-graphs) in the directory `store.files.di
 
 A different server can delete a snapshot before this server reads it. The data in the database can also be damaged, and then its hash value is different. In these cases, the request fails with the status 503. The store then calculates the graph from the changes for the next request.
 
-The same applies to the [large new graphs](#graphs-of-unsaved-work) of a temporary branch. After such a commit, the store makes the files in the background. All other graphs of a temporary branch stay in memory, because the database does not contain them.
+The same applies to the [large graphs](#graphs-of-unsaved-work) of a temporary branch. After such a commit, the store makes the files in the background. All other graphs of a temporary branch stay in memory, because the database does not contain them.
 
 Covers:
 - `req~large-results~1`

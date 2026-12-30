@@ -1015,7 +1015,7 @@ class VersionStoreTest {
         return logs;
     }
 
-    // [utest->dsn~snapshots~3]
+    // [utest->dsn~snapshots~4]
     @Test
     void aSnapshotGivesTheSameStates() throws Exception {
         var log = logs.open("grid");

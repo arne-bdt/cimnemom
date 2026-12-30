@@ -189,6 +189,11 @@ public final class MemoryEventLogs implements EventLogs {
         }
 
         @Override
+        public boolean isStored(GraphContent content) {
+            return false;
+        }
+
+        @Override
         public boolean canWriteUnsaved() {
             return false;
         }

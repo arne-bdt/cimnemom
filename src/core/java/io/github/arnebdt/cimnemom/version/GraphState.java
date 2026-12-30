@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.version;
 
+import java.lang.ref.Reference;
+import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Triple;
@@ -26,6 +28,8 @@ public final class GraphState {
     private final GraphContent content;
     private final Replay replay;
     private volatile boolean hasSnapshot;
+    /** The change that made this graph from an earlier large one. After its save, nobody needs it. Thus it must not keep the earlier graph in memory. */
+    private volatile Reference<Replacement> step = new WeakReference<>(null);
 
     private GraphState(GraphContent content, Replay replay) {
         this.content = content;
@@ -39,6 +43,18 @@ public final class GraphState {
 
     public GraphContent content() {
         return content;
+    }
+
+    /** A change to this version. A later comparison with the earlier version uses it and does not compare the triples. */
+    // [impl->dsn~replaced-graphs~1]
+    void comesFrom(Replacement change) {
+        step = new WeakReference<>(change);
+    }
+
+    /** The change from an earlier content to this version, or null if it is not known. */
+    private Replacement stepFrom(GraphContent before) {
+        var known = step.get();
+        return known != null && known.before() == before ? known : null;
     }
 
     /** Calculate the state after more changes. This makes only one graph, also for thousands of changes. */
@@ -61,7 +77,7 @@ public final class GraphState {
     }
 
     /** Test if a complete copy of this graph in the database saves sufficient time for a later replay. */
-    // [impl->dsn~snapshots~3]
+    // [impl->dsn~snapshots~4]
     boolean needsSnapshot() {
         return !hasSnapshot && (replay.versions() >= VERSIONS_FOR_SNAPSHOT
                 || replay.changes() > Math.max(BaseGraphs.MIN_TRIPLES, size() / MAX_DIFFERENCES_PART_OF_BASE));
@@ -100,7 +116,14 @@ public final class GraphState {
             return this;
         }
         var last = hasSnapshot ? Replay.NONE : replay;
-        return apply(series, change, size() == 0 ? Replay.NONE : new Replay(last.versions() + 1, last.changes() + change.size()), pool);
+        var next = size() == 0 ? Replay.NONE : new Replay(last.versions() + 1, last.changes() + change.size());
+        var known = change.resultFrom(content);
+        if (known.isPresent()) {
+            var result = new GraphState(known.get(), next);
+            result.comesFrom(change.replacement().orElseThrow());
+            return result;
+        }
+        return apply(series, change, next, pool);
     }
 
     private GraphState apply(String series, GraphChange change, Replay next, NodePool pool) {
@@ -133,10 +156,18 @@ public final class GraphState {
     }
 
     /** Find the changes that make this version equal to the other version. */
-    GraphChange changesTo(GraphState other) {
+    public GraphChange changesTo(GraphState other) {
         var change = new GraphChange();
-        if (this == other) {
+        if (content == other.content) {
             return change;
+        }
+        var step = other.stepFrom(content);
+        if (step != null) {
+            return step.change();
+        }
+        var back = stepFrom(other.content);
+        if (back != null) {
+            return back.opposite().change();
         }
         if (sharesBaseWith(other)) {
             // A triple can be different only if one of the versions contains it in its differences.
@@ -152,6 +183,10 @@ public final class GraphState {
                 });
             }
             return change;
+        }
+        if (Math.max(size(), other.size()) >= BaseGraphs.MIN_TRIPLES) {
+            var replacement = Replacement.of(content, other.content);
+            return replacement.differences().isEmpty() ? change : replacement.change();
         }
         view().find().filterDrop(other.view()::contains).forEachRemaining(change.deletions()::add);
         other.view().find().filterDrop(view()::contains).forEachRemaining(change.additions()::add);

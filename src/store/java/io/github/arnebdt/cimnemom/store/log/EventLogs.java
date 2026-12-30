@@ -64,11 +64,11 @@ public interface EventLogs extends AutoCloseable {
      *
      * @param discardLost discards the temporary branches with such contents. After an error in this action, the next sign of life repeats it.
      */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     void giveSign(Runnable discardLost);
 
     /** Delete the contents of unsaved commits that nobody needs: of discarded ones, and of servers that stopped without a cleanup. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     void cleanUnsaved();
 
     /** The number of the bytes of these contents of this server. */

@@ -67,7 +67,7 @@ public final class DatasetState implements State {
     }
 
     /** Tell if a search could not get a graph from the database. A new calculation of the state is then necessary. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     public boolean isMissingGraph() {
         return graphs.values().stream().anyMatch(graph -> graph.content().isMissing());
     }
@@ -119,7 +119,7 @@ public final class DatasetState implements State {
 
     /** Remove the changes that have no effect on this state. */
     public Changes effective(Changes changes) {
-        return changes.effective((name, change) -> change.effectiveOn(graph(name)));
+        return changes.effective((name, change) -> change.resultFrom(state(name).content()).isPresent() ? change : change.effectiveOn(graph(name)));
     }
 
     /** Make the state after the changes. */
@@ -146,6 +146,29 @@ public final class DatasetState implements State {
             changes.graphs().keySet().forEach(work);
         }
         return new DatasetState(new HashMap<>(next));
+    }
+
+    /**
+     * Find the changes that made a new large content from an existing graph.
+     *
+     * @param before  the state before the changes. This state is the result.
+     * @param smallest the minimum number of the triples of the new content
+     */
+    // [impl->dsn~replaced-graphs~1]
+    public Map<Node, Replacement> replacements(DatasetState before, Changes changes, int smallest) {
+        var result = new HashMap<Node, Replacement>();
+        changes.graphs().forEach((name, change) -> {
+            var known = change.replacement();
+            var after = state(name);
+            if (known.isPresent()) {
+                result.put(name, known.get());
+            } else if (before.contains(name) && after.size() >= smallest && after.content().isComplete()) {
+                var replacement = Replacement.of(before.state(name).content(), after.content(), change.additions().size(), change.deletions().size());
+                after.comesFrom(replacement);
+                result.put(name, replacement);
+            }
+        });
+        return result;
     }
 
     /** Make the state with graphs from other states. The states share the graphs, thus this needs almost no memory. */

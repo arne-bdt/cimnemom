@@ -20,7 +20,7 @@ import org.apache.jena.graph.Triple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-// [utest->dsn~graph-files~2]
+// [utest->dsn~graph-files~3]
 class GraphFilesTest {
 
     private static final List<String> NAMES = List.of("urn:SV:");

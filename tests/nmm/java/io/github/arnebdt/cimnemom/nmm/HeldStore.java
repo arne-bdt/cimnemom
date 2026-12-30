@@ -91,7 +91,7 @@ final class HeldStore implements ApplicationContextInitializer<ConfigurableAppli
             if (method.getName().equals("append")) {
                 pass(dataset);
                 arguments[1] = ((List<?>) arguments[1]).stream().map(EventLog.Entry.class::cast).map(entry -> new EventLog.Entry(entry.event(), entry.changes(), entry.created(),
-                        entry.copies().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, copy -> plain(copy.getValue()))))).toList();
+                        entry.copies().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, copy -> plain(copy.getValue()))), entry.replaced())).toList();
             } else if (method.getName().equals("graphs")) {
                 arguments[0] = ((Map<?, ?>) arguments[0]).entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, item -> plain((EventLog.Stored) item.getValue())));
             }

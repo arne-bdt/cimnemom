@@ -172,12 +172,12 @@ public class Datasets {
     }
 
     /** Tell the other servers that this one operates. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     void giveSign() {
         logs.giveSign(() -> stores.values().forEach(open -> open.store.discardLost()));
     }
 
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     void cleanUnsaved() {
         logs.cleanUnsaved();
     }
@@ -201,7 +201,7 @@ public class Datasets {
         }
     }
 
-    // [impl->dsn~snapshots~3]
+    // [impl->dsn~snapshots~4]
     @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.HOURS)
     public void deleteOldSnapshots() {
         int number = logs.deleteSnapshots(clock.instant().minus(settings.snapshotRetention()));
@@ -211,7 +211,7 @@ public class Datasets {
     }
 
     /** A search did not find a graph in the database. The next request calculates it from the changes. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     public void forgetMissing() {
         stores.values().forEach(open -> open.store.forgetMissing());
     }

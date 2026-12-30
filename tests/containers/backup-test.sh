@@ -23,7 +23,7 @@ count() {
   curl -fsS -H "Accept: text/csv" --data-urlencode "query=SELECT (COUNT(*) AS ?n) { GRAPH <urn:test:g> { ?s ?p ?o } }" "$url/$name/sparql" | tr -d '\r' | tail -1
 }
 insert() { curl -fsS -o /dev/null -X POST -H "Content-Type: application/sparql-update" --data "INSERT DATA { GRAPH <urn:test:g> { <urn:test:a> <urn:test:p> $1 } }" "$url/$name/update"; }
-# [utest->dsn~unsaved-contents~1]
+# [utest->dsn~unsaved-contents~2]
 unsaved() { sql database cimnemom "SELECT count(*) FROM store.unsaved_content u JOIN store.dataset d ON d.id = u.dataset WHERE d.name = '$name'"; }
 
 if [ "$services" = "nmm store" ]; then

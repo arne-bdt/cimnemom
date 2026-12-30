@@ -323,7 +323,7 @@ class DatasetsTest {
         assertThat(datasets.get("bad").branches()).containsKey("main");
     }
 
-    // [utest->dsn~snapshots~3]
+    // [utest->dsn~snapshots~4]
     @Test
     void theCleanupKeepsNewSnapshotsAndTheLastOne() {
         var clock = new TestClock();

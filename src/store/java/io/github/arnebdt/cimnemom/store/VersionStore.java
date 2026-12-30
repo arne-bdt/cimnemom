@@ -10,9 +10,11 @@ import io.github.arnebdt.cimnemom.store.log.UnsavedContents;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.DatasetState;
+import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.GraphState;
 import io.github.arnebdt.cimnemom.version.Operation;
+import io.github.arnebdt.cimnemom.version.Replacement;
 import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
@@ -378,11 +380,11 @@ public final class VersionStore {
             var earlier = unsaved.get(id).changes();
             // The database contains the large graphs already, thus it gets only references to them.
             var known = earlier.contents().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> GraphState.of(entry.getValue())));
-            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), earlier, known, Map.of()));
+            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), earlier, known, Map.of(), stored(earlier)));
         }
         var stored = new HashMap<Node, Stored>();
         copies.forEach((name, copy) -> stored.put(name, copy.stored()));
-        entries.add(new EventLog.Entry(event, changes, created, stored));
+        entries.add(new EventLog.Entry(event, changes, created, stored, stored(changes)));
         log.append(() -> lastEvent + 1, entries, deleted, operation);
         for (var entry : entries) {
             lastEvent++;
@@ -392,6 +394,20 @@ public final class VersionStore {
         if (event.commit() == null) {
             readLoaded();
         }
+    }
+
+    /** The new contents of replaced graphs that the database contains already. A snapshot then needs no space. */
+    // [impl->dsn~replaced-graphs~1]
+    private Map<Node, GraphContent> stored(Changes changes) {
+        var stored = new HashMap<Node, GraphContent>();
+        if (changes != null) {
+            changes.replacements().forEach((name, item) -> {
+                if (item.after().size() > 0 && log.isStored(item.after())) {
+                    stored.put(name, item.after());
+                }
+            });
+        }
+        return stored;
     }
 
     private List<UUID> unsavedBefore(Event event) {
@@ -569,7 +585,7 @@ public final class VersionStore {
     }
 
     /** A different server deleted the contents of the unsaved commits. The branches that use them have no data now. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     void discardLost() {
         lock.lock();
         try {
@@ -613,9 +629,11 @@ public final class VersionStore {
     }
 
     /** @param created the graphs that the branch did not contain before */
-    // [impl->dsn~unsaved-contents~1]
-    private Commit storeInMemory(String branch, Commit commit, Changes changes, Map<Node, GraphState> created, DatasetState state, boolean beside) {
+    // [impl->dsn~unsaved-contents~2]
+    private Commit storeInMemory(String branch, Commit commit, Changes changes, Map<Node, GraphState> created, DatasetState before, DatasetState state, boolean beside) {
         var large = new HashMap<Node, GraphContent>();
+        // [impl->dsn~replaced-graphs~1]
+        var replaced = log.canWriteUnsaved() ? state.replacements(before, changes, temporaryLimits.minStatements()) : Map.<Node, Replacement>of();
         if (log.canWriteUnsaved()) {
             created.forEach((name, graph) -> {
                 if (graph.content().size() >= temporaryLimits.minStatements()) {
@@ -624,21 +642,33 @@ public final class VersionStore {
             });
         }
         // Find an incorrect value now, and not at the end when the user saves the branch.
-        Encoded.of(changes, large.keySet());
+        Encoded.of(changes, Stream.concat(large.keySet().stream(), replaced.keySet().stream()).collect(Collectors.toSet()));
         Long size = null;
-        if (!large.isEmpty()) {
+        if (!large.isEmpty() || !replaced.isEmpty()) {
             var bytes = new HashMap<GraphContent, byte[]>();
-            large.forEach((name, content) -> bytes.merge(content, content.isComplete() && changes.bytes(name) != null ? changes.bytes(name) : NO_BYTES, (one, other) -> one == NO_BYTES ? other : one));
+            large.forEach((name, content) -> addBytes(bytes, content, content.isComplete() ? changes.bytes(name) : null));
+            replaced.forEach((name, item) -> {
+                var known = changes.blobs(name);
+                item.differences().forEach(content -> addBytes(bytes, content, known.map(content == item.added() ? Changes.Blobs::additions : Changes.Blobs::deletions).orElse(null)));
+                if (item.after().size() > 0) {
+                    addBytes(bytes, item.after(), null);
+                }
+            });
             bytes.replaceAll((content, known) -> known == NO_BYTES ? null : known);
             size = log.writeUnsaved(commit.id(), bytes, added -> requireSpace(branch, commit.parents().getFirst(), added));
         }
-        unsaved.put(commit.id(), new Unsaved(large.isEmpty() ? changes : changes.with(large), beside, ++unsavedNumber, size));
+        unsaved.put(commit.id(), new Unsaved(size == null ? changes : changes.with(large, replaced), beside, ++unsavedNumber, size));
         add(commit);
         if (!beside) {
             temporary.get(branch).head = commit.id();
         }
         states.put(commit.id(), state, heads());
         return commit;
+    }
+
+    /** More than one graph can have the same content. */
+    private static void addBytes(Map<GraphContent, byte[]> all, GraphContent content, byte[] known) {
+        all.merge(content, known == null ? NO_BYTES : known, (one, other) -> one == NO_BYTES ? other : one);
     }
 
     /** The newest commits of all branches, also of the temporary branches. */
@@ -1107,6 +1137,20 @@ public final class VersionStore {
     record Copy(DatasetState state, Stored stored) {
     }
 
+    /**
+     * The change of a large graph between two commits, for a client that knows only the numbers of its statements.
+     *
+     * @param from the commit that the client expects as the newest commit of the branch
+     */
+    // [impl->dsn~replaced-graphs~1]
+    public GraphChange replacement(UUID from, UUID to, Node name, int deletions, int additions) {
+        var change = state(from).state(name).changesTo(state(to).state(name));
+        if (change.isEmpty() || change.deletions().size() != deletions || change.additions().size() != additions) {
+            throw new VersionException(Code.INVALID, "The merged commit does not contain this change of the graph " + name + ".");
+        }
+        return change;
+    }
+
     /** Prepare graphs of one commit for a different dataset. */
     // [impl->dsn~graph-copies~1]
     Map<Node, Copy> copies(UUID id, Collection<Node> names) {
@@ -1219,14 +1263,16 @@ public final class VersionStore {
         effective.graphs().keySet().stream().filter(loader::isVocabulary).forEach(name -> Vocabulary.add(state.graph(name)));
         // A commit beside a branch has no name. Alone, it must not save the steps before it, for example if the rules reject a merge.
         if (options.beside() ? parents.stream().anyMatch(unsaved::containsKey) : temporary.containsKey(branch)) {
-            return Optional.of(storeInMemory(branch, commit, effective, created(before, effective, state), state, options.beside()));
+            return Optional.of(storeInMemory(branch, commit, effective, created(before, effective, state), before, state, options.beside()));
         }
         if (space != null) {
             storeLater(branch, commit, effective, created(before, effective, state), state, space);
             return Optional.of(commit);
         }
+        var stored = stored(effective).keySet();
         store(options.beside() ? Event.Type.COMMIT : Event.Type.BRANCH, options.beside() ? "" : branch, commit, effective,
                 created(before, effective, state), Map.of(), state);
+        stored.forEach(state::hasSnapshotNow);
         writeSnapshots(branch, commit, state, effective);
         return Optional.of(commit);
     }
@@ -1234,7 +1280,7 @@ public final class VersionStore {
     // [impl->dsn~background-saving~2]
     private void storeLater(String branch, Commit commit, Changes changes, Map<Node, GraphState> created, DatasetState state, int space) {
         var event = new Event(Event.Type.BRANCH, branch, commit.id(), commit, commit.time(), commit.author());
-        saves.add(new SaveQueue.Entry(new EventLog.Entry(event, changes, created, Map.of()), state, moves.get(branch).floorEntry(event.time()), space));
+        saves.add(new SaveQueue.Entry(new EventLog.Entry(event, changes, created, Map.of(), Map.of()), state, moves.get(branch).floorEntry(event.time()), space));
         publish(event);
         states.put(commit.id(), state, heads());
     }
@@ -1280,7 +1326,7 @@ public final class VersionStore {
     }
 
     /** Write the snapshots in a different thread. The commit is permanent without them. */
-    // [impl->dsn~snapshots~3]
+    // [impl->dsn~snapshots~4]
     private void writeSnapshots(String branch, Commit commit, DatasetState state, Changes changes) {
         var graphs = changes.graphs().keySet().stream().filter(state::needsSnapshot).toList();
         if (graphs.isEmpty()) {
@@ -1320,7 +1366,7 @@ public final class VersionStore {
     }
 
     /** Forget the states that cannot get a graph from the database. The next request calculates them again. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     void forgetMissing() {
         states.removeMissing();
     }

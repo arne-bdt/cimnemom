@@ -159,7 +159,7 @@ final class Contents {
         }
     }
 
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     private Supplier<Graph> source(long id, String hash) {
         return () -> files.open(hash, () -> {
             var data = blobs(List.of(id)).get(id).additions();
@@ -173,7 +173,7 @@ final class Contents {
     }
 
     /** Get the description of a content. An earlier version of the server did not write it. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     private Description describe(long id) {
         var known = database.read(connection -> {
             try (var statement = connection.prepareStatement("SELECT encode(hash, 'hex'), triples FROM content WHERE id = ? AND hash IS NOT NULL")) {
@@ -228,7 +228,7 @@ final class Contents {
     }
 
     /** The contents whose triples are not in the memory. The database must keep them while a state uses them. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     List<Long> inFiles() {
         return known.entrySet().stream().filter(entry -> {
             var content = entry.getValue().get();
@@ -243,7 +243,7 @@ final class Contents {
     }
 
     /** Delete the files of the contents that the database does not contain now. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     void cleanFiles() {
         if (files == null) {
             return;
@@ -350,7 +350,7 @@ final class Contents {
             return null;
         });
         added.forEach(content -> remember(ids.get(content), content));
-        complete.stream().filter(row -> row.content().isComplete() && files != null && files.accepts(row.content().series(), row.content().size()))
+        complete.stream().filter(row -> row.content().series() != null && files != null && files.accepts(row.content().series(), row.content().size()))
                 .forEach(row -> row.content().moveToFile(source(ids.get(row.content()), row.description().hash())));
         if (!known.isEmpty()) {
             makeFiles(complete);
@@ -358,7 +358,7 @@ final class Contents {
     }
 
     /** Make the files of calculated results before a user needs them. The bytes are still in memory. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     private void makeFiles(List<Row> complete) {
         var rows = complete.stream().filter(row -> row.content().isComplete() && row.content().usesFile()).toList();
         if (!rows.isEmpty()) {

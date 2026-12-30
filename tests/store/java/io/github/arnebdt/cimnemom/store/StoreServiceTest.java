@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.NodeFactory;
@@ -271,7 +273,7 @@ class StoreServiceTest {
 
     /** The user must know if a second attempt is useful, and if the change possibly had an effect. */
     // [utest->dsn~error-responses~1]
-    // [utest->dsn~graph-files~2]
+    // [utest->dsn~graph-files~3]
     @Test
     void anErrorOfTheDatabaseChangesNothing() throws Exception {
         var before = update("main", insert(OPEN, 1));
@@ -327,7 +329,7 @@ class StoreServiceTest {
         return out.toByteArray();
     }
 
-    // [utest->dsn~graph-references~1]
+    // [utest->dsn~graph-references~2]
     // [utest->dsn~graph-permissions~1]
     @Test
     void aServiceSavesANewGraphWithItsName() throws Exception {
@@ -372,6 +374,51 @@ class StoreServiceTest {
         // The branch contains the graph now. A reference must not replace it.
         update(branch, insert("urn:small", 5));
         assertRefused("&merged=" + head(branch), valid, 400, "cannot create it", VersionHeaders.REFERENCES, "true");
+    }
+
+    private static byte[] replacement(String graph, int deletions, int additions) {
+        var changes = new Changes();
+        changes.refer(NodeFactory.createURI(graph), deletions, additions, GraphMemFactory::empty, GraphMemFactory::empty);
+        var out = new ByteArrayOutputStream();
+        Blobs.writeChanges(changes, out);
+        return out.toByteArray();
+    }
+
+    // [utest->dsn~replaced-graphs~1]
+    // [utest->dsn~graph-permissions~1]
+    @Test
+    void aServiceSavesTheChangeOfALargeGraphWithItsNumbers() throws Exception {
+        var values = IntStream.range(0, 1500).mapToObj(i -> "<urn:v" + i + "> <urn:p> " + i).collect(Collectors.joining(" . "));
+        var head = update("main", "INSERT DATA { GRAPH <" + SECRET + "> { " + values + " } }");
+        var branch = json(version("POST", "branches", "{\"temporary\":true}")).get("name").asString();
+        update(branch, "DELETE { GRAPH <" + SECRET + "> { ?s ?p ?o } } INSERT { GRAPH <" + SECRET + "> { ?s ?p ?n } } WHERE { GRAPH <" + SECRET + "> { ?s ?p ?o FILTER(?o >= 100) BIND(?o + 5000 AS ?n) } }");
+        var from = head(branch);
+        var merge = ("{\"into\":\"main\",\"from\":\"" + branch + "\"}").getBytes(StandardCharsets.UTF_8);
+        // A client of an earlier version gets the statements.
+        var complete = Blobs.readChanges(new ByteArrayInputStream(sendBytes("/version/merge?trial=true", JSON, merge, VersionHeaders.REFERENCES, "true").body()));
+        assertThat(complete.additions()).isEqualTo(1400);
+        var trial = sendBytes("/version/merge?trial=true", JSON, merge, VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES);
+        var valid = replacement(SECRET, 1400, 1400);
+        assertThat(trial.body()).isEqualTo(valid);
+
+        var merged = "&merged=" + from;
+        var headers = new String[] {VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES, "If-Match", "\"" + head + "\""};
+        assertRefused(merged, valid, 400, "Only the merge of a service");
+        assertRefused(merged, valid, 400, "needs the header If-Match", VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES);
+        for (var wrong : List.of(replacement(SECRET, 1400, 1399), replacement(SECRET, 1, 1400), replacement("urn:absent", 0, 0), replacement("urn:absent", 1, 1))) {
+            assertRefused(merged, wrong, 400, "does not contain this change", headers);
+        }
+        access = permission(OPEN);
+        assertRefused(merged, valid, 403, "permission", headers);
+        access = new Access(List.of(new Rule("**", List.of(), Set.of(Operation.READ, Operation.CREATE)))).encode();
+        assertRefused(merged, valid, 403, "UPDATE", headers);
+        access = null;
+        assertThat(head("main")).isEqualTo(head);
+
+        assertThat(sendBytes("/version/commits?branch=main" + merged, VersionHeaders.CHANGES, valid, headers).statusCode()).isEqualTo(201);
+        assertThat(select("SELECT (COUNT(*) AS ?n) (MIN(?o) AS ?min) (MAX(?o) AS ?max) { GRAPH <" + SECRET + "> { ?s ?p ?o } }")).isEqualTo("n,min,max 1500,0,6499");
+        // The branch is different now, thus the reference to the old change is wrong.
+        assertRefused(merged, valid, 412, "", headers);
     }
 
     // [utest->dsn~background-saving~2]

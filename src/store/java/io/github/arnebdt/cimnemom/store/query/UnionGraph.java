@@ -28,7 +28,7 @@ final class UnionGraph extends GraphBase {
     }
 
     /** The first search opens all files at the same time. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     private void open() {
         if (!isOpen) {
             GraphContent.open(parts);

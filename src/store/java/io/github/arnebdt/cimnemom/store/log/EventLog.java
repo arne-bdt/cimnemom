@@ -35,8 +35,9 @@ public interface EventLog {
      * @param changes the changes of a new commit relative to its first parent, or null
      * @param created the graphs that did not exist in the first parent. The changes contain all their triples also.
      * @param copies  graphs that the commit adds, and that the database contains already
+     * @param replaced graphs whose new content the database contains already. The transaction also writes a snapshot of them, thus the content stays.
      */
-    record Entry(Event event, Changes changes, Map<Node, GraphState> created, Map<Node, Stored> copies) {
+    record Entry(Event event, Changes changes, Map<Node, GraphState> created, Map<Node, Stored> copies, Map<Node, GraphContent> replaced) {
     }
 
     /**
@@ -72,23 +73,27 @@ public interface EventLog {
     /**
      * Store the contents of an unsaved commit now. They belong to this server until {@link #append} stores the commit, or until somebody discards it.
      *
-     * @param contents the complete new graphs, each with its bytes from the client, or with null
+     * @param contents the complete new graphs and the changes of replaced graphs, each with its bytes from the client, or with null
      * @param claim    gets the number of the bytes of the contents directly before the transaction. An exception stops the action.
      * @return the number of these bytes. A content that a saved commit uses also does not count.
      * @throws VersionException if the temporary data of all servers needs more space than the limit
      */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     long writeUnsaved(UUID commit, Map<GraphContent, byte[]> contents, LongConsumer claim);
+
+    /** Tell if the database contains a content now. */
+    // [impl->dsn~replaced-graphs~1]
+    boolean isStored(GraphContent content);
 
     /** Tell if {@link #writeUnsaved} is possible. Without a database, all data is in memory. */
     boolean canWriteUnsaved();
 
     /** Nobody needs these unsaved commits now. Their contents disappear later, because a query can still read them. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     void discardUnsaved(Collection<UUID> commits);
 
     /** The database contains these commits, but the answer of {@link #append} got lost. Their contents are not unsaved now. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     void savedUnsaved(Collection<UUID> commits);
 
     /** The branches that must be in memory. */

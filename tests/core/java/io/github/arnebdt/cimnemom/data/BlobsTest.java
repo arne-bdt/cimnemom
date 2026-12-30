@@ -179,7 +179,7 @@ class BlobsTest {
         return GraphContent.of(A, Set.of(triples));
     }
 
-    // [utest->dsn~graph-references~1]
+    // [utest->dsn~graph-references~2]
     @Test
     void aReferenceContainsOnlyTheNameAndTheNumber() {
         var large = content(triple(1), triple(2));
@@ -218,7 +218,7 @@ class BlobsTest {
         assertThat(Blobs.readChanges(new ByteArrayInputStream(written(received))).graphs().get(A).additions()).hasSize(3);
     }
 
-    // [utest->dsn~graph-references~1]
+    // [utest->dsn~graph-references~2]
     @Test
     void onlyAReaderThatKnowsTheCommitAcceptsAReference() {
         var changes = new Changes();

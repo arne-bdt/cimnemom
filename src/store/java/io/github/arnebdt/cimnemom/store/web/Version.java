@@ -60,9 +60,15 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
     }
 
     /** Tell if the client is a service that can use references to the graphs of the merged commit. */
-    // [impl->dsn~graph-references~1]
+    // [impl->dsn~graph-references~2]
     static boolean hasReferences(HttpServletRequest request) {
-        return "true".equals(request.getHeader(VersionHeaders.REFERENCES));
+        return request.getHeader(VersionHeaders.REFERENCES) != null;
+    }
+
+    /** Tell if this client also knows references to the changes of existing graphs. A client of an earlier version does not. */
+    // [impl->dsn~replaced-graphs~1]
+    static boolean hasReplacements(HttpServletRequest request) {
+        return VersionHeaders.ALL_REFERENCES.equals(request.getHeader(VersionHeaders.REFERENCES));
     }
 
     static View view(HttpServletRequest request, VersionStore store) {

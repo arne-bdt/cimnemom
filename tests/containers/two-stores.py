@@ -6,7 +6,7 @@
 
 Start the stores only for this test.
 """
-# [utest->dsn~unsaved-contents~1]
+# [utest->dsn~unsaved-contents~2]
 # [utest->dsn~more-servers~2]
 
 import json

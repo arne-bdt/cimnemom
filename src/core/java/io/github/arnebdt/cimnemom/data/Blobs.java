@@ -63,14 +63,20 @@ public final class Blobs {
     private static final int NEW = 1;
     private static final int NEW_WITH_BASE = 2;
     private static final int REFERENCE = 3;
+    private static final int REFERENCE_TO_REPLACEMENT = 4;
     /** The entry of a reference contains no triples. */
     private static final byte[] NOTHING = new byte[0];
 
     /**
      * @param base       the name of the base of a new graph, or null
-     * @param statements the number of the triples of a graph that is only a reference, or 0
+     * @param statements the number of the triples that a reference adds, or 0
+     * @param deletions  the number of the triples that a reference deletes, or 0
      */
-    private record GraphEntry(Node name, int kind, Node base, int statements) {
+    private record GraphEntry(Node name, int kind, Node base, int statements, int deletions) {
+
+        private boolean isReference() {
+            return kind == REFERENCE || kind == REFERENCE_TO_REPLACEMENT;
+        }
     }
 
     /**
@@ -78,9 +84,15 @@ public final class Blobs {
      *
      * @param <T> the form of the content
      */
-    // [impl->dsn~graph-references~1]
+    // [impl->dsn~graph-references~2]
     public interface References<T> {
         T find(Node name, int statements);
+
+        /** Find the change of an existing graph, and add it to the changes. */
+        // [impl->dsn~replaced-graphs~1]
+        default void replace(Changes changes, Node name, int deletions, int additions) {
+            throw new VersionException(Code.INVALID, "The receiver does not support a reference to the change of the graph " + name + ".");
+        }
     }
 
     private Blobs() {
@@ -147,8 +159,13 @@ public final class Blobs {
                     var name = graphs.get(i / 2).getKey();
                     writeName(out, name);
                     if (changes.isReference(name)) {
-                        out.writeByte(REFERENCE);
-                        out.writeInt(graphs.get(i / 2).getValue().additions().size());
+                        var change = graphs.get(i / 2).getValue();
+                        boolean isReplacement = changes.isReplacementReference(name);
+                        out.writeByte(isReplacement ? REFERENCE_TO_REPLACEMENT : REFERENCE);
+                        out.writeInt(change.additions().size());
+                        if (isReplacement) {
+                            out.writeInt(change.deletions().size());
+                        }
                     } else if (hasNew) {
                         writeKind(out, created.get(i / 2));
                     }
@@ -192,7 +209,7 @@ public final class Blobs {
     }
 
     /** @param references makes the reader of a new graph that the changes only refer to, or null if they must contain all triples */
-    // [impl->dsn~graph-references~1]
+    // [impl->dsn~graph-references~2]
     public static Changes readChanges(InputStream source, References<Supplier<Graph>> references) {
         var entries = new ArrayList<GraphEntry>();
         var blobs = readBlobs(source, entries, references != null);
@@ -204,6 +221,10 @@ public final class Blobs {
         for (int i = 0; i < entries.size(); i++) {
             if (entries.get(i).kind() == REFERENCE) {
                 changes.refer(entries.get(i).name(), entries.get(i).statements(), references.find(entries.get(i).name(), entries.get(i).statements()));
+                continue;
+            }
+            if (entries.get(i).kind() == REFERENCE_TO_REPLACEMENT) {
+                references.replace(changes, entries.get(i).name(), entries.get(i).deletions(), entries.get(i).statements());
                 continue;
             }
             var change = changes.in(entries.get(i).name());
@@ -223,7 +244,7 @@ public final class Blobs {
     }
 
     /** @param references finds the content of a new graph that the changes only refer to, or null if they must contain all triples */
-    // [impl->dsn~graph-references~1]
+    // [impl->dsn~graph-references~2]
     public static Changes readFinalChanges(InputStream source, References<GraphContent> references) {
         var entries = new ArrayList<GraphEntry>();
         var blobs = readBlobs(source, entries, references != null);
@@ -241,6 +262,10 @@ public final class Blobs {
             }
             if (entry.kind() == REFERENCE) {
                 changes.adopt(name, references.find(name, entry.statements()));
+                continue;
+            }
+            if (entry.kind() == REFERENCE_TO_REPLACEMENT) {
+                references.replace(changes, name, entry.deletions(), entry.statements());
                 continue;
             }
             if (entry.kind() != CHANGE) {
@@ -289,14 +314,15 @@ public final class Blobs {
             for (int graphs = in.readInt(); graphs > 0; graphs--) {
                 var name = readName(in);
                 int kind = format == CHANGES ? CHANGE : in.readByte();
-                if (kind < CHANGE || kind > (format == CHANGES_WITH_REFERENCES ? REFERENCE : NEW_WITH_BASE)) {
+                if (kind < CHANGE || kind > (format == CHANGES_WITH_REFERENCES ? REFERENCE_TO_REPLACEMENT : NEW_WITH_BASE)) {
                     throw new VersionException(Code.INVALID, "The changes in the binary format have an unknown entry for the graph " + name + ".");
                 }
-                entries.add(new GraphEntry(name, kind, kind == NEW_WITH_BASE ? readName(in) : null, kind == REFERENCE ? in.readInt() : 0));
+                var entry = new GraphEntry(name, kind, kind == NEW_WITH_BASE ? readName(in) : null, kind >= REFERENCE ? in.readInt() : 0, kind == REFERENCE_TO_REPLACEMENT ? in.readInt() : 0);
+                entries.add(entry);
                 var deletions = readBytes(in);
                 var additions = readBytes(in);
-                blobs.add(kind == REFERENCE ? NOTHING : deletions);
-                blobs.add(kind == REFERENCE ? NOTHING : additions);
+                blobs.add(entry.isReference() ? NOTHING : deletions);
+                blobs.add(entry.isReference() ? NOTHING : additions);
             }
         } catch (IOException e) {
             throw new VersionException(Code.INVALID, "The changes in the binary format are not complete: " + e.getMessage());

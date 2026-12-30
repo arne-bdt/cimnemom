@@ -493,7 +493,7 @@ public class StoreClient {
         limit(headers, access);
         name(headers, options.operation());
         if (changes.hasReferences()) {
-            headers.set(VersionHeaders.REFERENCES, "true");
+            headers.set(VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES);
         }
         // One array for the complete request would limit its size to 2 GB.
         // [impl->dsn~changes-transfer~3]
@@ -570,21 +570,33 @@ public class StoreClient {
         }
     }
 
-    /** Ask for a merge, but only for references to its complete new graphs. */
-    // [impl->dsn~graph-references~1]
+    /** Ask for a merge, but only for references to its complete new graphs and to its replaced large graphs. */
+    // [impl->dsn~graph-references~2]
     public Answer tryMerge(String path, HttpHeaders headers, byte[] body) {
         var all = new HttpHeaders();
         all.addAll(headers);
-        all.set(VersionHeaders.REFERENCES, "true");
+        all.set(VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES);
         return send(HttpMethod.POST, path, all, body);
     }
 
-    /** The changes of a merge. This service reads a complete new graph only if it uses the statements. */
-    // [impl->dsn~graph-references~1]
+    /** The changes of a merge. This service reads the statements of a reference only if it uses them. */
+    // [impl->dsn~graph-references~2]
     public Changes mergeChanges(String dataset, Answer trial) {
         var from = UUID.fromString(trial.header(VersionHeaders.FROM));
+        var head = trial.commit();
         try (var in = trial.body()) {
-            return Blobs.readChanges(in, (name, statements) -> () -> graph(dataset, from, name));
+            return Blobs.readChanges(in, new Blobs.References<Supplier<Graph>>() {
+                @Override
+                public Supplier<Graph> find(Node name, int statements) {
+                    return () -> graph(dataset, from, name);
+                }
+
+                // [impl->dsn~replaced-graphs~1]
+                @Override
+                public void replace(Changes changes, Node name, int deletions, int additions) {
+                    changes.refer(name, deletions, additions, () -> graph(dataset, head, name), () -> graph(dataset, from, name));
+                }
+            });
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

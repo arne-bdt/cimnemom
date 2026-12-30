@@ -32,7 +32,7 @@ public final class GraphContent {
     private final Graph deletions;
     /** The complete graph, or null if this content has a base. The process can move the triples to a file. */
     private volatile Graph view;
-    /** The name without the time, or null if this content is not complete. */
+    /** The name without the time, or null if this content is not complete or if it is a part of a change. */
     private final String series;
     private volatile Key key;
 
@@ -94,13 +94,19 @@ public final class GraphContent {
      *
      * @param source opens the file
      */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     public static GraphContent inFile(Node name, int triples, Supplier<Graph> source) {
         return new GraphContent(BaseGraphs.series(name), null, NOTHING, NOTHING, new LazyGraph(triples, source));
     }
 
+    /** A content whose triples come from other contents. It keeps no triples, and it is never the base of similar graphs. */
+    // [impl->dsn~replaced-graphs~1]
+    static GraphContent calculated(Graph triples) {
+        return new GraphContent(null, null, NOTHING, NOTHING, triples);
+    }
+
     /** Release the memory of a complete content. The next search opens the file. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     public void moveToFile(Supplier<Graph> source) {
         view = new LazyGraph(view.size(), source);
     }
@@ -188,7 +194,7 @@ public final class GraphContent {
         return base == null ? this : base;
     }
 
-    /** The name of the graph without the time at its end, or null if this content is not complete. */
+    /** The name of the graph without the time at its end, or null if this content is not complete or if it is a part of a change. */
     public String series() {
         return series;
     }

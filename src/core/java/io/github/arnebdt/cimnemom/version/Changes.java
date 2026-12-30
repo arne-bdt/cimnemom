@@ -88,15 +88,19 @@ public final class Changes {
         return prepared(graph).map(Prepared::content);
     }
 
-    /** The new graphs that a receiver finds in a different commit. The key is the name, and the value is the change with all their triples. */
-    private final Map<Node, GraphChange> references = new HashMap<>();
+    /** @param isNew false if the change replaces an existing graph */
+    private record Reference(GraphChange change, boolean isNew) {
+    }
+
+    /** The changes that a receiver finds in a different commit. */
+    private final Map<Node, Reference> references = new HashMap<>();
 
     /**
      * Add a graph that the dataset does not contain now, with a content that exists already.
      *
      * @param content all its triples. The changes make no copy of them.
      */
-    // [impl->dsn~graph-references~1]
+    // [impl->dsn~graph-references~2]
     public void adopt(Node name, GraphContent content) {
         var change = new GraphChange(new GraphStatements(content::view), Set.of());
         graphs.put(key(name), change);
@@ -104,7 +108,7 @@ public final class Changes {
     }
 
     /** Take the changes of one graph from different changes, with all that they know about it. */
-    // [impl->dsn~graph-references~1]
+    // [impl->dsn~graph-references~2]
     public void take(Node name, Changes source) {
         var change = source.graphs.get(name);
         graphs.put(name, change);
@@ -117,33 +121,78 @@ public final class Changes {
      * @param statements the number of its triples
      * @param content    reads the graph. This occurs only if somebody uses the triples.
      */
-    // [impl->dsn~graph-references~1]
+    // [impl->dsn~graph-references~2]
     public void refer(Node name, int statements, Supplier<Graph> content) {
         var graph = new LazyGraph(statements, content);
-        refer(key(name), new GraphChange(new GraphStatements(() -> graph), Set.of()));
+        refer(key(name), new GraphChange(new GraphStatements(() -> graph), Set.of()), true);
     }
 
-    private void refer(Node name, GraphChange change) {
+    private void refer(Node name, GraphChange change, boolean isNew) {
         graphs.put(name, change);
-        references.put(name, change);
+        references.put(name, new Reference(change, isNew));
     }
 
     /** Write only references to the large new graphs whose content exists already. The receiver must know the commit that contains them. */
-    // [impl->dsn~graph-references~1]
+    // [impl->dsn~graph-references~2]
     public void referTo(int smallest) {
         contents().forEach((name, content) -> {
             if (content.size() >= smallest) {
-                refer(name, graphs.get(name));
+                refer(name, graphs.get(name), true);
             }
         });
     }
 
+    /** The same for the large graphs that these changes replace. */
+    // [impl->dsn~replaced-graphs~1]
+    public void referToReplacements(int smallest) {
+        replacements().forEach((name, item) -> {
+            if (item.after().size() >= smallest) {
+                refer(name, item.change(), false);
+            }
+        });
+    }
+
+    /**
+     * Add a change of an existing graph that the receiver of these changes finds itself.
+     *
+     * @param deletions the number of the deleted triples
+     * @param additions the number of the added triples
+     * @param before    reads the graph before the change. This occurs only if somebody uses the triples.
+     * @param after     reads the graph after the change
+     */
+    // [impl->dsn~replaced-graphs~1]
+    public void refer(Node name, int deletions, int additions, Supplier<Graph> before, Supplier<Graph> after) {
+        var deleted = new LazyGraph(deletions, () -> without(before.get(), after.get()));
+        var added = new LazyGraph(additions, () -> without(after.get(), before.get()));
+        refer(key(name), new GraphChange(new GraphStatements(() -> added), new GraphStatements(() -> deleted)), false);
+    }
+
+    private static Graph without(Graph graph, Graph other) {
+        var result = GraphContent.newGraph();
+        graph.find().filterDrop(other::contains).forEachRemaining(result::add);
+        return result;
+    }
+
+    /** The changes that replace a large graph with a different content. */
+    // [impl->dsn~replaced-graphs~1]
+    public Map<Node, Replacement> replacements() {
+        var found = new HashMap<Node, Replacement>();
+        graphs.forEach((name, change) -> change.replacement().ifPresent(item -> found.put(name, item)));
+        return found;
+    }
+
     public boolean isReference(Node graph) {
-        return references.containsKey(graph) && references.get(graph) == graphs.get(graph);
+        return references.containsKey(graph) && references.get(graph).change() == graphs.get(graph);
+    }
+
+    /** Tell if a reference is a change of an existing graph. */
+    // [impl->dsn~replaced-graphs~1]
+    public boolean isReplacementReference(Node graph) {
+        return isReference(graph) && !references.get(graph).isNew();
     }
 
     /** The new graphs whose content exists already. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     public Map<Node, GraphContent> contents() {
         var contents = new HashMap<Node, GraphContent>();
         created.keySet().forEach(name -> content(name).ifPresent(content -> contents.put(name, content)));
@@ -151,7 +200,7 @@ public final class Changes {
     }
 
     /** The bytes of a new graph from a client, or null. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     public byte[] bytes(Node graph) {
         return prepared(graph).map(Prepared::bytes).orElse(null);
     }
@@ -159,12 +208,17 @@ public final class Changes {
     /**
      * The same changes, but with contents that the database has now. Thus the changes keep no triples and no bytes of these graphs.
      *
-     * @param stored contents of new graphs
+     * @param stored   contents of new graphs
+     * @param replaced changes of existing graphs
      */
-    // [impl->dsn~unsaved-contents~1]
-    public Changes with(Map<Node, GraphContent> stored) {
+    // [impl->dsn~unsaved-contents~2]
+    public Changes with(Map<Node, GraphContent> stored, Map<Node, Replacement> replaced) {
         var result = effective((name, change) -> change);
         stored.forEach(result::adopt);
+        replaced.forEach((name, item) -> {
+            result.graphs.put(name, item.change());
+            result.blobs.remove(name);
+        });
         return result;
     }
 
@@ -334,20 +388,17 @@ public final class Changes {
         return Triple.create(s, p, o);
     }
 
-    /** Write RDF Patch. */
+    /** Write RDF Patch. The result can be much larger than the memory. */
     public void write(OutputStream out) {
-        RDFPatchOps.write(out, patch());
-    }
-
-    private RDFPatch patch() {
-        return RDFPatchOps.build(collector -> {
-            collector.txnBegin();
-            graphs.forEach((name, change) -> {
-                var graph = Quad.isDefaultGraph(name) ? null : name;
-                change.deletions().forEach(t -> collector.delete(graph, t.getSubject(), t.getPredicate(), t.getObject()));
-                change.additions().forEach(t -> collector.add(graph, t.getSubject(), t.getPredicate(), t.getObject()));
-            });
-            collector.txnCommit();
+        var writer = RDFPatchOps.textWriter(out);
+        writer.start();
+        writer.txnBegin();
+        graphs.forEach((name, change) -> {
+            var graph = Quad.isDefaultGraph(name) ? null : name;
+            change.deletions().forEach(t -> writer.delete(graph, t.getSubject(), t.getPredicate(), t.getObject()));
+            change.additions().forEach(t -> writer.add(graph, t.getSubject(), t.getPredicate(), t.getObject()));
         });
+        writer.txnCommit();
+        writer.finish();
     }
 }

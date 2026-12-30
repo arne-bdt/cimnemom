@@ -64,7 +64,7 @@ public class StoreApplication {
     }
 
     /** The files for large graphs, or null if the operator did not select a directory. */
-    // [impl->dsn~graph-files~2]
+    // [impl->dsn~graph-files~3]
     private static GraphFiles files(StoreSettings.Files settings) {
         return settings.directory() == null ? null : new GraphFiles(settings.directory(), settings.limit().toBytes(), settings.graphs());
     }
@@ -80,7 +80,7 @@ public class StoreApplication {
     }
 
     /** Spring closes this before the datasets and the database. Thus the store also gives signs while it saves the last imports. */
-    // [impl->dsn~unsaved-contents~1]
+    // [impl->dsn~unsaved-contents~2]
     @Bean
     SignsOfLife signsOfLife(Datasets datasets, StoreSettings settings) {
         return new SignsOfLife(datasets, limits(settings));
