@@ -15,8 +15,8 @@ This concept describes how a user moves objects or a complete substation between
 ## Summary
 
 1. **A move changes the place of the statements, and not the objects.** The name of a graph contains the authority, but the identifier of an object does not. A test moved a substation with one update: 0.3 s, one commit, no broken link inside the substation.
-2. **The statements are the easy part. The links across the new border are the work.** The test substation had 11 of them, and a larger one had 20. The user decides about each group of links before the move.
-3. **A generic rule finds the content of a substation.** It uses the descriptions of the profiles and one setting. In a test with three grids, it was correct for 163 of 165 substations. The other two have an [explanation](#test-of-the-rule).
+2. **The statements are the easy part. The links across the new border are the work.** The test substation had 12 of them in EQ, and a larger one had 19. The [rules of ENTSO-E](#validation-before-and-after) find none of them if they are open. The user decides about each group of links before the move.
+3. **A generic rule finds the content of a substation.** It uses the descriptions of the profiles and one setting. In a test with three grids, it gave the same result as a list made by hand for 163 of 165 substations. The two methods use the containers. In 6 substations, the containers do not agree with the [electrical connections](#second-test).
 4. **Both models change in one commit, or nothing changes.** All profiles and the necessary times are in this commit.
 5. **A later import can undo a move without a message.** The import must thus find objects that a different authority already has.
 
@@ -47,7 +47,8 @@ The numbers in this table are examples.
 |---|---|
 | From and to | From authority A to authority B, from this scenario time |
 | Objects | 140 in EQ, in groups by type |
-| Statements for each profile and time | EQ 852, SSH 24 × 280 |
+| Statements for each profile | EQ 818 |
+| Equipment that stays at a moved node | 3 lines |
 | [Links across the new border](#links-that-cross-the-new-border) | 4 groups need a decision |
 | Objects of other profiles that stay | 8, with their names |
 | Effects | 2 open projects change these objects. The results are out of date |
@@ -64,7 +65,7 @@ Each object has one or more **owners**. The first line that gives a result appli
 | Sequence | Owner of an object | Source | Example |
 |---|---|---|---|
 | 1 | The target of a link that the setting names | Setting | A switch belongs to its voltage level |
-| 2 | The target of a link whose opposite direction has the mark `ofAggregate` | RDFS | A limit belongs to its limit set, and not to the type of the limit |
+| 2 | The target of a link whose opposite direction has the mark `ofAggregate` | RDFS | A limit belongs to its limit set, and not to the type of the limit. For limits, this mark is only in the network code profile ER, and not in EQ |
 | 3 | The targets of all necessary links (multiplicity 1) | RDFS | A terminal belongs to its equipment, and not to the node |
 | 4 | The targets of all optional links to one object | RDFS | A limit set belongs to its terminal |
 
@@ -77,7 +78,15 @@ Then the service collects the objects:
 
 **The setting** contains one property for the present profiles: `Equipment.EquipmentContainer`. It is necessary because a load has a necessary link to its load group, but only an optional link to its voltage level. The RDFS does not tell which one is the owner. The setting is a part of the configuration, as [rule 11](../../AGENTS.md#rules) demands. An operator can add properties for own profiles. The name `Equipment` thus never occurs in the code.
 
-The rule applies to each selected object, not only to a substation. A bay, a line or a transformer operates in the same way. For a single object, the user can also select "without parts", but only if no part needs it.
+The rule applies to each selected object. For a bay, a line, a transformer or a voltage level, it gives a useful result. A second test showed three cases where it is not sufficient:
+
+| Selected object | Result of the rule | Proposal |
+|---|---|---|
+| Region, base voltage or load area | It takes all objects that need it. One region of Svedala takes 3,246 of 8,473 objects, and the region of Espheim takes 8,603 of 8,711. A base voltage of 400 kV takes 3,574. Without the profile ER, the most used type of a limit takes 300 limits | For a move to the common data or a boundary, **only the selected object moves**. The objects that stay can refer to it there. For a different authority, the user selects "with all users" or "only this object" |
+| Switch or busbar whose terminal a control measures | It takes the control, but the machine or the shunt of this control stays. In Svedala, this applies to 27 objects with 47 controls | A control stays if its equipment stays. The preview shows it |
+| Generator | The machine moves, but its generating unit stays. The unit also has a part that needs the control area | The preview offers objects that only the selected objects use |
+
+"Only this object" is always possible. Each necessary link that then crosses the border is in the list of the [links](#links-that-cross-the-new-border).
 
 ### Test of the rule
 
@@ -94,26 +103,52 @@ A small program applied the rule to the public node-breaker grids of ReliCapGrid
 - **Without the setting**, all loads and their terminals stay behind. In Svedala, these are 146 objects.
 - **Without the mark `ofAggregate`**, the rule also takes 26 contingencies of Svedala. With the mark, they stay.
 
-The test did not include bus-branch grids, DC grids or geographical data. The list and the rule can also have a common error.
+The test did not include bus-branch grids, DC grids or geographical data.
+
+### Second test
+
+The list and the rule use the same containers. Thus they can have a common error. A second program, written separately, compared the result with the electrical connections. It looked for equipment that has a terminal at a moved node.
+
+| Grid | Substations | Lines that stay at a moved node | Other equipment that stays at a moved node |
+|---|---:|---:|---:|
+| Svedala | 56 | 187 line ends | 0 |
+| Espheim | 106 | 375 line ends | 33 |
+| Belgovia | 2 | 12 line ends | 0 |
+
+No object belonged to two substations. In Espheim, 31 switches and loads are in one substation, but their nodes are in a different one. Two transformers are in a substation of their own, and each has one end at a node in a different substation. This concerns 6 of the 106 substations. The rule is correct for the containers, but the move then cuts the grid inside a station. **The preview must thus list equipment that stays at a moved node, if it is not a line.** The user can then select the other substation also.
+
+The program then moved two substations of Svedala to a different authority:
+
+| Result | Small substation | Large substation |
+|---|---:|---:|
+| Objects in EQ | 140 | 469 |
+| Statements in EQ | 818 | 2,789 |
+| Links from the old authority, all to nodes at the ends of lines | 3 | 11 |
+| Links to the old authority | 9 | 8 |
+| Statements that are absent or that exist two times | 0 | 0 |
+| New results of the ENTSO-E rules for EQ, for each authority and for the two together | 0 | 0 |
+
+The links to the old authority are the load groups, the types of the limits and the region. The small substation also has links to the control area.
 
 ### All profiles together
 
 | Data | Proposal |
 |---|---|
-| Statements about a moved object in other inputs, for example SSH and SC | They always move. The user cannot leave out a single profile, because the object then has two authorities |
+| Statements about a moved object in other inputs, for example SSH and SC | They move to a different authority. The user cannot leave out a single profile, because the object then has two authorities |
+| The same, if the target is a boundary or the common data | They **stay**. A boundary contains only EQ. In the test grids, the TP of each authority contains the topological node for each boundary node. If TP is an input, the second authority thus also needs this statement |
 | Objects that only a different profile creates, for example a diagram object | They move if the rule finds them, and if they have no link to an object that stays. Otherwise, the preview lists them, and the user decides |
 | Contingencies, remedial actions and schedules | They stay, because they can contain equipment of many substations. They can refer to a different authority. The preview lists them |
 | Results, for example SV | They stay and are out of date. The next calculation replaces them |
 | Mapping of [time series](time-series.md) and [external names](../design/external-names.md) | Step F1f moves them. Until then, the preview names them |
 | [Internal profiles](../design/login.md#internal-profiles) | A move needs the permission for them. If it is absent, the move stops and gives the reason |
 
-**Times.** The default is the selected scenario time and all later ones. Older times stay, because they describe the past. The user can also select all times. If the target has no data for a profile and a time, the service makes its information, as the [copy to a different time](../design/contexts.md#copy-to-a-different-time) does.
+**Times.** The master data has [no times](master-data-and-scenarios.md#rules-of-the-project-owner) and no operating data such as SSH. After this change, a move there needs no selection of times. The next rules apply only to a dataset that still contains times. The default is the selected scenario time and all later ones. Older times stay, because they describe the past. The user can also select all times. If the target has no data for a profile and a time, the service makes its information, as the [copy to a different time](../design/contexts.md#copy-to-a-different-time) does.
 
 ## Links that cross the new border
 
 Data of one authority must not refer to structural data of a different one. The service thus compares the links before and after the move, and lists each new link of this type. It makes groups by type, property and direction. Ten equal links need only one decision.
 
-**Nothing occurs in silence.** Each group needs an answer. "Leave open" is also an answer, and the page then shows a finding with the mRID and the name.
+**Nothing occurs in silence.** Each group needs an answer. "Leave open" is also an answer, and the page then shows a finding with the mRID and the name. The service must calculate this finding itself, because the rules of ENTSO-E do not find a link to an absent object.
 
 | Direction | Examples | Possible answers |
 |---|---|---|
@@ -126,7 +161,9 @@ If the target already has an object with the same identifier, the preview compar
 
 ### Lines and boundary points
 
-A line that connects a moved substation with one that stays becomes a line across the border. We propose this solution:
+**A line to the old border.** If the substation goes to its neighbor, its half of a border line would stay alone in the old authority. The two test substations each had one such line. The preview thus proposes to move this line, its parts and its equivalent injection also. The number of links then becomes 14 instead of 12, and 21 instead of 19. The reason is that the limits and the tie flow of the line also have links.
+
+**A line inside the old authority.** A line that connects a moved substation with one that stays becomes a line across the border. We propose this solution:
 
 1. The **node at the end of the line** goes into the boundary. Its identifier stays, thus the links of the line and of the switches also stay.
 2. The **line stays complete** in the old authority. The service never divides a line, because this makes new parameters.
@@ -134,19 +171,21 @@ A line that connects a moved substation with one that stays becomes a line acros
 4. The node gets a boundary point. Each side gets an equivalent injection, with its power from the last power flow. Without a result, the power is 0, and the page shows a finding.
 5. The user selects or makes the boundary. One boundary for each pair of authorities is the usual case.
 
+**Limits of this solution.** Some lines end directly at the node of a busbar. This applies to 7 of 187 nodes in Svedala, 4 of 368 in Espheim and 4 of 12 in Belgovia. Each test substation has one of them. The busbar itself then becomes the border. In Espheim, 4 nodes also have more than one line, with 11 line ends together. Such lines would share one boundary point. The preview must show these cases. The user can then select the node at the other end of the line, and move the line also.
+
 Points 3 and 4 need names of CGMES classes. They are thus not in the code. They are in a **template**: a SPARQL update with parameters, in a file next to the [supplied profiles](../design/schemas.md#supplied-profiles). An operator can change it, and a dataset without a template offers only the generic answers. The preview shows each new object.
 
 **The old border.** If the substation goes to its neighbor, their common border can become internal. The page then lists the boundary objects that only one authority uses, and the objects next to them. In the test, these were one boundary point, two injections and two tie flows. The user decides if they go away. Two halves of a line stay two halves.
 
-**Without a template (first step)**, the user can do the same work by hand. The user moves the node to the boundary with the same function. Then the user makes the boundary point with the usual form.
+**Without a template (first step)**, the user can do the same work by hand. The user first makes a line container in the boundary with the usual form, and moves the node with the same function. Then the user changes the container of the node to this line, because a boundary must not refer to a voltage level of a grid. The present boundaries of the test grids use line containers. At the end, the user makes the boundary point and the injections. The large test substation needs this for 10 lines, thus step F1c is important for real substations.
 
 ## The three targets
 
 | Target | Use | Additional test |
 |---|---|---|
 | Different authority | Substation, line, single equipment | Each profile of the source has a schema in the dataset, and the target uses the same version of it |
-| Boundary | Node, and a line that the two sides share | No link from the boundary to a grid stays. A complete substation gets a warning, because a boundary must be as small as possible |
-| Common data | Base voltage, region, type of a limit | The same. No other authority loses its links, because the identifiers stay |
+| Boundary | Node, and a line that the two sides share | No link from the boundary to a grid stays. The profile for boundaries must contain each type. It does not contain 12 of the 16 EQ types in the small test substation, for example switches, transformers and loads. Thus a complete substation **cannot** go into a boundary. The service must use this profile for the test, because a boundary can have the name EQ in the product |
+| Common data | Base voltage, region, type of a limit | No link from the common data to a grid stays. Only the selected objects move, without the objects that use them. No other authority loses its links, because the identifiers stay |
 
 The way back is the same function, for example from the common data to one authority. If the target does not permit the type or a property, the move stops. It never loses a value in silence.
 
@@ -182,7 +221,7 @@ A user with only one side cannot prepare the change today, because the permissio
 2. A user with the rights for the other side opens it. The service calculates the preview again with the newest data.
 3. If the list of the objects or the answers changed since the request, the first user must agree again.
 4. The second user approves or rejects the request, with a comment. The present statuses are sufficient.
-5. After the approval, the service makes the commit. It examines the rights of the first user for the source and those of the second user for the target **at this time**. If one of them lost a right, nothing changes.
+5. After the approval, the service makes the commit. It examines the rights of the second user for the target at this time. The first user is absent, and the service knows roles and groups [only from a login](../design/login.md). Thus the request keeps the roles and the groups of the first user, and the service applies the newest permissions to them. If the login server takes a role away later, the service does not see this. A request thus ends after a time from a [setting](../server-settings.md).
 6. The commit names the two persons. For a protected branch, one of them must also have the right "Approve".
 
 A move to a boundary has three interested sides: the source and the two authorities of the border. The permissions of the boundary decide. In the first version, a comment from the other side is sufficient.
@@ -216,7 +255,7 @@ The last case is the usual one: a source system does not know the move, and it s
 
 1. **Before:** the preview examines the rights, the schemas, objects that exist two times, and links that are already broken. Old errors do not stop a move, but the page shows them separately.
 2. **After, always:** the service counts. The number of statements in all models together must be the same as before. Only the changes from the preview are an exception. No moved object is in two authorities. Each new link across the border has an answer.
-3. **After, with the rules:** the present [rule sets](../design/validation.md#rule-sets) and [quality gates](../design/validation.md#quality-gates) operate on the temporary branch. The comparison with `onlyNew` shows only the new findings. The administrator decides which finding stops the save.
+3. **After, with the rules:** these rules do not replace point 2. After the two moves of the test, one authority with the boundary and the common data had 3 or 11 links to absent nodes. The ENTSO-E rules for EQ gave no new result. The same occurred after the program deleted the load group of all loads. They found only an absent link, and not a link to an absent object. The present [rule sets](../design/validation.md#rule-sets) and [quality gates](../design/validation.md#quality-gates) operate on the temporary branch. The comparison with `onlyNew` shows only the new findings. But it compares each authority separately. An old finding of a moved object thus looks new in the target. In the test, these were 5 and 6 results for TP. The preview must compare the two authorities together. The administrator decides which finding stops the save.
 4. **With a power flow:** the joined grid is electrically the same before and after. A calculation of both states must give the same voltages. This is a strong test for the user, but we did not test it.
 
 ## Steps
@@ -225,7 +264,7 @@ The sizes are rough estimates: S is small, M is medium, L is large.
 
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
-| **F1a** | Select, cut, preview and move, with the rule for parts. All three targets. All profiles and times in one commit. List of the links, with the answers "use an object of the target", "move also" and "leave open". One person with the rights for both sides | Move a substation or a base voltage. New boundary points are work by hand | M | – |
+| **F1a** | Select, cut, preview and move, with the rule for parts. All three targets. All profiles and times in one commit. List of the links, with the answers "use an object of the target", "move also" and "leave open", and own findings for open links. List of the equipment that stays at a moved node. Proposal for lines to the old border. One person with the rights for both sides | Move a substation or a base voltage. New boundary points are work by hand | M | – |
 | F1b | The import finds objects of a different authority. The export offers the other side | Keep the move after the next delivery | S | – |
 | F1c | Template for boundary points, copy of containers and of types of limits. List of objects at the old border | Get a correct border without work by hand | M | F1a |
 | F1d | Request and approval by two persons | Move objects with the rights for only one side | M | F1a |
@@ -264,6 +303,8 @@ The recommendations apply until there is an answer. Nothing starts before the pr
 
 - The rule in bus-branch grids, in DC grids and in the profiles GL and SC
 - A move with many scenario times, and a move of the largest substation
+- A power flow before and after the move
+- A dataset whose own EQ contains base voltages. The number above comes from a trial with a copy of the common data
 - The boundary point in a substation in a power flow of one single grid
 - Receivers of CGMES 2.4.15. Older rules permitted a boundary only on a line, thus they possibly reject a boundary point in a substation
 - The effort for each step
