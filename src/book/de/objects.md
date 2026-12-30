@@ -1,5 +1,5 @@
 ---
-original: "7d71259d5389"
+original: "be220f5d0337"
 ---
 
 # Objekte, Klassen und Assoziationen
@@ -32,7 +32,7 @@ Container bringen Ordnung in ein Modell. Sie stecken ineinander wie Kisten, und 
 | Spannungsebene | `cim:VoltageLevel` | HAMMARVATT_5_ST3 |
 | Betriebsmittel | `cim:Breaker` und andere | FS50-ST3_L1-S |
 
-Ist die größte Kiste ein Land? Nicht ganz. Sie steht für das Netz **eines Betreibers**, und jeder Betreiber liefert genau eine davon. Teilen sich mehrere Betreiber ein Land, hat jeder seine eigene Region. Diese Regionen dürfen gleich heißen, aber niemals denselben Identifikator haben.
+Ist die größte Kiste ein Land? Nicht ganz. Sie steht für das Netz **eines Betreibers**, und jeder Betreiber liefert genau eine davon. Teilen sich mehrere Betreiber ein Land, hat jeder seine eigene Region. Jede Region braucht einen eigenen Identifikator und sollte auch einen eigenen Namen bekommen. Die Regeln von ENTSO-E lassen gleiche Namen zwar zu, aber dann bringt man die Regionen leicht durcheinander.
 
 In welche Teilregionen er seine Region aufteilt, entscheidet der Betreiber meistens selbst. Es gibt aber Ausnahmen: Eine Gleichstromverbindung zu einem anderen Netz bekommt eine eigene Teilregion, und ebenso jeder Teil eines Netzes, der nicht synchron mit dem Rest läuft. Beim Zusammenführen muss man diese Teile nämlich auseinanderhalten können.
 

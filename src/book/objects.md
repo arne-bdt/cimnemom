@@ -28,7 +28,7 @@ Containers give a model its order. The largest box is at the top:
 | Voltage level | `cim:VoltageLevel` | HAMMARVATT_5_ST3 |
 | Equipment | `cim:Breaker` and others | FS50-ST3_L1-S |
 
-Is the largest box a country? Not exactly. It stands for the grid of **one operator**, and each operator sends exactly one such box. If several operators share a country, each of them has its own region. These regions can have the same name, but never the same identifier.
+Is the largest box a country? Not exactly. It stands for the grid of **one operator**, and each operator sends exactly one such box. If several operators share a country, each of them has its own region. Each region needs an identifier of its own, and it is best to give it a name of its own too. The rules of ENTSO-E permit two regions with the same name, but people would mix them up.
 
 The operator usually decides how to divide its region into sub-regions. There are exceptions: a direct-current link to another grid gets its own sub-region. So does each part of a grid that is not synchronous with the rest, because the merging process must tell them apart.
 

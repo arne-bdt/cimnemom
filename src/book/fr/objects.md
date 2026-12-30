@@ -1,5 +1,5 @@
 ---
-original: "7d71259d5389"
+original: "be220f5d0337"
 ---
 
 # Objets, classes et associations
@@ -32,7 +32,7 @@ Ce sont les conteneurs qui mettent de l’ordre dans un modèle. Ils s’emboît
 | Niveau de tension | `cim:VoltageLevel` | HAMMARVATT_5_ST3 |
 | Équipement | `cim:Breaker` et d’autres | FS50-ST3_L1-S |
 
-La plus grande poupée, est-ce un pays ? Pas tout à fait. Elle représente le réseau d’**un seul gestionnaire**, et chaque gestionnaire en envoie une, et une seule. Si plusieurs gestionnaires se partagent un pays, chacun a sa propre région. Ces régions peuvent porter le même nom, mais jamais le même identifiant.
+La plus grande poupée, est-ce un pays ? Pas tout à fait. Elle représente le réseau d’**un seul gestionnaire**, et chaque gestionnaire en envoie une, et une seule. Si plusieurs gestionnaires se partagent un pays, chacun a sa propre région. Chaque région doit avoir son propre identifiant, et mieux vaut lui donner aussi son propre nom. Les règles d’ENTSO-E autorisent deux régions du même nom, mais on risque alors de les confondre.
 
 En général, le gestionnaire découpe sa région en sous-régions comme il l’entend. Il y a des exceptions : une liaison à courant continu vers un autre réseau a droit à sa propre sous-région, tout comme chaque partie du réseau qui n’est pas synchrone avec le reste. Il faut en effet pouvoir les distinguer au moment de fusionner les modèles.
 

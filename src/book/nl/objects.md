@@ -1,5 +1,5 @@
 ---
-original: "7d71259d5389"
+original: "be220f5d0337"
 ---
 
 # Objecten, klassen en associaties
@@ -32,7 +32,7 @@ Containers brengen orde in een model. De grootste doos staat bovenaan:
 | Spanningsniveau | `cim:VoltageLevel` | HAMMARVATT_5_ST3 |
 | Bedrijfsmiddel | `cim:Breaker` en andere | FS50-ST3_L1-S |
 
-Is de grootste doos een land? Niet helemaal. Ze staat voor het net van **één netbeheerder**, en elke netbeheerder levert er precies één. Delen meerdere netbeheerders een land, dan heeft elk van hen een eigen regio. Die regio's kunnen dezelfde naam hebben, maar nooit dezelfde identificatie.
+Is de grootste doos een land? Niet helemaal. Ze staat voor het net van **één netbeheerder**, en elke netbeheerder levert er precies één. Delen meerdere netbeheerders een land, dan heeft elk van hen een eigen regio. Elke regio heeft een eigen identificatie nodig, en geef haar liefst ook een eigen naam. Van de ENTSO-E-regels mogen twee regio's hetzelfde heten, maar dan haal je ze makkelijk door elkaar.
 
 De netbeheerder beslist meestal zelf hoe hij zijn regio in subregio's verdeelt. Er zijn uitzonderingen: een gelijkstroomverbinding met een ander net krijgt een eigen subregio. Ook elk deel van een net dat niet synchroon is met de rest, krijgt er een. Anders zijn die delen bij het samenvoegen niet uit elkaar te houden.
 
