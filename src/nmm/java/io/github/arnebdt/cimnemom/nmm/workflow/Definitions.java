@@ -21,6 +21,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -52,6 +55,8 @@ public class Definitions {
     /** @param type the type of the dataset. A workflow for the other type cannot start here. */
     public record Overview(UUID commit, DatasetType type, List<Item> workflows) {
     }
+
+    private static final Logger LOG = LoggerFactory.getLogger(Definitions.class);
 
     private final StoreClient store;
     private final ModelChanges changes;
@@ -92,7 +97,7 @@ public class Definitions {
         try {
             var json = Definition.withPresentNames(JsonMapper.shared().readTree(text.definition()));
             try {
-                var definition = read(name, json);
+                var definition = withoutErrors(name, () -> read(name, json));
                 // The pages propose a supplied workflow. Without a database, this would stop each new study.
                 var problems = isSupplied && !runs.isAvailable() ? List.of(new Problem(null, Runs.WITHOUT_DATABASE)) : null;
                 return new Item(name, json, problems, isSupplied, rights.state(dataset, name, hash, definition));
@@ -106,6 +111,18 @@ public class Definitions {
 
     private WorkflowTexts texts(String dataset, UUID commit) {
         return WorkflowTexts.of(store.graphOrEmpty(dataset, commit, WorkflowTexts.GRAPH));
+    }
+
+    /** An error of this program about one definition must not hide all the others. */
+    static Definition withoutErrors(String name, Supplier<Definition> reading) {
+        try {
+            return reading.get();
+        } catch (ProblemsException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            LOG.warn("The service cannot examine the workflow {}.", name, e);
+            throw new ProblemsException(List.of(new Problem(null, "The service cannot examine this definition. See its log.")));
+        }
     }
 
     private Definition read(String name, JsonNode json) {

@@ -353,7 +353,10 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
                 problem("A workflow needs a trigger.");
             }
             var inputs = inputs(root);
-            var steps = steps(root, type, inputs.stream().collect(Collectors.toMap(Input::name, Input::type, (a, b) -> a)));
+            // The type is null if it is not correct. The other examinations continue.
+            var types = new HashMap<String, InputType>();
+            inputs.forEach(input -> types.putIfAbsent(input.name(), input.type()));
+            var steps = steps(root, type, types);
             step = null;
             if (steps.stream().anyMatch(item -> item.task().equals(COPY)) != triggers.contains(Trigger.NEW_STUDY)) {
                 problem("The step " + COPY + " and the trigger NEW_STUDY belong together. Use both or none.");
@@ -481,7 +484,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             parameters.forEach((name, value) -> checkParameter(name, value, inputs));
             if (task.equals(COPY) && !parameters.isEmpty() || task.equals(VALIDATE) && !parameters.keySet().equals(Set.of("ruleSet"))) {
                 problem(task.equals(COPY) ? "This task has no parameters." : "This task needs exactly the parameter ruleSet.");
-            } else if (task.equals(VALIDATE) && !isType(parameters.get("ruleSet"), InputType.TEXT) && inputs.get(reference(parameters.get("ruleSet"))) != InputType.TEXT) {
+            } else if (task.equals(VALIDATE) && !isType(parameters.get("ruleSet"), InputType.TEXT) && !isInput(parameters.get("ruleSet"), InputType.TEXT, inputs)) {
                 problem("The parameter ruleSet must be a text.");
             }
             boolean isModule = !task.startsWith("service/");
@@ -567,6 +570,12 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             }
         }
 
+        /** Test if the value names an input of this type. An input whose own type is not correct makes no second problem. */
+        private static boolean isInput(JsonNode value, InputType type, Map<String, InputType> inputs) {
+            var name = reference(value);
+            return name != null && inputs.containsKey(name) && (inputs.get(name) == null || inputs.get(name) == type);
+        }
+
         private JsonNode authority(ObjectNode item, String name, InputType type, Map<String, InputType> inputs, boolean isPermitted) {
             var value = item.get(name);
             if (value == null) {
@@ -574,7 +583,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             }
             if (!isPermitted) {
                 problem("The task does not use the member " + name + ".");
-            } else if (!isType(value, type) && (reference(value) == null || inputs.get(reference(value)) != type)) {
+            } else if (!isType(value, type) && !isInput(value, type, inputs)) {
                 problem("The member " + name + " must have the type " + type + ", or name an input of this type.");
             }
             return value;

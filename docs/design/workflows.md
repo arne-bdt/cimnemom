@@ -22,7 +22,7 @@ The graph `cgmes:workflows` of a dataset contains the definitions. Each one is o
   "timeLimit": "PT3H",
   "steps": [
     {"id": "copy", "title": "Copy the master data", "task": "service/COPY",
-     "status": {"done": "Master data copied"}},
+     "status": {"done": "The study has its data"}},
     {"id": "rules", "title": "Rules for the power flow", "task": "service/VALIDATE",
      "after": [{"step": "copy"}], "parameters": {"ruleSet": "ready-for-power-flow"}},
     {"id": "powerflow", "title": "Power flow", "task": "powsybl/POWER_FLOW",
@@ -300,10 +300,14 @@ The step can have the members `authorities` and `parameters`, but not `resultAut
 |---|---|
 | An answer that is in the definition | The step is `DONE`. The history shows the title of the answer. |
 | A different answer | The step is `FAILED`. The text names this answer and the permitted ones. |
-| Status 400 to 499 | The step is `FAILED` with the text of the module. The status 429 is an [interruption](#leases-and-interruptions), because the service has too many requests of this person now. |
+| Status 400 to 499 | The step is `FAILED` with the text of the module. The status 429 is an exception, see the next line. |
+| Status 429 | The service has too many requests of this person now. The step asks again, as without a connection. |
 | Status 500 or higher | If the service itself gave such a status to this key, it is an [interruption](#leases-and-interruptions). Otherwise it is a technical failure. |
 | No connection | The step tries again, but not longer than `nmm.calculations.workflow-wait`. Then it is a technical failure. |
 | No reply before the end of `nmm.calculations.check-timeout` | A technical failure |
+| A reply that is larger than `nmm.calculations.max-check-answer` | The step is `FAILED`. The text names the setting. Thus an error in one module cannot fill the memory or the database. |
+
+The service reads the reply as JSON, and it does not examine the header `Content-Type`. A small server often sends no type or a different one.
 
 A check is not a calculation. Thus it is not in the lists of the calculations, and `POST /{dataset}/calculations` rejects the function `CHECK`. The form for a calculation does not show a module that has only this function.
 
@@ -334,7 +338,7 @@ A run with the status `DONE` has remarks in these two cases:
 - A step is `FAILED`, and a different step handled this failure.
 - The answer of a check has the mark `remark`.
 
-The member `reason` of the run then contains the title and the name of the status of each such step, in their sequence. For example: "Rules of the profiles: The data has errors, or no rules were applicable." These texts come only from the definition. Thus all users who see the run can read them. Without a remark, `reason` stays empty.
+The member `reason` of the run then contains the title and the name of the status of each such step, in their sequence. For example: "Rules of the profiles: The data has errors, or the validation is not complete." If the engine itself ended the step, its text follows, for example that the time limit ended. The other texts come only from the definition. Thus all users who see the run can read them. A text of a module, of a validation or of the store is only in the step. Without a remark, `reason` stays empty.
 
 If the definition has no name for the failure of a step, the word "failed" replaces it.
 
@@ -363,7 +367,7 @@ Actions 3 and 4 have their own threads. Thus a store or a module without an answ
 
 Until action 2 is complete, no step starts on this branch. This also applies to the next run. Without this rule, an old result could arrive during a different step. The page shows the reason for the wait. If the server stops, a different one or the next start repeats these actions.
 
-**Continue.** This is possible for a run with the status `FAILED` or `STOPPED`, if no other run operates on the branch. Steps that are `DONE` stay. All others start from `WAITING`, with new counters for their failures and with the newest data. A failure with a step that handled it also stays. With the member `from`, the named step and all steps after it get a new round. This is also possible after a run with the status `DONE`. A step with the task `COPY` cannot get a new round, because its dataset exists.
+**Continue.** This is possible for a run with the status `FAILED` or `STOPPED`, if no other run operates on the branch. Steps that are `DONE` stay. All others start from `WAITING`, with new counters for their failures and with the newest data. A failure with a step that handled it also stays. With the member `from`, the named step and all steps after it get a new round. This is also possible after a run with the status `DONE`, and there also for a step that failed. A step with the task `COPY` cannot get a new round, because its dataset exists.
 
 A run continues with its own copy of the definition. To use a newer definition, the user starts a new run. With a login, the definition of the run must still have its [approval](#approval-of-definitions).
 
@@ -428,6 +432,7 @@ The approvals are a part of the [versions of the permissions](login.md#versions-
 - An approval needs at least one entry for the workflow in this dataset. Thus the administrator sees what the definition can use.
 - A dataset has one approval for each workflow. The next one replaces it. An open run with the old definition then fails at its next step with a clear text.
 - For a [supplied workflow](supplied-workflows.md#workflows-from-files), the hash contains an empty version identifier. Thus the approval ends if the file changes, and also if a user saves an own definition with this name.
+- If somebody deletes a dataset, its approvals end. A new dataset with the same name needs new ones. Otherwise a supplied workflow, whose hash is the same in each dataset, would have an approval for data that no administrator saw.
 - An approval for the master data also applies to the same definition in its studies.
 - If a workflow loses its last entry, its approvals end. "Restore" of an old version of the permissions does not bring them back.
 

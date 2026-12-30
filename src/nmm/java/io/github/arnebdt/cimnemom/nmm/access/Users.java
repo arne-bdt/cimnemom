@@ -114,7 +114,29 @@ public class Users {
     // [impl->dsn~workflow-approval~2]
     public void approve(Grants.Approval approval) {
         var newest = grants.newest();
-        grants.add(newest.number(), current().isLocal() ? "anonymous" : current().name(), newest.grants().approve(approval));
+        grants.add(newest.number(), author(), newest.grants().approve(approval));
+    }
+
+    private String author() {
+        return current().isLocal() ? "anonymous" : current().name();
+    }
+
+    /**
+     * Remove the approvals for a dataset that somebody deletes. The hash of a supplied workflow is the same in each dataset. Thus a different
+     * dataset with the same name would get the approval.
+     */
+    // [impl->dsn~workflow-approval~2]
+    public void forgetApprovals(String dataset) {
+        for (var newest = grants.newest(); !newest.grants().withoutApprovals(dataset).equals(newest.grants()); newest = grants.newest()) {
+            try {
+                grants.add(newest.number(), author(), newest.grants().withoutApprovals(dataset));
+            } catch (VersionException e) {
+                // An administrator changed the permissions at the same time. Then try again with the new version.
+                if (e.code() != Code.PRECONDITION_FAILED) {
+                    throw e;
+                }
+            }
+        }
     }
 
     /** The user has a login name that the login server examined. */

@@ -1,9 +1,11 @@
 """Tests of the Python module for the checks of a workflow. A small server replaces the NMM service."""
 # [utest->dsn~example-modules~1]
 import importlib.util
+import io
 import json
 import threading
 import unittest
+from contextlib import redirect_stderr
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -91,6 +93,23 @@ class Cgmes(unittest.TestCase):
         self.assertEqual(("application/sparql-query", "application/sparql-results+json", "secret"), (headers["Content-Type"], headers["Accept"], headers["Cimnemom-Calculation"]))
         self.assertIn("SELECT DISTINCT ?profile", query)
 
+    def test_only_one_time_needs_the_view_with_all_headers(self):
+        """Data that somebody changed has no exchanged header. With one time, the usual query then finds nothing."""
+        self.answer(NEW)
+        for times, expected in ((["2030-01-01T00:30:00Z"], "commit=c1&view=files&scenarioTime=2030-01-01T00%3A30%3A00Z"), (["a", "b"], "commit=c1"), ([], "commit=c1")):
+            with self.subTest(times):
+                self.ask(TASK | {"scenarioTimes": times})
+                self.assertEqual("/My%20study/sparql?" + expected, Service.last[0])
+
+    def test_an_error_in_the_module(self):
+        """The engine gets a reason, and the log of the container shows the line."""
+        log = io.StringIO()
+        with patch.object(cgmes, "check", lambda task: [][0]), redirect_stderr(log):
+            self.assertEqual((500, {"detail": "The module has an error: IndexError: list index out of range"}), self.ask())
+        self.assertIn("test_checks.py", log.getvalue())
+        with patch.object(cgmes, "check", lambda task: task["other"]), redirect_stderr(log):
+            self.assertEqual((500, {"detail": "The module has an error: KeyError: 'other'"}), self.ask())
+
     def test_a_person_needs_no_key(self):
         self.answer(NEW)
         self.assertEqual(200, self.ask({"dataset": "s", "commit": "c1"})[0])
@@ -111,7 +130,8 @@ class Cgmes(unittest.TestCase):
 
     def test_incorrect_requests(self):
         self.assertEqual(400, self.ask({"dataset": "s"})[0])
-        self.assertEqual(400, self.ask([])[0])
+        for task in ([], 5, "x", {"commit": "c1"}):
+            self.assertEqual(400, self.ask(task)[0])
         self.assertEqual(404, self.ask(path="/runs")[0])
         self.assertEqual(404, self.ask(None, "/other")[0])
         connection = HTTPConnection("127.0.0.1", self.port)

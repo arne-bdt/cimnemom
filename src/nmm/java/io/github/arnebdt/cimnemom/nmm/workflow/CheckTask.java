@@ -60,34 +60,44 @@ class CheckTask implements Task {
         }
     }
 
-    /** A module that starts again loses nothing. Thus wait for it, and ask again. */
+    /** A module that starts again loses nothing. Thus wait for it, and ask again. The same applies if there are too many requests now. */
     private Reply ask(Call call, CheckRequest request) throws InterruptedException {
         var name = call.attempt().step().module();
         for (Instant first = null; ; Thread.sleep(PAUSE)) {
             var reply = modules.check(name, request);
             // The end of this attempt interrupts the request. Then the module has no problem.
             call.check();
-            if (reply.kind() != Reply.Kind.SILENCE) {
+            if (reply.kind() != Reply.Kind.SILENCE && !isBusy(reply)) {
                 return reply;
             }
             var now = Instant.now();
             if (first == null) {
                 first = now;
-                call.progress("The module " + name + " does not answer. The server asks again.");
+                call.progress(problem(name, reply) + " The server asks again.");
             } else if (now.isAfter(first.plus(patience))) {
                 return reply;
             }
         }
     }
 
+    private static boolean isBusy(Reply reply) {
+        return reply.kind() == Reply.Kind.REJECTED && reply.status() == TOO_MANY;
+    }
+
+    /** Why the module gives no answer now. */
+    private static String problem(String name, Reply reply) {
+        return isBusy(reply) ? "The module " + name + " cannot answer, because there are too many requests." : "The module " + name + " does not answer.";
+    }
+
     /** @param hasError true if this service or the store gave an error to the module */
     private static Report report(Definition.Step step, Reply reply, boolean hasError) {
         return switch (reply.kind()) {
             case ANSWER -> report(step, reply.answer());
-            case REJECTED -> Report.failed(reply.status() == TOO_MANY ? Kind.INTERRUPTED : Kind.RESULT, reply.detail());
+            case REJECTED -> isBusy(reply) ? Report.known(Kind.TECHNICAL, problem(step.module(), reply)) : Report.failed(Kind.RESULT, reply.detail());
             case ERROR -> Report.failed(hasError ? Kind.INTERRUPTED : Kind.TECHNICAL, reply.detail());
             case TOO_LATE -> Report.known(Kind.TECHNICAL, "The module " + step.module() + " gave no answer before the end of its time. An administrator can increase the setting nmm.calculations.check-timeout.");
-            case SILENCE -> Report.known(Kind.TECHNICAL, "The module " + step.module() + " does not answer.");
+            case TOO_LARGE -> Report.known(Kind.RESULT, "The answer of the module " + step.module() + " is too large. An administrator can increase the setting nmm.calculations.max-check-answer.");
+            case SILENCE -> Report.known(Kind.TECHNICAL, problem(step.module(), reply));
         };
     }
 

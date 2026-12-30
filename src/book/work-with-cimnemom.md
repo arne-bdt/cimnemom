@@ -353,7 +353,7 @@ A run can also be **successful, with remarks**. Then something happened that you
 
 ### Your own steps
 
-`ada` can add more workflows. "Example for master data" and "Example for studies" save two small JSON files. "Add definitions" brings them into the dataset. Change them before that, if you like. If something is wrong, nothing is saved, and a table names every problem together with its step.
+`ada` can add more workflows. "Example for master data" and "Example for studies" save two small JSON files. "Add definitions" brings them into the dataset. Change them before that, if you like. You can do the same with "Basic steps for a study": take the validation out, or let Sparlectra calculate the power flow in place of PowSyBl. The second change is one word in the file, and the [tutorial](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) shows both. If something is wrong, nothing is saved, and a table names every problem together with its step.
 
 A step can also ask a program of your own. The two supplied ones have about a hundred lines each, and most of a new one is a single SPARQL query. The [tutorial](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) builds one with you.
 

@@ -247,7 +247,7 @@ Each module must supply this interface. It can use any language. A module that h
 | `DELETE /calculations/{id}` | Stop the calculation if it did not end. The answer is 204. |
 | `POST /checks` | Answer [one question of a workflow](workflows.md#checks-with-a-module) |
 
-A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts. If the parameter has the member `function`, only this function uses it.
+A parameter has a name, a title, a description, a group, a type, the usual value `initial`, the permitted values, and the mark `advanced`. Only the name, the title and the type are necessary. The types are `BOOLEAN`, `INTEGER`, `NUMBER`, `TEXT` and `LIST`. All values are texts. If the parameter has the member `function`, only this function uses it.
 
 The list `limits` tells the limits that a client can notice. An entry has the members `setting` (the complete name, for example `powsybl.max-outages`), `value` and, for a time, `unit` with the value `s`. The part of the name after the first point is the same for each module: `max-violations`, `max-outages`, `max-outage-violations`, `calculations`, `reports`, `kept` and `status-wait`. A module without this list also operates, but the page then cannot tell which setting an administrator can increase. The settings of [PowSyBl](../server-settings.md#module-powsybl) and [Sparlectra](../server-settings.md#module-sparlectra) contain the meanings and the defaults.
 
@@ -269,7 +269,7 @@ The answer has the status 200. The member `answer` is one of the names in the de
             {"name": "With a result", "value": "1", "unit": null}]}
 ```
 
-If the module cannot answer, it sends a different status with the member `detail`. The status 400 to 499 tells that a repetition does not help. The other parts of this item are about calculations.
+If the module cannot answer, it sends a different status with the member `detail`. The status 400 to 499 tells that a repetition does not help, except for 429. The setting [`nmm.calculations.max-check-answer`](../server-settings.md#calculations-in-the-nmm-service) limits the size of the answer. The other parts of this item are about calculations.
 
 The request contains `dataset`, `commit`, `branch`, `authorities`, `scenarioTime`, `authority`, `incomplete`, `key`, `message`, `parameters` and `function`. The member `commit` is the version of the inputs, and `branch` gets the result. Only a power flow has a result for the model. For the other functions, `branch` is empty. The member `authority` is the authority of the result. If `incomplete` is true, a missing model is not an error.
 

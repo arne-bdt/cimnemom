@@ -125,7 +125,7 @@ test('a user can examine master data and prepare a study with workflows', async 
     await expect(page.locator('.facts')).toContainText('successful: Study complete', { timeout: 180_000 })
     await expect(page.locator('.facts')).toContainText('Authority of the result')
     await expect(page.locator('.facts')).toContainText('svedala.sd/CGMES')
-    await expect(row('Steps', 'Copy of the data')).toContainText('Master data copied')
+    await expect(row('Steps', 'Copy of the data')).toContainText('The study has its data')
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText(/1 of 1 scenario time with a result, \d+ violated limits?, highest loading [\d.]+ %/)
     await expect(page.getByRole('link', { name: 'Show the commit of Power flow' })).toBeVisible()
     await page.getByRole('link', { name: 'Show the calculation of Power flow' }).click()
@@ -142,7 +142,7 @@ test('a user can examine master data and prepare a study with workflows', async 
     await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
     await button('Start the workflow').click()
     await expect(page.locator('.facts')).toContainText('successful: Study complete', { timeout: 180_000 })
-    await expect(row('Steps', 'Copy of the data')).toContainText('Master data copied')
+    await expect(row('Steps', 'Copy of the data')).toContainText('The study has its data')
   })
   await test.step('see only the workflows for studies there', async () => {
     await area('Workflows')
@@ -222,7 +222,7 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
     await button('Make the study').click()
     await expect(heading('Basic steps for a study')).toBeVisible()
     await expect(page.locator('.facts')).toContainText('successful, with remarks: Study complete, with remarks', { timeout: 180_000 })
-    await expect(page.locator('main p.problem')).toHaveText('Rules of the profiles: The data has errors, or no rules were applicable.')
+    await expect(page.locator('main p.problem')).toHaveText('Rules of the profiles: The data has errors, or the validation is not complete.')
     await expect(row('Steps', 'Check (cgmes)')).toContainText('CGMES 3.0')
     // The grids already contain a result.
     await expect(row('Steps', 'Check (solution)')).toContainText('1 of 1 scenario times have a result that agrees with the present data.')

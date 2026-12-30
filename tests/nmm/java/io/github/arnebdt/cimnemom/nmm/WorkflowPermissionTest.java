@@ -178,7 +178,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         var run = wait(ANNA, id, "DONE|FAILED");
         assertThat(run.get("status").asString()).as(run.toPrettyString()).isEqualTo("DONE");
         // Anna cannot read the load. She sees the answers and the remarks, because they come from the definition.
-        assertThat(run.get("reason").asString()).isEqualTo("Rules of the profiles: The data has errors, or no rules were applicable.");
+        assertThat(run.get("reason").asString()).isEqualTo("Rules of the profiles: The data has errors, or the validation is not complete.");
         assertThat(step(run, 2).get("statusName").asString()).isEqualTo("CGMES 3.0");
         assertThat(step(run, 3).get("statusName").asString()).isEqualTo("Results are missing or old");
         assertThat(run.toString()).doesNotContain("private text", "77.125", "cgmes-3.0", "highestLoading");
@@ -191,6 +191,43 @@ class WorkflowPermissionTest extends PermissionTestBase {
         json(save("basic-study", definition));
         assertThat(access(ADMIN, dataset, "basic-study").get("isApproved").asBoolean()).isFalse();
         assertDenied(supplied(BOSS, "s-" + UUID.randomUUID()));
+    }
+
+    /** The hash of a supplied workflow is the same in each dataset. Thus a new dataset with the name of a deleted one must not get its approval. */
+    // [utest->dsn~workflow-approval~2]
+    @Test
+    void anApprovalEndsWithItsDataset() throws Exception {
+        grant(MANAGER, OTHERS, WORKFLOWS, workflow("basic-study", "*", ALL));
+        approve("basic-study");
+        approve("w");
+        // An approval of a different dataset stays.
+        var other = dataset;
+        dataset = "d-" + UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            json(as(ADMIN, "PUT", "/datasets/" + dataset, null));
+            loadSecret();
+            assertThat(access(ADMIN, dataset, "basic-study").get("isApproved").asBoolean()).as("dataset %d", i).isFalse();
+            assertDenied(supplied(BOSS, "s-" + UUID.randomUUID()));
+            approve("basic-study");
+            assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
+        }
+        assertThat(access(ADMIN, other, "basic-study").get("isApproved").asBoolean()).isTrue();
+
+        // Anna deletes the study with its approval. A copy of different data with the same name has no approval.
+        dataset = other;
+        var name = "s-" + UUID.randomUUID();
+        wait(ANNA, start(ANNA, name).get("id").asString(), "DONE");
+        dataset = name;
+        approve("basic-study");
+        assertThat(as(ANNA, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
+        dataset = "d-" + UUID.randomUUID();
+        json(as(ADMIN, "PUT", "/datasets/" + dataset, null));
+        loadSecret();
+        save("w", WORKFLOW);
+        approve("w");
+        wait(ANNA, start(ANNA, name).get("id").asString(), "DONE");
+        assertThat(access(ADMIN, name, "basic-study").get("isApproved").asBoolean()).isFalse();
+        assertDenied(as(ANNA, "POST", "/" + name + "/runs", "{\"workflow\":\"basic-study\",\"inputs\":{\"authority\":\"" + NORTH + "\"}}", "Content-Type", JSON));
     }
 
     /** The check reads with the permissions of the workflow, and it stops together with them. */

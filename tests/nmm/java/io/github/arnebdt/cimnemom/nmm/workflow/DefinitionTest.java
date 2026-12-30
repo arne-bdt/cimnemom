@@ -104,6 +104,8 @@ class DefinitionTest {
             "powsybl/POWER_FLOW | sparlectra/POWER_FLOW | b | configuration",
             "powsybl/POWER_FLOW | powsybl/POWER_FLOW/x | b | does not exist",
             "powsybl/POWER_FLOW | person/POWER_FLOW | b | does not exist",
+            "\"type\":\"TEXT\" | \"type\":\"STRING\" | - | type of the input set",
+            "\"type\":\"TEXT\" | \"default\":\"x\" | - | type of the input set",
             "{\"ruleSet\":\"x\"} | {} | a | ruleSet",
             "{\"ruleSet\":\"x\"} | {\"ruleSet\":null} | a | value",
             "{\"ruleSet\":\"x\"} | {\"ruleSet\":{\"input\":\"none\"}} | a | none",
@@ -134,6 +136,81 @@ class DefinitionTest {
             assertThat(problem.step()).isEqualTo(step);
             assertThat(problem.text()).contains(message);
         });
+    }
+
+    /** An input with an unknown type is one problem. The steps that use it have no second one. */
+    @Test
+    void anUnknownTypeOfAnInputIsOneProblem() {
+        var used = CORRECT.replace("\"ruleSet\":\"x\"", "\"ruleSet\":{\"input\":\"set\"}").replace("\"attempts\":2", "\"resultAuthority\":{\"input\":\"set\"}");
+        assertThat(problems(used)).isEmpty();
+        assertThat(problems(used.replace("\"TEXT\"", "\"STRING\""))).singleElement().satisfies(problem -> assertThat(problem.text()).contains("type of the input set"));
+        assertThat(problems(used.replace("\"TEXT\"", "\"NUMBER\""))).hasSize(2);
+    }
+
+    /** Change random parts of correct definitions. Each result is correct, or it has problems. There is never a different error. */
+    @Test
+    void aRandomChangeGivesOnlyProblems() throws IOException {
+        var correct = List.of(CORRECT, CHECK, Files.readString(Path.of("src/nmm/resources/workflows/basic-study.json")));
+        var values = List.of("null", "5", "-1", "true", "\"\"", "\"x\"", "\"STRING\"", "[]", "{}", "[null]", "{\"input\":\"set\"}", "\"done\"", "\"service/COPY\"");
+        long seed = System.nanoTime();
+        var random = new java.util.Random(seed);
+        for (int i = 0; i < 20_000; i++) {
+            var json = json(correct.get(random.nextInt(correct.size())));
+            for (int change = random.nextInt(3); change >= 0; change--) {
+                change(json, random, json(values.get(random.nextInt(values.size()))));
+            }
+            try {
+                Definition.of(json, MODULES, LIMITS);
+            } catch (ProblemsException e) {
+                assertThat(e.problems()).isNotEmpty();
+            } catch (RuntimeException e) {
+                throw new AssertionError("Start value " + seed + ", definition " + json, e);
+            }
+        }
+    }
+
+    private static void change(JsonNode json, java.util.Random random, JsonNode value) {
+        var places = new java.util.ArrayList<Runnable>();
+        collect(json, places, value, random.nextBoolean());
+        if (!places.isEmpty()) {
+            places.get(random.nextInt(places.size())).run();
+        }
+    }
+
+    private static void collect(JsonNode node, List<Runnable> places, JsonNode value, boolean isRemoval) {
+        if (node instanceof tools.jackson.databind.node.ObjectNode object) {
+            object.propertyNames().forEach(name -> places.add(() -> {
+                if (isRemoval) {
+                    object.remove(name);
+                } else {
+                    object.set(name, value);
+                }
+            }));
+        } else if (node instanceof tools.jackson.databind.node.ArrayNode array) {
+            IntStream.range(0, array.size()).forEach(i -> places.add(() -> {
+                if (isRemoval) {
+                    array.remove(i);
+                } else {
+                    array.set(i, value);
+                }
+            }));
+        }
+        node.valueStream().forEach(item -> collect(item, places, value, isRemoval));
+    }
+
+    /** An error of the program about one definition must not hide the others in the list. */
+    // [utest->dsn~supplied-workflows~1]
+    @Test
+    void anErrorOfTheProgramIsAProblemOfOneDefinition() {
+        var read = Definition.of(CORRECT);
+        assertThat(Definitions.withoutErrors("w", () -> read)).isSameAs(read);
+        assertThatThrownBy(() -> Definitions.withoutErrors("w", () -> {
+            throw new IllegalStateException("x");
+        })).isInstanceOfSatisfying(ProblemsException.class, e -> assertThat(e.problems()).containsExactly(new Problem(null, "The service cannot examine this definition. See its log.")));
+        var own = new ProblemsException(List.of(new Problem("a", "x")));
+        assertThatThrownBy(() -> Definitions.withoutErrors("w", () -> {
+            throw own;
+        })).isSameAs(own);
     }
 
     private static final String CHECK = """

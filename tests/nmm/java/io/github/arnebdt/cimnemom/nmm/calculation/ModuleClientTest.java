@@ -36,12 +36,38 @@ class ModuleClientTest {
         }
     }
 
+    /** A person writes the first own module with few lines. The two missing members are not an error. */
+    // [utest->dsn~calculation-module-interface~10]
+    @Test
+    void aDescriptionNeedsFewMembers() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            var body = "{\"title\":\"Loads\",\"version\":\"1\",\"functions\":[\"CHECK\"],\"parameters\":[{\"name\":\"limit\",\"title\":\"Limit\",\"type\":\"NUMBER\"}]}".getBytes(StandardCharsets.UTF_8);
+            // There is no Content-Type.
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var found = new ModuleClient(TestSettings.with(Map.of("nmm.modules.m", "http://127.0.0.1:" + server.getAddress().getPort())), RestClient.builder()).describe("m");
+            assertThat(found.available()).isTrue();
+            assertThat(found.parameters()).singleElement().satisfies(parameter -> {
+                assertThat(parameter.name()).isEqualTo("limit");
+                assertThat(parameter.advanced()).isFalse();
+            });
+        } finally {
+            server.stop(0);
+        }
+    }
+
     // [utest->dsn~workflow-checks~1]
     @Test
     void eachReplyOfACheckHasAKind() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         var reply = new AtomicReference<>("");
+        var type = new AtomicReference<>("application/json");
         var bodies = new LinkedBlockingQueue<String>();
         var lengths = new LinkedBlockingQueue<String>();
         server.createContext("/checks", exchange -> {
@@ -55,8 +81,16 @@ class ModuleClientTest {
                 }
                 if (parts.length == 2) {
                     var bytes = parts[1].getBytes(StandardCharsets.UTF_8);
-                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    if (!type.get().isEmpty()) {
+                        exchange.getResponseHeaders().add("Content-Type", type.get());
+                    }
                     exchange.sendResponseHeaders(Integer.parseInt(parts[0]), bytes.length == 0 ? -1 : bytes.length);
+                    if (parts[1].contains("slow")) {
+                        exchange.getResponseBody().write(bytes, 0, 5);
+                        exchange.getResponseBody().flush();
+                        Thread.sleep(3000);
+                        return;
+                    }
                     exchange.getResponseBody().write(bytes);
                 }
             } catch (InterruptedException e) {
@@ -85,12 +119,33 @@ class ModuleClientTest {
                 assertThat(found.kind()).as("%s", row).isEqualTo(row.get(1));
                 assertThat(found.detail()).as("%s", row).contains((String) row.get(2));
             }
+            // A module with few lines often sends no type, or a different one.
+            reply.set("200 {\"answer\":\"yes\"}");
+            for (var other : List.of("", "text/plain", "text/html; charset=utf-8", "text/json", "x")) {
+                type.set(other);
+                assertThat(client.check("m", request).answer()).as(other).isEqualTo(new ModuleClient.Answer("yes", null, null));
+            }
+            reply.set("200 yes");
+            assertThat(client.check("m", request)).satisfies(found -> {
+                assertThat(found.kind()).isEqualTo(Kind.ERROR);
+                assertThat(found.detail()).contains("must be a JSON object with the member answer");
+            });
+            // The answer has a limit, with a success and with an error.
+            for (var start : List.of("200 {\"answer\":\"yes\",\"text\":\"", "400 {\"detail\":\"", "500 {\"detail\":\"")) {
+                int rest = 20 * 1024 - start.length() + 4 - 2;
+                reply.set(start + "x".repeat(rest) + "\"}");
+                assertThat(client.check("m", request).kind()).as(start).isIn(Kind.ANSWER, Kind.REJECTED, Kind.ERROR);
+                reply.set(start + "x".repeat(rest + 1) + "\"}");
+                assertThat(client.check("m", request).kind()).as(start).isEqualTo(Kind.TOO_LARGE);
+            }
             // The connection ends without a reply.
             reply.set("none");
             assertThat(client.check("m", request).kind()).isEqualTo(Kind.SILENCE);
             assertThat(client.check("off", request).kind()).isEqualTo(Kind.SILENCE);
-            reply.set("slow");
-            assertThat(client.check("m", request).kind()).isEqualTo(Kind.TOO_LATE);
+            for (var slow : List.of("slow", "200 {\"answer\":\"slow\"}")) {
+                reply.set(slow);
+                assertThat(client.check("m", request).kind()).as(slow).isEqualTo(Kind.TOO_LATE);
+            }
         } finally {
             server.stop(0);
         }

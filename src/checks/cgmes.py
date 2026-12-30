@@ -5,8 +5,10 @@ To make your own module, copy this file. Change DESCRIPTION, QUERY and the funct
 # [impl->dsn~example-modules~1]
 import json
 import os
+import traceback
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
@@ -18,19 +20,24 @@ LARGEST_REQUEST = int(os.environ.get("LARGEST_REQUEST", "1000000"))  # bytes
 
 DESCRIPTION = {"title": "Version of CGMES", "version": "1", "functions": ["CHECK"], "parameters": []}
 
-# Each model has a header, and the header names the profiles of the model.
+# Each model has a header, and the header names the profiles of the model. The names of the graphs tell which models are grids. The common
+# data and the boundaries have other names, and they do not decide the version.
 QUERY = """
 PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#>
 PREFIX dcterms: <http://purl.org/dc/terms/>
 SELECT DISTINCT ?profile WHERE {
   GRAPH ?graph { ?model md:Model.profile|dcterms:conformsTo ?profile }
+  FILTER regex(str(?graph), "^cgmes:(model-info|header|file):")
 }"""
 CGMES_3_0 = "http://iec.ch/TC57/ns/CIM/"
 CGMES_2_4_15 = "http://entsoe.eu/CIM/"
 
 
 def check(task):
-    profiles = [row["profile"] for row in query(task, QUERY)]
+    times = task.get("scenarioTimes") or []
+    # With one time, a query sees only the exchanged headers. But data that somebody changed has none. In the view "files", each model has a header.
+    view = {"view": "files", "scenarioTime": times[0]} if len(times) == 1 else {}
+    profiles = [row["profile"] for row in query(task, QUERY, **view)]
     new = [profile for profile in profiles if profile.startswith(CGMES_3_0)]
     old = [profile for profile in profiles if profile.startswith(CGMES_2_4_15)]
     if new and old:
@@ -82,13 +89,20 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self.send(404 if self.path != "/checks" else 413, {"detail": "The module does not accept this request."})
         try:
-            self.send(200, check(json.loads(self.rfile.read(size))))
-        except HTTPError as error:  # The service refused the query. Its answer tells the reason.
-            self.send(error.code, {"detail": detail(error)})
+            task = json.loads(self.rfile.read(size))
+            task["dataset"], task["commit"]  # A request needs these members.
         except (KeyError, TypeError, ValueError) as error:
-            self.send(400, {"detail": f"The request is not correct: {error!r}"})
-        except OSError as error:
-            self.send(503, {"detail": f"The NMM service does not answer: {error}"})
+            return self.send(400, {"detail": f"The request is not correct: {error!r}"})
+        try:
+            answer = 200, check(task)
+        except HTTPError as error:  # The service refused the query. Its answer tells the reason.
+            answer = error.code, {"detail": detail(error)}
+        except (URLError, HTTPException, ConnectionError, TimeoutError) as error:
+            answer = 503, {"detail": f"The NMM service does not answer: {error}"}
+        except Exception as error:  # An error in this file. The log shows its line.
+            traceback.print_exc()
+            answer = 500, {"detail": f"The module has an error: {type(error).__name__}: {error}"}
+        self.send(*answer)
 
     def log_request(self, code="-", size="-"):
         """The check of the container calls the module each 10 seconds. Thus write only the errors."""

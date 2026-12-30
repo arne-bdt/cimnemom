@@ -8,11 +8,11 @@
   "timeLimit": "PT12H",
   "steps": [
     {"id": "copy", "title": "Copy the master data", "task": "service/COPY",
-     "status": {"done": "Master data copied"}},
+     "status": {"done": "The study has its data"}},
     {"id": "rules", "title": "Rules of the profiles", "task": "service/VALIDATE",
      "after": [{"step": "copy"}],
      "parameters": {"ruleSet": "profiles"}, "timeLimit": "PT2H",
-     "status": {"done": "The data agrees with the rules", "failed": "The data has errors, or no rules were applicable"}},
+     "status": {"done": "The data agrees with the rules", "failed": "The data has errors, or the validation is not complete"}},
     {"id": "cgmes", "title": "Version of CGMES", "task": "cgmes/CHECK",
      "after": [{"step": "rules", "on": ["done", "failed"]}],
      "answers": [
@@ -24,7 +24,8 @@
      "after": [{"step": "cgmes", "on": ["cgmes-3.0", "cgmes-2.4.15"]}],
      "answers": [
        {"name": "complete", "title": "Each scenario time has a result"},
-       {"name": "missing", "title": "Results are missing or old"}
+       {"name": "missing", "title": "Results are missing or old"},
+       {"name": "unknown", "title": "A result does not name its SSH, thus nobody can tell if it agrees. The workflow keeps it", "remark": true}
      ]},
     {"id": "powerflow", "title": "Power flow", "task": "powsybl/POWER_FLOW",
      "after": [{"step": "solution", "on": ["missing"]}],

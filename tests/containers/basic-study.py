@@ -18,7 +18,7 @@ AUTHORITY = "http://svedala.sd/CGMES"
 SHAPES = """@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix cim: <http://iec.ch/TC57/CIM100#> . @prefix : <http://example.org/> .
 :Line a sh:NodeShape ; sh:targetClass cim:ACLineSegment ; sh:property :R . :R a sh:PropertyShape ; sh:path cim:ACLineSegment.r ; sh:minExclusive %s ."""
 INPUTS = {"workflow": "basic-study", "inputs": {"authority": AUTHORITY}}
-RULES = "Rules of the profiles: The data has errors, or no rules were applicable."
+RULES = "Rules of the profiles: The data has errors, or the validation is not complete."
 OTHER = "Version of CGMES: Something else. The workflow calculates no power flow."
 
 

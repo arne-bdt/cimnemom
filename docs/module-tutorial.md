@@ -4,7 +4,7 @@ A workflow can ask your own program a question about the data, and then select i
 
 ## Before you start
 
-You need a system without a login, and this repository. The [README](../README.md#start-cimnemom) tells how to start the system. It must contain a dataset `grid` with the schemas and a grid. The [guide for clients](client-guide.md) tells how to load them. You also need Python 3 and `curl` on the same computer.
+You need a system without a login, and this repository. The [README](../README.md#start-cimnemom) tells how to start the system. It must contain a dataset `grid` with the schemas and a grid. The [guide for clients](client-guide.md) tells how to load them. You also need Python 3 and `curl` on the same computer. The commands are for a Linux shell. On Windows, use WSL, for example.
 
 Make a study that contains one hour or more of your grid. Use your own period:
 
@@ -71,9 +71,22 @@ def check(task):
     return {"answer": "negative" if loads else "positive", "text": f"{len(loads)} loads have a negative active power.", "values": []}
 ```
 
+Try it before you add it to the system. Start it, and ask the question:
+
+```sh
+python3 loads.py &
+commit=$(curl -fsS http://localhost:8080/tomorrow/version/branches/main | python3 -c 'import json, sys; print(json.load(sys.stdin)["commit"])')
+curl -sS --retry 5 --retry-connrefused -d "{\"dataset\":\"tomorrow\",\"commit\":\"$commit\"}" http://localhost:8084/checks
+kill %1
+```
+
+If your lines contain an error, the answer names it, and the window with the program shows the line. In a container, `docker compose logs loads` shows it.
+
 This is the complete work. The function `query` sends the query with the SPARQL 1.1 Protocol. The query sees only the commit of the study, and with a login only the data that the workflow can read.
 
 For a query about one scenario time, add the parameter `scenarioTime` to `query`. The request contains all times of the study in the member `scenarioTimes`. The file [`src/checks/solution.mjs`](../src/checks/solution.mjs) does this with JavaScript.
+
+A step of a workflow can send parameters. Describe them in the list `parameters` of `DESCRIPTION`, for example `{"name": "limit", "title": "Lowest power (MW)", "type": "NUMBER", "initial": "0"}`. The step then has the member `"parameters": {"limit": -5}`. Your function reads the value with `task["parameters"].get("limit", "0")`. All values are texts. Before you write a value into a query, change it into a number with `float`.
 
 ## Add the module to the system
 
@@ -125,11 +138,35 @@ curl -fsS -H "Content-Type: application/json" -d '{"workflow":"loads","inputs":{
 
 The page "Workflows" of the web interface does the same. The page of the run shows the title of the answer, and why it did not need a step.
 
+## Exchange or delete a step
+
+A workflow is only a list of steps. Thus you can change the [supplied workflow](design/supplied-workflows.md#basic-study) without a program. Copy its file:
+
+```sh
+cp src/nmm/resources/workflows/basic-study.json basic-study.json
+```
+
+- **A different program for the power flow:** in the step `powerflow`, replace `powsybl/POWER_FLOW` by `sparlectra/POWER_FLOW`. The other steps stay the same. This program needs one more container. The [operator guide](operator-guide.md) and the file `compose.sparlectra.yaml` tell how to start it.
+- **No validation:** delete the complete step `rules`. The step `cgmes` then follows the copy, thus replace its member `after`:
+
+```json
+"after": [{"step": "copy"}]
+```
+
+Save the definition in the dataset with the master data. The function "Add definitions" of the page "Workflows" does the same:
+
+```sh
+curl -fsS -X PUT -H "Content-Type: application/json" --data-binary @basic-study.json http://localhost:8080/grid/workflows/basic-study
+```
+
+If a step names a module or a step that does not exist, the service saves nothing and names each problem. The page has the action "Delete" for your definition. After it, the dataset shows the supplied workflow again.
+
 You can also add your step to the [supplied workflow](../src/nmm/resources/workflows/basic-study.json). Copy the file, add the step, and save the file in the dataset with the master data. A definition with the same name has priority over the supplied one.
 
 ## Rules for each module
 
 - The [design](design/workflows.md#checks-with-a-module) contains all rules for the answers and for errors. If the module cannot answer, it sends a status from 400 with the member `detail`. The status 503 tells that a repetition can help.
+- Send the answer as JSON. The service does not examine the header `Content-Type`. The size of an answer has a [limit](server-settings.md#calculations-in-the-nmm-service).
 - A check only reads. A module that calculates and stores a result needs the [complete interface](design/power-flow.md#interface-of-a-module).
 - The service can ask the same question again. Thus a module must not keep anything between two requests.
 - Send the member `key` in the header `Cimnemom-Calculation`. With a login, the module has no access without it. The function `query` does this.

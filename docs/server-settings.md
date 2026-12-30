@@ -177,6 +177,7 @@ The [design](design/power-flow.md#calculations-in-the-nmm-service) describes the
 | `nmm.calculations.status-timeout` | NMM | The time limit for the answer of a module about the status. It must be longer than the setting `status-wait` of the module. | `40s` | 1ms to 1d |
 | `nmm.calculations.start-timeout` | NMM | The time limit for all other answers of a module | `4s` | 1ms to 1d |
 | `nmm.calculations.check-timeout` | NMM | The time limit for the answer of a module to a [question of a workflow](design/workflows.md#checks-with-a-module) | `5m` | 1ms to 1d |
+| `nmm.calculations.max-check-answer` | NMM | The largest answer of a module to such a question. The database keeps the answer. | `20KB` | 100B to 10MB |
 | `nmm.calculations.connect-timeout` | NMM | The time limit for a connection to a module | `3s` | 1ms to 1d |
 | `nmm.calculations.user-wait` | NMM | The time that a module can give no answer. After it, the calculation of a user fails. | `30s` | 1ms to 1d |
 | `nmm.calculations.workflow-wait` | NMM | The same for a calculation or a check of a workflow. A module can start again during this time. | `5m` | 1ms to 1d |

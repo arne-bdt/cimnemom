@@ -63,6 +63,15 @@ class WorkflowDefinitionTest extends PermissionTestBase {
         assertThat(found.get("definition").asString()).isEqualTo("{");
         assertThat(found.get("problems")).hasSize(1);
         assertThat(save(ADMIN, "x", example("check-master-data").replace("\"check-master-data\"", "\"x\"")).statusCode()).isEqualTo(201);
+
+        // An error in one definition does not hide the others.
+        var wrong = json2("{\"format\":1,\"name\":\"y\",\"title\":\"T\",\"appliesTo\":\"STUDY\",\"triggers\":[{\"type\":\"MANUAL\"}],\"inputs\":[{\"name\":\"mas\",\"title\":\"M\",\"type\":\"STRING\"}],"
+                + "\"steps\":[{\"id\":\"a\",\"title\":\"A\",\"task\":\"service/VALIDATE\",\"parameters\":{\"ruleSet\":{\"input\":\"mas\"}}}]}").toString();
+        assertProblem(save(ADMIN, "y", wrong), 400, "invalid");
+        assertThat(update(ADMIN, "main", "INSERT DATA { GRAPH <cgmes:workflows> { <cgmes:workflow:y> <https://arne-bdt.github.io/cimnemom/vocabulary#definition> '" + wrong + "' } }").statusCode()).isEqualTo(201);
+        var all = json(as(READER, "GET", "/" + dataset + "/workflows", null)).get("workflows");
+        assertThat(all).hasSize(2);
+        assertThat(all.get(1).get("problems").toString()).contains("type of the input mas");
     }
 
     /** An update of cimnemom does not change the stored text, thus its approval stays. */

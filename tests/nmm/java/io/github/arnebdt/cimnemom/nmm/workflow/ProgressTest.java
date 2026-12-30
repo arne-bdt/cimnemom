@@ -135,7 +135,7 @@ class ProgressTest {
             }
             assertThat(row.status == Status.SKIPPED).as("%s, step %s", message, step).isEqualTo(!isPermitted);
             if (row.status == Status.FAILED) {
-                remarks.add(step.get("title").asString() + (step.get("title").asString().endsWith("?") ? " failed." : ": failed."));
+                remarks.add(step.get("title").asString() + (step.get("title").asString().endsWith("?") ? " failed." : ": failed.") + (row.isOpen ? " " + row.error : ""));
             } else if (row.status == Status.DONE && row.result != null && row.result.get("answer").asString().equals("no")) {
                 remarks.add(step.get("title").asString() + " No.");
             }
@@ -145,7 +145,7 @@ class ProgressTest {
         assertThat(progress.events.getLast().statusName()).as(message).isEqualTo(remarks.isEmpty() ? "complete" : "complete, with remarks");
     }
 
-    /** @param ends "+ID" for a success, "-ID" for a failure, and "+ID=ANSWER" for a check */
+    /** @param ends "+ID" for a success, "-ID" for a failure with a text for all, "!ID" for one with a text of a module, and "+ID=ANSWER" for a check */
     private static Progress run(Definition definition, List<Row> rows, String... ends) {
         var progress = new Progress(definition, rows);
         progress.advance();
@@ -157,7 +157,7 @@ class ProgressTest {
             if (end.startsWith("+")) {
                 progress.done(row, parts.length == 1 ? null : answer(parts[1]), null);
             } else {
-                progress.failed(row, null, "bad", true);
+                progress.failed(row, null, "bad", end.startsWith("-"));
             }
             progress.advance();
         }
@@ -226,7 +226,7 @@ class ProgressTest {
         var progress = run(definition, rows, "+a=no", "+c", "+d", "+e");
         assertThat(states(rows)).isEqualTo("DONE SKIPPED DONE DONE DONE SKIPPED");
         assertThat(progress.reason).isEqualTo("a? No.");
-        assertThat(run(definition, Progress.start(definition), "-a", "+e").reason).isEqualTo("a? failed.");
+        assertThat(run(definition, Progress.start(definition), "!a", "+e").reason).isEqualTo("a? failed.");
         // A new answer after "Do again" selects different steps.
         progress = new Progress(definition, rows);
         progress.restart("a");
@@ -238,16 +238,18 @@ class ProgressTest {
     @Test
     void aHandledFailureIsARemark() {
         var definition = definition("a", "b after a:done,failed");
-        var progress = run(definition, Progress.start(definition), "-a", "+b");
+        var progress = run(definition, Progress.start(definition), "!a", "+b");
         assertThat(progress.end).isEqualTo(Status.DONE);
         assertThat(progress.reason).isEqualTo("a: failed.");
+        // A text of the engine, for example about the time limit, tells that the name of the failure is not the complete information.
+        assertThat(run(definition, Progress.start(definition), "-a", "+b").reason).isEqualTo("a: failed. bad");
         assertThat(progress.events.getLast().statusName()).isEqualTo("complete, with remarks");
         progress = run(definition, Progress.start(definition), "+a", "+b");
         assertThat(progress.reason).isNull();
         assertThat(progress.events.getLast().statusName()).isEqualTo("complete");
         // The names come from the definition. An old definition has no name for this end.
         var old = Definition.of(definition.json().toString().replace(",\"remarks\":\"complete, with remarks\"", "").replace("\"done\":\"a done\"", "\"failed\":\"Data with errors.\""));
-        progress = run(old, Progress.start(old), "-a", "+b");
+        progress = run(old, Progress.start(old), "!a", "+b");
         assertThat(progress.reason).isEqualTo("a: Data with errors.");
         assertThat(progress.events.getLast().statusName()).isEqualTo("complete");
         // A failure is not a remark, and its text stays.

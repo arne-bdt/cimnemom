@@ -721,15 +721,31 @@ class WorkflowTest extends WorkflowTestBase {
             assertStatus(run, "FAILED");
             assertThat(run.get("reason").asString()).isEqualTo(row.getLast());
         }
-        // A stop of the module for a short time is no failure.
-        var calls = new AtomicInteger();
-        MODULE.check = request -> calls.incrementAndGet() < 3 ? null : "200 {\"answer\":\"yes\"}";
+        // A stop of the module for a short time is no failure. The same applies to too many requests.
+        for (var reply : List.of("", "429 {\"detail\":\"Too many queries.\"}")) {
+            var calls = new AtomicInteger();
+            MODULE.check = request -> calls.incrementAndGet() < 5 ? reply.isEmpty() ? null : reply : "200 {\"answer\":\"yes\"}";
+            var run = end(start(name()).get("id").asString());
+            assertStatus(run, "DONE");
+            assertThat(run.has("reason")).isFalse();
+            assertThat(calls).hasValue(5);
+            assertThat(step(run, "check").get("attempt").asInt()).isEqualTo(1);
+            assertThat(step(run, "check").get("interruptions").asInt()).isZero();
+            assertThat(step(run, "check").get("statusName").asString()).isEqualTo("It is so");
+        }
+    }
+
+    /** The text tells a person what to do. It contains nothing of the module, thus each person can read it. */
+    // [utest->dsn~workflow-checks~1]
+    @Test
+    void aLargeAnswerFailsTheStep() throws Exception {
+        hours();
+        save(study(COPY, CHECK));
+        MODULE.check = request -> "200 {\"answer\":\"yes\",\"text\":\"" + "x".repeat(21_000) + "\"}";
         var run = end(start(name()).get("id").asString());
-        assertStatus(run, "DONE");
-        assertThat(run.has("reason")).isFalse();
-        assertThat(calls).hasValue(3);
-        assertThat(step(run, "check").get("attempt").asInt()).isEqualTo(1);
-        assertThat(step(run, "check").get("statusName").asString()).isEqualTo("It is so");
+        assertStatus(run, "FAILED");
+        assertThat(run.get("reason").asString()).isEqualTo("Check: The answer of the module test is too large. An administrator can increase the setting nmm.calculations.max-check-answer.");
+        assertThat(run.toString().length()).isLessThan(10_000);
     }
 
     /** The module gets an error of the store. This is no failure of the module or of the data. */

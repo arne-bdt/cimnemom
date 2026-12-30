@@ -173,7 +173,7 @@ curl "http://localhost:8080/runs/ID?after=0"
 
 With `after`, the answer waits until the history has an entry with a larger number, but not longer than the server permits. The default is 20 seconds. After you corrected the data, `POST /runs/ID/continue` starts the failed step again. The [interface](design/workflows.md#interface-for-workflows) lists all requests.
 
-If a run with the status `DONE` has the member `reason`, it has [remarks](design/workflows.md#success-with-remarks). For example, the data had errors, but the next steps operated. The member `skipped` of a step tells why the workflow did not need it. If a step [asks a question](design/workflows.md#checks-with-a-module), `statusName` is the title of the answer, and `result.answer` is its name for programs.
+If a run with the status `DONE` has the member `reason`, it has [remarks](design/workflows.md#success-with-remarks). For example, the data had errors, but the next steps operated. The member `skipped` of a step tells why the workflow did not need it. If a step [asks a question](design/workflows.md#checks-with-a-module), `statusName` is the title of the answer, and `result.answer` is its name for programs. A [program of your own](module-tutorial.md) can answer such a question. The size of its answer has a [limit](server-settings.md#calculations-in-the-nmm-service).
 
 A workflow can also ask your own program. The [tutorial](module-tutorial.md) makes such a module with one SPARQL query.
 

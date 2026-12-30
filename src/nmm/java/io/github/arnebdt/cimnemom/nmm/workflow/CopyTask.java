@@ -53,7 +53,7 @@ class CopyTask implements Task {
         var attempt = call.attempt();
         if (attempt.study() == null) {
             // A person started the workflow in its study. Thus the data is there.
-            return Report.done(null, null);
+            return Report.done(JsonMapper.shared().createObjectNode().put("text", "The study exists. Thus this step copied nothing."), null);
         }
         var values = values(attempt);
         if (!data.waitFor(call, attempt.source(), values.commit())) {

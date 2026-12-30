@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.study;
 
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
+import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.calculation.Calculations;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSets;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
@@ -35,9 +36,11 @@ public class Datasets {
     private final ValidationLog validations;
     private final ChangeSets sets;
     private final Calculations calculations;
+    private final Users users;
 
     Datasets(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, DatasetSources sources, OfficialDatasets official, ChangeSets sets,
-             Calculations calculations) {
+             Calculations calculations, Users users) {
+        this.users = users;
         this.calculations = calculations;
         this.official = official;
         this.sets = sets;
@@ -69,6 +72,7 @@ public class Datasets {
         StoreClient.name(headers, operation);
         store.send(HttpMethod.PUT, path(name), headers, new byte[0]).close();
         // An earlier dataset can have the same name. If its deletion was not complete, this completes it.
+        users.forgetApprovals(name);
         guard.accept(() -> {
             forget(name);
             sources.put(name, source == null ? name : source);
@@ -103,6 +107,7 @@ public class Datasets {
     public void delete(String name, HttpHeaders headers) {
         store.send(HttpMethod.DELETE, path(name), headers, null).close();
         calculations.forget(name);
+        users.forgetApprovals(name);
         forget(name);
     }
 

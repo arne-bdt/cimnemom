@@ -7,7 +7,7 @@
   "inputs": [{"name": "authority", "title": "Authority of the result", "type": "TEXT"}],
   "timeLimit": "PT3H",
   "steps": [
-    {"id": "copy", "title": "Copy the master data", "task": "service/COPY", "status": {"done": "Master data copied"}},
+    {"id": "copy", "title": "Copy the master data", "task": "service/COPY", "status": {"done": "The study has its data"}},
     {"id": "rules", "title": "Rules for the power flow", "task": "service/VALIDATE", "after": [{"step": "copy"}],
      "parameters": {"ruleSet": "profiles"}, "status": {"done": "Rules complete", "failed": "The data has errors"}},
     {"id": "powerflow", "title": "Power flow", "task": "powsybl/POWER_FLOW", "after": [{"step": "rules"}],

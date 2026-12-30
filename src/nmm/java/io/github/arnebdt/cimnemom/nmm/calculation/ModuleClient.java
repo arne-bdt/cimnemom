@@ -18,9 +18,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -56,9 +56,13 @@ public class ModuleClient {
     /**
      * The description of a parameter. The web interface makes a form from it.
      *
+     * @param advanced true if the usual user does not need it. A module does not need to tell this.
      * @param function the only function that uses the parameter, or null for all functions
      */
-    public record Parameter(String name, String title, String description, String group, String type, String initial, List<String> values, boolean advanced, Function function) {
+    public record Parameter(String name, String title, String description, String group, String type, String initial, List<String> values, Boolean advanced, Function function) {
+        public Parameter {
+            advanced = advanced != null && advanced;
+        }
     }
 
     /**
@@ -250,6 +254,8 @@ public class ModuleClient {
             /** The status is 500 or higher, or nobody can read the answer. */
             ERROR,
             TOO_LATE,
+            /** The answer is larger than the setting. */
+            TOO_LARGE,
             /** There is no connection, or it ended before the answer. */
             SILENCE
         }
@@ -261,6 +267,8 @@ public class ModuleClient {
 
     private final Map<String, URI> addresses;
     private final Duration statusTimeout;
+    private final Duration checkTimeout;
+    private final int maxCheckAnswer;
     /** A module that is very slow must not stop the page with the other modules. */
     private final RestClient quick;
     /** An answer about the status can wait for some seconds. */
@@ -271,10 +279,12 @@ public class ModuleClient {
     ModuleClient(NmmSettings settings, RestClient.Builder builder) {
         addresses = settings.modules();
         statusTimeout = settings.calculations().statusTimeout();
+        checkTimeout = settings.calculations().checkTimeout();
+        maxCheckAnswer = Math.toIntExact(settings.calculations().maxCheckAnswer().toBytes());
         var http = new ServiceClient(HttpClient.newBuilder().connectTimeout(settings.calculations().connectTimeout()).proxy(HttpClient.Builder.NO_PROXY));
         quick = client(builder, http, settings.calculations().startTimeout());
         patient = client(builder, http, settings.calculations().statusTimeout());
-        checker = client(builder, http, settings.calculations().checkTimeout());
+        checker = client(builder, http, checkTimeout);
     }
 
     private static RestClient client(RestClient.Builder builder, HttpClient http, Duration timeout) {
@@ -293,17 +303,19 @@ public class ModuleClient {
 
     Module describe(String name) {
         try {
-            var found = quick.get().uri(address(name, "/description")).retrieve().body(Description.class);
-            if (found == null) {
+            // The type of the content in the header is not important. A small module often does not send it.
+            var body = quick.get().uri(address(name, "/description")).retrieve().body(byte[].class);
+            if (body == null) {
                 throw new RestClientException("The description is empty.");
             }
+            var found = JsonMapper.shared().readValue(body, Description.class);
             var limits = found.limits() == null ? List.<Limit>of() : found.limits();
             limits.stream().filter(limit -> limit.setting().endsWith(".status-wait") && limit.value() >= statusTimeout.toSeconds()).forEach(limit ->
                     LOG.warn("The setting nmm.calculations.status-timeout must be longer than {} of the module {}. Otherwise its calculations can fail.", limit.setting(), name));
             return new Module(name, true, found.title(), found.version(), found.functions() == null ? List.of(Function.POWER_FLOW) : found.functions(), found.parameters(),
                     limits);
-        } catch (RestClientException e) {
-            LOG.warn("The module {} does not answer: {}", name, e.getMessage());
+        } catch (RestClientException | JacksonException e) {
+            LOG.warn("The module {} does not answer, or its description is not correct: {}", name, e.getMessage());
             return new Module(name, false, null, null, null, null, null);
         }
     }
@@ -328,8 +340,12 @@ public class ModuleClient {
 
     /** @param other the text for an answer without the member detail */
     private static String detail(RestClientResponseException error, String other) {
+        return detail(error.getResponseBodyAsByteArray(), other);
+    }
+
+    private static String detail(byte[] body, String other) {
         try {
-            return JsonMapper.shared().readTree(error.getResponseBodyAsByteArray()).path("detail").asString(other);
+            return JsonMapper.shared().readTree(body).path("detail").asString(other);
         } catch (JacksonException e) {
             return other;
         }
@@ -341,25 +357,41 @@ public class ModuleClient {
         var address = address(name, "/checks");
         // Bytes have a known length. A small server, for example that of Python, cannot read a body in parts.
         var body = JsonMapper.shared().writeValueAsBytes(request);
+        long start = System.nanoTime();
         try {
-            var answer = checker.post().uri(address).contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(Answer.class);
-            return answer != null && answer.answer() != null ? new Reply(Reply.Kind.ANSWER, 200, answer, null)
-                    : new Reply(Reply.Kind.ERROR, 200, null, "The module " + name + " sent a reply without the member answer.");
-        } catch (RestClientResponseException e) {
-            boolean isRejected = e.getStatusCode().is4xxClientError();
-            return new Reply(isRejected ? Reply.Kind.REJECTED : Reply.Kind.ERROR, e.getStatusCode().value(), null,
-                    detail(e, "The module " + name + " answered with the status " + e.getStatusCode().value() + "."));
+            return checker.post().uri(address).contentType(MediaType.APPLICATION_JSON).body(body).exchange((question, response) -> {
+                // Without a limit, one module with an error can fill the memory and the database.
+                var content = response.getBody().readNBytes(maxCheckAnswer + 1);
+                return content.length > maxCheckAnswer ? Reply.without(Reply.Kind.TOO_LARGE) : reply(name, response.getStatusCode(), content);
+            });
         } catch (RestClientException e) {
             LOG.warn("The module {} gave no answer: {}", name, e.getMessage());
-            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-                if (cause instanceof HttpTimeoutException && !(cause instanceof HttpConnectTimeoutException)) {
-                    return Reply.without(Reply.Kind.TOO_LATE);
-                }
-                if (cause instanceof HttpMessageConversionException) {
-                    return new Reply(Reply.Kind.ERROR, 200, null, "The module " + name + " sent a reply that is not correct.");
-                }
+            return Reply.without(System.nanoTime() - start >= checkTimeout.toNanos() || hasTimeout(e) ? Reply.Kind.TOO_LATE : Reply.Kind.SILENCE);
+        }
+    }
+
+    /** If the time ends while the client reads the content, the error is only "closed". Thus this alone is not sufficient. */
+    private static boolean hasTimeout(Throwable error) {
+        for (var cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof HttpTimeoutException && !(cause instanceof HttpConnectTimeoutException)) {
+                return true;
             }
-            return Reply.without(Reply.Kind.SILENCE);
+        }
+        return false;
+    }
+
+    /** The header Content-Type is not important, because a check has only one format. */
+    private static Reply reply(String name, HttpStatusCode status, byte[] content) {
+        if (!status.is2xxSuccessful()) {
+            return new Reply(status.is4xxClientError() ? Reply.Kind.REJECTED : Reply.Kind.ERROR, status.value(), null,
+                    detail(content, "The module " + name + " answered with the status " + status.value() + "."));
+        }
+        try {
+            var answer = JsonMapper.shared().readValue(content, Answer.class);
+            return answer != null && answer.answer() != null ? new Reply(Reply.Kind.ANSWER, status.value(), answer, null)
+                    : new Reply(Reply.Kind.ERROR, status.value(), null, "The module " + name + " sent a reply without the member answer.");
+        } catch (JacksonException e) {
+            return new Reply(Reply.Kind.ERROR, status.value(), null, "The module " + name + " sent a reply that is not correct. It must be a JSON object with the member answer.");
         }
     }
 

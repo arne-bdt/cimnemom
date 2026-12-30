@@ -231,7 +231,9 @@ describe('the steps of a run', () => {
   })
   it('can start again only after the end, and never the copy', () => {
     const [ended, open] = [{ status: 'DONE', started: 'x' }, { status: 'RUNNING', started: 'x' }]
-    expect([workflows.mayRepeat(ended, step('a', 'DONE')), workflows.mayRepeat(open, step('a', 'DONE')), workflows.mayRepeat(ended, step('a', 'FAILED')), workflows.mayRepeat(ended, { ...step('a', 'DONE'), task: 'service/COPY' })]).toEqual([true, false, false, false])
+    expect([workflows.mayRepeat(ended, step('a', 'DONE')), workflows.mayRepeat(open, step('a', 'DONE')), workflows.mayRepeat(ended, step('a', 'SKIPPED')), workflows.mayRepeat(ended, { ...step('a', 'DONE'), task: 'service/COPY' })]).toEqual([true, false, false, false])
+    // After a success, "Continue" is not possible. After a failure, it starts the failed step.
+    expect([ended, { status: 'FAILED', started: 'x' }].map((run) => workflows.mayRepeat(run, step('a', 'FAILED')))).toEqual([true, false])
     expect([workflows.mayContinue({ status: 'FAILED', started: 'x' }), workflows.mayContinue({ status: 'STOPPED' }), workflows.mayContinue(ended)]).toEqual([true, false, false])
   })
   it('keep the page asking while the server closes an old attempt', () => {

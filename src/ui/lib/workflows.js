@@ -250,8 +250,8 @@ export function stepsAgain({ steps }, from = '') {
 }
 /** A run that never got its branch has no steps to continue. */
 export const mayContinue = (run) => ['FAILED', 'STOPPED'].includes(run.status) && Boolean(run.started)
-/** The copy cannot start again, because its dataset exists. */
-export const mayRepeat = (run, step) => !isOpen(run) && Boolean(run.started) && step.status === 'DONE' && step.task !== 'service/COPY'
+/** The copy cannot start again, because its dataset exists. "Continue" starts a step that failed, but a successful run has no such button. */
+export const mayRepeat = (run, step) => !isOpen(run) && Boolean(run.started) && (step.status === 'DONE' || run.status === 'DONE' && step.status === 'FAILED') && step.task !== 'service/COPY'
 
 const ENTRIES = { RUN_CREATED: 'Start requested', RUN_STARTED: 'The run started', RUN_CONTINUED: 'Continued', RUN_DONE: 'The run was successful', RUN_FAILED: 'The run failed', RUN_STOPPED: 'The run was stopped', STEP_STARTED: 'started', STEP_DONE: 'successful', STEP_FAILED: 'failed',
   ATTEMPT_FAILED: 'attempt not successful', STEP_CLOSED: 'old attempt closed', STEP_NOT_COMPLETE: 'some actions after the commit are missing' }

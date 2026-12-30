@@ -58,7 +58,7 @@ class RandomStopsTest extends EngineTestBase {
             var row = rows.stream().filter(item -> item.status == Status.READY).findFirst().orElseThrow();
             var step = definition.steps().get(row.position);
             if (isFailure(step.id()) || interrupted.contains(step.id())) {
-                progress.failed(row, null, "bad", true);
+                progress.failed(row, null, "bad", false);
             } else if (step.isCheck()) {
                 progress.done(row, answer(step).result(), null);
             } else {

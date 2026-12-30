@@ -30,7 +30,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     private static final ResultModule POWER_FLOW = new ResultModule();
     private static final CheckModule CGMES = new CheckModule("cgmes.py", "python3", "python");
     private static final CheckModule SOLUTION = new CheckModule("solution.mjs", "node");
-    private static final String RULES_REMARK = "Rules of the profiles: The data has errors, or no rules were applicable.";
+    private static final String RULES_REMARK = "Rules of the profiles: The data has errors, or the validation is not complete.";
     private static final String OTHER_REMARK = "Version of CGMES: Something else. The workflow calculates no power flow.";
 
     /** One file of the folder src/checks in a process of its own. */
@@ -90,6 +90,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
         set("nmm.database.user", POSTGRES::getUsername);
         set("nmm.database.password", POSTGRES::getPassword);
         set("nmm.modules.powsybl", POWER_FLOW::address);
+        set("nmm.modules.other", POWER_FLOW::address);
         set("nmm.modules.cgmes", CGMES::address);
         set("nmm.modules.solution", SOLUTION::address);
     }
@@ -99,6 +100,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
         POWER_FLOW.reset();
         POWER_FLOW.service = "http://localhost:" + port;
         POWER_FLOW.uses = request -> new String[]{request.get("scenarioTime").asString().equals(T1) ? SSH1 : SSH2};
+        POWER_FLOW.edit = SuppliedWorkflowTest::solved;
         CGMES.start(port);
         SOLUTION.start(port);
         for (int i = 0; !json(send("GET", "/modules", null)).valueStream().allMatch(module -> module.get("available").asBoolean()); i++) {
@@ -111,6 +113,11 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     static void stop() {
         CGMES.stop();
         SOLUTION.stop();
+    }
+
+    /** A result of a power flow has voltages. */
+    private static String solved(String model) {
+        return model.replace("</rdf:RDF>", "<cim:SvVoltage rdf:ID=\"_dddddddd-dddd-4ddd-8ddd-dddddddddddd\"><cim:SvVoltage.v>400</cim:SvVoltage.v></cim:SvVoltage></rdf:RDF>");
     }
 
     private void shapes() throws Exception {
@@ -155,6 +162,8 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
         var name = name();
         var run = newStudy(name);
         assertEnd(run, "DONE DONE cgmes-3.0 missing DONE", "DONE", null);
+        assertThat(step(run, "copy").get("statusName").asString()).isEqualTo("The study has its data");
+        assertThat(step(run, "copy").has("result")).isFalse();
         assertThat(step(run, "cgmes").get("statusName").asString()).isEqualTo("CGMES 3.0");
         assertThat(step(run, "solution").get("statusName").asString()).isEqualTo("Results are missing or old");
         assertThat(text(run, "solution")).isEqualTo("0 of 2 scenario times have a result that agrees with the present data.");
@@ -164,6 +173,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
         // All times have a result now. Thus the second run calculates nothing.
         run = again(name);
         assertEnd(run, "DONE DONE cgmes-3.0 complete SKIPPED", "DONE", null);
+        assertThat(text(run, "copy")).isEqualTo("The study exists. Thus this step copied nothing.");
         assertThat(text(run, "solution")).isEqualTo("2 of 2 scenario times have a result that agrees with the present data.");
         assertThat(step(run, "powerflow").get("skipped").asString()).isEqualTo("Is there a power flow result? Each scenario time has a result.");
         assertThat(step(run, "cgmes").has("commit")).isFalse();
@@ -185,13 +195,90 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     @Test
     void oneOfTwoTimesHasAResult() throws Exception {
         hours();
-        load(model(SV, "StateVariables", NORTH, T1, 1, "good", SSH1));
+        load(solved(model(SV, "StateVariables", NORTH, T1, 1, "good", SSH1)));
         var run = newStudy(name());
         assertEnd(run, "DONE FAILED cgmes-3.0 missing DONE", "DONE", RULES_REMARK);
         assertThat(text(run, "solution")).startsWith("1 of 2 ");
         assertThat(run.get("history").valueStream().toList().getLast().get("statusName").asString()).isEqualTo("Study complete, with remarks");
         assertThat(POWER_FLOW.started).hasSize(2);
         assertThat(json(send("GET", "/runs?dataset=" + run.get("dataset").asString(), null)).get(0).get("reason").asString()).isEqualTo(RULES_REMARK);
+    }
+
+    /** Other data than the load can have a scenario time. The first version of the query found no SSH there, and thus no problem. */
+    @Test
+    void aTimeWithoutLoadDataHasNoResult() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ), solved(model(SV, "StateVariables", NORTH, T1, 1, "good", SSH1)),
+                model(id('5'), "Operation", NORTH, T2, 1, "good", EQ));
+        POWER_FLOW.behavior = request -> request.get("scenarioTime").asString().equals(T2) ? Behavior.FAILED : Behavior.DONE;
+        var run = newStudy(name());
+        assertEnd(run, "DONE FAILED cgmes-3.0 missing FAILED", "FAILED", "Power flow: 1 of 2 scenario times have no result. The first reason: The power flow has no solution.");
+        assertThat(text(run, "solution")).startsWith("1 of 2 ");
+        // This is also true if there is an SV.
+        load(solved(model(id('6'), "StateVariables", NORTH, T2, 1, "good", EQ)));
+        assertThat(text(newStudy(name()), "solution")).startsWith("1 of 2 ").doesNotContain("SSH");
+    }
+
+    /** The limit of the time is short in this test. The step must not fail with a text about programs that stopped. */
+    // [utest->dsn~workflow-checks~1]
+    @Test
+    void tooManyRequestsHaveAClearText() throws Exception {
+        hours();
+        var definition = "{\"format\":1,\"name\":\"basic-study\",\"title\":\"T\",\"appliesTo\":\"STUDY\",\"triggers\":[{\"type\":\"NEW_STUDY\"}],\"inputs\":[{\"name\":\"authority\",\"title\":\"A\",\"type\":\"TEXT\"}],"
+                + "\"steps\":[{\"id\":\"copy\",\"title\":\"Copy\",\"task\":\"service/COPY\"},{\"id\":\"check\",\"title\":\"Check\",\"task\":\"other/CHECK\",\"after\":[{\"step\":\"copy\"}],\"answers\":[{\"name\":\"yes\",\"title\":\"Yes\"}]}]}";
+        json(send("PUT", "/" + dataset + "/workflows/basic-study", definition, "Content-Type", JSON));
+        POWER_FLOW.check = request -> "429 {\"detail\":\"Too many queries.\"}";
+        var run = newStudy(name());
+        assertStatus(run, "FAILED");
+        assertThat(run.get("reason").asString()).isEqualTo("Check: The module other cannot answer, because there are too many requests.");
+        assertThat(step(run, "check").get("failures").asInt()).isEqualTo(1);
+        assertThat(POWER_FLOW.checked).hasSizeGreaterThan(1);
+    }
+
+    /** Some programs do not write the SSH into the header of the SV. The workflow keeps such a result, and it tells this. */
+    @Test
+    void aResultWithoutTheNameOfItsLoadDataStays() throws Exception {
+        for (var needs : List.of(new String[] {EQ}, new String[0])) {
+            dataset = "d-" + UUID.randomUUID();
+            json(send("PUT", "/datasets/" + dataset, null));
+            load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ),
+                    solved(model(SV, "StateVariables", NORTH, T1, 1, "delivered", needs)));
+            var name = name();
+            var run = newStudy(name);
+            assertEnd(run, "DONE FAILED cgmes-3.0 unknown SKIPPED", "DONE", RULES_REMARK
+                    + " Is there a power flow result? A result does not name its SSH, thus nobody can tell if it agrees. The workflow keeps it.");
+            assertThat(text(run, "solution")).startsWith("0 of 1 scenario times have a result that agrees with the present data. Scenario times with a result that does not name its SSH: 1.");
+            assertThat(POWER_FLOW.started).isEmpty();
+        }
+    }
+
+    /** The SV of the south says nothing about the north. */
+    @Test
+    void aResultOfADifferentGridIsNoResult() throws Exception {
+        var south = id('5');
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ), model(south, "CoreEquipment", SOUTH, T1, 1, "good"),
+                model(id('6'), "SteadyStateHypothesis", SOUTH, T1, 1, "good", south), solved(model(SV, "StateVariables", SOUTH, T1, 1, "good", south)));
+        assertThat(text(newStudy(name()), "solution")).isEqualTo("0 of 1 scenario times have a result that agrees with the present data.");
+    }
+
+    @Test
+    void aResultWithoutVoltagesIsNoResult() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ), model(SV, "StateVariables", NORTH, T1, 1, "empty", SSH1));
+        var name = name();
+        assertEnd(newStudy(name), "DONE FAILED cgmes-3.0 missing DONE", "DONE", RULES_REMARK);
+        assertEnd(again(name), "DONE FAILED cgmes-3.0 complete SKIPPED", "DONE", RULES_REMARK);
+    }
+
+    /** A query about one scenario time gives no exchanged header for changed data. */
+    @Test
+    void changedDataKeepsItsVersion() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ));
+        var name = name();
+        assertThat(steps(newStudy(name))).isEqualTo("DONE FAILED cgmes-3.0 missing DONE");
+        for (var profile : List.of("EQ", "SSH")) {
+            json(send("POST", "/" + name + "/update", "INSERT DATA { GRAPH <cgmes:model:" + profile + "> { <urn:uuid:" + SV + "> <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'good' } }",
+                    "Content-Type", "application/sparql-update"));
+        }
+        assertThat(steps(again(name))).startsWith("DONE FAILED cgmes-3.0 missing ");
     }
 
     @Test
@@ -220,7 +307,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     void theOlderVersionGetsAPowerFlow() throws Exception {
         oldSchemas("Equipment", "SteadyStateHypothesis", "StateVariables");
         load(old(model(EQ, "CoreEquipment", NORTH, T1, 1, "good")), old(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ)));
-        POWER_FLOW.edit = SuppliedWorkflowTest::old;
+        POWER_FLOW.edit = model -> old(solved(model));
         var name = name();
         assertEnd(newStudy(name), "DONE FAILED cgmes-2.4.15 missing DONE", "DONE", RULES_REMARK);
         assertEnd(again(name), "DONE FAILED cgmes-2.4.15 complete SKIPPED", "DONE", RULES_REMARK);
@@ -239,12 +326,41 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
         assertThat(POWER_FLOW.started).isEmpty();
     }
 
+    /** The common data and the boundaries of CGMES can be a part of each study. They are no grid. */
+    @Test
+    void theBoundariesDoNotDecideTheVersion() throws Exception {
+        json(send("POST", "/" + dataset + "/schemas", Files.readString(Path.of("tests/nmm/resources/schemas/small/test-equipment.rdf")), "Content-Type", "application/rdf+xml"));
+        var grid = CimXmlTest.full(EQ, "x", false).replace("</md:FullModel>", "<md:Model.scenarioTime>" + T1 + "</md:Model.scenarioTime></md:FullModel>");
+        load(grid, model(id('b'), "EquipmentBoundary", "http://example.org/border", T1, 1, "border"));
+        var run = newStudy(name());
+        assertThat(steps(run)).isEqualTo("DONE FAILED other SKIPPED SKIPPED");
+        assertThat(text(run, "cgmes")).isEqualTo("The study contains no model of CGMES 3.0 or 2.4.15.");
+    }
+
+    /** The tutorial shows these two changes. Nobody writes a program for them. */
+    // [utest->dsn~basic-study~1]
+    @Test
+    void aPersonChangesTheSteps() throws Exception {
+        hours();
+        var definition = (tools.jackson.databind.node.ObjectNode) workflows(dataset).get(0).get("definition");
+        var steps = (tools.jackson.databind.node.ArrayNode) definition.get("steps");
+        steps.remove(1);
+        ((tools.jackson.databind.node.ObjectNode) steps.get(1)).set("after", tools.jackson.databind.json.JsonMapper.shared().readTree("[{\"step\":\"copy\"}]"));
+        ((tools.jackson.databind.node.ObjectNode) steps.get(3)).put("task", "other/POWER_FLOW");
+        var place = "/" + dataset + "/workflows/basic-study";
+        json(send("PUT", place, definition.toString(), "Content-Type", JSON));
+        assertThat(workflows(dataset).get(0).has("problems")).isFalse();
+        assertEnd(newStudy(name()), "DONE cgmes-3.0 missing DONE", "DONE", null);
+        assertThat(POWER_FLOW.started).hasSize(2);
+        json(send("DELETE", place, null));
+    }
+
     /** A dataset has only one schema for each profile. Thus the two versions are possible only in different profiles. */
     @Test
     void twoVersionsGetNoPowerFlow() throws Exception {
         hours();
         oldSchemas("StateVariables");
-        load(old(model(SV, "StateVariables", NORTH, T1, 1, "old", SSH1)));
+        load(solved(old(model(SV, "StateVariables", NORTH, T1, 1, "old", SSH1))));
         var run = newStudy(name());
         assertEnd(run, "DONE FAILED other SKIPPED SKIPPED", "DONE", RULES_REMARK + " " + OTHER_REMARK);
         assertThat(text(run, "cgmes")).isEqualTo("The study contains models of CGMES 3.0 and of CGMES 2.4.15.");

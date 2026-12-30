@@ -226,7 +226,7 @@ Needs: dsn
 
 Status: approved
 
-The server must record each change of the status of a run and of its steps, with its time. This must include failed attempts, and the person who started, canceled or continued the run. A definition must be able to give a name to the success and to the failure of a step, for example "Master data copied".
+The server must record each change of the status of a run and of its steps, with its time. This must include failed attempts, and the person who started, canceled or continued the run. A definition must be able to give a name to the success and to the failure of a step. An example is "The study has its data".
 
 A client must be able to read the entries after an entry that it knows, and must not miss one.
 

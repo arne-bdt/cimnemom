@@ -31,6 +31,8 @@ One supplied workflow must do these steps in a study:
 4. For CGMES, find if each scenario time has a result of a power flow that agrees with the present data.
 5. If not, calculate the power flow for all scenario times with PowSyBl.
 
+A result agrees only if it uses the present data of its time and contains voltages. If a result does not tell which data it used, the workflow must keep it and tell this with a remark.
+
 Errors of the validation must not stop the next steps. The run must then end with a remark.
 
 Rationale: The project owner asked for a workflow that shows the basic functions and how easy it is to exchange a step.

@@ -185,8 +185,8 @@ final class Progress {
     }
 
     /**
-     * What the user must read after a success: each failure that a different step handled, and each answer with this mark. The texts come only
-     * from the definition, thus all users of the run can read them. Without a remark, this is null.
+     * What the user must read after a success: each failure that a different step handled, and each answer with this mark. The texts come from
+     * the definition and from the engine, thus all users of the run can read them. Without a remark, this is null.
      */
     // [impl->dsn~workflow-remarks~1]
     private String remarks() {
@@ -197,6 +197,10 @@ final class Progress {
             if (row.status == Status.FAILED || answer != null && answer.isRemark()) {
                 var name = answer == null ? step.nameOf(Outcome.FAILED, null) : answer.title();
                 texts.add(Definition.sentence(step.title(), name == null ? "failed" : name));
+                // For example, the time limit ended. Then the name of the failure alone can give a wrong idea.
+                if (row.status == Status.FAILED && row.isOpen && row.error != null) {
+                    texts.add(row.error);
+                }
             }
         }
         return texts.isEmpty() ? null : String.join(" ", texts);

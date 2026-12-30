@@ -140,6 +140,12 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
         return new Grants(grants, rulesRoles, present.approvals.stream().filter(approval -> names(approval.workflow())).toList());
     }
 
+    /** The same permissions without the approvals for this dataset. */
+    // [impl->dsn~workflow-approval~2]
+    Grants withoutApprovals(String dataset) {
+        return new Grants(grants, rulesRoles, approvals.stream().filter(approval -> !approval.dataset().equalsIgnoreCase(dataset)).toList());
+    }
+
     /** Only one definition of a workflow in a dataset has an approval. */
     // [impl->dsn~workflow-approval~2]
     public Grants approve(Approval approval) {
