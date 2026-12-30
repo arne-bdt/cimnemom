@@ -203,6 +203,14 @@ public class Users {
         return user.isLocal() || user.has(Right.CONFIGURE) || !grants.newest().grants().of(user, () -> ARCHIVE + archive).grants().isEmpty();
     }
 
+    /** Test if the user can send some data to a delivery archive. */
+    // [impl->dsn~archive-permissions~1]
+    public boolean canSendTo(String archive) {
+        var user = current();
+        return user.isLocal() || user.has(Right.EDIT) && grants.newest().grants().of(user, () -> ARCHIVE + archive).grants().stream()
+                .anyMatch(grant -> grant.operations().contains(Operation.CREATE));
+    }
+
     /** A module never gets internal data, also if its user can read it. */
     // [impl->dsn~calculation-keys~4]
     private Access limited(User user, Access access) {

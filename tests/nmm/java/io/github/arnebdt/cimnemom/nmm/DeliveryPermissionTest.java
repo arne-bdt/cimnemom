@@ -89,6 +89,7 @@ class DeliveryPermissionTest extends PermissionTestBase {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
         var run = json(response);
         assertThat(response.headers().firstValue("Location")).contains(path + "/runs/" + run.get("id").asString());
+        assertThat(run.get("otherTimes")).isEmpty();
         assertThat(run.get("files").valueStream().map(file -> file.get("file").asString() + " " + file.get("result").asString()))
                 .containsExactly("folder/eq.xml NEW", "ssh.xml NEW", "tp.xml NEW", "read me.txt IGNORED");
         var details = get(UPLOADER, path + "/runs/" + run.get("id").asString());
@@ -180,6 +181,41 @@ class DeliveryPermissionTest extends PermissionTestBase {
         assertThat(get(ADMIN, path + "/sets" + PERIOD)).isEmpty();
         assertThat(get(ADMIN, path + "/overview" + PERIOD).get("authorities")).isEmpty();
         assertProblem(as(ADMIN, "GET", path + "/runs/" + run.get("id").asString(), null), 404, "not_found");
+    }
+
+    // [utest->dsn~archive-permissions~1]
+    @Test
+    void onlyTheAuthorChangesAnImport() throws Exception {
+        grant(entries(entry("user:boss", "archive:" + name, "*", ALL, true), entry("user:uploader", "archive:" + name, "*", "[\"CREATE\",\"READ\"]", false),
+                entry("user:max", "archive:" + name, "EQ", ALL, false), entry("user:anna", "archive:" + name, "EQ", "[\"READ\"]", false)));
+        // This user has the right to edit, but no permission to create something in this archive.
+        assertDenied(as(ANNA, "POST", path + "/runs", null));
+        assertDenied(post(ANNA, path + "/runs", EQ_FILE.getBytes(StandardCharsets.UTF_8), XML));
+        var hidden = path + "/runs/" + json(as(UPLOADER, "POST", path + "/runs", null)).get("id").asString();
+        json(post(UPLOADER, hidden + "/files", SSH_FILE.getBytes(StandardCharsets.UTF_8), XML));
+        assertProblem(as(MANAGER, "POST", hidden + "/end?files=99", null), 404, "not_found");
+        assertProblem(post(MANAGER, hidden + "/files", EQ_FILE.getBytes(StandardCharsets.UTF_8), XML), 404, "not_found");
+        json(post(UPLOADER, hidden + "/files", EQ_FILE.getBytes(StandardCharsets.UTF_8), XML));
+        var denied = as(MANAGER, "POST", hidden + "/end?files=99", null);
+        assertDenied(denied);
+        assertThat(denied.body()).doesNotContain("2 files");
+        assertDenied(as(ANNA, "POST", hidden + "/end", null));
+        assertDenied(post(MANAGER, hidden + "/files", EQ_FILE.getBytes(StandardCharsets.UTF_8), XML));
+        assertThat(get(UPLOADER, hidden).get("run").get("status").asString()).isEqualTo("OPEN");
+        // This user can write all data.
+        assertThat(json(as(BOSS, "POST", hidden + "/end?files=2", null)).get("run").get("status").asString()).isEqualTo("COMPLETE");
+    }
+
+    // [utest->dsn~archive-permissions~1]
+    @Test
+    void aFileWithSeveralProfilesNeedsAllPermissions() throws Exception {
+        var profile = "<md:Model.profile>http://entsoe.eu/CIM/EquipmentCore/3/1</md:Model.profile>";
+        var both = EQ_FILE.replace(profile, profile + profile.replace("EquipmentCore/3/1", "SteadyStateHypothesis/1/1")).getBytes(StandardCharsets.UTF_8);
+        assertDenied(post(MANAGER, path + "/runs", both, XML));
+        var run = json(post(UPLOADER, path + "/runs", both, XML));
+        assertProblem(as(READER, "GET", path + "/models/" + run.get("files").get(0).get("model").asLong() + "/file", null), 404, "not_found");
+        assertThat(get(READER, path + "/runs").toString()).doesNotContain(run.get("id").asString());
+        assertThat(get(UPLOADER, path + "/runs/" + run.get("id").asString()).get("files").get(0).get("message").asString()).contains("structural and other profiles");
     }
 
     // [utest->dsn~archive-permissions~1]

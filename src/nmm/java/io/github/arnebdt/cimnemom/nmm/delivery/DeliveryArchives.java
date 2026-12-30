@@ -27,7 +27,6 @@ public final class DeliveryArchives implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(DeliveryArchives.class);
     private static final Pattern PROFILE = Pattern.compile("[A-Za-z0-9._-]{1,50}");
-    private static final Duration LONGEST = Duration.ofDays(366);
 
     private final ArchiveLimits limits;
     private final MeterRegistry meters;
@@ -38,6 +37,7 @@ public final class DeliveryArchives implements AutoCloseable {
     private final DeliveryQueries queries;
     private final Upload.Shared shared;
     private final Slots uploads;
+    private final Slots uploadsOfUser;
     private final Slots downloads;
 
     /** @param database null if the service has no database. Then there are no archives. */
@@ -47,11 +47,12 @@ public final class DeliveryArchives implements AutoCloseable {
         this.meters = meters;
         this.work = new Work(limits);
         this.contents = new Contents(database);
-        this.log = new DeliveryLog(database, new SetBuilder(limits.structuralProfiles()));
+        this.log = new DeliveryLog(database, new SetBuilder(limits.structuralProfiles(), limits.maxChain()));
         this.queries = new DeliveryQueries(database);
         this.shared = new Upload.Shared(contents, log, work, limits);
-        this.uploads = new Slots(limits.parallelUploads(), limits.uploadWait());
-        this.downloads = new Slots(limits.maxDownloads(), limits.uploadWait());
+        this.uploads = new Slots(limits.parallelUploads(), limits.uploadWait(), "uploads");
+        this.uploadsOfUser = new Slots(limits.maxUploads(), limits.uploadWait(), "uploads of this user");
+        this.downloads = new Slots(limits.maxDownloads(), limits.uploadWait(), "downloads of this user");
     }
 
     private void requireDatabase() {
@@ -81,11 +82,12 @@ public final class DeliveryArchives implements AutoCloseable {
         if (!Selector.isName(name)) {
             throw new VersionException(Code.INVALID, "This name is not permitted for a delivery archive: " + name);
         }
-        if (profiles == null || profiles.isEmpty() || profiles.size() > 50 || !profiles.stream().allMatch(profile -> profile != null && PROFILE.matcher(profile).matches())) {
-            throw new VersionException(Code.INVALID, "The archive needs the short names of the profiles of a complete set, for example EQ, SSH and TP.");
+        if (profiles == null || profiles.isEmpty() || profiles.size() > limits.maxProfiles() || !profiles.stream().allMatch(profile -> profile != null && PROFILE.matcher(profile).matches())) {
+            throw new VersionException(Code.INVALID, "The archive needs the short names of the profiles of a complete set, for example EQ, SSH and TP. The limit is "
+                    + limits.maxProfiles() + " (setting nmm.archive.max-profiles).");
         }
-        if (longest == null || longest.toSeconds() < 1 || longest.compareTo(LONGEST) > 0) {
-            throw new VersionException(Code.INVALID, "The longest period of a set must be from PT1S to P366D, for example PT1H.");
+        if (longest == null || longest.toSeconds() < 1 || longest.compareTo(limits.longestSet()) > 0) {
+            throw new VersionException(Code.INVALID, "The longest period of a set must be from PT1S to " + limits.longestSet() + ", for example PT1H.");
         }
         log.put(name, profiles.stream().distinct().sorted().toList(), longest);
         return archive(name);
@@ -108,21 +110,36 @@ public final class DeliveryArchives implements AutoCloseable {
         return log.run(archive.id(), id).orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no import " + id + " in the delivery archive " + archive.name() + "."));
     }
 
+    /** Only the author can change an import, or a user who can write all data of the archive. For all others without a permission, it does not exist. */
+    // [impl->dsn~archive-permissions~1]
+    private DeliveryLog.OpenRun runToChange(DeliveryArchive archive, UUID id, Reading reading, Writing permission) {
+        var author = details(archive, id, reading).run().author();
+        if (!author.equals(reading.user())) {
+            permission.require(null, List.of());
+        }
+        return run(archive, id);
+    }
+
     /**
      * Receive files. After an error, the files that are complete stay in the run, and the client can send them again.
      *
      * @param authority the authority of the files whose headers contain none, or null
      */
-    public List<FileResult> upload(DeliveryArchive archive, UUID id, String authority, Writing permission, DeliveredFiles.Source source) throws IOException {
-        var run = run(archive, id);
+    public List<FileResult> upload(DeliveryArchive archive, UUID id, String authority, Reading reading, Writing permission, DeliveredFiles.Source source) throws IOException {
+        var run = runToChange(archive, id, reading, permission);
         if (run.status() != Runs.Status.OPEN) {
             throw new VersionException(Code.EXISTS, "This import has an end. Start a new one for more files.");
         }
         var result = new Object() {
             private List<FileResult> files;
         };
-        uploads.run("uploads", () -> result.files = new Upload(shared, archive.id(), run.id(), authority, permission, this::count).receive(source));
+        // A slow client must not use the places of other users.
+        uploadsOfUser.run(owner(reading), () -> uploads.run("all", () -> result.files = new Upload(shared, archive.id(), run.id(), authority, permission, this::count).receive(source)));
         return result.files;
+    }
+
+    private static String owner(Reading reading) {
+        return reading.user() == null ? "" : reading.user();
     }
 
     /** @param stored the number of the compressed bytes. It is zero for a file that the archive had before. */
@@ -139,8 +156,11 @@ public final class DeliveryArchives implements AutoCloseable {
      *
      * @param files the number of files that the client sent, or null. If the archive has a different number, the import stays open.
      */
-    public void end(DeliveryArchive archive, UUID id, Integer files) {
-        log.end(archive, run(archive, id).id(), null, files);
+    public Runs.Details end(DeliveryArchive archive, UUID id, Integer files, Reading reading, Writing permission) {
+        var run = runToChange(archive, id, reading, permission);
+        // The author sent all files, or another user with a permission for all of them.
+        log.end(archive, run.id(), null, files);
+        return details(archive, id, reading);
     }
 
     /** Close an import without sets. */
@@ -235,8 +255,8 @@ public final class DeliveryArchives implements AutoCloseable {
 
     /** Write the original bytes. Only one block is in the memory. */
     // [impl->dsn~archive-download~1]
-    public void write(String user, Original file, Answer answer) throws IOException {
-        downloads.run(user == null ? "" : user, () -> {
+    public void write(Reading reading, Original file, Answer answer) throws IOException {
+        downloads.run(owner(reading), () -> {
             OutputStream out = null;
             for (int i = 0; i < file.content.blocks(); i++) {
                 int number = i;

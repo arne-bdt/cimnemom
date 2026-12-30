@@ -12,6 +12,15 @@ public final class Sets {
     }
 
     /**
+     * The set uses a model of a different time, and no header tells that the model applies at this time.
+     *
+     * @param start the start of this model, or null if its header contains no time
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record OtherTime(String profile, Instant start) {
+    }
+
+    /**
      * The models of one import for one authority and one time.
      *
      * @param created         the newest creation time of the models. The set with the newest one applies.
@@ -21,12 +30,14 @@ public final class Sets {
      * @param missingModels   the identifiers that the archive does not have
      * @param isLimited       true if the user cannot read all models. Then the reason and the missing identifiers are not in the answer.
      * @param chosen          the numbers of the models of the import that apply at this time. All others come from the dependencies.
+     * @param otherTimes      the profiles whose model starts at a different time, without a header that tells that it applies at this time. Nobody knows if
+     *                        such a file is missing in the import.
      * @param runs            the imports that contain exactly these models
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Set(long id, String authority, Instant start, Instant end, String status, String reason, Instant created, Instant completed, boolean isApplied, boolean isOlder,
                       List<String> missingModels, List<String> missingProfiles, boolean isLimited, List<UUID> runs, List<Long> chosen,
-                      List<Runs.Model> models) {
+                      List<OtherTime> otherTimes, List<Runs.Model> models) {
     }
 
     /**
@@ -42,9 +53,10 @@ public final class Sets {
      * One authority.
      *
      * @param states   one character for each time. See {@link Overviews}.
-     * @param sets     the number of the set that applies at each time, or null
+     * @param marks    one character for each time: "T" if a set that applies uses a model of a different time, or "."
+     * @param sets     the number of the set that applies at the first time of each step that has a set, or null
      * @param versions the number of different sets for each time
      */
-    public record Row(String authority, String states, List<Long> sets, List<Integer> versions) {
+    public record Row(String authority, String states, String marks, List<Long> sets, List<Integer> versions) {
     }
 }

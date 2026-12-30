@@ -27,8 +27,6 @@ final class Contents {
     static final int PARTS = 3;
     /** A smaller level does not find the equal parts in a dictionary of this size. */
     private static final int LEVEL = 9;
-    /** If a difference has more than this part of the size of a complete file, the base is not useful any more. */
-    private static final double USEFUL = 0.5;
 
     /**
      * A complete file.
@@ -76,13 +74,17 @@ final class Contents {
                 + "AND c.block_size = ? ORDER BY m.id LIMIT 1", READER, archive, identifier, BLOCK)).stream().findFirst();
     }
 
-    /** The newest base for a file of this series, if it is still useful. */
-    Optional<Content> base(long archive, String series, Duration age) {
+    /**
+     * The newest base for a file of this series, if it is still useful.
+     *
+     * @param largest the size of a difference in percent of a complete file. After a larger one, the base is not useful any more.
+     */
+    Optional<Content> base(long archive, String series, Duration age, int largest) {
         return database.read(connection -> Sql.query(connection, COLUMNS + """
                 LEFT JOIN LATERAL (SELECT d.size, d.stored FROM delivered_content d WHERE d.base = c.id AND d.hash IS NOT NULL ORDER BY d.id DESC LIMIT 1) d ON true
                 WHERE c.id = (SELECT max(n.id) FROM delivered_content n WHERE n.archive = ? AND n.series = ? AND n.base IS NULL AND n.hash IS NOT NULL)
-                  AND c.block_size = ? AND c.created > ? AND (d.size IS NULL OR d.stored::float8 * c.size <= ? * c.stored * d.size)""", READER,
-                archive, series, BLOCK, Instant.now().minus(age), USEFUL)).stream().findFirst();
+                  AND c.block_size = ? AND c.created > ? AND (d.size IS NULL OR d.stored::float8 * c.size * 100 <= ? * c.stored * d.size)""", READER,
+                archive, series, BLOCK, Instant.now().minus(age), (double) largest)).stream().findFirst();
     }
 
     /** Make a content without a hash. Nothing refers to it before {@link #complete}. */

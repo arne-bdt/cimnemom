@@ -21,8 +21,11 @@ CREATE TABLE delivery_run (
     status    text NOT NULL,
     started   timestamptz NOT NULL,
     ended     timestamptz,
-    error     text
+    error     text,
+    -- The models that can tell the authority, the profile or the time of a difference model of this run.
+    waits_for text[] NOT NULL DEFAULT '{}'
 );
+CREATE INDEX delivery_run_waits ON delivery_run USING gin (waits_for) WHERE status = 'COMPLETE';
 CREATE INDEX delivery_run_archive ON delivery_run (archive, id);
 CREATE INDEX delivery_run_open ON delivery_run (archive) WHERE status = 'OPEN';
 
@@ -64,6 +67,8 @@ CREATE TABLE delivered_model (
     status         text NOT NULL,
     problem        text,
     identifier     text,
+    -- The identifier in the header of an unreadable file. The correct file can have the same one.
+    unreadable_identifier text,
     is_difference  boolean NOT NULL,
     authority      text,
     -- The first short name of the profiles. The permissions use it.
@@ -92,6 +97,10 @@ CREATE TABLE delivery_run_model (
     -- NEW, KNOWN, CONFLICT, UNREADABLE, or DAMAGED for an archive in the archive that nobody can open
     result  text NOT NULL,
     message text,
+    -- Why the file belongs to no set of this run.
+    note    text,
+    -- The client can send the same file again.
+    received integer NOT NULL DEFAULT 1,
     arrived timestamptz NOT NULL,
     UNIQUE NULLS NOT DISTINCT (run, file, model)
 );
@@ -105,14 +114,18 @@ CREATE TABLE delivered_set (
     valid            tstzrange NOT NULL,
     -- The models of the import that apply at this time, in the sequence of their numbers. All other models come from their dependencies.
     chosen           bigint[] NOT NULL,
+    chosen_hash      bytea NOT NULL,
+    -- The profiles with a model of a different time, and the starts of these models. Null if there are none.
+    other_times      json,
     status           text NOT NULL,
     reason           text,
     missing_models   text[] NOT NULL,
     missing_profiles text[] NOT NULL,
     profiles         text[] NOT NULL,
     created          timestamptz NOT NULL,
+    made             timestamptz NOT NULL,
     completed        timestamptz,
-    UNIQUE (archive, authority, valid, chosen)
+    UNIQUE (archive, authority, valid, chosen_hash)
 );
 CREATE INDEX delivered_set_valid ON delivered_set USING gist (valid);
 CREATE INDEX delivered_set_missing ON delivered_set USING gin (missing_models) WHERE status = 'INCOMPLETE';

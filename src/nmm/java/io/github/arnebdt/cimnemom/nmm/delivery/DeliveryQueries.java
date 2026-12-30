@@ -24,6 +24,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Reads runs, sets and files. Each answer contains only the data that the user can read. */
 // [impl->dsn~archive-lists~1]
@@ -47,7 +48,7 @@ final class DeliveryQueries {
     }
 
     /** The numbers of one run and one kind of data. */
-    private record Part(String authority, String profile, String result, int files, long bytes, Instant first, Instant last) {
+    private record Part(String authority, List<String> profiles, String result, int files, long bytes, Instant first, Instant last) {
     }
 
     private record SetPart(String authority, String status, List<String> profiles, int sets) {
@@ -74,10 +75,10 @@ final class DeliveryQueries {
             var ids = numbers.keySet().toArray(Long[]::new);
             var files = new HashMap<Long, List<Part>>();
             Sql.query(connection, """
-                    SELECT f.run, m.authority, m.profile, f.result, count(*) AS files, coalesce(sum(c.size), 0) AS bytes, min(m.valid_from) AS first, max(m.valid_from) AS last
+                    SELECT f.run, m.authority, m.profiles, f.result, count(*) AS files, coalesce(sum(c.size), 0) AS bytes, min(m.valid_from) AS first, max(m.valid_from) AS last
                     FROM delivery_run_model f LEFT JOIN delivered_model m ON m.id = f.model LEFT JOIN delivered_content c ON c.id = m.content
                     WHERE f.run = ANY(?) GROUP BY 1, 2, 3, 4""", row -> files.computeIfAbsent(row.getLong("run"), key -> new ArrayList<>()).add(new Part(row.getString("authority"),
-                    row.getString("profile"), row.getString("result"), row.getInt("files"), row.getLong("bytes"), Sql.time(row, "first"), Sql.time(row, "last"))), (Object) ids);
+                    profiles(row), row.getString("result"), row.getInt("files"), row.getLong("bytes"), Sql.time(row, "first"), Sql.time(row, "last"))), (Object) ids);
             var sets = new HashMap<Long, List<SetPart>>();
             Sql.query(connection, """
                     SELECT r.run, s.authority, s.status, s.profiles, count(*) AS sets FROM delivery_run_set r JOIN delivered_set s ON s.id = r.delivered_set
@@ -89,10 +90,15 @@ final class DeliveryQueries {
         });
     }
 
+    /** A damaged file has no row with its profiles. */
+    private static List<String> profiles(ResultSet row) throws SQLException {
+        return row.getArray("profiles") == null ? List.of() : Sql.texts(row, "profiles");
+    }
+
     /** The numbers must not tell a user how much data of other authorities there is. */
     // [impl->dsn~archive-permissions~1]
     private static Optional<Run> visible(DeliveryArchive archive, Run run, List<Part> files, List<SetPart> sets, Reading reading) {
-        var own = files.stream().filter(part -> reading.canRead(part.authority, part.profile)).toList();
+        var own = files.stream().filter(part -> reading.canRead(part.authority, part.profiles)).toList();
         boolean isOwner = run.author().equals(reading.user());
         if (own.isEmpty() && !isOwner && !reading.canReadAll()) {
             return Optional.empty();
@@ -108,19 +114,37 @@ final class DeliveryQueries {
     /** A user who can read one of the profiles of an authority can see that a set exists. */
     // [impl->dsn~archive-permissions~1]
     private static boolean canSee(DeliveryArchive archive, String authority, List<String> profiles, Reading reading) {
-        return Stream.concat(archive.profiles().stream(), profiles.stream()).distinct().anyMatch(profile -> reading.canRead(authority, profile));
+        return Stream.concat(archive.profiles().stream(), profiles.stream()).distinct().anyMatch(profile -> reading.canRead(authority, List.of(profile)));
     }
 
     /** One run with the files that the user can read. */
     Optional<Runs.Details> run(DeliveryArchive archive, UUID id, Reading reading) {
-        return runs(archive, null, id, 1, reading).stream().findFirst().map(run -> new Runs.Details(run, database.read(connection ->
-                Sql.query(connection, "SELECT f.file, f.result, f.message, f.arrived AS came, " + MODEL + """
-                         FROM delivery_run r JOIN delivery_run_model f ON f.run = r.id LEFT JOIN delivered_model m ON m.id = f.model LEFT JOIN delivered_content c ON c.id = m.content
-                        WHERE r.public_id = ? ORDER BY f.file, m.id""", row -> {
-                    var model = row.getObject("id") == null ? null : model(row, null);
-                    return new Runs.File(row.getString("file"), FileResult.Result.valueOf(row.getString("result")), row.getString("message"), Sql.time(row, "came"), model);
-                }, id))).withFiles(file -> file.model() == null ? reading.canReadAll() || run.author().equals(reading.user())
-                        : reading.canRead(file.model().authority(), file.model().profile())));
+        return runs(archive, null, id, 1, reading).stream().findFirst().map(run -> {
+            var files = database.read(connection -> Sql.query(connection, "SELECT f.file, f.result, concat_ws(' ', f.message, f.note) AS message, f.arrived AS came, " + MODEL + """
+                     FROM delivery_run r JOIN delivery_run_model f ON f.run = r.id LEFT JOIN delivered_model m ON m.id = f.model LEFT JOIN delivered_content c ON c.id = m.content
+                    WHERE r.public_id = ? ORDER BY f.file, m.id""", row -> {
+                var model = row.getObject("id") == null ? null : model(row, null);
+                var message = row.getString("message");
+                return new Runs.File(row.getString("file"), FileResult.Result.valueOf(row.getString("result")), message.isEmpty() ? null : message, Sql.time(row, "came"), model);
+            }, id));
+            return new Runs.Details(run, otherTimes(id, reading), files.stream().filter(file -> file.model() == null ? reading.canReadAll() || run.author().equals(reading.user())
+                    : canRead(file.model(), reading)).toList());
+        });
+    }
+
+    private static boolean canRead(Model model, Reading reading) {
+        return reading.canRead(model.authority(), model.profiles());
+    }
+
+    // [impl->dsn~archive-sets~1]
+    private List<Runs.OtherTimes> otherTimes(UUID run, Reading reading) {
+        return database.read(connection -> Sql.query(connection, """
+                SELECT s.authority, o.profile, o.start, count(*) AS sets, min(lower(s.valid)) AS first, max(lower(s.valid)) AS last
+                FROM delivery_run r JOIN delivery_run_set x ON x.run = r.id JOIN delivered_set s ON s.id = x.delivered_set
+                  CROSS JOIN LATERAL json_to_recordset(s.other_times) AS o(profile text, start timestamptz)
+                WHERE r.public_id = ? AND s.other_times IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 1, 2, 3""", row -> new Runs.OtherTimes(row.getString("authority"), row.getString("profile"),
+                Sql.time(row, "start"), row.getInt("sets"), Sql.time(row, "first"), Sql.time(row, "last")), run)).stream()
+                .filter(item -> reading.canRead(item.authority(), List.of(item.profile()))).toList();
     }
 
     /** A file with its name in the first run that contains it. */
@@ -128,7 +152,7 @@ final class DeliveryQueries {
         return database.read(connection -> Sql.query(connection, "SELECT " + MODEL + """
                 , (SELECT f.file FROM delivery_run_model f WHERE f.model = m.id ORDER BY f.run LIMIT 1) AS file
                 FROM delivered_model m JOIN delivered_content c ON c.id = m.content WHERE m.archive = ? AND m.id = ?""", row -> model(row, row.getString("file")), archive.id(), id))
-                .stream().filter(model -> reading.canRead(model.authority(), model.profile())).findFirst();
+                .stream().filter(model -> canRead(model, reading)).findFirst();
     }
 
     Contents.Content content(long model) {
@@ -138,7 +162,7 @@ final class DeliveryQueries {
 
     /** One set with the columns that the choice of the newest set needs. */
     private record Row(Item item, String authority, String reason, List<String> missingModels, List<String> missingProfiles, List<String> profiles, List<UUID> runs,
-                       List<Long> chosen) {
+                       List<Long> chosen, List<Sets.OtherTime> otherTimes) {
     }
 
     /**
@@ -153,7 +177,7 @@ final class DeliveryQueries {
                     SELECT s.*, lower(s.valid) AS first, upper(s.valid) AS last, array(SELECT r.public_id::text FROM delivery_run_set x JOIN delivery_run r ON r.id = x.run
                       WHERE x.delivered_set = s.id ORDER BY r.id) AS runs
                     FROM delivered_set s WHERE s.archive = ? AND s.valid && tstzrange(?, ?) AND (?::text IS NULL OR s.authority = ?)
-                    ORDER BY s.authority, lower(s.valid), s.created DESC, s.completed DESC NULLS LAST, s.id DESC LIMIT ?""", DeliveryQueries::row,
+                    ORDER BY s.authority, lower(s.valid), s.created DESC, coalesce(s.completed, s.made) DESC, s.id DESC LIMIT ?""", DeliveryQueries::row,
                     archive.id(), from, to, authority, authority, limit + 1L);
             if (rows.size() > limit) {
                 throw new VersionException(Code.TOO_LARGE,
@@ -172,23 +196,30 @@ final class DeliveryQueries {
 
     private static Row row(ResultSet row) throws SQLException {
         return new Row(item(row), row.getString("authority"), row.getString("reason"), Sql.texts(row, "missing_models"), Sql.texts(row, "missing_profiles"), Sql.texts(row, "profiles"),
-                Sql.texts(row, "runs").stream().map(UUID::fromString).toList(), List.of((Long[]) row.getArray("chosen").getArray()));
+                Sql.texts(row, "runs").stream().map(UUID::fromString).toList(), List.of((Long[]) row.getArray("chosen").getArray()), otherTimes(row));
+    }
+
+    private static List<Sets.OtherTime> otherTimes(ResultSet row) throws SQLException {
+        var text = row.getString("other_times");
+        return text == null ? List.of() : List.of(JsonMapper.shared().readValue(text, Sets.OtherTime[].class));
     }
 
     private static Item item(ResultSet row) throws SQLException {
-        return new Item(row.getLong("id"), Sql.time(row, "first"), Sql.time(row, "last"), row.getString("status"), Sql.time(row, "created"), Sql.time(row, "completed"));
+        return new Item(row.getLong("id"), Sql.time(row, "first"), Sql.time(row, "last"), row.getString("status"), Sql.time(row, "created"), Sql.time(row, "made"),
+                Sql.time(row, "completed"), row.getString("other_times") != null);
     }
 
     private static Sets.Set set(Row row, List<Model> all, List<Item> others, Instant from, Reading reading) {
         var item = row.item;
         var start = item.start().isBefore(from) ? from : item.start();
         var choice = Overviews.choice(others, start);
-        var models = all.stream().filter(model -> reading.canRead(model.authority(), model.profile())).toList();
+        var models = all.stream().filter(model -> canRead(model, reading)).toList();
         // A missing identifier has no profile. Thus only a user who can read all data gets it.
         boolean isLimited = models.size() < all.size() || !row.missingModels.isEmpty() && !reading.canReadAll();
         return new Sets.Set(item.id(), row.authority, item.start(), item.end(), item.status(), isLimited ? null : row.reason, item.created(), item.completed(),
                 item.equals(choice.usable()), item.equals(choice.usable()) && choice.isOlder(), isLimited ? List.of() : row.missingModels, row.missingProfiles, isLimited, row.runs,
-                models.stream().map(Model::id).filter(row.chosen::contains).toList(), models);
+                models.stream().map(Model::id).filter(row.chosen::contains).toList(),
+                row.otherTimes.stream().filter(time -> reading.canRead(row.authority, List.of(time.profile()))).toList(), models);
     }
 
     /**
@@ -210,7 +241,7 @@ final class DeliveryQueries {
         // Many imports overlap. Thus only the sets of one authority are in the memory.
         database.write(connection -> {
             try (var statement = connection.prepareStatement("""
-                    SELECT id, authority, lower(valid) AS first, upper(valid) AS last, status, created, completed FROM delivered_set
+                    SELECT id, authority, lower(valid) AS first, upper(valid) AS last, status, created, made, completed, other_times FROM delivered_set
                     WHERE archive = ? AND valid && tstzrange(?, ?) AND (?::text IS NULL OR authority = ?) ORDER BY authority""")) {
                 statement.setFetchSize(ROWS);
                 statement.setLong(1, archive.id());

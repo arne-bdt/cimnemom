@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.config.ArchiveLimits;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.delivery.DeliveredFiles;
 import io.github.arnebdt.cimnemom.nmm.delivery.DeliveryArchive;
@@ -49,15 +50,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/delivery-archives")
 class DeliveryController {
 
-    private static final int MAX_TEXT = 300;
-
     private final DeliveryArchives archives;
     private final Users users;
+    private final ArchiveLimits limits;
     private final long maxBytes;
 
     DeliveryController(DeliveryArchives archives, Users users, NmmSettings settings) {
         this.archives = archives;
         this.users = users;
+        this.limits = settings.archive();
         this.maxBytes = settings.archive().maxUploadSize().toBytes();
     }
 
@@ -65,8 +66,11 @@ class DeliveryController {
     record Settings(List<String> profiles, String longestSet) {
     }
 
-    /** @param files the result for each file of the request */
-    record Import(UUID id, List<FileResult> files) {
+    /**
+     * @param otherTimes the files that some sets use for a different time
+     * @param files      the result for each file of the request
+     */
+    record Import(UUID id, List<Runs.OtherTimes> otherTimes, List<FileResult> files) {
     }
 
     /** The answer is the same as for an archive that does not exist. */
@@ -85,8 +89,8 @@ class DeliveryController {
         var user = users.current();
         return new Reading() {
             @Override
-            public boolean canRead(String authority, String profile) {
-                return access.canRead(Reading.graph(authority, profile));
+            public boolean canRead(String authority, List<String> profiles) {
+                return Reading.graphs(authority, profiles).stream().allMatch(access::canRead);
             }
 
             @Override
@@ -99,12 +103,23 @@ class DeliveryController {
     // [impl->dsn~archive-permissions~1]
     private Writing writing(DeliveryArchive archive, Operation operation) {
         var access = users.forArchive(archive.name(), true);
-        return (authority, profile) -> {
-            var graph = Reading.graph(authority, profile);
-            if (!access.operations(graph).contains(operation)) {
-                throw Access.denied(NodeFactory.createURI(graph));
+        return (authority, profiles) -> {
+            for (var graph : Reading.graphs(authority, profiles)) {
+                if (!access.operations(graph).contains(operation)) {
+                    throw Access.denied(NodeFactory.createURI(graph));
+                }
             }
         };
+    }
+
+    /** An archive to which the user can send something. */
+    // [impl->dsn~archive-permissions~1]
+    private DeliveryArchive target(String name) {
+        var archive = archive(name);
+        if (!users.canSendTo(archive.name())) {
+            throw new VersionException(Code.FORBIDDEN, "You have no permission to send files to the delivery archive " + archive.name() + ".");
+        }
+        return archive;
     }
 
     @Needs(Right.READ)
@@ -133,8 +148,8 @@ class DeliveryController {
         if (request.getContentLengthLong() > 0 || request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null) {
             throw new VersionException(Code.INVALID, "The archive accepts only the content types application/xml, text/xml, application/rdf+xml and application/zip.");
         }
-        var target = archive(archive);
-        return created(target, new Import(archives.start(target, author(request), text(process, "process")), List.of()));
+        var target = target(archive);
+        return created(target, new Import(archives.start(target, author(request), text(process, "process")), List.of(), List.of()));
     }
 
     /** Do a complete import with one request. After an error, the import has the status FAILED and no sets. */
@@ -142,12 +157,12 @@ class DeliveryController {
     @PostMapping(path = "/{archive}/runs", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP})
     ResponseEntity<Import> load(@PathVariable String archive, @RequestParam(required = false) String process, @RequestParam(required = false) String mas,
                                 @RequestParam(required = false) String name, HttpServletRequest request) throws IOException {
-        var target = archive(archive);
+        var target = target(archive);
         var id = archives.start(target, author(request), text(process, "process"));
         try {
             var files = upload(target, id, mas, name, request);
-            archives.end(target, id, null);
-            return created(target, new Import(id, files));
+            var details = archives.end(target, id, null, reading(target), writing(target, Operation.CREATE));
+            return created(target, new Import(id, details.otherTimes(), files));
         } catch (IOException | RuntimeException e) {
             fail(target, id, e);
             throw e;
@@ -171,12 +186,12 @@ class DeliveryController {
         return Version.of(request).info().author();
     }
 
-    private static String text(String value, String name) {
+    private String text(String value, String name) {
         if (value == null || value.isBlank()) {
             return null;
         }
-        if (value.length() > MAX_TEXT) {
-            throw new VersionException(Code.INVALID, "The parameter " + name + " must not have more than " + MAX_TEXT + " characters.");
+        if (value.length() > limits.maxTextLength()) {
+            throw new VersionException(Code.INVALID, "The parameter " + name + " must not have more than " + limits.maxTextLength() + " characters (setting nmm.archive.max-text-length).");
         }
         return value.strip().replaceAll("\\p{Cntrl}", "?");
     }
@@ -191,13 +206,13 @@ class DeliveryController {
     @PostMapping(path = "/{archive}/runs/{run}/files", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP})
     List<FileResult> files(@PathVariable String archive, @PathVariable UUID run, @RequestParam(required = false) String mas, @RequestParam(required = false) String name,
                            HttpServletRequest request) throws IOException {
-        return upload(archive(archive), run, mas, name, request);
+        return upload(target(archive), run, mas, name, request);
     }
 
     private List<FileResult> upload(DeliveryArchive target, UUID run, String mas, String name, HttpServletRequest request) throws IOException {
         var file = text(name, "name");
-        return archives.upload(target, run, text(mas, "mas"), writing(target, Operation.CREATE), files -> {
-            var in = new LimitedInputStream(request.getInputStream(), maxBytes);
+        return archives.upload(target, run, text(mas, "mas"), reading(target), writing(target, Operation.CREATE), files -> {
+            var in = new LimitedInputStream(new SteadyInputStream(request.getInputStream(), limits.minUploadSpeed().toBytes(), limits.uploadSpeedTime()), maxBytes);
             if (Archives.isArchive(request.getContentType())) {
                 readArchive(in, files);
             } else {
@@ -234,9 +249,8 @@ class DeliveryController {
     @Needs(Right.EDIT)
     @PostMapping("/{archive}/runs/{run}/end")
     Runs.Details end(@PathVariable String archive, @PathVariable UUID run, @RequestParam(required = false) Integer files) {
-        var target = archive(archive);
-        archives.end(target, run, files);
-        return archives.details(target, run, reading(target));
+        var target = target(archive);
+        return archives.end(target, run, files, reading(target), writing(target, Operation.CREATE));
     }
 
     /** @param before the start of the last run of the previous answer, or null */
@@ -296,7 +310,7 @@ class DeliveryController {
         var target = archive(archive);
         var reading = reading(target);
         var file = archives.original(target, model, reading);
-        archives.write(reading.user(), file, () -> {
+        archives.write(reading, file, () -> {
             response.setContentType(MediaType.APPLICATION_XML_VALUE);
             response.setContentLengthLong(file.model().size());
             response.setHeader(HttpHeaders.ETAG, "\"" + file.hash() + "\"");

@@ -106,7 +106,7 @@ final class Upload implements DeliveredFiles {
     @Override
     public void damaged(String name, String message) {
         count();
-        permission.require(null, null);
+        permission.require(null, List.of());
         shared.log.addDamaged(archive, run, name, message);
         counter.count(FileResult.Result.DAMAGED, 0, 0);
         results.add(CompletableFuture.completedFuture(new FileResult(name, FileResult.Result.DAMAGED, null, null, null, null, message)));
@@ -115,20 +115,21 @@ final class Upload implements DeliveredFiles {
     @Override
     public void xml(String name, InputStream content) throws IOException {
         count();
-        var in = new BlockStream(new LimitedInputStream(content, shared.limits.maxFileSize().toBytes()));
-        var reader = new HeaderReader(in, shared.names, (int) shared.limits.maxHeaderSize().toBytes());
+        var in = new BlockStream(new LimitedInputStream(content, shared.limits.maxFileSize().toBytes()), (int) shared.limits.maxHeaderSize().toBytes());
+        var reader = new HeaderReader(in, shared.names, shared.limits);
         DeliveryHeader header = null;
         String problem = null;
         try {
             reader.start();
             header = reader.header();
+            problem = header.problem();
         } catch (UnreadableException e) {
             problem = e.getMessage();
         }
-        var owner = header == null || header.authority() == null ? authority : header.authority();
+        var owner = owner(header);
         var profile = header == null ? null : header.profile();
-        permission.require(owner, profile);
-        var known = header == null ? null : shared.contents.known(archive, header.identifier()).orElse(null);
+        permission.require(owner, profiles(header));
+        var known = header == null || header.identifier() == null ? null : shared.contents.known(archive, header.identifier()).orElse(null);
         var series = header == null || owner == null || profile == null ? null : owner + "|" + profile + "|" + header.isDifference();
         var first = new CompletableFuture<Void>();
         Content base = null;
@@ -141,11 +142,15 @@ final class Upload implements DeliveredFiles {
         try {
             writer = new ContentWriter(shared.contents, shared.work, archive, run, series, base, known);
             in.start(writer);
-            if (problem == null) {
+            if (header != null) {
                 try {
                     reader.finish();
-                    // The other part of the header can contain more values.
+                    // The other part of the header can contain more values, also the authority.
                     header = reader.header();
+                    problem = header.problem();
+                    owner = owner(header);
+                    profile = header.profile();
+                    permission.require(owner, profiles(header));
                 } catch (UnreadableException e) {
                     problem = e.getMessage();
                 }
@@ -165,6 +170,15 @@ final class Upload implements DeliveredFiles {
         }
     }
 
+    /** The parameter of the request is only for a header without an authority. */
+    private String owner(DeliveryHeader header) {
+        return header == null || header.authority() == null ? authority : header.authority();
+    }
+
+    private static List<String> profiles(DeliveryHeader header) {
+        return header == null ? List.of() : header.profiles();
+    }
+
     private CompletableFuture<FileResult> complete(String name, DeliveryHeader header, String owner, String profile, String problem, ContentWriter writer, BlockStream in,
                                                    CompletableFuture<Void> first, String series) {
         var hash = in.hash();
@@ -172,7 +186,7 @@ final class Upload implements DeliveredFiles {
         var arrived = Instant.now();
         return writer.stored().thenApplyAsync(stored -> {
             var result = shared.log.add(archive, run,
-                    new ReceivedFile(name, header, owner, profile, problem, writer.id(), hash, size, stored, arrived));
+                    new ReceivedFile(name, header, owner, profile, problem, writer.id(), hash, size, stored, arrived), permission);
             counter.count(result.result(), size, result.result() == FileResult.Result.KNOWN ? 0 : stored);
             return result;
         }, shared.work.threads())
@@ -198,7 +212,7 @@ final class Upload implements DeliveredFiles {
      * @param first the signal for the end of this file
      */
     private Content base(String series, CompletableFuture<Void> first) {
-        var found = shared.contents.base(archive, series, shared.limits.baseAge());
+        var found = shared.contents.base(archive, series, shared.limits.baseAge(), shared.limits.maxDifference());
         if (found.isPresent()) {
             return found.get();
         }
@@ -214,7 +228,7 @@ final class Upload implements DeliveredFiles {
             }
         }
         // Another upload can be complete since the first search.
-        return shared.contents.base(archive, series, shared.limits.baseAge()).orElse(null);
+        return shared.contents.base(archive, series, shared.limits.baseAge(), shared.limits.maxDifference()).orElse(null);
     }
 
     private void leave(String series, CompletableFuture<Void> first) {

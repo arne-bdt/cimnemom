@@ -41,6 +41,10 @@ The server must combine the models of one import, one authority and one time to 
 
 An import can contain one time, some hours or a week. Each profile can have its own time step.
 
+If a set uses a model of a different time and no header tells this, each answer about the set must show it. If a file for a time arrived but nobody can read it, no other file must take its place.
+
+One incorrect file, or the files of one authority, must never prevent the sets of the others.
+
 Covers:
 - `feat~delivery-archive~1`
 
@@ -51,7 +55,7 @@ Needs: dsn
 
 Status: approved
 
-Imports overlap. For each authority and time, the server must tell which set is the newest complete one. The creation time in the headers must decide, and not the time of arrival. If a newer set is not usable, the older one must apply, and the answer must show this.
+Imports overlap. For each authority and time, the server must tell which set is the newest complete one. The creation time in the headers must decide, and not the time of arrival. If a newer set is not usable, the older one must apply, and the answer must show this. This also applies if the newer import only has an unreadable file for this time.
 
 The server must not combine models of different imports for the same time automatically, if no header tells it.
 
@@ -89,7 +93,7 @@ Needs: dsn
 
 Status: approved
 
-An administrator must be able to give permissions for one archive, one authority and one profile. No answer must contain data that the user cannot read, or tell how much of it exists.
+An administrator must be able to give permissions for one archive, one authority and one profile. No answer must contain data that the user cannot read, or tell how much of it exists. The author of an import can add files to it and end it. A different user must need the permission to write all data of the archive for this.
 
 Covers:
 - `feat~delivery-archive~1`

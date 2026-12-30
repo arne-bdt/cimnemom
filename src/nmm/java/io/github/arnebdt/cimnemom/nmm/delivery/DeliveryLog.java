@@ -148,13 +148,18 @@ final class DeliveryLog {
 
     private static int addFile(Connection connection, long run, String file, Long model, Result result, String message, Instant arrived) throws SQLException {
         // A client can send the same file again after an error of the connection.
-        return Sql.update(connection, "INSERT INTO delivery_run_model (run, file, model, result, message, arrived) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-                run, file, model, result.name(), message, arrived);
+        return Sql.update(connection, """
+                INSERT INTO delivery_run_model (run, file, model, result, message, arrived) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (run, file, model) DO UPDATE SET received = delivery_run_model.received + 1""", run, file, model, result.name(), message, arrived);
     }
 
-    /** Put a complete file into a run. Another server can receive the same file at the same time. */
+    /**
+     * Put a complete file into a run. Another server can receive the same file at the same time.
+     *
+     * @param permission for a file that the archive has for a different authority
+     */
     // [impl->dsn~archive-contents~1]
-    FileResult add(long archive, long run, ReceivedFile file) {
+    FileResult add(long archive, long run, ReceivedFile file, Writing permission) {
         return database.write(connection -> {
             requireOpen(connection, archive, run);
             var hash = HexFormat.of().formatHex(file.hash());
@@ -167,27 +172,40 @@ final class DeliveryLog {
             } else if (present == null) {
                 Contents.complete(connection, file.content(), file.hash(), file.size(), file.stored());
             }
-            return addModel(connection, archive, run, file, present == null ? file.content() : present);
+            return addModel(connection, archive, run, file, present == null ? file.content() : present, permission);
         });
     }
 
-    private static FileResult addModel(Connection connection, long archive, long run, ReceivedFile file, long content) throws SQLException {
+    private static FileResult addModel(Connection connection, long archive, long run, ReceivedFile file, long content, Writing permission) throws SQLException {
         var header = file.header();
         // A damaged file must not prevent the correct file with this identifier.
         var identifier = file.problem() != null ? null : header.identifier();
         if (identifier != null) {
             lock(connection, IDENTIFIER_LOCK, archive, identifier);
         }
-        var name = file.name() != null ? file.name() : identifier != null ? identifier : "file.xml";
-        var known = Sql.query(connection, "SELECT id, status, problem FROM delivered_model WHERE archive = ? AND identifier IS NOT DISTINCT FROM ? AND content = ?",
-                row -> new String[]{row.getString(1), row.getString(2), row.getString(3)}, archive, identifier, content).stream().findFirst().orElse(null);
+        var name = file.name() != null ? file.name() : header != null && header.identifier() != null ? header.identifier() : "file.xml";
+        record Known(long id, String status, String problem, String authority, String profile) {
+        }
+        var known = Sql.query(connection, "SELECT id, status, problem, authority, profile FROM delivered_model WHERE archive = ? AND identifier IS NOT DISTINCT FROM ? AND content = ? FOR UPDATE",
+                row -> new Known(row.getLong(1), row.getString(2), row.getString(3), row.getString(4), row.getString(5)), archive, identifier, content).stream().findFirst().orElse(null);
+        var authority = file.authority();
+        var profile = file.profile();
         long id;
         Result result;
         String message;
         if (known != null) {
-            id = Long.parseLong(known[0]);
-            result = known[1].equals("RECEIVED") ? Result.KNOWN : Result.valueOf(known[1]);
-            message = known[2];
+            id = known.id;
+            result = known.status.equals("RECEIVED") ? Result.KNOWN : Result.valueOf(known.status);
+            message = known.problem;
+            profile = known.profile;
+            if (known.authority == null && authority != null) {
+                // The first upload did not tell the authority.
+                Sql.update(connection, "UPDATE delivered_model SET authority = ? WHERE id = ?", authority, id);
+            } else if (known.authority != null && !known.authority.equals(authority)) {
+                permission.require(null, List.of());
+                authority = known.authority;
+                message = "The archive has this file for the authority of an earlier upload." + (message == null ? "" : " " + message);
+            }
         } else {
             boolean isOther = identifier != null
                     && !Sql.query(connection, "SELECT id FROM delivered_model WHERE archive = ? AND identifier = ? LIMIT 1", row -> row.getLong(1), archive, identifier).isEmpty();
@@ -196,16 +214,16 @@ final class DeliveryLog {
             id = insert(connection, archive, file, identifier, content, result == Result.NEW ? "RECEIVED" : result.name(), message);
         }
         addFile(connection, run, name, id, result, message, file.arrived());
-        return new FileResult(name, result, id, identifier, file.authority(), file.profile(), message);
+        return new FileResult(name, result, id, identifier, authority, profile, message);
     }
 
     private static long insert(Connection connection, long archive, ReceivedFile file, String identifier, long content, String status, String problem) throws SQLException {
         var header = file.header();
         return Sql.query(connection, """
-                INSERT INTO delivered_model (archive, content, status, problem, identifier, is_difference, authority, profile, profiles, valid_from, valid_to, created, version,
+                INSERT INTO delivered_model (archive, content, status, problem, identifier, unreadable_identifier, is_difference, authority, profile, profiles, valid_from, valid_to, created, version,
                                              depends_on, supersedes, header, arrived)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::json, ?) RETURNING id""", row -> row.getLong(1),
-                archive, content, status, problem, identifier, header != null && header.isDifference(), file.authority(), file.profile(),
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::json, ?) RETURNING id""", row -> row.getLong(1),
+                archive, content, status, problem, identifier, header == null || identifier != null ? null : header.identifier(), header != null && header.isDifference(), file.authority(), file.profile(),
                 array(header == null ? List.of() : header.profiles()), header == null ? null : header.start(), header == null ? null : header.end(),
                 header == null ? null : header.created(), header == null ? null : header.version(), array(header == null ? List.of() : header.dependsOn()),
                 array(header == null ? List.of() : header.supersedes()), header == null ? null : JsonMapper.shared().writeValueAsString(header.statements()), file.arrived()).getFirst();
@@ -234,9 +252,8 @@ final class DeliveryLog {
             if (status != Status.OPEN) {
                 throw new VersionException(Code.EXISTS, "This import has the status " + status + ". Start a new one.");
             }
-            int present = Sql.query(connection, "SELECT count(*) FROM delivery_run_model WHERE run = ? AND model IS NOT NULL", row -> row.getInt(1), run).getFirst();
-            if (files != null && files != present) {
-                throw new VersionException(Code.INVALID, "The import has " + present + " files, and not " + files + ". It stays open. Send the missing files again.");
+            if (files != null) {
+                requireNumber(connection, run, files);
             }
             Sql.update(connection, "UPDATE delivery_run SET status = ?, ended = ?, error = ? WHERE id = ?", needed.name(), Instant.now(), error, run);
             Sql.update(connection, "DELETE FROM delivered_content WHERE archive = ? AND hash IS NULL AND run = ?", archive.id(), run);
@@ -245,13 +262,29 @@ final class DeliveryLog {
         });
     }
 
+    /**
+     * A client can send a file again after an error, and different files can be equal. Nobody can distinguish these cases. Thus each number between
+     * the different files and all received files is correct.
+     */
+    private static void requireNumber(Connection connection, long run, int files) throws SQLException {
+        var numbers = Sql.query(connection, """
+                SELECT count(DISTINCT coalesce(m.identifier, m.unreadable_identifier, f.file)), coalesce(sum(f.received), 0)
+                FROM delivery_run_model f JOIN delivered_model m ON m.id = f.model WHERE f.run = ?""", row -> new long[]{row.getLong(1), row.getLong(2)}, run).getFirst();
+        if (files < numbers[0] || files > numbers[1]) {
+            var present = numbers[0] == numbers[1] ? numbers[0] + " files" : "from " + numbers[0] + " to " + numbers[1] + " files";
+            throw new VersionException(Code.INVALID, "The import has " + present + ", and not " + files + ". It stays open. Send the missing files again.");
+        }
+    }
+
     /** Delete an import with all data that no other import needs. */
     // [impl->dsn~archive-deletion~1]
     Runs.Deleted delete(DeliveryArchive archive, long run, Writing permission) {
         return database.write(connection -> {
             lockForDeletion(connection, archive.id());
-            Sql.query(connection, "SELECT m.authority, m.profile FROM delivery_run_model f LEFT JOIN delivered_model m ON m.id = f.model WHERE f.run = ? GROUP BY 1, 2",
-                    row -> new String[]{row.getString(1), row.getString(2)}, run).forEach(data -> permission.require(data[0], data[1]));
+            Sql.query(connection, "SELECT DISTINCT m.authority, m.profiles FROM delivery_run_model f LEFT JOIN delivered_model m ON m.id = f.model WHERE f.run = ?", row -> {
+                permission.require(row.getString(1), row.getArray(2) == null ? List.of() : Sql.texts(row, "profiles"));
+                return null;
+            }, run);
             // An earlier deletion can have left the base of a difference model without its import.
             var candidates = Sql.query(connection, """
                     WITH RECURSIVE c AS (SELECT model FROM delivery_run_model WHERE run = ? AND model IS NOT NULL
@@ -281,12 +314,14 @@ final class DeliveryLog {
         var result = new HashSet<>(Sql.query(connection, """
                 SELECT c.id FROM unnest(?::bigint[]) c(id) WHERE NOT EXISTS (SELECT FROM delivery_run_model r WHERE r.model = c.id)
                   AND NOT EXISTS (SELECT FROM delivered_set_model x JOIN delivered_set s ON s.id = x.delivered_set WHERE x.model = c.id AND s.status <> 'CONFLICT')""", row -> row.getLong(1), (Object) candidates.toArray(Long[]::new)));
-        // A difference model that stays needs its base, and this base can be a difference model also.
+        // A difference model that stays needs its base, and this base can be a difference model also. If the archive has this identifier two times,
+        // the other model is sufficient. Otherwise nobody could solve a conflict.
         while (true) {
             var needed = Sql.query(connection, """
                     SELECT m.id FROM delivered_model m WHERE m.id = ANY(?) AND m.identifier IS NOT NULL AND EXISTS (
-                      SELECT FROM delivered_model d WHERE d.is_difference AND d.archive = ? AND d.supersedes @> ARRAY[m.identifier] AND d.id <> ALL(?))""",
-                    row -> row.getLong(1), result.toArray(Long[]::new), archive, result.toArray(Long[]::new));
+                      SELECT FROM delivered_model d WHERE d.is_difference AND d.archive = ? AND d.supersedes @> ARRAY[m.identifier] AND d.id <> ALL(?))
+                      AND NOT EXISTS (SELECT FROM delivered_model o WHERE o.archive = m.archive AND o.identifier = m.identifier AND o.id <> ALL(?))""",
+                    row -> row.getLong(1), result.toArray(Long[]::new), archive, result.toArray(Long[]::new), result.toArray(Long[]::new));
             if (needed.isEmpty()) {
                 return List.copyOf(result);
             }

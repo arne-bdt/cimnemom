@@ -197,7 +197,9 @@ wait
 curl -X POST "http://localhost:8080/delivery-archives/day-ahead/runs/RUN/end?files=96"
 ```
 
-After an error of the connection, send the same request again. A file that the archive has gets the result `KNOWN`. An import without its end has no sets.
+After an error of the connection, send the same request again. A file that the archive has gets the result `KNOWN`. An import without its end has no sets. One user can send only [some archives at the same time](server-settings.md#delivery-archives), and the others wait.
+
+Look at the member `otherTimes` of the answer. If it is not empty, some sets use a model of a different time. This is correct if a profile has a larger distance between its times. Otherwise a file is missing in your import. The results `UNREADABLE` and `DAMAGED` show files that you must send again in a new import.
 
 These requests show the states of a week, the sets of one hour, and one original file:
 
@@ -207,7 +209,7 @@ curl "http://localhost:8080/delivery-archives/day-ahead/sets?from=2026-01-05T10:
 curl -O -J http://localhost:8080/delivery-archives/day-ahead/models/MODEL/file
 ```
 
-The design explains the [characters of the overview](design/delivery-archive.md#overview-of-a-period), and contains the list of [all requests](design/delivery-archive.md#http-interface-of-the-archives).
+In the overview, a `T` in the member `marks` shows the same assumption. The design explains the [characters of the overview](design/delivery-archive.md#overview-of-a-period), and contains the list of [all requests](design/delivery-archive.md#http-interface-of-the-archives).
 
 ## Change your program after the new name of a study
 

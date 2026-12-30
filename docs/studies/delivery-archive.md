@@ -598,11 +598,11 @@ D1 and D2 have a value without all other steps. They do not depend on the conver
 
 ### Differences of the first part
 
-The first part is different from the text above in these points. The [decisions](../review.md) R940 to R956 contain the reasons.
+The first part is different from the text above in these points. The [decisions](../review.md) R940 to R956 and R970 to R983 contain the reasons.
 
 - A file has blocks of 4 MB, and each block has its own dictionary. The text above calculates with one dictionary for each file.
 - A set can apply for less than one hour, and its period comes from the times in the import.
-- A missing time does not get the data of the time before, also in one import.
+- A missing time does not get the data of the time before, also in one import. If only some profiles have a file for a time, the set is marked.
 - There is no validation yet. "Complete" thus only tells that all files are there.
 
 ### Measurement of the first part
@@ -611,13 +611,15 @@ The computer had 12 threads, and other programs used it at the same time. The se
 
 | Import, with one request | Time with 6 threads and 1 GB for Java | Processor time | Size in the database, all together |
 |---|---|---|---|
-| The first one | 9.1 s | 43 s | 12 MB |
-| A later one, 23 equal hours with new values | 7.9 s | 41 s | 15 MB |
-| The first one again | 4.8 s | 5 s | 15 MB |
+| The first one | 9.2 s | 42 s | 12 MB |
+| A later one, 23 equal hours with new values | 8.3 s | 40 s | 15 MB |
+| The first one again | 5.0 s | 6 s | 15 MB |
 
-With 2 threads and only 256 MB for Java, the first import needed 13 s and 29 s of processor time. The complete process then used 0.6 GB of memory. With 1 GB for Java, it used 1.2 GB.
+With 2 threads and only 256 MB for Java, the first import needed 13 s and 30 s of processor time. The complete process then used 0.6 GB of memory. With 1 GB for Java, it used 1.1 GB.
 
-A second test had very small files of 35 authorities for 168 hours. The upload of the 11,795 files needed 44 s, and the end of the import with 5880 sets needed 8 s. With 24 versions of each hour, the overview of the week needed 0.7 s and had 67 KB.
+A second test had very small files of 35 authorities for 168 hours. The upload of the 11,795 files needed 45 s, and the end of the import with 5880 sets needed 8 s. With 24 versions of each hour, the overview of the week needed 0.8 s to 1.0 s and had 73 KB.
+
+The same test with one chain of differences for each profile, from the first hour to the last one, needed 69 s for the end. Each set names all models of its chain. Thus the number of rows grows with the square of the length. The setting `nmm.archive.max-chain` limits this.
 
 **Not measured:** 35 large grids, a computer with 64 processors, and files of real imports. Real files probably have more differences, thus they need more space.
 

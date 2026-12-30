@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.delivery;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import io.github.arnebdt.cimnemom.nmm.delivery.Overviews.Item;
 import io.github.arnebdt.cimnemom.nmm.delivery.SetRules.Draft;
 import io.github.arnebdt.cimnemom.nmm.delivery.SetRules.Result;
@@ -10,9 +12,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 class SetRulesTest {
 
@@ -29,9 +30,19 @@ class SetRulesTest {
         return DAY.plusSeconds((long) (hours * 3600));
     }
 
+    private static DeliveredModel model(long number, String id, boolean isDifference, String authority, String profile, Instant start, Instant end, int created, String version,
+                                        boolean isConflict, List<String> needs, String... bases) {
+        return new DeliveredModel(number, id, isDifference, authority, profile == null ? List.of() : List.of(profile.split(" ")), start, end, DAY.minusSeconds(3600).plusSeconds(created),
+                version, isConflict, true, needs, List.of(bases));
+    }
+
+    /** A file that nobody can use. Null means that its header does not tell the value. */
+    private void broken(String id, String authority, String profile, Double start, int created) {
+        own.add(model(++number, id, false, authority, profile, start == null ? null : at(start), null, created, null, false, List.of()).unreadable());
+    }
+
     private DeliveredModel add(boolean isOwn, String id, boolean isDifference, String profile, Instant start, Instant end, int created, boolean isConflict, List<String> needs, String... bases) {
-        var model = new DeliveredModel(++number, id, isDifference, profile == null ? null : NORTH, profile, profile == null ? List.of() : List.of(profile), start, end,
-                DAY.minusSeconds(3600).plusSeconds(created), isConflict, needs, List.of(bases));
+        var model = model(++number, id, isDifference, profile == null ? null : NORTH, profile, start, end, created, null, isConflict, needs, bases);
         known.put(id, model);
         if (isOwn) {
             own.add(model);
@@ -48,12 +59,22 @@ class SetRulesTest {
     }
 
     private SetRules rules() {
-        return new SetRules(List.of("EQ", "EQBD", "TPBD"), known);
+        return new SetRules(List.of("EQ", "EQBD", "TPBD"), known, 5);
     }
 
     private List<String> drafts(Duration longest) {
-        return rules().drafts(own, longest).stream().map(draft -> hours(draft.start()) + "-" + hours(draft.end()) + " " + String.join(",", draft.chosen().stream().map(DeliveredModel::identifier).toList()))
-                .toList();
+        return drafts(longest, false);
+    }
+
+    /** The text of a set contains its period, its models, and the profiles with a model of a different time. */
+    private List<String> drafts(Duration longest, boolean isDamaged) {
+        return all(longest, isDamaged).stream().map(draft -> hours(draft.start()) + "-" + hours(draft.end()) + " "
+                + String.join(",", draft.chosen().stream().map(DeliveredModel::identifier).toList())
+                + draft.otherTimes().stream().map(time -> " " + time.profile() + "@" + (time.start() == null ? "?" : hours(time.start()))).collect(Collectors.joining())).toList();
+    }
+
+    private List<Draft> all(Duration longest, boolean isDamaged) {
+        return rules().authorities(own, isDamaged).stream().flatMap(authority -> SetRules.drafts(authority, longest).stream()).toList();
     }
 
     private static double hours(Instant time) {
@@ -82,7 +103,7 @@ class SetRulesTest {
             full("s" + i, "SSH", i / 4.0);
         }
         full("t", "TP", 0);
-        assertThat(drafts(HOUR)).containsExactly("0.0-0.25 s0,t", "0.25-0.5 s1,t", "0.5-0.75 s2,t", "0.75-1.0 s3,t");
+        assertThat(drafts(HOUR)).containsExactly("0.0-0.25 s0,t", "0.25-0.5 s1,t TP@0.0", "0.5-0.75 s2,t TP@0.0", "0.75-1.0 s3,t TP@0.0");
     }
 
     // [utest->dsn~archive-sets~1]
@@ -120,7 +141,7 @@ class SetRulesTest {
         add(true, "a", false, "SSH", at(0), at(2), 0, false, List.of());
         add(true, "b", false, "SSH", at(3), at(4), 0, false, List.of());
         add(true, "t", false, "TP", null, null, 0, false, List.of());
-        assertThat(drafts(HOUR)).containsExactly("0.0-2.0 a,t", "3.0-4.0 b,t");
+        assertThat(drafts(HOUR)).containsExactly("0.0-2.0 a,t TP@?", "3.0-4.0 b,t TP@?");
     }
 
     // [utest->dsn~archive-sets~1]
@@ -129,7 +150,7 @@ class SetRulesTest {
         add(true, "new", false, "SSH", at(0), null, 9, false, List.of());
         add(true, "old", false, "SSH", at(0), null, 5, false, List.of());
         assertThat(drafts(HOUR)).containsExactly("0.0-1.0 new");
-        assertThat(rules().drafts(own, HOUR).getFirst().created()).isEqualTo(DAY.minusSeconds(3591));
+        assertThat(all(HOUR, false).getFirst().created()).isEqualTo(DAY.minusSeconds(3591));
     }
 
     // [utest->dsn~archive-sets~1]
@@ -137,7 +158,7 @@ class SetRulesTest {
     void aFileWithoutValuesBelongsToNoSet() {
         add(true, "x", false, null, at(0), null, 0, false, List.of());
         add(true, "d", true, null, null, null, 0, false, List.of(), "unknown");
-        assertThat(rules().drafts(own, HOUR)).isEmpty();
+        assertThat(all(HOUR, false)).isEmpty();
     }
 
     // [utest->dsn~archive-sets~1]
@@ -207,12 +228,136 @@ class SetRulesTest {
     @Test
     void separatesAuthorities() {
         full("s", "SSH", 0);
-        own.add(new DeliveredModel(99, "o", false, "south", "SSH", List.of("SSH"), at(0), null, DAY, false, List.of(), List.of()));
-        assertThat(rules().drafts(own, HOUR)).extracting(Draft::authority).containsExactly(NORTH, "south");
+        own.add(model(99, "o", false, "south", "SSH", at(0), null, 0, null, false, List.of()));
+        assertThat(all(HOUR, false)).extracting(Draft::authority).containsExactly(NORTH, "south");
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void marksAModelOfADifferentTime() {
+        for (int i = 0; i < 4; i++) {
+            full("s" + i, "SSH", i);
+        }
+        full("t0", "TP", 0);
+        full("t2", "TP", 2);
+        assertThat(drafts(HOUR)).containsExactly("0.0-1.0 s0,t0", "1.0-2.0 s1,t0 TP@0.0", "2.0-3.0 s2,t2", "3.0-4.0 s3,t2 TP@2.0");
+        // Nobody knows if the archive in the archive contained the TP.
+        assertThat(drafts(HOUR, true)).containsExactly("0.0-1.0 s0,t0", "1.0-2.0 s1", "2.0-3.0 s2,t2", "3.0-4.0 s3");
+        // A header that tells the end needs no mark.
+        own.removeLast();
+        add(true, "t9", false, "TP", at(2), at(4), 0, false, List.of());
+        assertThat(drafts(HOUR, true)).endsWith("3.0-4.0 s3,t9");
+        assertThat(drafts(HOUR)).endsWith("3.0-4.0 s3,t9");
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void anUnreadableFileKeepsItsPlace() {
+        for (int i = 0; i < 3; i++) {
+            full("s" + i, "SSH", i, "e");
+        }
+        earlier("e", "EQ");
+        var tp = full("t0", "TP", 0, "e");
+        broken("x", NORTH, "TP", 1.0, 5);
+        assertThat(drafts(HOUR)).containsExactly("0.0-1.0 s0,t0", "1.0-2.0 s1,x", "2.0-3.0 s2");
+        var second = all(HOUR, false).get(1);
+        assertThat(second.created()).isEqualTo(DAY.minusSeconds(3595));
+        var result = examine(second.chosen().toArray(DeliveredModel[]::new));
+        assertThat(result.status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(result.missingProfiles()).containsExactly("TP");
+        assertThat(result.reason()).contains("nobody can use (TP)");
+        // Also a file that the archive does not need makes the set unusable.
+        assertThat(rules().examine(second.chosen(), List.of("EQ", "SSH")).status()).isEqualTo(Status.INCOMPLETE);
+        // The correct file came later, with the same identifier or with the same time.
+        full("x", "TP", 1, "e");
+        assertThat(drafts(HOUR).get(1)).isEqualTo("1.0-2.0 s1,x");
+        assertThat(examine(all(HOUR, false).get(1).chosen().toArray(DeliveredModel[]::new)).status()).isEqualTo(Status.COMPLETE);
+        own.removeLast();
+        add(true, "y", false, "TP", at(1), null, 5, false, List.of("e"));
+        assertThat(drafts(HOUR).get(1)).isEqualTo("1.0-2.0 s1,y");
+        assertThat(tp.isReadable()).isTrue();
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void aFileWithUnknownDataStopsAssumptions() {
+        full("s0", "SSH", 0);
+        full("s1", "SSH", 1);
+        full("t0", "TP", 0);
+        var all = List.copyOf(own);
+        assertThat(drafts(HOUR)).endsWith("1.0-2.0 s1,t0 TP@0.0");
+        for (var item : List.of(new String[]{null, null}, new String[]{NORTH, null}, new String[]{NORTH, "TP"}, new String[]{null, "TP"})) {
+            broken("x", item[0], item[1], null, 0);
+            assertThat(drafts(HOUR)).as(String.join(" ", List.of(String.valueOf(item[0]), String.valueOf(item[1])))).endsWith("1.0-2.0 s1");
+            own.clear();
+            own.addAll(all);
+        }
+        // This file is certainly for a different authority, or for a different profile.
+        broken("x", "south", "TP", null, 0);
+        broken("x", NORTH, "SV", null, 0);
+        broken("x", NORTH, "EQ", null, 0);
+        assertThat(drafts(HOUR)).endsWith("1.0-2.0 s1,t0 TP@0.0");
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void aFileWithSeveralProfilesAppliesForAllOfThem() {
+        full("b0", "SSH TP", 0);
+        full("s1", "SSH", 1);
+        assertThat(drafts(HOUR)).containsExactly("0.0-1.0 b0", "1.0-2.0 b0,s1 TP@0.0");
+        var mixed = full("m", "EQ SSH", 1);
+        assertThat(rules().isMixed(mixed)).isTrue();
+        assertThat(rules().isMixed(earlier("e", "EQ EQBD"))).isFalse();
+        assertThat(drafts(HOUR)).hasSize(2);
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void theVersionDecidesBetweenEqualCreationTimes() {
+        own.add(model(1, "a", false, NORTH, "SSH", at(0), null, 0, "10", false, List.of()));
+        own.add(model(2, "b", false, NORTH, "SSH", at(0), null, 0, "9", false, List.of()));
+        assertThat(drafts(HOUR)).containsExactly("0.0-1.0 a");
+        // The replacement in the header is more certain than the version.
+        own.add(model(3, "c", false, NORTH, "SSH", at(0), null, 0, "1", false, List.of(), "a"));
+        assertThat(drafts(HOUR)).containsExactly("0.0-1.0 c");
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void aBaseInTheDependenciesDoesNotHideOtherDependencies() {
+        earlier("e1", "EQ");
+        earlier("e2", "EQ");
+        add(false, "s0", false, "SSH", at(0), null, 0, false, List.of("e1"));
+        add(false, "s1", true, "SSH", at(1), null, 0, false, List.of("s0"), "s0");
+        var s2 = add(true, "s2", true, "SSH", at(2), null, 0, false, List.of("s1", "s0"), "s1");
+        var result = examine(s2, full("t", "TP", 2, "e2"));
+        assertThat(result.reason()).contains("two versions", "e1", "e2");
+        // A TP without a dependency: the equipment comes from the first model of the chain.
+        assertThat(examine(s2, full("u", "TP", 2)).status()).isEqualTo(Status.COMPLETE);
+    }
+
+    // [utest->dsn~archive-sets~1]
+    // [utest->dsn~archive-limits~1]
+    @Test
+    void anIncorrectHeaderStopsNoOtherSet() {
+        full("s0", "SSH", 0);
+        add(true, "p", false, "TP", at(0), at(0), 0, false, List.of());
+        // The start comes from the base. Thus the reader of the header cannot find this error.
+        add(false, "b", false, "TP", at(2), null, 0, false, List.of());
+        add(true, "d", true, null, null, at(1), 0, false, List.of(), "b");
+        assertThat(drafts(HOUR)).containsExactly("0.0-1.0 s0,p", "2.0-3.0 s0,d SSH@0.0");
+        assertThat(examine(all(HOUR, false).getLast().chosen().getLast()).reason()).contains("nobody can use");
+        for (int i = 1; i < 9; i++) {
+            add(false, "c" + i, true, "SSH", at(0), null, 0, false, List.of(), "c" + (i - 1));
+        }
+        assertThat(examine(known.get("c8")).reason()).contains("more than 5 models", "max-chain");
+        assertThat(examine(known.get("c3")).missingModels()).containsExactly("c0");
+        assertThat(rules().waitsFor(add(true, "w", true, null, null, null, 0, false, List.of(), "unknown"))).contains("unknown");
+        assertThat(rules().waitsFor(known.get("c3"))).isEmpty();
     }
 
     private static Item item(long id, double start, double end, String status, int created) {
-        return new Item(id, at(start), at(end), status, DAY.plusSeconds(created), DAY);
+        return new Item(id, at(start), at(end), status, DAY.plusSeconds(created), DAY, DAY, false);
     }
 
     private static String states(Item... items) {
@@ -228,6 +373,10 @@ class SetRulesTest {
         assertThat(states(item(1, 0, 4, "COMPLETE", 1), item(2, 1, 2, "INCOMPLETE", 2), item(3, 2, 3, "COMPLETE", 2))).isEqualTo("COCC");
         // Two quarters of the hour are missing.
         assertThat(states(item(1, 0, 0.25, "COMPLETE", 1), item(2, 0.75, 1, "COMPLETE", 1))).isEqualTo("P---");
+        // The first quarter is missing. But a set for one hour in the middle of the hour is the usual one.
+        assertThat(states(item(1, 0.25, 0.5, "COMPLETE", 1), item(2, 0.5, 1, "COMPLETE", 1))).isEqualTo("P---");
+        assertThat(states(item(1, -1, 0.25, "CONFLICT", 1), item(2, 0.25, 0.5, "COMPLETE", 1), item(3, 0.5, 1, "COMPLETE", 1))).isEqualTo("X---");
+        assertThat(states(item(1, 0.75, 1.75, "COMPLETE", 1))).isEqualTo("C---");
         assertThat(states(item(1, 0, 0.5, "COMPLETE", 1), item(2, 0.5, 1, "CONFLICT", 1))).isEqualTo("X---");
     }
 
@@ -239,8 +388,12 @@ class SetRulesTest {
         assertThat(row.versions()).containsExactly(4, 0);
         assertThat(row.states()).isEqualTo("O-");
         // The arrival decides only between equal creation times.
-        var late = new Item(1, at(0), at(1), "COMPLETE", DAY, at(5));
-        var early = new Item(2, at(0), at(1), "COMPLETE", DAY, at(4));
+        var late = new Item(1, at(0), at(1), "COMPLETE", DAY, at(5), at(5), false);
+        var early = new Item(2, at(0), at(1), "COMPLETE", DAY, at(4), at(4), false);
         assertThat(Overviews.choice(List.of(late, early), at(0)).usable()).isSameAs(late);
+        // The same applies to a set that is not usable: nobody must believe that the complete one is the newest.
+        var unusable = new Item(3, at(0), at(1), "INCOMPLETE", DAY, at(6), null, false);
+        assertThat(Overviews.choice(List.of(late, unusable), at(0)).isOlder()).isTrue();
+        assertThat(Overviews.choice(List.of(late, new Item(4, at(0), at(1), "INCOMPLETE", DAY, at(3), null, false)), at(0)).isOlder()).isFalse();
     }
 }

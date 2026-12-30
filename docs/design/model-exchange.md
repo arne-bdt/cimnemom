@@ -308,7 +308,7 @@ An export does not contain the data of an [internal profile](login.md#internal-p
 - An export with the parameter `graph` does not have this header. The header `Cimnemom-Left-Out` does not count internal models.
 - If there is only internal data, the status is 404, and the message names the parameter.
 
-An export can add rows to the register. A repeated request gives the same models. The size limit applies to the data after decompression, and to all files of an archive together.
+An export can add rows to the register. A repeated request gives the same models. The size limit applies to the data after decompression, and to all files of an archive together. The service rejects an archive without the table at its end, or with a different number of files in this table. Otherwise it could lose files without a message.
 
 Covers:
 - `req~import-archive~2`

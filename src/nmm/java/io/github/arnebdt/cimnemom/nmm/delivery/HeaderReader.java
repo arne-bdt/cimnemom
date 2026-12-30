@@ -2,14 +2,19 @@ package io.github.arnebdt.cimnemom.nmm.delivery;
 
 import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
+import io.github.arnebdt.cimnemom.nmm.config.ArchiveLimits;
 import io.github.arnebdt.cimnemom.nmm.delivery.DeliveryHeader.Statement;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
@@ -30,12 +35,15 @@ final class HeaderReader {
     private static final String RDF_NAMESPACE = RDF.getURI();
     /** The parts of a difference model with data. */
     private static final List<String> DATA = List.of("forwardDifferences", "reverseDifferences", "preconditions");
+    private static final Pattern UUID = Pattern.compile("[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}");
     private static final Instant FIRST = Instant.parse("1000-01-01T00:00:00Z");
     private static final Instant LAST = Instant.parse("9999-01-01T00:00:00Z");
 
     private final BlockStream in;
     private final ProfileNames names;
     private final int limit;
+    private final int longestName;
+    private final int depth;
     private final List<Statement> statements = new ArrayList<>();
     private XMLStreamReader xml;
     private CimHeaderForm form;
@@ -43,19 +51,28 @@ final class HeaderReader {
     private boolean isComplete;
     private String identifier;
     private int characters;
+    /** The first incorrect value of the header, or null. */
+    private String problem;
 
-    /** @param limit the largest number of characters of a header */
-    HeaderReader(BlockStream in, ProfileNames names, int limit) {
+    HeaderReader(BlockStream in, ProfileNames names, ArchiveLimits limits) {
         this.in = in;
         this.names = names;
-        this.limit = limit;
+        this.limit = (int) limits.maxHeaderSize().toBytes();
+        this.longestName = (int) limits.maxNameSize().toBytes();
+        this.depth = limits.maxXmlDepth();
     }
 
-    private static XMLInputFactory factory() {
+    private XMLInputFactory factory() {
         // The parser of Java. A different one on the class path can have different limits.
         var factory = XMLInputFactory.newDefaultFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        factory.setProperty("jdk.xml.maxElementDepth", depth);
+        // The parser of Java also counts the references to characters, for example &#228;. Other entities are not possible without a document type.
+        // The size of a file has its own limit.
+        for (var name : List.of("entityExpansionLimit", "totalEntitySizeLimit", "maxGeneralEntitySizeLimit", "entityReplacementLimit")) {
+            factory.setProperty("jdk.xml." + name, 0);
+        }
         return factory;
     }
 
@@ -217,8 +234,8 @@ final class HeaderReader {
         for (var start : List.of("urn:uuid:", "#", "_")) {
             name = name.startsWith(start) ? name.substring(start.length()) : name;
         }
-        // An IRI with a different scheme stays the same.
-        return name.contains(":") ? name : "urn:uuid:" + name;
+        // An IRI with a different scheme stays the same. A UUID has the same meaning with upper-case letters.
+        return name.contains(":") ? name : "urn:uuid:" + (UUID.matcher(name).matches() ? name.toLowerCase(Locale.ROOT) : name);
     }
 
     private List<String> values(Node property) {
@@ -229,32 +246,60 @@ final class HeaderReader {
         return values(property).stream().findFirst().orElse(null);
     }
 
-    private Instant time(Node property) throws UnreadableException {
-        var text = value(property);
+    private void incorrect(String text) {
+        problem = problem == null ? text : problem;
+    }
+
+    private Instant time(Node property) {
+        var text = property == null ? null : value(property);
         if (text == null) {
             return null;
         }
         try {
-            var time = Part.parseTime(text);
-            // The database has a smaller range than Java.
+            var time = Part.parseTime(text).truncatedTo(ChronoUnit.MICROS);
+            // The database has a smaller range than Java, and only six digits of a second.
             if (time.isAfter(FIRST) && time.isBefore(LAST)) {
                 return time;
             }
         } catch (VersionException e) {
             // The next statement tells the problem.
         }
-        throw new UnreadableException("The header contains an incorrect time: " + text.substring(0, Math.min(text.length(), 50)));
+        incorrect("The header contains an incorrect time: " + text.substring(0, Math.min(text.length(), 50)));
+        return null;
     }
 
-    DeliveryHeader header() throws UnreadableException {
-        var profiles = names.of(Stream.of(CimHeaderVocabulary.PREDICATE_PROFILE, CimHeaderVocabulary.PREDICATE_CONFORMS_TO).flatMap(name -> values(name).stream()).toList(),
+    /** An index of the database cannot contain a long text. */
+    private boolean isShort(String name) {
+        boolean isShort = name == null || name.getBytes(StandardCharsets.UTF_8).length <= longestName;
+        if (!isShort) {
+            incorrect("The header contains a name with more than " + longestName + " bytes (setting nmm.archive.max-name-size): " + name.substring(0, Math.min(name.length(), 50)));
+        }
+        return isShort;
+    }
+
+    /** An incorrect value is absent in the result, and the result contains the problem. All other values stay, because they tell what is missing. */
+    DeliveryHeader header() {
+        problem = null;
+        var name = isShort(identifier) ? identifier : null;
+        var authorities = values(form.identity());
+        if (authorities.size() > 1) {
+            incorrect("The header names " + authorities.size() + " authorities.");
+        }
+        var authority = authorities.size() == 1 && isShort(authorities.getFirst()) ? authorities.getFirst() : null;
+        var profiles = names.of(Stream.of(CimHeaderVocabulary.PREDICATE_PROFILE, CimHeaderVocabulary.PREDICATE_CONFORMS_TO).flatMap(property -> values(property).stream()).toList(),
                 values(CimHeaderForm.PREDICATE_KEYWORD));
-        return new DeliveryHeader(identifier, isDifference, value(form.identity()), profiles.isEmpty() ? null : profiles.getFirst(), profiles, time(form.start()),
-                form.end() == null ? null : time(form.end()), time(form.created()), value(form.version()), links(form.dependency()), links(form.previous()),
-                List.copyOf(statements));
+        profiles = profiles.stream().allMatch(this::isShort) ? profiles : List.of();
+        var start = time(form.start());
+        var end = time(form.end());
+        if (start != null && end != null && !end.isAfter(start)) {
+            incorrect("The end of the validity is not after its start.");
+            end = null;
+        }
+        return new DeliveryHeader(name, isDifference, authority, profiles, start, end, time(form.created()), value(form.version()), links(form.dependency()), links(form.previous()),
+                List.copyOf(statements), problem);
     }
 
     private List<String> links(Node property) {
-        return values(property).stream().map(HeaderReader::identifier).filter(Objects::nonNull).distinct().toList();
+        return values(property).stream().map(HeaderReader::identifier).filter(name -> name != null && isShort(name)).distinct().toList();
     }
 }

@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.delivery;
 
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.util.List;
 
 /** What the user of a request can read in an archive. */
 // [impl->dsn~archive-permissions~1]
@@ -12,9 +13,9 @@ public interface Reading {
 
     /**
      * @param authority the authority, or null if the file does not tell it
-     * @param profile   the short name of the profile, or null if the file does not tell it
+     * @param profiles  the short names of all profiles of the file. The user needs a permission for each one. The list is empty if the file tells none.
      */
-    boolean canRead(String authority, String profile);
+    boolean canRead(String authority, List<String> profiles);
 
     /** The login name of the user, or null without a login. A user can see the own runs. */
     String user();
@@ -31,8 +32,13 @@ public interface Reading {
         return "cgmes:model:" + (profile == null ? UNKNOWN : ProfileNames.forPermission(profile)) + ":" + owner;
     }
 
+    /** The names of the data of one file in the permissions. */
+    static List<String> graphs(String authority, List<String> profiles) {
+        return profiles.isEmpty() ? List.of(graph(authority, null)) : profiles.stream().map(profile -> graph(authority, profile)).distinct().toList();
+    }
+
     /** The user can also read files whose header nobody can read. */
     default boolean canReadAll() {
-        return canRead(null, null);
+        return canRead(null, List.of());
     }
 }

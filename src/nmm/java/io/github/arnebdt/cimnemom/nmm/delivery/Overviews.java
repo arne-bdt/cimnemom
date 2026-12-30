@@ -20,12 +20,22 @@ final class Overviews {
     static final char INCOMPLETE = 'I';
     static final char CONFLICT = 'X';
     static final char MISSING = '-';
+    /** The second mark: some set that applies uses a model of a different time. */
+    static final char OTHER_TIME = 'T';
+    static final char NO_MARK = '.';
     private static final String SEQUENCE = "" + COMPLETE + OLDER + PARTLY + INCOMPLETE + CONFLICT + MISSING;
 
-    /** @param completed the time at which the set became complete, or null */
-    record Item(long id, Instant start, Instant end, String status, Instant created, Instant completed) {
+    /**
+     * @param made      the time at which the archive made the set
+     * @param completed the time at which the set became complete, or null
+     */
+    record Item(long id, Instant start, Instant end, String status, Instant created, Instant made, Instant completed, boolean hasOtherTimes) {
         boolean isUsable() {
             return status.equals(SetRules.Status.COMPLETE.name());
+        }
+
+        private Instant arrived() {
+            return completed == null ? made : completed;
         }
 
         boolean contains(Instant time) {
@@ -33,9 +43,8 @@ final class Overviews {
         }
     }
 
-    /** The creation time decides. The completion decides only between sets with the same creation time. */
-    static final Comparator<Item> NEWEST = Comparator.comparing(Item::created).thenComparing(Item::completed, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(Item::id);
+    /** The creation time decides. The arrival decides only between sets with the same creation time, also if one of them is not usable. */
+    static final Comparator<Item> NEWEST = Comparator.comparing(Item::created).thenComparing(Item::arrived).thenComparing(Item::id);
 
     private Overviews() {
     }
@@ -52,46 +61,52 @@ final class Overviews {
             }
         }
         var states = new StringBuilder();
+        var marks = new StringBuilder();
         var sets = new ArrayList<Long>();
         var versions = new ArrayList<Integer>();
         for (int i = 0; i < times; i++) {
             var start = from.plus(step.multipliedBy(i));
             var place = place(places.get(i), start, start.plus(step));
             states.append(place.state);
+            marks.append(place.hasOtherTimes ? OTHER_TIME : NO_MARK);
             sets.add(place.set);
             versions.add(place.versions);
         }
-        return new Sets.Row(authority, states.toString(), sets, versions);
+        return new Sets.Row(authority, states.toString(), marks.toString(), sets, versions);
     }
 
-    private record Place(char state, Long set, int versions) {
+    private record Place(char state, boolean hasOtherTimes, Long set, int versions) {
     }
 
     /**
-     * The times of the models are often in the middle of an hour. Thus the sets that start in the place count. A set from before counts only if it
-     * covers the complete place.
+     * The times of the models are often in the middle of an hour. Such a set has the length of the place or more, and it is the set of this place.
+     * A shorter set does not tell anything about the time before it. A set from before counts only if it covers the complete place.
      */
     private static Place place(List<Item> all, Instant start, Instant end) {
         var first = all.stream().map(Item::start).filter(time -> !time.isBefore(start)).min(Comparator.naturalOrder());
         var items = first.isPresent() ? all : all.stream().filter(item -> !item.end().isBefore(end)).toList();
         if (items.isEmpty()) {
-            return new Place(MISSING, null, 0);
+            return new Place(MISSING, false, null, 0);
         }
+        var step = Duration.between(start, end);
+        var begin = first.filter(time -> items.stream().anyMatch(item -> item.start().equals(time) && Duration.between(time, item.end()).compareTo(step) >= 0)).orElse(start);
+        boolean hasOtherTimes = false;
         var state = COMPLETE;
         Long set = null;
         int versions = 0;
-        for (var time = first.orElse(start); time.isBefore(end); ) {
+        for (var time = begin; time.isBefore(end); ) {
             var now = time;
             var choice = choice(items, now);
             state = worse(state, choice.state());
-            if (time.equals(first.orElse(start))) {
+            hasOtherTimes |= choice.usable != null && choice.usable.hasOtherTimes();
+            if (versions == 0) {
                 set = choice.usable == null ? null : choice.usable.id();
                 versions = choice.versions;
             }
             time = items.stream().flatMap(item -> Stream.of(item.start(), item.end())).filter(other -> other.isAfter(now)).min(Comparator.naturalOrder())
                     .orElse(end);
         }
-        return new Place(state, set, versions);
+        return new Place(state, hasOtherTimes, set, versions);
     }
 
     /**

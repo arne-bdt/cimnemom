@@ -1,21 +1,22 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
-import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Archives from other systems. They can be damaged, or somebody made them to stop the service. */
 class ArchivesTest {
@@ -126,6 +127,80 @@ class ArchivesTest {
             assertThatThrownBy(() -> complete(Arrays.copyOf(archive, length), 1000)).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.INVALID))
                     .hasMessageContaining("not a complete ZIP archive");
         }
+    }
+
+    /** An archive whose second entry has a damaged start. The table at the end is correct. */
+    private static byte[] withDamagedEntry() throws IOException {
+        var archive = zip("a.xml", "A", "b.xml", "B", "c.xml", "C");
+        int second = 0;
+        for (int i = 1; second == 0; i++) {
+            second = archive[i] == 'P' && archive[i + 1] == 'K' && archive[i + 2] == 3 && archive[i + 3] == 4 ? i : 0;
+        }
+        archive[second]++;
+        return archive;
+    }
+
+    // [utest->dsn~archive-upload~1]
+    // [utest->dsn~cimxml-interface~14]
+    @Test
+    void aDamagedEntryDoesNotHideTheOnesAfterIt() throws Exception {
+        var damaged = withDamagedEntry();
+        assertThatThrownBy(() -> complete(damaged, 1000)).isInstanceOf(VersionException.class).hasMessageContaining("different number of files");
+        assertThat(complete(zip("one.zip", damaged, "d.xml", "D"), 1000)).containsExactly("one.zip/a.xml A", "damaged one.zip", "d.xml D");
+        // The import into a dataset must not lose files either.
+        assertError(damaged, 10_000, Code.INVALID, "different number of files");
+        assertError(zip("one.zip", damaged), 10_000, Code.INVALID, "different number of files");
+        var correct = zip("a.xml", "A", "b.xml", "B");
+        assertError(Arrays.copyOf(correct, start(correct)), 10_000, Code.INVALID, "end of the archive is missing");
+    }
+
+    // [utest->dsn~archive-upload~1]
+    @Test
+    void anArchiveCanHaveMoreThan65535Files() throws Exception {
+        var files = new Object[2 * 65_536];
+        for (int i = 0; i < files.length; i += 2) {
+            files[i] = i + ".x";
+            files[i + 1] = "";
+        }
+        // Java writes the second table for large archives.
+        var archive = zip(files);
+        assertThat(complete(archive, 1000)).hasSize(65_536);
+        // This is the lowest byte of the number in the second table.
+        int large = archive.length;
+        do {
+            large--;
+        } while (archive[large] != 'P' || archive[large + 1] != 'K' || archive[large + 2] != 6 || archive[large + 3] != 6);
+        archive[large + 32]++;
+        assertThatThrownBy(() -> complete(archive, 1000)).hasMessageContaining("different number of files");
+    }
+
+    // [utest->dsn~archive-upload~1]
+    @Test
+    void stopsASlowClient() throws Exception {
+        var slow = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                try {
+                    Thread.sleep(20);
+                } catch (InterruptedException e) {
+                    throw new IOException(e);
+                }
+                return 'x';
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) throws IOException {
+                buffer[offset] = (byte) read();
+                return 1;
+            }
+        };
+        assertThatThrownBy(() -> new SteadyInputStream(slow, 1000, Duration.ofMillis(100)).readAllBytes()).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.BUSY))
+                .hasMessageContaining("too slow");
+        var in = new SteadyInputStream(slow, 1, Duration.ofMillis(100));
+        for (int i = 0; i < 12; i++) {
+            assertThat(in.read()).isEqualTo('x');
+        }
+        assertThat(new SteadyInputStream(new ByteArrayInputStream(new byte[5]), 1000, Duration.ofNanos(1)).readAllBytes()).hasSize(5);
     }
 
     // [utest->dsn~archive-upload~1]

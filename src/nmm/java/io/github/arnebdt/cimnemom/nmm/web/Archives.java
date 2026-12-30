@@ -46,6 +46,12 @@ final class Archives {
     /** The end of a ZIP archive: its table has a last entry with this signature, a fixed size, and a comment. */
     private static final int END_SIGNATURE = 0x06054b50;
     private static final int END_SIZE = 22;
+    /** For more than 65535 entries, or for large archives, the number is in a second record. A third one before the end tells its position. */
+    private static final int LARGE_END_SIGNATURE = 0x06064b50;
+    private static final int LOCATOR_SIGNATURE = 0x07064b50;
+    private static final int LARGE_END_SIZE = 56;
+    private static final int LOCATOR_SIZE = 20;
+    private static final int MANY_ENTRIES = 0xffff;
     private static final int LONGEST_COMMENT = 65_535;
     private static final int MAX_PATH = 300;
 
@@ -67,16 +73,13 @@ final class Archives {
         readEntries(in, maxBytes, (archive, name, content) -> reader.read(archive + shortened(name), content));
     }
 
-    /**
-     * The same, but the table at the end of each archive must be there. Without it, an archive that a stopped program or a lost connection cut
-     * between two files looks complete.
-     */
+    /** The same, but a damaged archive in the archive does not stop the others. */
     // [impl->dsn~archive-upload~1]
     static void readComplete(InputStream in, long maxBytes, CompleteReader reader) throws IOException {
         var remaining = new AtomicLong(maxBytes);
         try {
             var tail = new TailStream(in);
-            read(tail, "", remaining, (archive, name, content) -> {
+            long entries = read(tail, "", remaining, (archive, name, content) -> {
                 var path = archive + shortened(name);
                 if (!hasEnding(name, ".zip")) {
                     reader.read(path, content);
@@ -85,14 +88,14 @@ final class Archives {
                 }
                 var part = new TailStream(content);
                 try {
-                    read(part, path + "/", remaining, (inner, entry, file) -> {
+                    long files = read(part, path + "/", remaining, (inner, entry, file) -> {
                         if (hasEnding(entry, ".zip")) {
                             throw new ZipException("The archive has too many levels.");
                         }
                         reader.read(inner + shortened(entry), file);
                         drain(file);
                     });
-                    part.requireEnd();
+                    part.requireEnd(files);
                 } catch (ZipException | EOFException e) {
                     if (part.isFailed()) {
                         throw e;
@@ -101,7 +104,7 @@ final class Archives {
                 }
                 drain(content);
             });
-            tail.requireEnd();
+            tail.requireEnd(entries);
         } catch (ZipException | EOFException e) {
             throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
         }
@@ -156,15 +159,39 @@ final class Archives {
             return last[(int) (position % last.length)] & 0xff;
         }
 
-        void requireEnd() throws IOException {
+        /** A number with its lowest byte first */
+        private long number(long position, int bytes) {
+            long result = 0;
+            for (int i = bytes - 1; i >= 0; i--) {
+                result = result << 8 | at(position + i);
+            }
+            return result;
+        }
+
+        /**
+         * The table at the end must be there, and it must have the same number of entries. Without the table, an archive that a stopped program or a
+         * lost connection cut between two files looks complete. If the start of one entry is damaged, the reader does not find the ones after it.
+         */
+        void requireEnd(long entries) throws IOException {
             drain(this);
             for (long start = size - END_SIZE; start >= Math.max(0, size - END_SIZE - LONGEST_COMMENT); start--) {
-                if ((at(start) | at(start + 1) << 8 | at(start + 2) << 16 | at(start + 3) << 24) == END_SIGNATURE
-                        && start + END_SIZE + (at(start + 20) | at(start + 21) << 8) == size) {
+                if (number(start, 4) == END_SIGNATURE && start + END_SIZE + number(start + 20, 2) == size) {
+                    requireEntries(entries, start);
                     return;
                 }
             }
             throw new EOFException("The end of the archive is missing.");
+        }
+
+        private void requireEntries(long entries, long end) throws IOException {
+            long expected = number(end + 10, 2);
+            long large = end - LOCATOR_SIZE - LARGE_END_SIZE;
+            boolean isLarge = expected == MANY_ENTRIES && large >= Math.max(0, size - last.length) && number(end - LOCATOR_SIZE, 4) == LOCATOR_SIGNATURE
+                    && number(large, 4) == LARGE_END_SIGNATURE;
+            // Without the second record, some programs only write the lowest two bytes of a large number.
+            if (isLarge ? entries != number(large + 32, 8) : (entries & MANY_ENTRIES) != expected) {
+                throw new EOFException("The table of the archive contains a different number of files than the archive (" + entries + ").");
+            }
         }
 
         @Override
@@ -181,31 +208,39 @@ final class Archives {
     private static void readEntries(InputStream in, long maxBytes, EntryReader reader) throws IOException {
         try {
             var remaining = new AtomicLong(maxBytes);
-            read(in, "", remaining, (archive, name, content) -> {
+            var tail = new TailStream(in);
+            long entries = read(tail, "", remaining, (archive, name, content) -> {
                 if (!hasEnding(name, ".zip")) {
                     reader.read(archive, name, content);
                     return;
                 }
-                read(content, shortened(name) + "/", remaining, (inner, entry, file) -> {
+                var part = new TailStream(content);
+                long files = read(part, shortened(name) + "/", remaining, (inner, entry, file) -> {
                     if (hasEnding(entry, ".zip")) {
                         throw new VersionException(Code.INVALID, "The archive has too many levels.");
                     }
                     reader.read(inner, entry, file);
                 });
+                part.requireEnd(files);
             });
+            tail.requireEnd(entries);
         } catch (ZipException | EOFException e) {
             throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
         }
     }
 
-    private static void read(InputStream in, String archive, AtomicLong remaining, EntryReader reader) throws IOException {
+    /** @return the number of entries */
+    private static long read(InputStream in, String archive, AtomicLong remaining, EntryReader reader) throws IOException {
         // The names of the entries can use an old character set. They are only for messages.
         var zip = new ZipInputStream(in, StandardCharsets.ISO_8859_1);
         var content = new LimitedInputStream(zip, remaining);
+        long entries = 0;
         for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
             var name = entry.getName().replaceAll("\\p{Cntrl}", "?");
             reader.read(archive, name, content);
+            entries++;
         }
+        return entries;
     }
 
     static boolean hasEnding(String path, String ending) {

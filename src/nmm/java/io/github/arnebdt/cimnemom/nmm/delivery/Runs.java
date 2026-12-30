@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Predicate;
 
 /** The answers about the imports of an archive. */
 public final class Runs {
@@ -36,11 +35,20 @@ public final class Runs {
                       Instant first, Instant last, Map<String, Integer> sets) {
     }
 
+    /**
+     * Some sets use a model of a different time. If its data is not correct for these times, a file is missing in the import.
+     *
+     * @param start the start of the model, or null if its header contains no time
+     * @param sets  the number of these sets
+     * @param first the start of the first one of them
+     * @param last  the start of the last one of them
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record OtherTimes(String authority, String profile, Instant start, int sets, Instant first, Instant last) {
+    }
+
     /** One import with its files. */
-    public record Details(Run run, List<File> files) {
-        Details withFiles(Predicate<File> filter) {
-            return new Details(run, files.stream().filter(filter).toList());
-        }
+    public record Details(Run run, List<OtherTimes> otherTimes, List<File> files) {
     }
 
     /** @param model the file in the archive, or null if the archive has no bytes of it */

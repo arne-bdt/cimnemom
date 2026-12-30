@@ -19,11 +19,13 @@ One import is one row in the table `delivery_run`:
 | `COMPLETE` | The client told the end. The import has its sets |
 | `FAILED` | The import stopped. It has no sets, but the files that arrived completely stay |
 
-Only the end of an import makes its sets. Thus an import that stopped never looks complete. A client can tell the number of its files at the end. If the archive has a different number, the import stays open. Each file and the end can come again after an error of the connection, without a second effect.
+Only the end of an import makes its sets. Thus an import that stopped never looks complete. A client can tell the number of its files at the end. If the archive has a different number, the import stays open. A client can send a file again, and two authorities can send equal files. Nobody can distinguish these two cases. Thus each number from the number of different identifiers to the number of all received files is correct. Each file and the end can come again after an error of the connection, without a second effect.
 
 If no file came for the time in the setting `nmm.archive.run-timeout`, the next start of an import closes the old one as `FAILED`.
 
 The row of the archive is the lock between servers. A new file only prevents a deletion. The ends of imports wait for each other. Two equal imports thus have two rows, but share their files and their sets.
+
+The end does the work for one authority after the other. If an unexpected error occurs, only the sets of this authority are missing. The import then has a text in `error` that names the authority.
 
 Covers:
 - `req~archive-import~1`
@@ -41,9 +43,11 @@ The thread of the request decompresses the ZIP archive, calculates the hashes an
 - **Transactions:** each block is a short transaction. The file has no hash until all blocks are there. Then one transaction gives it the hash and puts it into the import. An error deletes the blocks. After a stop of the service, the end of the import deletes them.
 - **Known files:** if the archive has a file with the same identifier, the thread compares the hashes of the blocks. A file that is equal needs no compression.
 
-A ZIP archive can contain one level of ZIP archives. The service examines that the table at the end of each archive exists. A lost connection can cut an archive between two files. Without this examination, it would look complete. An incorrect outer archive is an error. An incorrect inner archive only becomes an entry `DAMAGED` of the import. All other files that are not CIMXML get the result `IGNORED`.
+A ZIP archive can contain one level of ZIP archives. The service examines that the table at the end of each archive exists, and that it has the same number of files as the archive. A lost connection can cut an archive between two files. A damaged start of one file hides all files after it. Without this examination, such an archive would look complete. An incorrect outer archive is an error. An incorrect inner archive only becomes an entry `DAMAGED` of the import. All other files that are not CIMXML get the result `IGNORED`.
 
 The limits for the size, the number and the levels protect the server from a ZIP bomb. They also count bytes that nobody reads. A path in an archive is only a text for a message.
+
+A slow client must not stop the others. Thus each user has only some of the [places for uploads](../server-settings.md#delivery-archives). An upload stops if the client sends too few bytes for some time. The time in which the service itself does not read does not count.
 
 Covers:
 - `req~archive-import~1`
@@ -59,12 +63,14 @@ The database contains the bytes of each different file one time for each archive
 
 - The first file of an authority and a profile is a base. The next files use it.
 - A base has no base. Thus a block needs a maximum of two steps, and an error in one file has no effect on a long chain.
-- A new base starts after the time in `nmm.archive.base-age`. It also starts if the last file with the old base needed more than half of the space of a complete file.
+- A new base starts after the time in `nmm.archive.base-age`. It also starts if the last file with the old base needed more than the part in `nmm.archive.max-difference` of the space of a complete file.
 - If the first files arrive at the same time, the others wait for the base.
 
 Each stored block contains a checksum. The database also has the SHA-256 hash of each file and of each block.
 
 The same identifier with other bytes is a conflict. The archive keeps the two files and marks the later one with `CONFLICT`. If the header is not readable or the end of the document is missing, the file has the status `UNREADABLE`. It does not use the identifier, thus the correct file can arrive later.
+
+The parameter `mas` can tell the authority of a file whose header contains none. If the same file arrives again with this parameter, the archive adds the authority. If the archive has a different authority for the file, it does not change it. The answer then tells the stored one, and the user needs a permission for all data.
 
 Rationale: With a larger block, the compression of level 9 finds much less in the dictionary, and it needs more memory.
 
@@ -82,7 +88,13 @@ An own reader gets the header while the file arrives. It knows the [forms](model
 
 The table `delivered_model` contains the important values as columns, and all statements of the header as JSON. A time without a zone is in UTC. The setting `nmm.archive.profiles.NAME` gives the short names of the profiles, because an archive has no schemas. An unknown profile gets the last word of its IRI as its name. If a file has more than one profile, the first name in the alphabet is the main one.
 
-The reader rejects a document type, and thus external entities. The setting `nmm.archive.max-header-size` limits the header and each text that the parser collects.
+An incorrect value makes the file `UNREADABLE`, and the message tells the first problem. The service keeps all other values, because they tell which data is missing. These values are incorrect:
+
+- a time that is not a time, or an end that is not after the start
+- more than one authority
+- an identifier, an authority or a profile that is longer than `nmm.archive.max-name-size`. An index of the database cannot contain it.
+
+The reader rejects a document type, and thus external entities. The setting `nmm.archive.max-header-size` limits the header, each text that the parser collects, and the comments after the last element. The setting `nmm.archive.max-xml-depth` limits the number of elements in each other.
 
 Covers:
 - `req~archive-original-files~1`
@@ -99,20 +111,26 @@ At the end of an import, the service makes the sets for each authority. A set st
 
 **Structural profiles** do not start a set, for example EQ and the boundaries. The setting `nmm.archive.structural-profiles` contains them. Their models come into a set only if a header names them.
 
-- **Models of a set:** for each other profile, the model that applies at this time. A model applies until its end in the header. Without an end, it applies for the smallest distance between two times of this profile in the import. If the import has only one time for a profile, the model applies to all later times. Thus a missing hour never gets the data of the hour before.
-- **End of a set:** the start of the next one, the end in a header, or the smallest distance between two sets. It is never later than the longest period of the archive.
-- **Two versions in one import:** the model with the newest creation time applies.
-- **Dependencies:** the service follows `DependentOn`, and the chain of `Supersedes` for a difference model. It never guesses a dependency from a time. A difference model without an authority, a profile or a time gets these values from its base.
+- **Models of a set:** for each other profile, the model that applies at this time. A model applies until its end in the header. Without an end, it applies for the smallest distance between two times of this profile in the import. If the import has only one time for a profile, the model applies to all later times. A file with several profiles applies for all of them.
+- **Unreadable files:** a file with a known authority, profile and time keeps its place. No earlier model applies at this time, and the set is `INCOMPLETE`. If the correct file is also in the import, it applies.
+- **Unknown files:** if the import has a `DAMAGED` file, or an unreadable file without an authority, nobody knows which data is missing. Then a model applies only at its own time, or until its end in the header. If only the profile or the time is unknown, this rule applies to this authority or this profile.
+- **End of a set:** the start of the next one, the end in a header, or the smallest distance between two sets. Without an end in a header, a set is never longer than the longest period of the archive.
+- **Two versions in one import:** the model with the newest creation time applies. If the times are equal, a model that replaces the other one in its header has priority, and then the higher version.
+- **Dependencies:** the service follows `DependentOn`, and the chain of `Supersedes` for a difference model. It never guesses a dependency from a time. A difference model without an authority, a profile or a time gets these values from its base. The models of its own chain are not dependencies. If it names no others, the dependencies of its base apply. A chain can have the number of models in `nmm.archive.max-chain`.
 
 | Status | Reason |
 |---|---|
 | `COMPLETE` | All profiles of the archive and all dependencies are there |
-| `INCOMPLETE` | A dependency or a profile is missing. The set names it |
+| `INCOMPLETE` | A dependency or a profile is missing, or nobody can read a file. The set names it |
 | `CONFLICT` | The headers need two versions of the same data, a chain of differences has no full model, or an identifier has files with different content |
+
+**Models of a different time:** a set with an assumption stays usable, because each profile can have its own times. But nobody knows if a file is missing in the import. Thus the set, the [overview](#overview-of-a-period) and the answer about the import mark it with the member `otherTimes`: the profile, and the start of the model. A model needs no mark if its header tells that it applies until a later time.
 
 A model can arrive later. Each end of an import thus examines the incomplete sets that wait for its identifiers. A complete set never changes. Only the deletion of its last import deletes it.
 
-If a file belongs to no set, its entry in the import tells this.
+Such a model can also tell the authority, the profile or the time of a difference model in an earlier import. Then the service makes the sets of that import again.
+
+If a file belongs to no set, its entry in the import tells this. A file with structural and other profiles together also belongs to no set.
 
 Covers:
 - `req~archive-sets~1`
@@ -124,7 +142,7 @@ Needs: impl, utest
 
 Status: approved
 
-At one time, the complete set with the newest creation time applies. If two of them have the same creation time, the one that became complete later applies. The creation time of a set is the newest one of the models in its import. A dependency has no effect on it, because it can arrive much later. A creation time in the future counts as the time of arrival.
+At one time, the complete set with the newest creation time applies. If two of them have the same creation time, the one that became complete later applies. An incomplete set takes part with the time at which it was made. Thus the answers also show an older set as `older` if the newest one is not usable. The creation time of a set is the newest one of the models in its import, also of its unreadable files. A dependency has no effect on it, because it can arrive much later. A creation time in the future counts as the time of arrival.
 
 The service calculates this for each answer, thus it needs no update after a deletion.
 
@@ -149,7 +167,11 @@ The overview has one row for each authority, also if the authority has no set in
 | `X` | There is no complete set. The newest one has a conflict |
 | `-` | There is no set |
 
-If a step contains more than one start of a set, it shows the worst state. The members `sets` and `versions` contain the set that applies and the number of sets, for the first time in the step. The service reads the sets of one authority after the other.
+If a step contains more than one start of a set, it shows the worst state. The times of many imports are in the middle of an hour. Thus a set that starts in a step and is not shorter than the step is the set of this step. All other steps must have a set from their start, otherwise they show `P`.
+
+The member `marks` has a second character for each step. `T` means that a set that applies uses a [model of a different time](#sets-of-an-import), and `.` means that there is none.
+
+The members `sets` and `versions` contain the set that applies and the number of sets, for the first time in the step that has a set. The service reads the sets of one authority after the other.
 
 Covers:
 - `req~archive-contents-list~1`
@@ -162,9 +184,9 @@ Needs: impl, utest
 
 Status: approved
 
-The list of imports is from new to old. Each entry has the number of files with each result, and the number of sets with each status. It also has the size, the first time and the last time. A single import also contains its files.
+The list of imports is from new to old. Each entry has the number of files with each result, and the number of sets with each status. It also has the size, the first time and the last time. A single import also contains its files, and a summary of the sets with models of a different time.
 
-The sets of a period contain their models, the imports that delivered them, and all missing data. The member `chosen` has the numbers of the models that apply at this time. All other models are there because a header names them. For example, a TP for a complete hour can name an SSH of an earlier quarter hour. The member `isApplied` tells if the set applies at its first time in the period, and `isOlder` if a newer set is not usable. For a model, `isLate` tells that the file arrived after the start of its time.
+The sets of a period contain their models, the imports that delivered them, and all missing data. The member `chosen` has the numbers of the models that apply at this time. The member `otherTimes` contains the assumptions about the time. All other models are there because a header names them. For example, a TP for a complete hour can name an SSH of an earlier quarter hour. The member `isApplied` tells if the set applies at its first time in the period, and `isOlder` if a newer set is not usable. For a model, `isLate` tells that the file arrived after the start of its time.
 
 If a period has more sets than the setting `nmm.archive.max-sets` permits, the answer is an error. It is never a part of the list without a message.
 
@@ -192,7 +214,7 @@ Status: approved
 
 The service deletes the sets of the import, except those that a different import also has. Then it deletes each model that no import, no set and no difference model needs, and at the end the bytes that no model needs. The bytes of a base stay while a different file needs them, but nobody can get this file any more.
 
-A deletion can solve a conflict. Thus a set with the status `CONFLICT` does not protect a model, and the service examines such sets again.
+A deletion can solve a conflict. Thus a difference model does not protect a model if the archive has another one with the same identifier. Also, a set with the status `CONFLICT` does not protect a model, and the service examines such sets again.
 
 An upload can start to use bytes as a base during their deletion. Then the deletion gets the status 503 and deletes nothing. The client can send it again.
 
@@ -213,10 +235,13 @@ A [permission](login.md#permissions-for-datasets) can name an archive in place o
 | Request | Right | Operation on the data |
 |---|---|---|
 | Read a list or a file | Read | Read |
-| Upload, end of an import | Edit | Create, for each file |
+| Start of an import | Edit | Create, for some data of the archive |
+| Upload | Edit | Create, for each file |
 | Delete an import | Approve | Delete, for all of its files |
 | Make, change or delete an archive | Configure | None |
 
+- Only the user who started an import can send files to it or end it. A different user needs the operation "Create" for all data of the archive. If this user cannot see the import, the answer is 404, and nothing changes.
+- A file with several profiles needs the permissions for all of them. The service examines them again after it read the complete header.
 - If a user has no permission for an archive, it does not exist for this user.
 - An answer omits files that the user cannot read, and does not count them. If a set contains such a file, the member `isLimited` is true, and the missing identifiers and the reason are absent.
 - A file without a readable authority or profile needs a permission for all data. The user who sent it also sees its name and the problem.

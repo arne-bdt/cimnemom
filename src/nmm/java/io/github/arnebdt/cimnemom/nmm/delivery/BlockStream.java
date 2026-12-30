@@ -22,11 +22,12 @@ final class BlockStream extends InputStream {
     }
 
     private static final int START = 1 << 16;
-    private static final int TAIL = 1024;
-    /** The end of a complete document: only spaces, comments and instructions can follow. */
-    private static final Pattern END = Pattern.compile("</(?:[^<>:]+:)?RDF\\s*>(?:\\s|<!--[^<>]*-->|<\\?[^<>]*\\?>)*$");
+    /** The end of a complete document. */
+    private static final Pattern END = Pattern.compile("</(?:[^<>:]{1,1000}:)?RDF\\s{0,1000}>$");
+    private static final int LONGEST_END = 5000;
 
     private final InputStream in;
+    private final int tailSize;
     private final MessageDigest digest = sha256();
     private Target target;
     private byte[] block = new byte[START];
@@ -37,8 +38,10 @@ final class BlockStream extends InputStream {
     private long expected = Long.MAX_VALUE;
     private IOException problem;
 
-    BlockStream(InputStream in) {
+    /** @param tailSize the largest size of the comments after the last element */
+    BlockStream(InputStream in, int tailSize) {
         this.in = in;
+        this.tailSize = tailSize;
     }
 
     static MessageDigest sha256() {
@@ -111,8 +114,8 @@ final class BlockStream extends InputStream {
     }
 
     private void hand() {
-        var last = Arrays.copyOfRange(block, Math.max(0, used - TAIL), used);
-        if (last.length < TAIL && tail.length > 0) {
+        var last = Arrays.copyOfRange(block, Math.max(0, used - tailSize), used);
+        if (last.length < tailSize && tail.length > 0) {
             var both = Arrays.copyOf(tail, tail.length + last.length);
             System.arraycopy(last, 0, both, tail.length, last.length);
             last = both;
@@ -147,7 +150,22 @@ final class BlockStream extends InputStream {
     /** Test if the document has its last element. A program that stops while it writes a file makes a file without it. */
     boolean hasEnd() {
         // A document in UTF-16 has a zero in each character of the last element.
-        return END.matcher(new String(tail, StandardCharsets.ISO_8859_1).replace("\0", "")).find();
+        var text = new String(tail, StandardCharsets.ISO_8859_1).replace("\0", "");
+        int end = withoutSpaces(text, text.length());
+        // Comments and instructions can follow the last element.
+        while (text.startsWith("-->", end - 3) || text.startsWith("?>", end - 2)) {
+            // The search starts before the end. Otherwise it finds a comment again that starts there, and never stops.
+            end = withoutSpaces(text, text.startsWith("-->", end - 3) ? text.lastIndexOf("<!--", end - 4) : text.lastIndexOf("<?", end - 3));
+        }
+        return end > 0 && END.matcher(text.substring(Math.max(0, end - LONGEST_END), end)).find();
+    }
+
+    private static int withoutSpaces(String text, int end) {
+        int result = end;
+        while (result > 0 && Character.isWhitespace(text.charAt(result - 1))) {
+            result--;
+        }
+        return result;
     }
 
     long size() {

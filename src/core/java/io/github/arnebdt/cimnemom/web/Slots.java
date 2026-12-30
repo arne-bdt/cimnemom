@@ -28,16 +28,23 @@ public final class Slots {
 
     private final int maximum;
     private final Duration limit;
+    private final String actions;
     /** Only the owners with an action. */
     private final ConcurrentHashMap<Object, Owner> owners = new ConcurrentHashMap<>();
 
     /** @param limit the longest time to wait for a slot */
     public Slots(int maximum, Duration limit) {
+        this(maximum, limit, "queries");
+    }
+
+    /** @param actions the name of the actions for the message to the user */
+    public Slots(int maximum, Duration limit, String actions) {
         if (maximum < 1) {
-            throw new IllegalArgumentException("The number of queries at the same time must be 1 or more, and not " + maximum + ".");
+            throw new IllegalArgumentException("The number of " + actions + " at the same time must be 1 or more, and not " + maximum + ".");
         }
         this.maximum = maximum;
         this.limit = limit;
+        this.actions = actions;
     }
 
     public void run(Object owner, Action action) throws IOException {
@@ -48,7 +55,7 @@ public final class Slots {
         });
         try {
             if (!isFree(slots)) {
-                throw new VersionException(Code.BUSY, "The server does too many queries at the same time. Try again later.");
+                throw new VersionException(Code.BUSY, "The server does too many " + actions + " at the same time. Try again later.");
             }
             try {
                 action.run();

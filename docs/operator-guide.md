@@ -177,7 +177,15 @@ A program gets a token from Keycloak and sends it in the header `Authorization: 
 
 ### Give permissions for a delivery archive
 
-On the page with your name, write `archive:NAME` in the field for the dataset. A star in this field applies to all datasets and also to all archives. A program that sends files needs the role "modeler" and the operations "Read" and "Create". The design contains the [table with all rights](design/delivery-archive.md#permissions-of-an-archive).
+On the page with your name, write `archive:NAME` in the field for the dataset. A program that sends files needs the role "modeler" and the operations "Read" and "Create". The design contains the [table with all rights](design/delivery-archive.md#permissions-of-an-archive).
+
+**Before you make the first archive, examine the permissions with a star.** A star in the field for the dataset applies to all datasets and to all archives. It also applies to an archive that you make later. The permissions at the start have such stars. Thus a new archive immediately gives these permissions to existing users:
+
+- Each user with the role "model user" or "model administrator" can read and download all files in it.
+- Each user with the role "modeler" can also send files, for each authority.
+- Each user with the role "model manager" can also delete imports.
+
+Must some of these users not see the files of other authorities? Then replace the star in their permissions by the names of the datasets first.
 
 ## Encrypt the connections
 

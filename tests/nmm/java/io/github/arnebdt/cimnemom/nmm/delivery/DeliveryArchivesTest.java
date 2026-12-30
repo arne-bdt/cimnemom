@@ -1,5 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.delivery;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.data.Sql;
 import io.github.arnebdt.cimnemom.nmm.config.TestSettings;
@@ -25,15 +28,13 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Two services with one database. Each test has its own archive. */
 class DeliveryArchivesTest {
@@ -47,7 +48,7 @@ class DeliveryArchivesTest {
     private static final String LATER = "2025-12-31T19:00:00Z";
     private static final Reading ALL = new Reading() {
         @Override
-        public boolean canRead(String authority, String profile) {
+        public boolean canRead(String authority, List<String> profiles) {
             return true;
         }
 
@@ -103,7 +104,7 @@ class DeliveryArchivesTest {
     }
 
     private List<FileResult> send(DeliveryArchives target, UUID run, String... files) throws IOException {
-        return target.upload(archive, run, null, EVERYTHING, receiver -> {
+        return target.upload(archive, run, null, ALL, EVERYTHING, receiver -> {
             for (var file : files) {
                 receiver.xml(null, new ByteArrayInputStream(Files.bytes(file)));
             }
@@ -113,7 +114,7 @@ class DeliveryArchivesTest {
     private UUID load(DeliveryArchives target, String... files) throws IOException {
         var run = target.start(archive, "anna", null);
         send(target, run, files);
-        target.end(archive, run, files.length);
+        target.end(archive, run, files.length, ALL, EVERYTHING);
         return run;
     }
 
@@ -147,7 +148,7 @@ class DeliveryArchivesTest {
 
     private static byte[] read(DeliveryArchives target, DeliveryArchive archive, long model) throws IOException {
         var out = new ByteArrayOutputStream();
-        target.write(null, target.original(archive, model, ALL), () -> out);
+        target.write(ALL, target.original(archive, model, ALL), () -> out);
         return out.toByteArray();
     }
 
@@ -164,10 +165,10 @@ class DeliveryArchivesTest {
         var run = service.start(archive, "anna", "1D");
         assertThat(send(service, run, hour("a", T0, EARLY, "e"))).extracting(FileResult::result).containsExactly(Result.NEW, Result.NEW);
         assertThat(sets()).isEmpty();
-        assertError(() -> service.end(archive, run, 3), Code.INVALID, "has 2 files, and not 3");
-        service.end(archive, run, 2);
+        assertError(() -> service.end(archive, run, 3, ALL, EVERYTHING), Code.INVALID, "has 2 files, and not 3");
+        service.end(archive, run, 2, ALL, EVERYTHING);
         // The client did not get the first answer.
-        service.end(archive, run, 2);
+        service.end(archive, run, 2, ALL, EVERYTHING);
         assertError(() -> service.fail(archive, run, "x"), Code.EXISTS, "COMPLETE");
         assertError(() -> send(service, run, eq("f", "1")), Code.EXISTS, "has an end");
         var set = sets().getFirst();
@@ -205,7 +206,7 @@ class DeliveryArchivesTest {
             assertThat(row.versions()).containsExactly(2, 2, 2, 0);
         });
         assertThat(service.overview(archive, Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-01-01T02:00:00Z"), Duration.ofHours(1), NORTH, ALL).authorities())
-                .singleElement().satisfies(row -> assertThat(row.states()).isEqualTo("--"));
+                .singleElement().satisfies(row -> assertThat(row.states() + row.marks()).isEqualTo("--.."));
     }
 
     // [utest->dsn~archive-sets~1]
@@ -246,12 +247,200 @@ class DeliveryArchivesTest {
         var run = service.start(archive, "anna", null);
         assertThat(send(service, run, eq("e", "2"))).extracting(FileResult::result).containsExactly(Result.CONFLICT);
         send(service, run, hour("b", T0, LATER, "e"));
-        service.end(archive, run, null);
+        service.end(archive, run, null, ALL, EVERYTHING);
         // A complete set never changes.
         assertThat(states()).containsExactly(T0 + " CONFLICT", T0 + " COMPLETE applies older");
         assertThat(sets().getFirst().reason()).contains("different content", "urn:uuid:e");
         assertThat(service.details(archive, run, ALL).run().files()).isEqualTo(Map.of("CONFLICT", 1, "NEW", 2));
         assertThat(first).isNotNull();
+    }
+
+    private String overview(String to) {
+        var row = service.overview(archive, Instant.parse(T0), Instant.parse(to), Duration.ofHours(1), null, ALL).authorities().getFirst();
+        return row.states() + " " + row.marks();
+    }
+
+    private static String cut(String file) {
+        return file.substring(0, file.length() - 15);
+    }
+
+    // [utest->dsn~archive-sets~1]
+    // [utest->dsn~archive-overview~1]
+    @Test
+    void marksATimeWithoutItsOwnFile() throws Exception {
+        load(eq("e", "1"));
+        var late = hour("b", T1, EARLY, "e");
+        var run = load(join(hour("a", T0, EARLY, "e"), new String[]{late[0]}));
+        assertThat(overview(T2)).isEqualTo("CC .T");
+        assertThat(sets().getFirst().otherTimes()).isEmpty();
+        assertThat(sets().getLast().otherTimes()).containsExactly(new Sets.OtherTime("TP", Instant.parse(T0)));
+        assertThat(service.details(archive, run, ALL).otherTimes()).containsExactly(new Runs.OtherTimes(NORTH, "TP", Instant.parse(T0), 1, Instant.parse(T1), Instant.parse(T1)));
+        assertThat(service.details(archive, run, only("SSH")).otherTimes()).isEmpty();
+        assertThat(service.sets(archive, Instant.parse(T1), Instant.parse(T2), null, only("SSH")).getFirst().otherTimes()).isEmpty();
+        // The archive received this TP, but nobody can read it. Thus the older set applies.
+        load(join(hour("c", T0, LATER, "e"), new String[]{hour("d", T1, LATER, "e")[0], cut(hour("d", T1, LATER, "e")[1])}));
+        assertThat(overview(T2)).isEqualTo("CO .T");
+        // One second later. Only the time of the unreadable file is new.
+        load(join(hour("c", T0, LATER, "e"), new String[]{late[0], cut(hour("f", T1, "2025-12-31T20:00:00Z", "e")[1])}));
+        assertThat(overview(T2)).isEqualTo("CO .T");
+        assertThat(sets().get(2).created()).isEqualTo(Instant.parse("2025-12-31T20:00:00Z"));
+        assertThat(sets().get(2).reason()).contains("nobody can use (TP)");
+        assertThat(sets().get(2).models()).extracting(Runs.Model::status).contains("UNREADABLE");
+    }
+
+    private static Reading only(String profile) {
+        return new Reading() {
+            @Override
+            public boolean canRead(String authority, List<String> profiles) {
+                return profiles.equals(List.of(profile));
+            }
+
+            @Override
+            public String user() {
+                return "anna";
+            }
+        };
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void aDamagedArchiveStopsAssumptions() throws Exception {
+        load(eq("e", "1"));
+        var run = service.start(archive, "anna", null);
+        service.upload(archive, run, null, ALL, EVERYTHING, files -> {
+            for (var file : join(hour("a", T0, EARLY, "e"), new String[]{hour("b", T1, EARLY, "e")[0]})) {
+                files.xml(null, new ByteArrayInputStream(Files.bytes(file)));
+            }
+            files.damaged("b.zip", "damaged");
+        });
+        service.end(archive, run, 3, ALL, EVERYTHING);
+        assertThat(overview(T2)).isEqualTo("CI ..");
+        assertThat(sets().getLast().missingProfiles()).containsExactly("TP");
+    }
+
+    // [utest->dsn~archive-sets~1]
+    // [utest->dsn~archive-headers~1]
+    @Test
+    void oneFileStopsTheSetsOfNoOtherAuthority() throws Exception {
+        load(eq("e", "1"));
+        var random = new Random(3);
+        // An index cannot compress this text.
+        var name = random.ints(3000, 'a', 'z' + 1).mapToObj(Character::toString).collect(Collectors.joining());
+        var other = Files.full(name, "http://example.org/south", "SSH", T0, EARLY, "1", name);
+        var many = IntStream.range(0, 500).mapToObj(i -> Files.full("m" + i, "http://example.org/south", "SSH", T0, EARLY, "1", "e")
+                .replace(Files.PROFILES.get("SSH"), "http://example.org/P" + i)).toArray(String[]::new);
+        var run = load(join(new String[]{Files.full("n", name, "SSH", T0, EARLY, "1", "e"), other, Files.difference("d", name, EARLY, "")}, many, hour("a", T0, EARLY, "e")));
+        assertThat(states()).containsExactly(T0 + " COMPLETE applies", T0 + " INCOMPLETE");
+        assertThat(service.details(archive, run, ALL).run().files()).isEqualTo(Map.of("UNREADABLE", 3, "NEW", 502));
+        // Also an error that nobody expects.
+        makeArchive();
+        load(eq("e", "1"));
+        database.write(connection -> Sql.update(connection, "ALTER TABLE delivered_set ADD CONSTRAINT for_a_test CHECK (authority <> 'south' OR archive <> " + archive.id() + ")"));
+        try {
+            run = load(join(hour("a", T0, EARLY, "e"), new String[]{Files.full("x", "south", "SSH", T0, EARLY, "1", "e")}));
+            assertThat(states()).containsExactly(T0 + " COMPLETE applies");
+            assertThat(service.details(archive, run, ALL).run().error()).contains("internal error", "south").doesNotContain(NORTH);
+        } finally {
+            database.write(connection -> Sql.update(connection, "ALTER TABLE delivered_set DROP CONSTRAINT for_a_test"));
+        }
+    }
+
+    // [utest->dsn~archive-sets~1]
+    @Test
+    void aBaseCanTellTheDataOfAnEarlierImport() throws Exception {
+        load(eq("e", "1"));
+        // The second difference needs the first one, and this one needs a base that is not there.
+        load(Files.difference("d1", "b", LATER, ""));
+        var run = load(Files.difference("d2", "d1", LATER, Files.more(null, "SSH", T1)), Files.full("t", NORTH, "TP", T1, LATER, "1", "e"));
+        assertThat(states()).containsExactly(T1 + " INCOMPLETE");
+        assertThat(service.details(archive, run, ALL).files().getFirst().message()).contains("belongs to no set");
+        load(Files.full("b", NORTH, "SSH", "2025-12-30T00:00:00Z", EARLY, "1", "e"));
+        assertThat(states()).containsExactly(T1 + " COMPLETE applies");
+        assertThat(service.details(archive, run, ALL).files()).allMatch(file -> file.message() == null);
+        assertThat(service.details(archive, run, ALL).run().sets()).isEqualTo(Map.of("COMPLETE", 1));
+        // The same base again changes nothing.
+        var set = sets().getFirst().id();
+        load(Files.full("b", NORTH, "SSH", "2025-12-30T00:00:00Z", EARLY, "1", "e"));
+        assertThat(sets().getFirst().id()).isEqualTo(set);
+    }
+
+    // [utest->dsn~archive-headers~1]
+    // [utest->dsn~archive-permissions~1]
+    @Test
+    void examinesThePermissionAfterTheCompleteHeader() throws Exception {
+        var run = service.start(archive, "anna", null);
+        // The writer of this file has its authority and its profile after the differences.
+        var file = Files.difference("d", "b", LATER, Files.more(NORTH, "SSH", T1));
+        assertThat(send(service, run, file).getFirst().authority()).isEqualTo(NORTH);
+        assertThat(service.details(archive, run, ALL).files().getFirst().model().profiles()).containsExactly("SSH");
+        assertThatThrownBy(() -> service.upload(archive, run, "south", ALL, (authority, profiles) -> {
+            if (NORTH.equals(authority)) {
+                throw new IllegalStateException("denied " + profiles);
+            }
+        }, files -> files.xml(null, new ByteArrayInputStream(Files.bytes(file.replace(">5<", ">6<")))))).hasMessage("denied [SSH]");
+        assertThat(count("delivered_content", archive)).isEqualTo(1);
+    }
+
+    // [utest->dsn~archive-headers~1]
+    @Test
+    void tellsWhyAFileWithSeveralProfilesHasNoSet() throws Exception {
+        var profile = "<md:Model.profile>" + Files.PROFILES.get("SSH") + "</md:Model.profile>";
+        var run = load(Files.full("a", NORTH, "SSH", T0, EARLY, "1").replace(profile, profile + profile.replace(Files.PROFILES.get("SSH"), Files.PROFILES.get("EQ"))));
+        var file = service.details(archive, run, ALL).files().getFirst();
+        assertThat(file.message()).contains("structural and other profiles together");
+        assertThat(file.model().profiles()).containsExactly("EQ", "SSH");
+        assertError(() -> service.original(archive, file.model().id(), only("EQ")), Code.NOT_FOUND, "no file");
+    }
+
+    // [utest->dsn~archive-contents~1]
+    @Test
+    void aSecondUploadCanTellTheAuthority() throws Exception {
+        var run = service.start(archive, "anna", null);
+        var file = Files.bytes(Files.full("a", null, "SSH", T0, EARLY, "1"));
+        DeliveredFiles.Source source = files -> files.xml("a.xml", new ByteArrayInputStream(file));
+        assertThat(service.upload(archive, run, null, ALL, EVERYTHING, source).getFirst().authority()).isNull();
+        assertThat(service.upload(archive, run, NORTH, ALL, EVERYTHING, source).getFirst().authority()).isEqualTo(NORTH);
+        assertThat(service.details(archive, run, ALL).files().getFirst().model().authority()).isEqualTo(NORTH);
+        // The answer is the same as the value in the archive.
+        var third = service.upload(archive, run, "south", ALL, EVERYTHING, source).getFirst();
+        assertThat(third.authority()).isEqualTo(NORTH);
+        assertThat(third.message()).contains("earlier upload");
+        assertThatThrownBy(() -> service.upload(archive, run, "south", ALL, (authority, profiles) -> {
+            if (authority == null) {
+                throw new IllegalStateException("denied");
+            }
+        }, source)).hasMessage("denied");
+    }
+
+    // [utest->dsn~archive-runs~1]
+    @Test
+    void theNumberOfFilesPermitsRepetitions() throws Exception {
+        var run = service.start(archive, "anna", null);
+        var boundary = Files.full("bd", NORTH, "EQBD", T0, EARLY, "1");
+        var files = hour("a", T0, EARLY, "e");
+        // Two authorities have the same boundary. The TP arrived without its end first.
+        send(service, run, boundary, files[0], boundary, cut(files[1]), files[1]);
+        for (int number : List.of(2, 6)) {
+            assertError(() -> service.end(archive, run, number, ALL, EVERYTHING), Code.INVALID, "from 3 to 5 files, and not " + number);
+        }
+        service.end(archive, run, 4, ALL, EVERYTHING);
+        assertThat(sets()).hasSize(1);
+        var truncated = service.start(archive, "anna", null);
+        send(service, truncated, cut(files[1]), files[1]);
+        service.end(archive, truncated, 1, ALL, EVERYTHING);
+    }
+
+    // [utest->dsn~archive-deletion~1]
+    @Test
+    void aDifferenceDoesNotKeepTheIncorrectFile() throws Exception {
+        load(eq("e", "1"));
+        load(Files.full("b", NORTH, "SSH", T0, EARLY, "right", "e"));
+        var incorrect = load(Files.full("b", NORTH, "SSH", T0, EARLY, "wrong", "e"));
+        load(Files.difference("d", "b", LATER, Files.more(null, "SSH", T1)), Files.full("t", NORTH, "TP", T1, LATER, "1", "e"));
+        assertThat(overview(T2)).endsWith("X ..");
+        assertThat(service.delete(archive, incorrect, EVERYTHING).models()).isEqualTo(1);
+        assertThat(overview(T2)).endsWith("C ..");
+        assertThat(sets().getLast().models()).allMatch(model -> model.status().equals("RECEIVED"));
     }
 
     // [utest->dsn~archive-deletion~1]
@@ -317,7 +506,7 @@ class DeliveryArchivesTest {
     }
 
     private FileResult sendLarge(DeliveryArchives target, UUID run, byte[] file) throws IOException {
-        return target.upload(archive, run, null, EVERYTHING, files -> files.xml("large.xml", new ByteArrayInputStream(file))).getFirst();
+        return target.upload(archive, run, null, ALL, EVERYTHING, files -> files.xml("large.xml", new ByteArrayInputStream(file))).getFirst();
     }
 
     private static long stored(long model) {
@@ -358,7 +547,7 @@ class DeliveryArchivesTest {
     void manyFilesOfOneRequestUseOneBase() throws Exception {
         var run = service.start(archive, "anna", null);
         var files = IntStream.range(0, 6).mapToObj(i -> large("f" + i, "2026-01-01T0" + i + ":00:00Z", 2, i)).toList();
-        var results = service.upload(archive, run, null, EVERYTHING, target -> {
+        var results = service.upload(archive, run, null, ALL, EVERYTHING, target -> {
             for (var file : files) {
                 target.xml("x", new ByteArrayInputStream(file));
             }
@@ -404,7 +593,7 @@ class DeliveryArchivesTest {
                 throw new IOException("lost");
             }
         };
-        assertThatThrownBy(() -> service.upload(archive, run, null, EVERYTHING, files -> {
+        assertThatThrownBy(() -> service.upload(archive, run, null, ALL, EVERYTHING, files -> {
             files.xml("eq.xml", new ByteArrayInputStream(Files.bytes(eq("e", "1"))));
             files.xml("a.xml", new SequenceInputStream(new ByteArrayInputStream(file, 0, 2 * Contents.BLOCK + 9), lost));
         })).isInstanceOf(IOException.class).hasMessage("lost");
@@ -429,7 +618,7 @@ class DeliveryArchivesTest {
         assertThat(read(service, archive, result.getFirst().model())).asString().isEqualTo(cut);
         assertThat(read(service, archive, result.get(2).model())).isEmpty();
         assertThat(send(service, run, file, cut)).extracting(FileResult::result).containsExactly(Result.NEW, Result.UNREADABLE);
-        service.end(archive, run, null);
+        service.end(archive, run, null, ALL, EVERYTHING);
         assertThat(sets()).singleElement().satisfies(set -> assertThat(set.models()).hasSize(1));
     }
 
@@ -462,7 +651,7 @@ class DeliveryArchivesTest {
     void someRequestsCanSendTheFilesOfOneImport() throws Exception {
         var run = service.start(archive, "anna", null);
         together(List.of(() -> send(service, run, eq("e", "1")), () -> send(service, run, hour("a", T0, EARLY, "e")), () -> send(other, run, hour("b", T1, EARLY, "e"))));
-        service.end(archive, run, 5);
+        service.end(archive, run, 5, ALL, EVERYTHING);
         assertThat(states()).containsExactly(T0 + " COMPLETE applies", T1 + " COMPLETE applies");
     }
 
@@ -474,7 +663,7 @@ class DeliveryArchivesTest {
         var isClosed = new CountDownLatch(1);
         var file = large("a", T0, 2, 0);
         try (var threads = Executors.newSingleThreadExecutor()) {
-            var upload = threads.submit(() -> other.upload(archive, run, null, EVERYTHING, files -> files.xml("a.xml", new SequenceInputStream(
+            var upload = threads.submit(() -> other.upload(archive, run, null, ALL, EVERYTHING, files -> files.xml("a.xml", new SequenceInputStream(
                     new ByteArrayInputStream(file, 0, Contents.BLOCK + 5), new ByteArrayInputStream(file, Contents.BLOCK + 5, file.length) {
                         @Override
                         public synchronized int read(byte[] buffer, int offset, int length) {
@@ -488,7 +677,7 @@ class DeliveryArchivesTest {
                         }
                     }))));
             isReading.await();
-            service.end(archive, run, null);
+            service.end(archive, run, null, ALL, EVERYTHING);
             isClosed.countDown();
             assertThatThrownBy(upload::get).rootCause().isInstanceOf(Exception.class);
         }
@@ -539,6 +728,15 @@ class DeliveryArchivesTest {
         assertError(() -> send(small, run, "a", "b"), Code.TOO_LARGE, "more than 1 files");
         assertError(() -> send(small, run, eq("f", "1".repeat(1024))), Code.TOO_LARGE, "larger than the limit");
         small.close();
+        var few = service(database, "max-profiles", "1", "longest-set", "2h", "max-uploads", "1", "parallel-uploads", "2", "upload-wait", "50ms");
+        assertError(() -> few.put("x", List.of("EQ", "TP"), Duration.ofHours(1)), Code.INVALID, "The limit is 1");
+        assertError(() -> few.put("x", List.of("EQ"), Duration.ofHours(3)), Code.INVALID, "PT2H");
+        // One user has only one place, but another user still has one.
+        few.upload(archive, run, null, ALL, EVERYTHING, files -> {
+            assertError(() -> send(few, run, "a"), Code.BUSY, "too many uploads of this user");
+            few.upload(archive, run, null, only("x"), EVERYTHING, more -> more.ignored("b"));
+        });
+        few.close();
         assertError(() -> service.put("a/b", List.of("EQ"), Duration.ofHours(1)), Code.INVALID, "not permitted");
         assertError(() -> service.put("a", List.of(), Duration.ofHours(1)), Code.INVALID, "short names");
         assertError(() -> service.put("a", List.of("EQ"), Duration.ZERO), Code.INVALID, "longest period");

@@ -218,17 +218,27 @@ The [design](design/delivery-archive.md) describes the archives for delivered gr
 | `nmm.archive.threads` | NMM | The number of threads that compress files, for all uploads together | half of the processors, but not less than 1 | 1 to 10000 |
 | `nmm.archive.memory` | NMM | The memory for the blocks that a thread compresses or decompresses, for all uploads and downloads together. Each upload and each download needs 4MB more. | an eighth of the Java memory, but not less than 16MB | 16MB to the Java memory |
 | `nmm.archive.parallel-uploads` | NMM | The number of uploads at the same time | an eighth of the processors, but not less than 4 | 1 to 10000 |
+| `nmm.archive.max-uploads` | NMM | The number of uploads of one user at the same time | half of `nmm.archive.parallel-uploads`, but not less than 1 | 1 to 10000 |
+| `nmm.archive.min-upload-speed` | NMM | The bytes that a client must send in each second. An upload with a lower speed stops with the status 503. | `16KB` | 1B to 1GB |
+| `nmm.archive.upload-speed-time` | NMM | The time for which the service calculates this speed. The service counts only the time in which it waits for data. | `1m` | 1ms to 1d |
 | `nmm.archive.upload-wait` | NMM | The time that an upload waits for the end of others, and a download for the end of other downloads | `5m` | 1ms to 1d |
 | `nmm.archive.max-upload-size` | NMM | The size of all files of one request after decompression | `64GB` | 1B to 100TB |
 | `nmm.archive.max-file-size` | NMM | The size of one file after decompression | `2GB` | 1B to 1TB |
 | `nmm.archive.max-files` | NMM | The number of files in one request | `100000` | 1 to 10000000 |
-| `nmm.archive.max-header-size` | NMM | The size of the header of one file, and of each text in a difference model | `1MB` | 1KB to 2MB |
+| `nmm.archive.max-header-size` | NMM | The size of the header of one file, of each text in a difference model, and of the comments at the end of a file | `1MB` | 1KB to 2MB |
+| `nmm.archive.max-name-size` | NMM | The size of each identifier, authority and profile in a header | `1000B` | 100B to 1200B |
+| `nmm.archive.max-xml-depth` | NMM | The number of XML elements in each other | `1000` | 10 to 100000 |
+| `nmm.archive.max-chain` | NMM | The number of models in a chain of differences. A longer chain is a conflict. | `1000` | 1 to 100000 |
+| `nmm.archive.max-difference` | NMM | The size of a difference to a base, in percent of the size without a base. After a larger one, a new base starts. | `50` | 1 to 100 |
 | `nmm.archive.base-age` | NMM | The time after which a new file starts a new [base](design/delivery-archive.md#storage-with-a-base). A longer time needs less space, but the files become less similar. | `24h` | 0 to 3650d |
 | `nmm.archive.run-timeout` | NMM | The time without a new file after which the service closes an open import | `24h` | 1ms to 3650d |
 | `nmm.archive.max-runs` | NMM | The largest value of the parameter `limit` in the list of imports | `1000` | 1 to 1000000 |
 | `nmm.archive.max-sets` | NMM | The number of sets in one answer | `10000` | 1 to 1000000 |
 | `nmm.archive.max-times` | NMM | The number of times in one overview | `3000` | 1 to 1000000 |
 | `nmm.archive.max-downloads` | NMM | The number of downloads of one user at the same time | `4` | 1 to 10000 |
+| `nmm.archive.max-profiles` | NMM | The number of profiles that an archive can need for a complete set | `50` | 1 to 1000 |
+| `nmm.archive.longest-set` | NMM | The longest period of a set that an administrator can select | `366d` | 1s to 3650d |
+| `nmm.archive.max-text-length` | NMM | The number of characters of the parameters `process`, `name` and `mas` | `300` | 1 to 1000 |
 | `nmm.archive.profiles.NAME` | NMM | The names of a profile in its IRI, for the short name NAME. Add a line for each profile that the service does not know. | the profiles of CGMES 2.4.15 and 3.0, in [nmm.properties](../src/nmm/resources/nmm.properties) | names with commas |
 | `nmm.archive.structural-profiles` | NMM | The profiles that belong to a set only if a different model names them | `EQ,OP,SC,EQBD,TPBD,CD` | short names with commas |
 
@@ -360,6 +370,7 @@ All numbers of threads stay at their defaults. The services then calculate these
 | `nmm.engine.cleaners` | 4 | 8 |
 | `nmm.archive.threads` | 8 | 32 |
 | `nmm.archive.parallel-uploads` | 4 | 8 |
+| `nmm.archive.max-uploads` | 2 | 4 |
 | `nmm.projects.check-threads`, `nmm.projects.rule-threads` | 2 | 8 |
 | `nmm.cache.commits` with the Java memory of this example | 96 | 384 |
 | `nmm.comparisons.cache-statements` with the same memory | 1,500,000 | 6,000,000 |
