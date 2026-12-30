@@ -520,7 +520,8 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
                 problem("A check does not use the member status. The title of its answer is the name.");
             }
             for (var entry : list(item, "answers")) {
-                if (object(entry, "Each answer", "name", "title", "remark") instanceof ObjectNode answer) {
+                var answer = object(entry, "Each answer", "name", "title", "remark");
+                if (answer != null) {
                     var name = text(answer, "name", true);
                     if (!ANSWER.matcher(name).matches() || ENDS.contains(name) || result.stream().anyMatch(other -> other.name().equals(name))) {
                         problem("The name of the answer \"" + name + "\" is not correct, or it occurs two times. It starts with a small letter, and it has a maximum of 40 small letters, digits, "

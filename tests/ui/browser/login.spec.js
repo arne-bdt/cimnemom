@@ -502,9 +502,16 @@ test('a workflow operates only after an administrator gave it permissions and ap
     await max.goto(`${list}&group=basic-study`)
     await expect(max.getByText('This workflow has no permissions.')).toBeVisible()
     await expect(start).toHaveCount(0)
+    // Without a model, the page has no form for a study.
+    for (const [user, path, name] of [[admin, 'schemas', 'nmm/resources/schemas/small/test-equipment.rdf'], [max, 'cimxml', 'containers/model.xml']]) {
+      const answer = await user.request.post(`/${dataset}/${path}`, { data: readFileSync(new URL(`../../${name}`, import.meta.url)), headers: { 'Content-Type': 'application/rdf+xml' } })
+      expect(answer.ok(), await answer.text()).toBe(true)
+    }
     await max.goto(`/?view=studies&dataset=${dataset}`)
     await expect(max.getByLabel('After the copy')).toHaveValue('')
     await expect(max.getByText('The workflow "Basic steps for a study" cannot start now. The workflow does not have all necessary permissions.')).toBeVisible()
+    await max.getByLabel('Name of the study').fill(`${dataset}-study`)
+    await expect(max.getByRole('button', { name: 'Make the study', exact: true })).toBeEnabled()
   })
   await test.step('a changed definition needs a new approval', async () => {
     await admin.goto(list)
