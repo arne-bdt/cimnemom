@@ -1,6 +1,6 @@
 import { Parser } from '@traqula/parser-sparql-1-2'
 import { AstFactory } from '@traqula/rules-sparql-1-2'
-import { ExampleError } from './example.js'
+import { bookError, ExampleError } from './example.js'
 
 function containsService(node) {
   if (node === null || typeof node !== 'object') return false
@@ -23,10 +23,10 @@ export function checkQuery(text) {
     throw new ExampleError('syntax', error.message)
   }
   if (query.type !== 'query') {
-    throw new ExampleError('rejected', 'The book runs only read queries. It does not run SPARQL Update.')
+    throw bookError('rejected', 'onlyRead')
   }
   if (containsService(query)) {
-    throw new ExampleError('rejected', 'The book does not run SERVICE, because it can send data to a different address.')
+    throw bookError('rejected', 'noService')
   }
   const prefixes = new Map(query.context.filter((c) => c.subType === 'prefix').map((c) => [c.key, c.value.value]))
   const graphs = query.datasets.clauses.map(({ clauseType, value }) => (

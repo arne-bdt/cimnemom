@@ -1,9 +1,10 @@
 import { endpointSetting } from './endpoint-setting.js'
-import { errorView } from './error-view.js'
+import { errorView, messageOf } from './error-view.js'
 import { dataFile, isShacl, parseExample, words } from './example.js'
 import { element } from './element.js'
 import { highlighted } from './highlight.js'
-import { runInWorker } from './runner.js'
+import { LIMITS_MS, runInWorker } from './runner.js'
+import { counted, fill, formatNumber, textsOf } from './texts/index.js'
 
 const NAMESPACES = {
   'urn:uuid:': 'uuid:',
@@ -34,8 +35,8 @@ export function readableNumber({ value, datatype }) {
   return String(Number(Number(value).toPrecision(12)))
 }
 
-function cell(term) {
-  if (!term) return element('td', { className: 'empty', title: 'No value' }, '–')
+function cell(term, texts) {
+  if (!term) return element('td', { className: 'empty', title: texts.noValue }, '–')
   const text = term.type === 'NamedNode' ? shorten(term.value) : readableNumber(term)
   const title = text === term.value ? term.datatype : `${term.value} (${term.datatype})`
   return element('td', { title: term.datatype ? title : term.value }, text)
@@ -52,12 +53,17 @@ async function load(path) {
   return response.text()
 }
 
-/** `<cim-example src="breakers.rq">`: an example that the reader can change and run. */
+/**
+ * `<cim-example src="breakers.rq">`: an example that the reader can change and run.
+ * The build adds `lang`, and `about` with the page about the data, to the examples of a translated page.
+ */
 // [impl->dsn~book-component~3]
 export class CimExample extends HTMLElement {
   async connectedCallback() {
     this.stopListening = endpointSetting.onChange(() => this.showSource())
     if (this.editor) return this.showSource()
+    this.texts = textsOf(this.lang)
+    this.language = this.lang || 'en'
     this.build()
     this.showSource()
     try {
@@ -70,7 +76,7 @@ export class CimExample extends HTMLElement {
       this.editor.disabled = false
       this.busy = false
     } catch (error) {
-      this.output.replaceChildren(errorView(error))
+      this.output.replaceChildren(errorView(error, this.texts))
     }
   }
 
@@ -80,23 +86,23 @@ export class CimExample extends HTMLElement {
 
   build() {
     const src = this.getAttribute('src')
+    const texts = this.texts.example
     const button = (text, onclick, className = '') => element('button', { type: 'button', className, onclick }, text)
     this.shacl = isShacl(src)
-    this.editor = element('textarea', { spellcheck: false, ariaLabel: `Example ${src}`, disabled: true })
+    this.editor = element('textarea', { spellcheck: false, ariaLabel: fill(texts.name, { name: src }), disabled: true })
     this.colors = highlighted(this.editor)
-    this.runButton = button('Run', () => this.run(), 'run')
-    this.resetButton = button('Reset', () => this.reset())
-    this.graphs = element('input', { type: 'text', spellcheck: false, ariaLabel: 'Graphs to validate' })
-    this.graphsRow = element('label', { className: 'graphs', hidden: !this.shacl }, 'Graphs to validate', this.graphs)
+    this.runButton = button(texts.run, () => this.run(), 'run')
+    this.resetButton = button(texts.reset, () => this.reset())
+    this.graphs = element('input', { type: 'text', spellcheck: false, ariaLabel: texts.graphs })
+    this.graphsRow = element('label', { className: 'graphs', hidden: !this.shacl }, texts.graphs, this.graphs)
     this.source = element('span', { className: 'source' })
-    this.changeSource = button('Use my endpoint', () => { this.form.hidden = !this.form.hidden })
-    this.sampleSource = button('Use sample data', () => endpointSetting.clear())
-    this.address = element('input', { type: 'url', placeholder: 'http://localhost:3030/ds/sparql', ariaLabel: 'Address of the SPARQL endpoint' })
+    this.changeSource = button(texts.useEndpoint, () => { this.form.hidden = !this.form.hidden })
+    this.sampleSource = button(texts.useSample, () => endpointSetting.clear())
+    this.address = element('input', { type: 'url', placeholder: 'http://localhost:3030/ds/sparql', ariaLabel: texts.address })
     this.addressError = element('p', { className: 'error' })
     this.form = element('form', { hidden: true, noValidate: true, onsubmit: (event) => this.useAddress(event) },
-      element('p', {}, 'All examples then send their queries to this address, and only to this address. '
-        + 'The server must permit requests from this page (CORS). Do not enter passwords or tokens.'),
-      this.address, element('button', { type: 'submit' }, 'Use'), this.addressError)
+      element('p', {}, texts.addressHelp),
+      this.address, element('button', { type: 'submit' }, texts.use), this.addressError)
     this.output = element('div', { className: 'output' })
     this.output.setAttribute('aria-live', 'polite')
     this.append(this.colors.field, this.graphsRow, element('div', { className: 'bar' }, this.runButton, this.resetButton,
@@ -115,13 +121,14 @@ export class CimExample extends HTMLElement {
       this.addressError.textContent = ''
       this.form.hidden = true
     } catch (error) {
-      this.addressError.textContent = error.message
+      this.addressError.textContent = messageOf(error, this.texts)
     }
   }
 
   showSource() {
     const endpoint = endpointSetting.get()
-    const sample = element('a', { href: address('about-the-data.html') }, `Sample data: ${(this.data ?? []).join(', ')}`)
+    const sample = element('a', { href: address(this.getAttribute('about') ?? 'about-the-data.html') },
+      fill(this.texts.example.sample, { names: (this.data ?? []).join(', ') }))
     this.source.replaceChildren(endpoint ?? sample)
     this.source.classList.toggle('endpoint', Boolean(endpoint))
     this.changeSource.hidden = Boolean(endpoint)
@@ -148,13 +155,13 @@ export class CimExample extends HTMLElement {
 
   async start(job, show = (result) => this.showResult(result)) {
     this.busy = true
-    this.output.replaceChildren(element('p', {}, job.endpoint ? 'Running …' : 'Running … The first run also loads the sample data.'))
+    this.output.replaceChildren(element('p', {}, job.endpoint ? this.texts.example.running : this.texts.example.runningFirst))
     const isCurrent = () => (job.endpoint ?? null) === endpointSetting.get()
     try {
       const result = await runInWorker(job)
       if (isCurrent()) show(result)
     } catch (error) {
-      if (isCurrent()) this.output.replaceChildren(errorView(error))
+      if (isCurrent()) this.output.replaceChildren(errorView(error, this.texts))
     } finally {
       this.busy = false
     }
@@ -163,29 +170,28 @@ export class CimExample extends HTMLElement {
   /** SHACL needs all data in the browser. The reader decides if this is a good idea. */
   // [impl->dsn~book-endpoint-shacl~2]
   showWarning(count, job) {
+    const texts = this.texts.example
     this.output.replaceChildren(element('div', { className: 'warning', role: 'alert' },
-      element('strong', {}, `The selected graphs have ${count.toLocaleString('en')} triples`),
-      element('p', {}, 'The browser must get all of them to validate them. Use only small data sets here. '
-        + 'A large data set can stop this page. The book stops the validation after 30 seconds.'),
-      element('button', { type: 'button', onclick: () => this.start(job) }, 'Get the data and validate'),
-      element('button', { type: 'button', onclick: () => this.output.replaceChildren() }, 'Cancel')))
+      element('strong', {}, fill(texts.warningTitle, { count: formatNumber(this.language, count) })),
+      element('p', {}, fill(texts.warning, { seconds: LIMITS_MS.shacl / 1000 })),
+      element('button', { type: 'button', onclick: () => this.start(job) }, texts.validate),
+      element('button', { type: 'button', onclick: () => this.output.replaceChildren() }, texts.cancel)))
   }
 
   showResult({ columns, rows, more }) {
+    const texts = this.texts.example
     if (this.shacl && rows.length === 0) {
-      return this.output.replaceChildren(element('p', { className: 'conforms' }, 'No results. The data conforms to the shapes, or no shape found something to check.'))
+      return this.output.replaceChildren(element('p', { className: 'conforms' }, texts.conforms))
     }
     const table = element('table', {},
-      element('thead', {}, element('tr', {}, ...columns.map((name) => element('th', { scope: 'col' }, name)))),
-      element('tbody', {}, ...rows.map((row) => element('tr', {}, ...row.map(cell)))))
+      element('thead', {}, element('tr', {}, ...columns.map((name) => element('th', { scope: 'col' }, this.shacl ? texts.columns[name] ?? name : name)))),
+      element('tbody', {}, ...rows.map((row) => element('tr', {}, ...row.map((term) => cell(term, texts))))))
     if (!this.shacl && rows.length === 0 && !/\b(GRAPH|FROM)\b/i.test(this.editor.value)) {
-      return this.output.replaceChildren(element('p', { className: 'count' },
-        '0 rows. The query names no graph, and the default graph is empty. Use GRAPH or FROM.'))
+      return this.output.replaceChildren(element('p', { className: 'count' }, texts.noGraph))
     }
-    const [one, many] = this.shacl ? ['result', 'results'] : ['row', 'rows']
     const count = more
-      ? `Only the first ${rows.length} ${many} are shown. There are more.`
-      : `${rows.length} ${rows.length === 1 ? one : many}`
+      ? fill(this.shacl ? texts.moreResults : texts.moreRows, { count: rows.length })
+      : counted(this.language, this.shacl ? texts.results : texts.rows, rows.length)
     this.output.replaceChildren(table, element('p', { className: 'count' }, count))
   }
 }

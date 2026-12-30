@@ -1,3 +1,5 @@
+import { bookError } from './example.js'
+
 const KEY = 'cim-endpoint'
 const listeners = new Set()
 
@@ -7,10 +9,10 @@ export function checkAddress(text) {
   try {
     url = new URL(text.trim())
   } catch {
-    throw new Error('Enter a full address, for example http://localhost:3030/ds/sparql.')
+    throw bookError('address', 'fullAddress')
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('The address must start with http:// or https://.')
-  if (url.username || url.password) throw new Error('The address must not contain a user name or a password. The book does not use them.')
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw bookError('address', 'addressStart')
+  if (url.username || url.password) throw bookError('address', 'addressPassword')
   url.hash = ''
   return url.href
 }

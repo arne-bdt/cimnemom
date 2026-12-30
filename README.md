@@ -13,7 +13,7 @@ Agents write most of the code, the requirements and the decisions. The project o
 
 ## Read the book
 
-The book is at <https://arne-bdt.github.io/cimnemom/>. To read it on your computer, you need Node.js 22 or later.
+The book is at <https://arne-bdt.github.io/cimnemom/>, in English, German, Dutch and French. To read it on your computer, you need Node.js 22 or later.
 
 ```text
 npm ci

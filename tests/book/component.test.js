@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { endpointSetting } from '../../src/book/lib/endpoint-setting.js'
-import { errorView, ERRORS } from '../../src/book/lib/error-view.js'
-import { ExampleError } from '../../src/book/lib/example.js'
+import { errorView } from '../../src/book/lib/error-view.js'
+import { bookError, ExampleError } from '../../src/book/lib/example.js'
 import { loadData } from '../../src/book/lib/sample-data.js'
+import { TEXTS } from '../../src/book/lib/texts/index.js'
 
 const runInWorker = vi.hoisted(() => vi.fn())
-vi.mock('../../src/book/lib/runner.js', () => ({ runInWorker }))
+vi.mock('../../src/book/lib/runner.js', async (original) => ({ ...await original(), runInWorker }))
 const { readableNumber } = await import('../../src/book/lib/component.js')
 
 const ENDPOINT = 'http://localhost:3030/ds'
@@ -16,11 +17,11 @@ const text = (value) => ({ type: 'Literal', value })
 const button = (example, name) => [...example.querySelectorAll('button')].find((b) => b.textContent === name)
 const rows = (example) => [...example.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent))
 
-async function show(src) {
+async function show(src, attributes = {}) {
   const example = document.createElement('cim-example')
-  example.setAttribute('src', src)
+  for (const [name, value] of Object.entries({ src, ...attributes })) example.setAttribute(name, value)
   document.body.append(example)
-  await vi.waitFor(() => expect(button(example, 'Run').disabled).toBe(false))
+  await vi.waitFor(() => expect(example.runButton.disabled).toBe(false))
   return example
 }
 async function run(example) {
@@ -119,14 +120,55 @@ it.each([
 
 // [utest->dsn~book-errors~1]
 describe('error messages', () => {
-  it.each(Object.keys(ERRORS))('explains the error %s', (type) => {
-    const view = errorView(new ExampleError(type, 'the cause'))
-    expect(view.textContent).toContain(ERRORS[type].title)
+  it.each(Object.keys(TEXTS.en.errors))('explains the error %s', (type) => {
+    const view = errorView(new ExampleError(type, 'the cause'), TEXTS.en)
+    expect(view.textContent).toContain(TEXTS.en.errors[type])
     expect(view.textContent).toContain('the cause')
   })
   it('gives the address and the possible causes of a connection error', () => {
-    const { textContent } = errorView(new ExampleError('connection', `${ENDPOINT}: failed`))
+    const { textContent } = errorView(new ExampleError('connection', `${ENDPOINT}: failed`), TEXTS.en)
     for (const part of [ENDPOINT, 'does not run', 'CORS', 'Safari']) expect(textContent).toContain(part)
+  })
+})
+
+// [utest->dsn~book-texts~1]
+describe('an example on a translated page', () => {
+  const german = { lang: 'de', about: 'de/about-the-data.html' }
+  const start = async (example) => { example.runButton.click(); await vi.waitFor(() => expect(example.runButton.disabled).toBe(false)) }
+  it('has its texts, its link and its numbers in the language of the page', async () => {
+    const example = await show('s.ttl', german)
+    expect(example.source.textContent).toBe('Beispieldaten: grid, other')
+    expect(example.source.querySelector('a').getAttribute('href')).toBe('/de/about-the-data.html')
+    runInWorker.mockResolvedValueOnce({ columns: ['focus node', 'message'], rows: [[text('n'), text('A message of the data')]], more: false })
+    await start(example)
+    expect([...example.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Fokusknoten', 'Meldung'])
+    expect(rows(example)).toEqual([['n', 'A message of the data']])
+    expect(example.output.textContent).toContain('1 Befund')
+    endpointSetting.set(ENDPOINT)
+    runInWorker.mockResolvedValueOnce(120000)
+    await start(example)
+    expect(example.output.textContent).toContain('120.000 Triples')
+    expect(example.output.textContent).toContain('30 Sekunden')
+  })
+  it('keeps the names of the variables in the result of a query', async () => {
+    runInWorker.mockResolvedValueOnce({ columns: ['message'], rows: [], more: true }).mockResolvedValueOnce({ columns: ['message'], rows: [[text('x')]], more: false })
+    const example = await show('q.rq', { lang: 'fr' })
+    await start(example)
+    expect(example.output.textContent).toContain('graphe par défaut')
+    await start(example)
+    expect(example.querySelector('th').textContent).toBe('message')
+    expect(example.output.textContent).toContain('1 ligne')
+  })
+  it('translates the messages of the book, but not those of a library', async () => {
+    const example = await show('q.rq', { lang: 'nl' })
+    runInWorker.mockRejectedValueOnce(bookError('time-limit', 'exampleTime', { seconds: 5 })).mockRejectedValueOnce(new ExampleError('syntax', 'Parse error on line 1'))
+    await start(example)
+    expect(example.output.textContent).toContain('na 5 seconden')
+    await start(example)
+    expect(example.output.textContent).toBe('Het voorbeeld bevat een syntaxisfoutParse error on line 1')
+    example.address.value = 'localhost/ds'
+    example.form.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect(example.addressError.textContent).toContain('volledig adres')
   })
 })
 

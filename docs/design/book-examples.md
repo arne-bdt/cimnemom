@@ -233,3 +233,76 @@ Covers:
 - `req~book-same-results~2`
 
 Needs: impl, itest
+
+### Pages in Each Language
+`dsn~book-languages~1`
+
+Status: approved
+
+The English pages keep their addresses. The pages of the other languages are in the folders `de`, `nl` and `fr`, with the same file names. VitePress gives each language its own sidebar and its own search index.
+The language menu contains only the languages that have the page. It keeps the position on the page, because the anchors are the same. VitePress supposes that each page exists in each language, thus the book replaces the function that makes this menu.
+The build changes a link to a page without a translation into a link to the English page. It also adds the language to each example, and adapts the relative addresses of the data files. Thus the example files and the data exist only one time.
+Each page has the correct `lang` attribute. For search engines, its head names the same page in the other languages (`hreflang`).
+
+Covers:
+- `req~book-languages~1`
+
+Needs: impl, utest
+
+### Texts in Each Language
+`dsn~book-texts~1`
+
+Status: approved
+
+The folder `src/book/lib/texts` contains one file for each language. It has all constant texts: the titles in the sidebar, the search, the examples, the diagrams, the note and the messages. A test compares the keys and the names in braces with the English file.
+An error of the book has a key and its values. The worker sends both to the page, and the page selects the text. The messages of Comunica and shacl-engine stay in English.
+The columns of a SHACL result have a translation. The columns of a query keep the names of its variables. The numbers in a result are data and do not change. Other numbers use the format of the language.
+VitePress has no setting for some texts for screen readers. The build replaces them in the source of the theme, and it stops if an update of VitePress removes one of them.
+
+Covers:
+- `req~book-texts~1`
+
+Needs: impl, utest
+
+### Note and Link for Remarks
+`dsn~book-remarks~1`
+
+Status: approved
+
+The note is above each translated page. It tells that an AI made the translation, and has links to the English page and to a new issue on GitHub. If the English page is newer, the note starts with this information.
+An English page has one line with the link for remarks at its end.
+The link contains only the title of the issue. The reader writes the text and sends it on GitHub.
+
+Covers:
+- `req~book-translation-note~1`
+- `req~book-remarks~1`
+
+Needs: impl, itest
+
+### Comparison of the Translations
+`dsn~book-translation-check~1`
+
+Status: approved
+
+The front matter of a translated page records the version of its original: the first 12 characters of the SHA-256 value of the English file. A page is outdated if this value is different from that of the present English file.
+A unit test compares each page that is not outdated with its original. It compares the examples, the diagrams, the headings with their anchors, and the internal links. It also compares the blocks of code without their comments, and the names in `code`. It uses the Markdown program of VitePress.
+An outdated page does not stop the tests or the build. A command lists all outdated and missing pages, see [Translate the book](../book-translation.md).
+
+Covers:
+- `req~book-same-content~1`
+- `req~book-translation-note~1`
+
+Needs: impl, utest
+
+### Table of Terms
+`dsn~book-terms~1`
+
+Status: approved
+
+The file `src/book/terms.json` contains the terms, with their sources if there is an official one. One component shows it on the page "Terms in four languages" in each language.
+The filter finds the terms that contain all words of the reader, in each of the languages and in the note. Accents and capital letters have no effect.
+
+Covers:
+- `req~book-terms~1`
+
+Needs: impl, utest

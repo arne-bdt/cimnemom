@@ -31,6 +31,8 @@ it('validates the selected graphs of the data', async () => {
 
 it('sends an error with its type, and the next example operates', async () => {
   expect(await run({ kind: 'sparql', text: 'SELECT', data: ['/a'] })).toMatchObject([{ ready: true }, { error: { type: 'syntax' } }])
+  // The key lets the page show the message in its language.
+  expect(await run({ kind: 'sparql', text: 'CLEAR ALL', data: ['/a'] })).toMatchObject([{ ready: true }, { error: { type: 'rejected', key: 'onlyRead' } }])
   // Without the data, the time limit of the example does not start.
   expect(await run({ kind: 'sparql', text: QUERY, data: ['/absent'] })).toEqual([{ error: { type: 'internal', message: '/absent: 404' } }])
   expect((await run({ kind: 'sparql', text: QUERY, data: ['/a'] }))[1].result.rows).toHaveLength(2)

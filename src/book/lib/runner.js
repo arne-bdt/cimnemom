@@ -1,4 +1,4 @@
-import { ExampleError } from './example.js'
+import { bookError, ExampleError } from './example.js'
 
 export const LIMITS_MS = { sparql: 5000, count: 5000, shacl: 30_000 }
 export const LOAD_LIMIT_MS = 60_000
@@ -13,26 +13,26 @@ export function runInWorker(job, { limit = LIMITS_MS[job.kind], createWorker = s
     const worker = idle ?? createWorker()
     idle = null
     let timer
-    const startTimer = (time, message) => {
+    const startTimer = (time, key) => {
       clearTimeout(timer)
       timer = setTimeout(() => {
         worker.terminate()
-        reject(new ExampleError('time-limit', message))
+        reject(bookError('time-limit', key, { seconds: time / 1000 }))
       }, time)
     }
-    startTimer(LOAD_LIMIT_MS, `The sample data did not load in ${LOAD_LIMIT_MS / 1000} seconds.`)
+    startTimer(LOAD_LIMIT_MS, 'dataTime')
     worker.onmessage = ({ data: { ready, result, error } }) => {
-      if (ready) return startTimer(limit, `The example did not end in ${limit / 1000} seconds. The book stopped it.`)
+      if (ready) return startTimer(limit, 'exampleTime')
       clearTimeout(timer)
       if (idle) worker.terminate()
       else idle = worker
-      if (error) reject(new ExampleError(error.type, error.message))
+      if (error) reject(new ExampleError(error.type, error.message, error))
       else resolve(result)
     }
     worker.onerror = (event) => {
       clearTimeout(timer)
       worker.terminate()
-      reject(new ExampleError('internal', event.message || 'The worker did not start.'))
+      reject(event.message ? new ExampleError('internal', event.message) : bookError('internal', 'noWorker'))
     }
     worker.postMessage(job)
   })

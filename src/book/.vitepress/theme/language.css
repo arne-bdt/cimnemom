@@ -1,0 +1,8 @@
+.translation-note { margin-bottom: 32px; padding: 8px 16px; border-left: 3px solid var(--vp-c-divider); font-size: 13px; line-height: 1.6; color: var(--vp-c-text-2); }
+.translation-note a, .remark a { color: var(--vp-c-brand-1); text-decoration: underline; }
+.translation-note .newer { color: var(--vp-c-warning-1); }
+.remark { margin-bottom: 16px; font-size: 13px; color: var(--vp-c-text-2); }
+.term-table .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 16px 0; font-size: 14px; color: var(--vp-c-text-2); }
+.term-table input { width: min(100%, 320px); padding: 6px 12px; border: 1px solid var(--vp-c-border); border-radius: 6px; }
+.term-table td { padding: 8px 12px; }
+.term-table td:last-child { min-width: 260px; font-size: 13px; line-height: 1.5; }

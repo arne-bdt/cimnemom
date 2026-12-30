@@ -1,10 +1,19 @@
-/** An error with a type that the page can explain to the reader. */
+import en from './texts/en.js'
+import { fill } from './texts/index.js'
+
+/**
+ * An error with a type that the page can explain to the reader.
+ * A message of the book also has its key and its values, thus the page can show it in the language of the reader.
+ */
 export class ExampleError extends Error {
-  constructor(type, message) {
+  constructor(type, message, { key, values } = {}) {
     super(message)
-    this.type = type
+    Object.assign(this, { type, key, values })
   }
 }
+
+/** Make an error with a message of the book. The messages are in the folder `texts`. */
+export const bookError = (type, key, values) => new ExampleError(type, fill(en.messages[key], values), { key, values })
 
 /**
  * Read an example file. Its first line names the sample data: `# data: svedala schema`.

@@ -373,3 +373,93 @@ Covers:
 - `feat~book-examples~1`
 
 Needs: dsn
+
+### Four Languages
+`req~book-languages~1`
+
+Status: approved
+
+The book must be available in English, German, Dutch and French. When the reader selects a language, the book must show the same page in that language.
+
+English is the original. If a page has no translation, its links in that language go to the English page.
+
+Rationale: Grid engineers read faster in the language of their work.
+
+Covers:
+- `feat~book-languages~1`
+
+Needs: dsn
+
+### Texts of the Book in Each Language
+`req~book-texts~1`
+
+Status: approved
+
+On a translated page, the book must show all its own texts in the language of the page. These are the navigation, the search, the examples, the diagrams and the messages.
+
+The queries and their results do not change. The same applies to the names of classes and properties, and to the messages of the libraries.
+
+Rationale: A page with two languages is difficult to read. The names of CIM are the same in each language.
+
+Covers:
+- `feat~book-languages~1`
+
+Needs: dsn
+
+### Mark a Translation
+`req~book-translation-note~1`
+
+Status: approved
+
+Each translated page must tell that an AI made the translation. If the English page is newer, the translated page must tell this too.
+
+Rationale: No person examines the translations. The reader must know this.
+
+Covers:
+- `feat~book-languages~1`
+
+Needs: dsn
+
+### Remarks of the Readers
+`req~book-remarks~1`
+
+Status: approved
+
+Each page must have a link that opens a new issue on GitHub with the address of the page in its title. The book must not send the issue.
+
+Rationale: Readers find incorrect translations and other errors. They decide which text they publish.
+
+Covers:
+- `feat~book-languages~1`
+
+Needs: dsn
+
+### Same Content in Each Language
+`req~book-same-content~1`
+
+Status: approved
+
+A translated page must have the same structure as its English page. The structure contains the examples, diagrams, internal links, addresses of headings and blocks of code.
+
+This does not apply while the English page is newer. A newer English page must not stop the publication of the book.
+
+Rationale: A link to a heading operates in each language, and a missing part does not stay hidden.
+
+Covers:
+- `feat~book-languages~1`
+
+Needs: dsn
+
+### Terms in Four Languages
+`req~book-terms~1`
+
+Status: approved
+
+The book must show a table with the terms of grid operators in the four languages. The reader must be able to filter it.
+
+Rationale: Operators of different countries work together. Each language has its own technical words.
+
+Covers:
+- `feat~book-languages~1`
+
+Needs: dsn

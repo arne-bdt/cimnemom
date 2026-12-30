@@ -1,13 +1,13 @@
 import { Parser } from 'n3'
 import { checkQuery } from './check-query.js'
-import { ExampleError } from './example.js'
+import { bookError, ExampleError } from './example.js'
 import { QUAD_COLUMNS, quadToRow, readRows } from './result.js'
 import { readJson } from './sparql-json.js'
 
 /** The query uses the default graph if there are no names. */
 function from(graphs) {
   const wrong = graphs.find((name) => !/^[a-z][a-z0-9+.-]*:[^\s<>"{}|\\^`]+$/i.test(name))
-  if (wrong) throw new ExampleError('syntax', `"${wrong}" is not the full IRI of a graph.`)
+  if (wrong) throw bookError('syntax', 'graphName', { name: wrong })
   return graphs.map((name) => `FROM <${name}> `).join('')
 }
 
@@ -37,7 +37,7 @@ async function parseBody(endpoint, parse) {
   try {
     return await parse()
   } catch (error) {
-    throw new ExampleError('response', `${endpoint} did not send a SPARQL result: ${error.message}`)
+    throw bookError('response', 'noResult', { endpoint, cause: error.message })
   }
 }
 

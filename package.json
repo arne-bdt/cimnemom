@@ -11,6 +11,7 @@
     "test:coverage": "npm test -- --coverage",
     "book:dev": "vitepress dev src/book",
     "book:build": "vitepress build src/book",
+    "book:languages": "node tools/book-languages.js",
     "book:preview": "node tests/book/preview.js",
     "test:browser": "playwright test --config tests/book/playwright.config.js",
     "ui:build": "npm --prefix src/ui ci && npm --prefix src/ui run build",

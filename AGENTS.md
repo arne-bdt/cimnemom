@@ -9,6 +9,7 @@
 - `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
 - `npm test`: run the unit tests of the book and of the web interface.
 - `npm run book:dev`: show the book in a browser while you write.
+- `npm run book:languages`: list the outdated and incorrect translations of the book. After a change of an English page, read [Translate the book](docs/book-translation.md).
 - `npm run ui:build`: build the web interface. Do this before `mvn package`. `npm run ui:dev` shows it while you write, with the data of a service on port 8080.
 - `npm run test:ui`: run the browser tests of the web interface. They need the complete system. With `CIMNEMOM_LOGIN=http://localhost:8180`, they also test the login of `compose.login.yaml`.
 - `mvn package -pl src/converter`: build only the [converter](docs/design/conversion.md#command) between CGMES 2.4.15 and 3.0.

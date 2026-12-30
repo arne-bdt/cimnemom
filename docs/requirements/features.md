@@ -27,6 +27,15 @@ A reader of the book can run the SHACL examples with data from their own SPARQL 
 
 Needs: req
 
+### Languages of the Book
+`feat~book-languages~1`
+
+Status: approved
+
+A reader can read the book in English, German, Dutch and French.
+
+Needs: req
+
 ### Versions of Network Models
 `feat~versions~1`
 

@@ -66,11 +66,17 @@ it('passes on the type of an error', async () => {
   const run = start()
   FakeWorker.last.onmessage({ data: { error: { type: 'syntax', message: 'line 1' } } })
   await expect(run).rejects.toMatchObject({ type: 'syntax', message: 'line 1' })
+  const other = start()
+  FakeWorker.last.onmessage({ data: { error: { type: 'syntax', message: 'm', key: 'graphName', values: { name: 'g' } } } })
+  await expect(other).rejects.toMatchObject({ key: 'graphName', values: { name: 'g' } })
 })
 
 it('reports a worker that cannot start', async () => {
   const run = start()
   FakeWorker.last.onerror({ message: 'no script' })
-  await expect(run).rejects.toMatchObject({ type: 'internal' })
+  await expect(run).rejects.toMatchObject({ type: 'internal', message: 'no script' })
   expect(FakeWorker.last.stopped).toBe(true)
+  const other = start()
+  FakeWorker.last.onerror({})
+  await expect(other).rejects.toMatchObject({ key: 'noWorker' })
 })

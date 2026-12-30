@@ -1,6 +1,12 @@
+<script setup>
+import { useTexts } from './texts.js'
+
+const { texts } = useTexts()
+</script>
+
 <template>
   <figure class="grid-diagram">
-    <svg viewBox="0 0 740 555" role="img" aria-label="Schematic map of the Svedala grid. A 400 kilovolt network connects 19 substations from Hällan and Aggan in the north to Sydbäck in the south. Seven lines go to the neighbours Belgovia and Espheim. Storfors in the north and Hammarvattnet in the south are marked.">
+    <svg viewBox="0 0 740 555" role="img" :aria-label="texts.svedala.label">
       <path d="M290 50L200 130M290 50L420 50M290 50L300 150M290 50L170 50M170 410L270 455M240 330L380 315M240 330L170 410M170 50L60 50M500 250L380 315M500 250L560 330M660 285L660 385M420 50L500 250M420 50L420 185M380 315L400 415M270 455L270 530M280 235L240 330M280 235L420 185M300 150L280 235M200 130L170 50M200 130L300 150M400 415L520 450M400 415L270 455M420 185L380 315M420 185L500 250M560 330L660 285M560 330L660 385M560 330L380 315" class="wire strong" />
       <path d="M280 235L150 235M370 105L300 150M400 415L400 515M400 515L540 515" class="wire" />
       <path d="M170 50L150 85" class="wire tie" /><circle cx="150" cy="85" r="9" class="neighbour" /><text x="150" y="89">B</text>
@@ -34,6 +40,6 @@
       <circle cx="400" cy="515" r="6" class="closed" /><text x="400" y="537" style="text-anchor: middle">Nystad</text>
       <circle cx="540" cy="515" r="9" class="home" /><text x="540" y="537" style="text-anchor: middle">Hammarvattnet</text>
     </svg>
-    <figcaption>The 400 kV network of Svedala, and the substations that you will visit: Storfors and Hammarvattnet. Thin lines have a lower voltage. <strong>B</strong> and <strong>E</strong> are lines to the neighbours Belgovia and Espheim. The data contains no positions, thus the places on this map are a guess.</figcaption>
+    <figcaption v-html="texts.svedala.caption" />
   </figure>
 </template>
