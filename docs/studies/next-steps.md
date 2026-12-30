@@ -162,15 +162,15 @@ The [concept](time-axis.md#steps) contains the steps VT1 to VT8, their sizes and
 
 ### I. Move objects between models
 
-The [concept](move-between-models.md#steps) contains the steps F1a to F1f, their sizes and their dependencies. This block is a proposal, and it starts after the approval of the project owner. Its letter does not show its place in the sequence:
+The [concept](move-between-models.md#steps) contains the steps F1a to F1f, their sizes and their dependencies. The project owner agreed to the function and answered the questions. Its letter does not show its place in the sequence:
 
 | Steps | Place | Reason |
 |---|---|---|
-| F1a, F1b | At any time, together | They need no other step. Without F1b, the next import can undo a move |
-| F1c, F1d | After F1a | Nobody must make the border by hand, and two persons can do a move together |
-| F1e, F1f | When a user needs them | Projects and the other profiles have a way by hand |
+| F1a | At any time | It needs no other step |
+| F1c, F1b | After F1a | Nobody must make the border by hand, and a receiver gets the two sides |
+| F1d, F1e, F1f | When a user needs them | One person can do a move, and projects and the other profiles have a way by hand |
 
-**First usable result:** F1a with F1b.
+**First usable result:** F1a.
 
 ### Later, when a user needs it
 
@@ -212,7 +212,7 @@ A workflow gets the newest uploaded file of a group. Another program can upload 
 
 ## Open questions for the project owner
 
-The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions). The questions about views over time are in the [concept](time-axis.md#open-questions) for these views. The questions about moves are in their [concept](move-between-models.md#open-questions). The questions about the archive are in its [concept](delivery-archive.md#open-questions), and number 12 moved there.
+The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions). The questions about views over time are in the [concept](time-axis.md#open-questions) for these views. The questions about the archive are in its [concept](delivery-archive.md#open-questions), and number 12 moved there.
 
 | Number | Question | Recommendation |
 |---|---|---|

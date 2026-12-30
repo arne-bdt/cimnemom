@@ -11,6 +11,9 @@ This concept describes how a user moves objects or a complete substation between
 - This must also operate for complete substations. The use case is a border that changes.
 - For the user, it must be as easy as Ctrl+X in one authority and Ctrl+V in the other one.
 - A user changes only the data of the own organization.
+- At first, one person with the rights for both sides moves the objects.
+- The node at the end of a line can become the boundary point. The line then stays complete.
+- A later import that contains the moved objects gets **no special treatment**. This would be complicated, and it is the responsibility of the user.
 
 ## Summary
 
@@ -18,7 +21,7 @@ This concept describes how a user moves objects or a complete substation between
 2. **The statements are the easy part. The links across the new border are the work.** The test substation had 12 of them in EQ, and a larger one had 19. The [rules of ENTSO-E](#validation-before-and-after) find none of them if they are open. The user decides about each group of links before the move.
 3. **A generic rule finds the content of a substation.** It uses the descriptions of the profiles and one setting. In a test with three grids, it gave the same result as a list made by hand for 163 of 165 substations. The two methods use the containers. In 6 substations, the containers do not agree with the [electrical connections](#second-test).
 4. **Both models change in one commit, or nothing changes.** All profiles and the necessary times are in this commit.
-5. **A later import can undo a move without a message.** The import must thus find objects that a different authority already has.
+5. **A later import can undo a move.** The user makes sure that the source system also knows the new border. The import does not examine this.
 
 ## What the user does
 
@@ -236,9 +239,9 @@ A move to a boundary has three interested sides: the source and the two authorit
 | Work of a colleague at the same time | A changed moved object gives a conflict. A **new** part at the old place gives none, and it stays there | After the merge, the page searches for objects of the source that refer to moved objects, and offers to move them |
 | Export | Each authority gets its own new version and its own difference model. The test showed this for EQ, SSH and TP | If the user exports only one side, the page tells which other models belong to the move, and offers them |
 | Register | The versions supersede only models of the same authority. No header names the move | The commit connects the two sides. The page of the commit shows the two models |
-| Import | See below | Step F1b |
+| Import | An import does not know the move. See below | No special function. The help tells what the user must do |
 
-### Why the import must compare
+### What an import does after a move
 
 The test sent the models to a second dataset that had the old state. In all cases, the server accepted the files without an error:
 
@@ -249,7 +252,12 @@ The test sent the models to a second dataset that had the old state. In all case
 | Only the new authority | 145 objects are in both grids |
 | Later, a complete EQ from the old system of the source | The 145 objects are in both grids again. **The move is lost** |
 
-The last case is the usual one: a source system does not know the move, and it sends its data again. The import must thus compare the new objects with the EQ of the other authorities. The second and the third case need the warning at the export.
+The last case is the usual one: a source system does not know the move, and it sends its data again. The project owner decided that the import does nothing special in this case. An import always overrides. Thus the user does these steps:
+
+1. Tell the source system about the new border before its next delivery.
+2. If an old delivery arrives, revert the import on the page "History", or move the objects again.
+
+The page of the move and the help tell this. The second and the third case get a message at the export.
 
 ## Validation before and after
 
@@ -265,15 +273,15 @@ The sizes are rough estimates: S is small, M is medium, L is large.
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
 | **F1a** | Select, cut, preview and move, with the rule for parts. All three targets. All profiles and times in one commit. List of the links, with the answers "use an object of the target", "move also" and "leave open", and own findings for open links. List of the equipment that stays at a moved node. Proposal for lines to the old border. One person with the rights for both sides | Move a substation or a base voltage. New boundary points are work by hand | M | – |
-| F1b | The import finds objects of a different authority. The export offers the other side | Keep the move after the next delivery | S | – |
+| F1b | The export of one side tells which other models belong to the move, and offers them | Send a complete move to a receiver | S | F1a |
 | F1c | Template for boundary points, copy of containers and of types of limits. List of objects at the old border | Get a correct border without work by hand | M | F1a |
-| F1d | Request and approval by two persons | Move objects with the rights for only one side | M | F1a |
+| F1d | Request and approval by two persons. Only if users ask for it | Move objects with the rights for only one side | M | F1a |
 | F1e | Projects follow a moved object. Parts that a colleague added at the old place | Plan a change of the border for a date | M | F1a |
 | F1f | Start in the diagram and on the map. Move contingencies, time series and external names | Move the remaining data | M | F1a |
 
-**Smallest useful step:** F1a. F1b is independent of it, and it is useful alone. We propose to build the two together, because F1a without F1b can lose its result at the next import.
+**Smallest useful step:** F1a. Then F1c is the most important one, because it makes the new border.
 
-**Not planned:** areas with own permissions inside an authority, a division of a line, and an automatic change of a boundary.
+**Not planned:** areas with own permissions inside an authority, a division of a line, and an automatic change of a boundary. An import also does not compare its objects with those of other authorities.
 
 ## What we reuse
 
@@ -289,15 +297,9 @@ The sizes are rough estimates: S is small, M is medium, L is large.
 
 New parts are the calculation of the move in the NMM service, the preview, the selection in lists, and the template. The calculation is in the service and not in the browser. Then step F1d, a program and a workflow can use it also.
 
-## Open questions
+## Answers to the questions
 
-| Number | Question | Recommendation |
-|---|---|---|
-| 1 | Is it sufficient at first that one person with the rights for both sides moves the objects? | Yes. In step F1d, one side offers and the other side approves |
-| 2 | Can the node at the end of a line become the boundary point, so that the line stays complete in the old authority? | Yes. A division of the line needs new parameters, and nobody has measured them |
-| 3 | Must an import stop if it contains objects that a different authority already has? | Yes in master data, with a list of the objects. The user can then permit the import. An automatic import stops only for this file |
-
-The recommendations apply until there is an answer. Nothing starts before the project owner agrees to F1a.
+The project owner answered the three questions of this concept on 2026-12-30. The [statements](#statements-of-the-project-owner) contain the answers.
 
 ## Not tested
 
