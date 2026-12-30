@@ -177,6 +177,13 @@ class PermissionTest extends PermissionTestBase {
         // WorkflowPermissionTest examines these paths, because they need a database.
         paths.put("/runs", List.of());
         paths.put("/runs/{id}", List.of());
+        // DeliveryPermissionTest examines these paths, because they need a database.
+        paths.put("/delivery-archives", List.of());
+        paths.put("/delivery-archives/{archive}/runs", List.of());
+        paths.put("/delivery-archives/{archive}/runs/{run}", List.of());
+        paths.put("/delivery-archives/{archive}/sets", List.of());
+        paths.put("/delivery-archives/{archive}/overview", List.of());
+        paths.put("/delivery-archives/{archive}/models/{model}/file", List.of());
         paths.put("/calculations", List.of());
         paths.put("/{dataset}/calculations", List.of());
         paths.put("/{dataset}/calculations/{id}", List.of());

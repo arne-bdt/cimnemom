@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
+import io.github.arnebdt.cimnemom.data.Sql;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
 import io.github.arnebdt.cimnemom.nmm.workflow.Runs.Closing;

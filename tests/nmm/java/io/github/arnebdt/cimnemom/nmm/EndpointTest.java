@@ -111,6 +111,18 @@ class EndpointTest extends PermissionTestBase {
             umMa GET    /runs/{id}
             mMa  POST   /runs/{id}/stop
             mM   POST   /runs/{id}/continue
+            umMa GET    /delivery-archives
+            a    PUT    /delivery-archives/one              application/json {"profiles":["EQ"],"longestSet":"PT1H"}
+            a    DELETE /delivery-archives/one
+            mM   POST   /delivery-archives/one/runs
+            mM   POST   /delivery-archives/one/runs/{id}/files application/xml <a/>
+            mM   POST   /delivery-archives/one/runs/{id}/end
+            umMa GET    /delivery-archives/one/runs
+            umMa GET    /delivery-archives/one/runs/{id}
+            M    DELETE /delivery-archives/one/runs/{id}
+            umMa GET    /delivery-archives/one/sets?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z
+            umMa GET    /delivery-archives/one/overview?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z
+            umMa GET    /delivery-archives/one/models/1/file
             *    GET    /session
             *    GET    /notice
             *    POST   /session/notice                     application/json {"text":""}

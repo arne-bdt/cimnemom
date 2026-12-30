@@ -34,8 +34,9 @@ class PackagesTest {
             Map.entry("study", List.of("access", "cache", "calculation", "change", "context", "model", "register", "saving", "store", "validation")),
             Map.entry("workflow", List.of("access", "calculation", "change", "config", "context", "model", "register", "saving", "store", "study", "validation")),
             Map.entry("project", List.of("access", "cache", "change", "config", "context", "model", "saving", "store", "validation")),
+            Map.entry("delivery", List.of("access", "config", "model")),
             Map.entry("exchange", List.of("access", "cache", "change", "context", "model", "register", "saving", "store")),
-            Map.entry("web", List.of("access", "cache", "calculation", "change", "config", "context", "exchange", "model", "project", "register", "saving", "settings", "store", "study", "validation", "workflow")));
+            Map.entry("web", List.of("access", "cache", "calculation", "change", "config", "context", "delivery", "exchange", "model", "project", "register", "saving", "settings", "store", "study", "validation", "workflow")));
 
     @Test
     void eachPackageUsesOnlyTheLayersBelow() throws IOException {
@@ -59,7 +60,7 @@ class PackagesTest {
     /** The engine must stay replaceable. Thus its parts with the state know no task, no store and no module. */
     @Test
     void theWorkflowEngineKnowsNoTask() throws IOException {
-        for (var name : List.of("Progress", "Runs", "RunLog", "Worker", "Report", "Work", "Sql")) {
+        for (var name : List.of("Progress", "Runs", "RunLog", "Worker", "Report", "Work")) {
             var text = Files.readString(SOURCES.resolve("workflow").resolve(name + ".java"));
             assertThat(USE.matcher(text).results().map(match -> match.group(1)).filter(used -> !used.equals("workflow"))).as(name).isEmpty();
             assertThat(text).as(name).doesNotContain("CopyTask", "ValidateTask", "ModuleTask", "SavedCommits");

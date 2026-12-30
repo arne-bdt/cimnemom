@@ -124,12 +124,16 @@ class SettingsTest {
                 Map.entry("engine.cleanup-interval", "0s"), Map.entry("engine.interruptions", "0"), Map.entry("engine.interruption-pause", "2d"), Map.entry("engine.longest-pause", "0s"),
                 Map.entry("engine.lock-wait", "0s"), Map.entry("engine.transaction-timeout", "0s"), Map.entry("engine.status-wait", "0s"), Map.entry("engine.request-interval", "0s"),
                 Map.entry("engine.max-runs", "0"), Map.entry("engine.max-workflows", "0"), Map.entry("engine.max-size", "0B"), Map.entry("engine.max-steps", "0"),
-                Map.entry("engine.max-inputs", "0"), Map.entry("engine.max-attempts", "0"), Map.entry("engine.max-problems", "0"), Map.entry("engine.longest-time", "31d"));
+                Map.entry("engine.max-inputs", "0"), Map.entry("engine.max-attempts", "0"), Map.entry("engine.max-problems", "0"), Map.entry("engine.longest-time", "31d"),
+                Map.entry("archive.threads", "0"), Map.entry("archive.memory", "1MB"), Map.entry("archive.parallel-uploads", "0"), Map.entry("archive.upload-wait", "0s"),
+                Map.entry("archive.max-upload-size", "0B"), Map.entry("archive.max-file-size", "0B"), Map.entry("archive.max-files", "0"), Map.entry("archive.max-header-size", "4MB"),
+                Map.entry("archive.base-age", "-1s"), Map.entry("archive.run-timeout", "0s"), Map.entry("archive.max-runs", "0"), Map.entry("archive.max-sets", "0"),
+                Map.entry("archive.max-times", "0"), Map.entry("archive.max-downloads", "0"));
         wrong.forEach((name, value) -> assertThatThrownBy(() -> TestSettings.with(Map.of("nmm." + name, value))).rootCause()
                 .hasMessageStartingWith("The setting nmm." + name + " has the value ").hasMessageContaining("It must be from "));
-        long limits = java.util.stream.Stream.of(CacheLimits.class, ComparisonLimits.class, ProjectLimits.class, CalculationLimits.class, EventLimits.class, EngineLimits.class)
-                .mapToLong(type -> type.getRecordComponents().length).sum();
-        // Nobody can add a limit without a range.
+        long limits = java.util.stream.Stream.of(CacheLimits.class, ComparisonLimits.class, ProjectLimits.class, CalculationLimits.class, EventLimits.class, EngineLimits.class, ArchiveLimits.class)
+                .mapToLong(type -> type.getRecordComponents().length).sum() - 2;
+        // Nobody can add a limit without a range. The two lists with the profiles of the archives are not limits.
         assertThat(wrong).hasSize((int) limits);
     }
 

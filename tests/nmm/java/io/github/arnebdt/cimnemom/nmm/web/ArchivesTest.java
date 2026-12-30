@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -67,5 +68,72 @@ class ArchivesTest {
         assertError(bomb, 999_999, Code.TOO_LARGE, "");
         assertError(zip("a.zip", bomb), 1_000_000, Code.TOO_LARGE, "");
         assertThat(read(bomb, 1_000_004)).hasSize(2);
+    }
+
+    private static byte[] zip(Object... namesAndContents) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(out)) {
+            zip.setComment("made for a test");
+            for (int i = 0; i < namesAndContents.length; i += 2) {
+                zip.putNextEntry(new ZipEntry((String) namesAndContents[i]));
+                zip.write(namesAndContents[i + 1] instanceof byte[] bytes ? bytes : ((String) namesAndContents[i + 1]).getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private static List<String> complete(byte[] archive, long limit) throws IOException {
+        var files = new ArrayList<String>();
+        Archives.readComplete(new ByteArrayInputStream(archive), limit, new Archives.CompleteReader() {
+            @Override
+            public void read(String path, InputStream content) throws IOException {
+                files.add(path + " " + (path.endsWith(".skip") ? "" : new String(content.readAllBytes(), StandardCharsets.UTF_8)));
+            }
+
+            @Override
+            public void damaged(String path, String message) {
+                files.add("damaged " + path);
+            }
+        });
+        return files;
+    }
+
+    /** The length of a ZIP file up to the table at its end: the files are complete, but the table is missing. */
+    private static int start(byte[] archive) {
+        for (int i = 0; ; i++) {
+            if (archive[i] == 'P' && archive[i + 1] == 'K' && archive[i + 2] == 1 && archive[i + 3] == 2) {
+                return i;
+            }
+        }
+    }
+
+    // [utest->dsn~archive-upload~1]
+    @Test
+    void aDamagedInnerArchiveDoesNotStopTheOthers() throws Exception {
+        var inner = zip("a.xml", "A", "b.xml", "B");
+        var cut = Arrays.copyOf(inner, start(inner));
+        assertThat(complete(zip("one.zip", cut, "two.zip", inner, "c.xml", "C", "d.skip", "x"), 1000)).containsExactly("one.zip/a.xml A", "one.zip/b.xml B", "damaged one.zip",
+                "two.zip/a.xml A", "two.zip/b.xml B", "c.xml C", "d.skip ");
+        assertThat(complete(zip("one.zip", Arrays.copyOf(inner, 40), "deep.zip", zip("x.zip", inner), "text.zip", "text"), 1000))
+                .containsExactly("damaged one.zip", "damaged deep.zip", "damaged text.zip");
+    }
+
+    // [utest->dsn~archive-upload~1]
+    @Test
+    void anArchiveWithoutItsEndIsNotComplete() throws Exception {
+        var archive = zip("a.xml", "A", "b.zip", zip("c.xml", "C"));
+        for (int length : new int[]{start(archive), archive.length - 1, archive.length - 25, 45, 0}) {
+            assertThatThrownBy(() -> complete(Arrays.copyOf(archive, length), 1000)).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.INVALID))
+                    .hasMessageContaining("not a complete ZIP archive");
+        }
+    }
+
+    // [utest->dsn~archive-upload~1]
+    @Test
+    void theLimitAlsoCountsFilesThatNobodyReads() throws Exception {
+        var archive = zip("a.skip", new byte[5000]);
+        assertThatThrownBy(() -> complete(archive, 4000)).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.TOO_LARGE));
+        var nested = zip("a.zip", archive);
+        assertThatThrownBy(() -> complete(nested, 4000)).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.TOO_LARGE));
     }
 }

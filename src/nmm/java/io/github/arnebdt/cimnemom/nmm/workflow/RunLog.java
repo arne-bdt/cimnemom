@@ -1,8 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
-import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.json;
-import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.query;
-import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.time;
+import static io.github.arnebdt.cimnemom.data.Sql.json;
+import static io.github.arnebdt.cimnemom.data.Sql.query;
+import static io.github.arnebdt.cimnemom.data.Sql.time;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;

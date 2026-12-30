@@ -17,7 +17,7 @@ The module `nmm` has one package for each task. The file `package-info.java` in 
 | Layer | Packages |
 |---|---|
 | HTTP | `web` |
-| Files of other systems | `exchange` |
+| Files of other systems, and the archive for them | `exchange`, `delivery` |
 | Workflows | `workflow` |
 | Projects and the future grid | `project` |
 | Datasets and copies for studies | `study` |

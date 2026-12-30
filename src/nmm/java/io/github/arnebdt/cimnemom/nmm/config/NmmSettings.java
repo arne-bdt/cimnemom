@@ -55,6 +55,7 @@ import org.springframework.util.unit.DataSize;
  * @param calculations      the limits for calculations in the modules
  * @param events            the limits for the messages about changes
  * @param engine            the limits for workflows
+ * @param archive           the settings of the delivery archives
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -95,7 +96,8 @@ public record NmmSettings(
         @DefaultValue ProjectLimits projects,
         @DefaultValue CalculationLimits calculations,
         @DefaultValue EventLimits events,
-        @DefaultValue EngineLimits engine) implements Compared {
+        @DefaultValue EngineLimits engine,
+        @DefaultValue ArchiveLimits archive) implements Compared {
 
     /** One array cannot contain more bytes. */
     private static final DataSize LARGEST_FILE = DataSize.ofMegabytes(2047);
@@ -144,8 +146,8 @@ public record NmmSettings(
 
     @Override
     public List<String> disagreements() {
-        var result = new ArrayList<>(Range.disagreements("nmm.import-memory together with work.result-memory",
-                DataSize.ofBytes(importMemory.toBytes() + GraphTasks.settings().resultMemory().toBytes())));
+        var result = new ArrayList<>(Range.disagreements("nmm.import-memory together with work.result-memory and nmm.archive.memory",
+                DataSize.ofBytes(importMemory.toBytes() + archive.memory().toBytes() + GraphTasks.settings().resultMemory().toBytes())));
         if (calculationTimeout.compareTo(storeTimeout) < 0) {
             result.add("The setting nmm.calculation-timeout is shorter than nmm.store-timeout. Then a calculation can fail while the store still answers.");
         }

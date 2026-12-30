@@ -1,10 +1,11 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
-import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.json;
-import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.query;
-import static io.github.arnebdt.cimnemom.nmm.workflow.Sql.update;
+import static io.github.arnebdt.cimnemom.data.Sql.json;
+import static io.github.arnebdt.cimnemom.data.Sql.query;
+import static io.github.arnebdt.cimnemom.data.Sql.update;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.data.Sql;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.nmm.workflow.Progress.Row;
 import io.github.arnebdt.cimnemom.nmm.workflow.Progress.Status;

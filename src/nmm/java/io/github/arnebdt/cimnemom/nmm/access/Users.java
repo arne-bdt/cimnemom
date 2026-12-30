@@ -37,6 +37,8 @@ public class Users {
 
     /** This text replaces the name of data that the user cannot read. */
     public static final String HIDDEN = "(data without permission)";
+    /** The start of the name of a delivery archive in a permission. No dataset can have such a name. */
+    public static final String ARCHIVE = "archive:";
     private static final Pattern GRAPH = Pattern.compile("cgmes:[A-Za-z0-9._:-]*[A-Za-z0-9_-]");
 
     private final LoginSettings settings;
@@ -181,6 +183,24 @@ public class Users {
     /** The same for a user without a request in this thread. */
     public Access forReading(User user, String dataset) {
         return limited(user, user.isLocal() ? Access.ALL : grants(user, dataset).access(user, grant -> false, internal.names()));
+    }
+
+    /**
+     * What the user can read or change in a delivery archive. The permissions of datasets apply, and the name of the archive has the position of
+     * the dataset.
+     */
+    // [impl->dsn~archive-permissions~1]
+    public Access forArchive(String archive, boolean isChange) {
+        var user = current();
+        return limited(user, user.isLocal() ? Access.ALL : grants.newest().grants().of(user, () -> ARCHIVE + archive)
+                .access(user, grant -> isChange && user.has(Right.EDIT), internal.names()));
+    }
+
+    /** Test if the user can see that a delivery archive exists. */
+    // [impl->dsn~archive-permissions~1]
+    public boolean canSeeArchive(String archive) {
+        var user = current();
+        return user.isLocal() || user.has(Right.CONFIGURE) || !grants.newest().grants().of(user, () -> ARCHIVE + archive).grants().isEmpty();
     }
 
     /** A module never gets internal data, also if its user can read it. */

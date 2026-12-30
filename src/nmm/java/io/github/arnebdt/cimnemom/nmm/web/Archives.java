@@ -4,8 +4,10 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import java.io.EOFException;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
@@ -36,6 +38,15 @@ final class Archives {
         void read(String archive, String name, InputStream content) throws IOException;
     }
 
+    /** Reads an archive that must be complete. A damaged archive in the archive does not stop the others. */
+    interface CompleteReader extends NamedReader {
+        void damaged(String archive, String message);
+    }
+
+    /** The end of a ZIP archive: its table has a last entry with this signature, a fixed size, and a comment. */
+    private static final int END_SIGNATURE = 0x06054b50;
+    private static final int END_SIZE = 22;
+    private static final int LONGEST_COMMENT = 65_535;
     private static final int MAX_PATH = 300;
 
     static boolean isArchive(String contentType) {
@@ -56,6 +67,112 @@ final class Archives {
         readEntries(in, maxBytes, (archive, name, content) -> reader.read(archive + shortened(name), content));
     }
 
+    /**
+     * The same, but the table at the end of each archive must be there. Without it, an archive that a stopped program or a lost connection cut
+     * between two files looks complete.
+     */
+    // [impl->dsn~archive-upload~1]
+    static void readComplete(InputStream in, long maxBytes, CompleteReader reader) throws IOException {
+        var remaining = new AtomicLong(maxBytes);
+        try {
+            var tail = new TailStream(in);
+            read(tail, "", remaining, (archive, name, content) -> {
+                var path = archive + shortened(name);
+                if (!hasEnding(name, ".zip")) {
+                    reader.read(path, content);
+                    drain(content);
+                    return;
+                }
+                var part = new TailStream(content);
+                try {
+                    read(part, path + "/", remaining, (inner, entry, file) -> {
+                        if (hasEnding(entry, ".zip")) {
+                            throw new ZipException("The archive has too many levels.");
+                        }
+                        reader.read(inner + shortened(entry), file);
+                        drain(file);
+                    });
+                    part.requireEnd();
+                } catch (ZipException | EOFException e) {
+                    if (part.isFailed()) {
+                        throw e;
+                    }
+                    reader.damaged(path, "This is not a complete ZIP archive: " + e.getMessage());
+                }
+                drain(content);
+            });
+            tail.requireEnd();
+        } catch (ZipException | EOFException e) {
+            throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
+        }
+    }
+
+    /** The limit must also count the bytes that nobody reads. */
+    private static void drain(InputStream in) throws IOException {
+        in.transferTo(OutputStream.nullOutputStream());
+    }
+
+    /** Keeps the last bytes of an archive. */
+    private static final class TailStream extends FilterInputStream {
+        private final byte[] last = new byte[1 << 17];
+        private long size;
+        private boolean isFailed;
+
+        TailStream(InputStream in) {
+            super(in);
+        }
+
+        /** The problem is in the outer archive or in the connection. */
+        boolean isFailed() {
+            return isFailed;
+        }
+
+        @Override
+        public int read() throws IOException {
+            var one = new byte[1];
+            return read(one, 0, 1) < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            int bytes;
+            try {
+                bytes = in.read(buffer, offset, length);
+            } catch (IOException e) {
+                isFailed = true;
+                throw e;
+            }
+            for (int done = Math.max(0, bytes - last.length); done < bytes; ) {
+                int position = (int) ((size + done) % last.length);
+                int part = Math.min(bytes - done, last.length - position);
+                System.arraycopy(buffer, offset + done, last, position, part);
+                done += part;
+            }
+            size += Math.max(bytes, 0);
+            return bytes;
+        }
+
+        private int at(long position) {
+            return last[(int) (position % last.length)] & 0xff;
+        }
+
+        void requireEnd() throws IOException {
+            drain(this);
+            for (long start = size - END_SIZE; start >= Math.max(0, size - END_SIZE - LONGEST_COMMENT); start--) {
+                if ((at(start) | at(start + 1) << 8 | at(start + 2) << 16 | at(start + 3) << 24) == END_SIGNATURE
+                        && start + END_SIZE + (at(start + 20) | at(start + 21) << 8) == size) {
+                    return;
+                }
+            }
+            throw new EOFException("The end of the archive is missing.");
+        }
+
+        @Override
+        public void close() {
+            // The caller closes the stream.
+        }
+    }
+
     /** The end of a path is the important part. */
     private static String shortened(String name) {
         return name.substring(Math.max(0, name.length() - MAX_PATH));
@@ -63,7 +180,19 @@ final class Archives {
 
     private static void readEntries(InputStream in, long maxBytes, EntryReader reader) throws IOException {
         try {
-            read(in, "", new AtomicLong(maxBytes), reader);
+            var remaining = new AtomicLong(maxBytes);
+            read(in, "", remaining, (archive, name, content) -> {
+                if (!hasEnding(name, ".zip")) {
+                    reader.read(archive, name, content);
+                    return;
+                }
+                read(content, shortened(name) + "/", remaining, (inner, entry, file) -> {
+                    if (hasEnding(entry, ".zip")) {
+                        throw new VersionException(Code.INVALID, "The archive has too many levels.");
+                    }
+                    reader.read(inner, entry, file);
+                });
+            });
         } catch (ZipException | EOFException e) {
             throw new VersionException(Code.INVALID, "This is not a complete ZIP archive: " + e.getMessage());
         }
@@ -75,14 +204,7 @@ final class Archives {
         var content = new LimitedInputStream(zip, remaining);
         for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
             var name = entry.getName().replaceAll("\\p{Cntrl}", "?");
-            if (hasEnding(name, ".zip")) {
-                if (!archive.isEmpty()) {
-                    throw new VersionException(Code.INVALID, "The archive has too many levels.");
-                }
-                read(content, shortened(name) + "/", remaining, reader);
-            } else {
-                reader.read(archive, name, content);
-            }
+            reader.read(archive, name, content);
         }
     }
 

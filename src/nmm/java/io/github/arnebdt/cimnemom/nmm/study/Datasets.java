@@ -12,6 +12,8 @@ import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.util.Locale;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -22,8 +24,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class Datasets {
 
-    /** The address of the runs of workflows starts with this name. */
-    private static final String RESERVED = "runs";
+    /** The addresses of the runs of workflows and of the delivery archives start with these names. */
+    private static final Set<String> RESERVED = Set.of("runs", "delivery-archives");
 
     private final DatasetSources sources;
     private final OfficialDatasets official;
@@ -75,7 +77,7 @@ public class Datasets {
 
     private static void checkName(String name) {
         // The store examines all other rules. But a name with a slash changes the address, and the request does not come to this function of the store.
-        if (RESERVED.equalsIgnoreCase(name) || name.isBlank() || name.matches("\\.+|(?s).*[/\\\\].*")) {
+        if (RESERVED.contains(name.toLowerCase(Locale.ROOT)) || name.isBlank() || name.matches("\\.+|(?s).*[/\\\\].*")) {
             throw new VersionException(Code.INVALID, "This name is not permitted for a dataset: " + name);
         }
     }

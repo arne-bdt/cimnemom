@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.data.Sql;
 import io.github.arnebdt.cimnemom.nmm.config.TestSettings;
 import io.github.arnebdt.cimnemom.nmm.workflow.Report.Kind;
 import java.io.IOException;

@@ -57,6 +57,7 @@ test('a name that nobody uses gets a warning', () => {
   const known = { datasets: ['demo'], authorities: ['http://a'], profiles: ['EQ'] }
   expect(access.unknownNames({ dataset: ' Demo', mas: '', profile: '*' }, known)).toEqual([])
   expect(access.unknownNames({ dataset: 'dmo', mas: 'http://b', profile: 'EG' }, known)).toHaveLength(3)
+  expect(access.unknownNames({ dataset: 'archive:day-ahead', mas: '', profile: 'EQ' }, known)).toEqual([])
 })
 
 // [utest->dsn~workflow-rights~2]

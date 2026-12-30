@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
+import io.github.arnebdt.cimnemom.data.Sql;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;

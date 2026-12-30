@@ -209,6 +209,29 @@ The [design](design/workflows.md) describes the engine. More settings of the wor
 | `nmm.engine.max-problems` | NMM | The number of problems in one answer about an incorrect definition | `100` | 1 to 10000 |
 | `nmm.engine.longest-time` | NMM | The longest time limit that a definition can contain, for a step and for a run | `24h` | 1s to 30d |
 
+### Delivery archives
+
+The [design](design/delivery-archive.md) describes the archives for delivered grid models.
+
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `nmm.archive.threads` | NMM | The number of threads that compress files, for all uploads together | half of the processors, but not less than 1 | 1 to 10000 |
+| `nmm.archive.memory` | NMM | The memory for the blocks that a thread compresses or decompresses, for all uploads and downloads together. Each upload and each download needs 4MB more. | an eighth of the Java memory, but not less than 16MB | 16MB to the Java memory |
+| `nmm.archive.parallel-uploads` | NMM | The number of uploads at the same time | an eighth of the processors, but not less than 4 | 1 to 10000 |
+| `nmm.archive.upload-wait` | NMM | The time that an upload waits for the end of others, and a download for the end of other downloads | `5m` | 1ms to 1d |
+| `nmm.archive.max-upload-size` | NMM | The size of all files of one request after decompression | `64GB` | 1B to 100TB |
+| `nmm.archive.max-file-size` | NMM | The size of one file after decompression | `2GB` | 1B to 1TB |
+| `nmm.archive.max-files` | NMM | The number of files in one request | `100000` | 1 to 10000000 |
+| `nmm.archive.max-header-size` | NMM | The size of the header of one file, and of each text in a difference model | `1MB` | 1KB to 2MB |
+| `nmm.archive.base-age` | NMM | The time after which a new file starts a new [base](design/delivery-archive.md#storage-with-a-base). A longer time needs less space, but the files become less similar. | `24h` | 0 to 3650d |
+| `nmm.archive.run-timeout` | NMM | The time without a new file after which the service closes an open import | `24h` | 1ms to 3650d |
+| `nmm.archive.max-runs` | NMM | The largest value of the parameter `limit` in the list of imports | `1000` | 1 to 1000000 |
+| `nmm.archive.max-sets` | NMM | The number of sets in one answer | `10000` | 1 to 1000000 |
+| `nmm.archive.max-times` | NMM | The number of times in one overview | `3000` | 1 to 1000000 |
+| `nmm.archive.max-downloads` | NMM | The number of downloads of one user at the same time | `4` | 1 to 10000 |
+| `nmm.archive.profiles.NAME` | NMM | The names of a profile in its IRI, for the short name NAME. Add a line for each profile that the service does not know. | the profiles of CGMES 2.4.15 and 3.0, in [nmm.properties](../src/nmm/resources/nmm.properties) | names with commas |
+| `nmm.archive.structural-profiles` | NMM | The profiles that belong to a set only if a different model names them | `EQ,OP,SC,EQBD,TPBD,CD` | short names with commas |
+
 ## Login
 
 | Setting | Service | Meaning | Default | Permitted |
@@ -335,6 +358,8 @@ All numbers of threads stay at their defaults. The services then calculate these
 | `nmm.validation-threads` | 4 | 16 |
 | `nmm.engine.steps-for-person` | 4 | 16 |
 | `nmm.engine.cleaners` | 4 | 8 |
+| `nmm.archive.threads` | 8 | 32 |
+| `nmm.archive.parallel-uploads` | 4 | 8 |
 | `nmm.projects.check-threads`, `nmm.projects.rule-threads` | 2 | 8 |
 | `nmm.cache.commits` with the Java memory of this example | 96 | 384 |
 | `nmm.comparisons.cache-statements` with the same memory | 1,500,000 | 6,000,000 |
@@ -345,7 +370,7 @@ All numbers of threads stay at their defaults. The services then calculate these
 ### Settings that must agree
 
 - **Memory of the containers:** the sum must be smaller than the memory of the computer. PostgreSQL also needs memory.
-- **Memory in a service:** `store.unsaved-limit` must not be more than three quarters of the Java memory of the store. `nmm.import-memory` and `work.result-memory` together must not be more than three quarters of the Java memory of the NMM service. The service warns about this.
+- **Memory in a service:** `store.unsaved-limit` must not be more than three quarters of the Java memory of the store. `nmm.import-memory`, `nmm.archive.memory` and `work.result-memory` together must not be more than three quarters of the Java memory of the NMM service. The service warns about this.
 - **Unsaved work:** `store.temporary-data.branch-limit` is smaller than `store.temporary-data.limit`. If not, one user can use all the space, and the store warns about this. `store.files.limit` needs space for the SV graphs of the unsaved work and of the loaded branches together. If the files need more, the store reads them again from the database, and queries become slower.
 - **Connections:** the pools of all services, and 5 more connections, must not be more than `max_connections`. The service warns about this. If `work.threads` is much larger than `store.database.pool`, threads wait for a connection.
 - **Times:** `store.query-timeout` is shorter than `nmm.store-timeout`, and this is shorter than `nmm.calculation-timeout`. The NMM service warns about the second pair.

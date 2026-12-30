@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This concept describes how cimnemom can keep the grid models that other authorities deliver each hour, and how a study can start from them. An agent wrote it. It is not a specification, and nothing of it is in the code.
+This concept describes how cimnemom can keep the grid models that other authorities deliver each hour, and how a study can start from them. An agent wrote it. It is not a specification. The first part of the step D1 is in the code, and the [design](../design/delivery-archive.md) describes it. The [differences](#differences-of-the-first-part) from this concept are at the end of the steps.
 
 - **Facts** about the present state name a file.
 - **Decisions of the project owner** are only in the [next table](#decisions-of-the-project-owner).
@@ -582,7 +582,9 @@ The archive needs no new trigger. A workflow with a time as its trigger can prep
 
 | Step | Content | After it, the user can | Size |
 |---|---|---|---|
-| D1 | Tables, storage with a base, upload on a page and through HTTP, download, manual deletion. [Sets](#sets) with their status. Overview of a week with all imports of an hour | See who delivered which hour in which import, and get each original file | L |
+| D1a | **Complete:** tables, storage with a base, upload through HTTP, sets with their status, data for the overview, download, manual deletion, permissions | Send imports with a program, and read their state | L |
+| D1b | The page with the upload and the overview | See the state of a week | M |
+| D1 | D1a and D1b together. Tables, storage with a base, upload on a page and through HTTP, download, manual deletion. [Sets](#sets) with their status. Overview of a week with all imports of an hour | See who delivered which hour in which import, and get each original file | L |
 | D2 | Example connector for a directory, runs, list of known identifiers, permissions, events. Automatic retention of the files | Fill the archive automatically, without a database that grows for ever | M |
 | D8 | [Prepared data](#prepared-data) after the arrival: chains, common full model, status, new preparation and clean-up. A commit that refers to contents | Nothing alone. It makes D3 quick | L |
 | D3 | Page for the [selection](#select-and-see-the-imports), and the query for the default. Study from several imports, with [several EQ versions](#different-eq-versions-in-one-study) and the record of the selection. Measurement of the complete way from files in CGMES 2.4.15 | Work with selected hours, authorities and imports | L |
@@ -593,6 +595,31 @@ The archive needs no new trigger. A workflow with a time as its trigger can prep
 D1 and D3 are larger than before, because imports overlap. D2 got the retention of D6, because 24 imports arrive each day.
 
 D1 and D2 have a value without all other steps. They do not depend on the converter or on the workflow engine. D8 needs SZ7 of the [sizes](size-and-scenario-servers.md#steps), and C2 of the [converter](frames-and-conversion.md#steps-for-the-converter) for the present deliveries. D3 needs D8, and SZ9 for 35 grids. It is a function of the page and does not need the engine. Later, a [workflow](#workflow-steps-and-external-modules) uses the same function. The earlier step D4 is a part of D8.
+
+### Differences of the first part
+
+The first part is different from the text above in these points. The [decisions](../review.md) R940 to R956 contain the reasons.
+
+- A file has blocks of 4 MB, and each block has its own dictionary. The text above calculates with one dictionary for each file.
+- A set can apply for less than one hour, and its period comes from the times in the import.
+- A missing time does not get the data of the time before, also in one import.
+- There is no validation yet. "Complete" thus only tells that all files are there.
+
+### Measurement of the first part
+
+The computer had 12 threads, and other programs used it at the same time. The service and PostgreSQL 18 operated on the same computer. One import had 24 hours of the public grid RealGrid in CGMES 3.0: one EQ, and SSH and TP for each hour. It had 600 MB, or 99 MB as a ZIP archive. The values of the loads and of the machines were different in each hour, by a random factor from 0.9 to 1.1. The TP files were equal except for their headers.
+
+| Import, with one request | Time with 6 threads and 1 GB for Java | Processor time | Size in the database, all together |
+|---|---|---|---|
+| The first one | 9.1 s | 43 s | 12 MB |
+| A later one, 23 equal hours with new values | 7.9 s | 41 s | 15 MB |
+| The first one again | 4.8 s | 5 s | 15 MB |
+
+With 2 threads and only 256 MB for Java, the first import needed 13 s and 29 s of processor time. The complete process then used 0.6 GB of memory. With 1 GB for Java, it used 1.2 GB.
+
+A second test had very small files of 35 authorities for 168 hours. The upload of the 11,795 files needed 44 s, and the end of the import with 5880 sets needed 8 s. With 24 versions of each hour, the overview of the week needed 0.7 s and had 67 KB.
+
+**Not measured:** 35 large grids, a computer with 64 processors, and files of real imports. Real files probably have more differences, thus they need more space.
 
 ## Risks and assumptions
 

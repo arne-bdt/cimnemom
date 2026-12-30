@@ -68,6 +68,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/session`, `/settings`, `/{dataset}/permissions` | The user, the [settings](design/settings.md) and the [permissions](design/login.md) |
 | `/{dataset}/change-sets` | Propose, comment, approve and reject the changes of a branch ([reviews](design/reviews.md)) |
 | `/{dataset}/projects` | Plan changes for a date, find their conflicts, and get the grid of the future ([projects](design/projects.md)) |
+| `/delivery-archives` | Keep the original files of other systems ([archive](#send-files-to-a-delivery-archive)) |
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
 
 To read an old version, add `?commit=`, `?tag=`, `?branch=` or `?asOf=` to a request. The [design](design/versions.md) contains the details.
@@ -171,6 +172,42 @@ curl "http://localhost:8080/runs/ID?after=0"
 ```
 
 With `after`, the answer waits until the history has an entry with a larger number, but not longer than the server permits. The default is 20 seconds. After you corrected the data, `POST /runs/ID/continue` starts the failed step again. The [interface](design/workflows.md#interface-for-workflows) lists all requests.
+
+## Send files to a delivery archive
+
+An [archive](design/delivery-archive.md) keeps grid models of other authorities without a change of a byte. It changes no dataset. An administrator makes it one time. This one needs EQ, SSH and TP for a complete set:
+
+```sh
+curl -X PUT -H "Content-Type: application/json" -d '{"profiles":["EQ","SSH","TP"],"longestSet":"PT1H"}' http://localhost:8080/delivery-archives/day-ahead
+```
+
+A small import needs one request. The answer tells the result for each file:
+
+```sh
+curl -X POST -H "Content-Type: application/zip" --data-binary @models.zip "http://localhost:8080/delivery-archives/day-ahead/runs?process=1D"
+```
+
+For a large import, start it first, send several ZIP archives at the same time, and then end it. The end makes the [sets](design/delivery-archive.md#sets-of-an-import). With the number of your files, the service examines that all of them arrived:
+
+```sh
+curl -X POST http://localhost:8080/delivery-archives/day-ahead/runs
+curl -X POST -H "Content-Type: application/zip" --data-binary @north.zip http://localhost:8080/delivery-archives/day-ahead/runs/RUN/files &
+curl -X POST -H "Content-Type: application/zip" --data-binary @south.zip http://localhost:8080/delivery-archives/day-ahead/runs/RUN/files &
+wait
+curl -X POST "http://localhost:8080/delivery-archives/day-ahead/runs/RUN/end?files=96"
+```
+
+After an error of the connection, send the same request again. A file that the archive has gets the result `KNOWN`. An import without its end has no sets.
+
+These requests show the states of a week, the sets of one hour, and one original file:
+
+```sh
+curl "http://localhost:8080/delivery-archives/day-ahead/overview?from=2026-01-05T00:00:00Z&to=2026-01-12T00:00:00Z"
+curl "http://localhost:8080/delivery-archives/day-ahead/sets?from=2026-01-05T10:00:00Z&to=2026-01-05T11:00:00Z"
+curl -O -J http://localhost:8080/delivery-archives/day-ahead/models/MODEL/file
+```
+
+The design explains the [characters of the overview](design/delivery-archive.md#overview-of-a-period), and contains the list of [all requests](design/delivery-archive.md#http-interface-of-the-archives).
 
 ## Change your program after the new name of a study
 

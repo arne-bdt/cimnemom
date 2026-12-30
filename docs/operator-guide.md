@@ -39,6 +39,7 @@ The memory of the store decides how much data you can use at the same time. Only
 | Store: a study, or one more hour of SSH | Only the values that are different | [Similar graphs](adr/0016-share-similar-graphs-in-memory.md#consequences) |
 | Store: SV | Disk space in the volume `graphs`, and almost no memory | [Files for large graphs](adr/0026-read-large-graphs-from-files.md#result) |
 | Store: results of calculations that nobody saved, also if they replace saved ones | Disk space in the volumes `database` and `graphs`, up to [a limit](design/versions.md#limits-for-unsaved-work), and almost no memory | Decisions R912 and R962 in the [review log](review.md) |
+| Delivery archives | Only space in the database, and the memory in the [settings](server-settings.md#delivery-archives) | [Measurement](studies/delivery-archive.md#measurement-of-the-first-part) |
 | `powsybl` | 1.5 GB for a grid with 56 substations and four threads | [Comparison of the modules](adr/0030-calculate-with-sparlectra-in-a-second-module.md#comparison-of-the-speed) |
 | `sparlectra` | 0.6 GB for the same grid | The same comparison |
 
@@ -63,6 +64,7 @@ In this example, the store has 6 GB for its data and its work. The page with the
 
 - **Processors:** the calculations need the most. The settings `POWSYBL_CALCULATIONS` and `SPARLECTRA_CALCULATIONS` limit the power flows, and `POWSYBL_REPORT_THREADS` and `SPARLECTRA_REPORT_THREADS` limit the threads for outages and capacities. The two groups operate at the same time. Each thread needs its own model of the grid, thus more threads also need more memory.
 - **Time of a calculation:** the analysis of the use cases contains [measurements](studies/tso-dso-use-cases.md#experiments) with a small and a large grid.
+- **Imports into a delivery archive:** the compression uses `nmm.archive.threads`. One request reads its files one after the other. Thus tell the client to divide a large import into several ZIP archives.
 - **Speed of the disk:** it is important for the database at the start, and for the SV files.
 
 ### Test with many users
@@ -173,6 +175,10 @@ For access from the network, [encrypt the connections](#encrypt-the-connections)
 
 A program gets a token from Keycloak and sends it in the header `Authorization: Bearer`. For this, make a client with "Service accounts roles" in Keycloak, and assign a role to it.
 
+### Give permissions for a delivery archive
+
+On the page with your name, write `archive:NAME` in the field for the dataset. A star in this field applies to all datasets and also to all archives. A program that sends files needs the role "modeler" and the operations "Read" and "Create". The design contains the [table with all rights](design/delivery-archive.md#permissions-of-an-archive).
+
 ## Encrypt the connections
 
 With the file `compose.tls.yaml`, other computers can use cimnemom through port 443. All connections to this port are encrypted. First, [add the login](#add-the-login). Then write the two host names of your server into a file with the name `.env`:
@@ -259,6 +265,7 @@ With the login, use the two files in each command, for example `docker compose -
 
 - Copy the backups to a different computer. A backup contains all grid data and the names of the users, thus protect it. On Linux, the files belong to `root`.
 - Keep a copy of the directory `secrets` in a different safe place. It is not in the backup.
+- The [delivery archives](design/delivery-archive.md) are in the database. Each backup contains all of their files, thus it grows with them. The data is already compressed.
 - Start the command regularly, for example with cron or the Windows Task Scheduler. Delete old backups yourself.
 - Use the same version of cimnemom for the restore, or a newer one.
 - The restore keeps the old data in the database `cimnemom_before_restore` until the next restore. Thus you need free space for one more copy.
@@ -283,6 +290,8 @@ docker stats --no-stream
 | Memory of the store | `jvm_memory_used_bytes` and `jvm_memory_max_bytes` with the id `G1 Old Gen`. With less than 2 GB for the container, the id is `Tenured Gen`. | If it stays above 70 % for some hours, [unload data](#delete-data-that-you-do-not-need) or give more memory |
 | Imports that the database does not contain | `cimnemom_commits_unsaved` and `cimnemom_commits_unsaved_age_seconds` of the store | If the age is more than some minutes, the database does not answer, its disk is full, or it accepts no changes. A restart of the store then deletes these imports |
 | Unsaved graphs in the database | `cimnemom_temporary_data_bytes` of the store | Compare it with `store.temporary-data.limit`. At the limit, users get the status 507 and the code `no_space`. Ask them to save or discard their results, or [increase the limit](server-settings.md#settings-that-must-agree) |
+| Growth of the delivery archives | `cimnemom_archive_stored_bytes_total` and `cimnemom_archive_received_bytes_total` | If the stored size is more than a tenth of the received size for a long time, the files are not similar. Then calculate the space again |
+| Files with a problem in the delivery archives | `cimnemom_archive_files_total` with the results `unreadable`, `damaged` and `conflict` | Look at the import, and ask the sender |
 | Slow or rejected requests | `http_server_requests_seconds`, with the status 503 | Look for large queries. Then compare the number of users with [the limits](#settings) |
 | Free space on the disk | Your tool for the computer | The volumes `database` and `graphs`, and the directory `backups` grow |
 | Age of the last backup | The names in the directory `backups` | Examine the task that starts the backup |
@@ -310,6 +319,14 @@ These functions help:
 ```text
 curl -X DELETE "http://localhost:8080/study/version/branches/draft?data=true"
 ```
+
+- **Delete an import of a delivery archive.** The service never deletes one automatically. It keeps the files that other imports need. The [permission](design/delivery-archive.md#permissions-of-an-archive) for this needs the role "model manager":
+
+```text
+curl -X DELETE http://localhost:8080/delivery-archives/day-ahead/runs/RUN
+```
+
+PostgreSQL uses the free space again for new data, but the files of the database do not become smaller immediately.
 
 The store itself deletes old [snapshots](design/versions.md#snapshots), files of SV graphs, forgotten unsaved work, and the unsaved graphs of a store that stopped with an error. The [settings](#settings) contain the times and the limit.
 

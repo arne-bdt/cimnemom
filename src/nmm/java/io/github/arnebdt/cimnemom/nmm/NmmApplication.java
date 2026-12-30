@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.access.SecurityEvents;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSetLog;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.config.PageLimits;
+import io.github.arnebdt.cimnemom.nmm.delivery.DeliveryArchives;
 import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
 import io.github.arnebdt.cimnemom.nmm.exchange.ImportSequence;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
@@ -27,6 +28,7 @@ import io.github.arnebdt.cimnemom.web.AccessSettings;
 import io.github.arnebdt.cimnemom.web.BodyLimits;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import io.github.arnebdt.cimnemom.nmm.workflow.Runs;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.time.InstantSource;
 import java.util.Optional;
@@ -145,6 +147,12 @@ public class NmmApplication {
         return new Runs(storage.database().orElse(null), WorkflowEngine.limitsOf(settings.engine()));
     }
 
+    /** Spring closes it at the end of the process. */
+    @Bean
+    DeliveryArchives deliveryArchives(Storage storage, NmmSettings settings, MeterRegistry meters) {
+        return new DeliveryArchives(storage.database().orElse(null), settings.archive(), meters);
+    }
+
     /** The schemas for new datasets. */
     @Bean
     Schemas newSchemas(NmmSettings settings) throws IOException {
@@ -164,7 +172,7 @@ public class NmmApplication {
     FilterRegistrationBean<BodyLimits> bodyLimits(AccessSettings settings) {
         // Each of the large requests needs the right EDIT, CONFIGURE or RULES. The import limit applies to them.
         var filter = new FilterRegistrationBean<>(new BodyLimits(settings, "/[^/]+/(update|version/revert|projects/[^/]+/update|rule-sets)",
-                "/[^/]+/(cimxml|data|names/[^/]+|profiles|schemas|version/commits)"));
+                "/[^/]+/(cimxml|data|names/[^/]+|profiles|schemas|version/commits)|/delivery-archives/[^/]+/runs(/[^/]+/files)?"));
         filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 15);
         return filter;
     }

@@ -91,7 +91,8 @@ export function problemOfGrant(form, grants, changed = null) {
 
 /** Names that the service does not know. They are permitted, because data can come later. But a wrong letter gives a permission without an effect. */
 export const unknownNames = (form, { datasets, authorities, profiles }) => [
-  [form.dataset, datasets, (name) => `There is no dataset "${name}".`],
+  // The page does not know the names of the delivery archives.
+  [form.dataset.trim().startsWith('archive:') ? '' : form.dataset, datasets, (name) => `There is no dataset "${name}".`],
   [form.mas, authorities, (name) => `The open dataset contains no data of the authority "${name}".`],
   [form.profile, profiles, (name) => `The open dataset contains no data of the profile "${name}".`],
 ].filter(([name, known]) => name.trim() && name.trim() !== '*' && !known.some((other) => other.toLowerCase() === name.trim().toLowerCase())).map(([name, , text]) => text(name.trim()))

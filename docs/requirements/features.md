@@ -206,3 +206,12 @@ Status: approved
 An administrator can describe a sequence of tasks for master data or for a study. The server then does these tasks without more work of a person, also after a stop of one of its parts.
 
 Needs: req
+
+### Archive of Delivered Grid Models
+`feat~delivery-archive~1`
+
+Status: approved
+
+A client can keep the grid models of other authorities in an archive. An engineer can see which complete models exist for each authority and time, and can get each original file.
+
+Needs: req
