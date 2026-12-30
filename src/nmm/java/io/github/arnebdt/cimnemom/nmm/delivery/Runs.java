@@ -27,7 +27,7 @@ public final class Runs {
      *
      * @param files the number of files with each result
      * @param bytes the size of these files without compression
-     * @param first the first time of these files
+     * @param first the first time of these files. The structural profiles, for example EQ, count only if there are no others.
      * @param sets  the number of sets with each status
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)

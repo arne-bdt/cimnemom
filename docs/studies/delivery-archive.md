@@ -583,8 +583,8 @@ The archive needs no new trigger. A workflow with a time as its trigger can prep
 | Step | Content | After it, the user can | Size |
 |---|---|---|---|
 | D1a | **Complete:** tables, storage with a base, upload through HTTP, sets with their status, data for the overview, download, manual deletion, permissions | Send imports with a program, and read their state | L |
-| D1b | The page with the upload and the overview | See the state of a week | M |
-| D1 | D1a and D1b together. Tables, storage with a base, upload on a page and through HTTP, download, manual deletion. [Sets](#sets) with their status. Overview of a week with all imports of an hour | See who delivered which hour in which import, and get each original file | L |
+| D1b | **Complete:** the page with the upload and the overview | See the state of a week | M |
+| D1 | **Complete:** D1a and D1b together. Tables, storage with a base, upload on a page and through HTTP, download, manual deletion. [Sets](#sets) with their status. Overview of a week with all imports of an hour | See who delivered which hour in which import, and get each original file | L |
 | D2 | Example connector for a directory, runs, list of known identifiers, permissions, events. Automatic retention of the files | Fill the archive automatically, without a database that grows for ever | M |
 | D8 | [Prepared data](#prepared-data) after the arrival: chains, common full model, status, new preparation and clean-up. A commit that refers to contents | Nothing alone. It makes D3 quick | L |
 | D3 | Page for the [selection](#select-and-see-the-imports), and the query for the default. Study from several imports, with [several EQ versions](#different-eq-versions-in-one-study) and the record of the selection. Measurement of the complete way from files in CGMES 2.4.15 | Work with selected hours, authorities and imports | L |

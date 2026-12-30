@@ -48,7 +48,7 @@ public final class DeliveryArchives implements AutoCloseable {
         this.work = new Work(limits);
         this.contents = new Contents(database);
         this.log = new DeliveryLog(database, new SetBuilder(limits.structuralProfiles(), limits.maxChain()));
-        this.queries = new DeliveryQueries(database);
+        this.queries = new DeliveryQueries(database, limits.structuralProfiles());
         this.shared = new Upload.Shared(contents, log, work, limits);
         this.uploads = new Slots(limits.parallelUploads(), limits.uploadWait(), "uploads");
         this.uploadsOfUser = new Slots(limits.maxUploads(), limits.uploadWait(), "uploads of this user");
@@ -178,6 +178,17 @@ public final class DeliveryArchives implements AutoCloseable {
                 throw new VersionException(Code.BUSY, "An upload started to use a file of this import as its base. The archive deleted nothing. Try again later.");
             }
             throw e;
+        }
+    }
+
+    /** Test if the user can delete an import. The answer needs a permission for each of its files. */
+    // [impl->dsn~archive-permissions~1]
+    public boolean canDelete(DeliveryArchive archive, UUID id, Writing permission) {
+        try {
+            log.requirePermission(run(archive, id).id(), permission);
+            return true;
+        } catch (VersionException e) {
+            return false;
         }
     }
 

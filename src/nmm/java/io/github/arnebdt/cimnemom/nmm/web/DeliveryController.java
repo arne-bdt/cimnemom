@@ -73,6 +73,14 @@ class DeliveryController {
     record Import(UUID id, List<Runs.OtherTimes> otherTimes, List<FileResult> files) {
     }
 
+    /** @param canSend true if the user can send some data to the archive */
+    record Listed(String name, List<String> profiles, Duration longestSet, boolean canSend) {
+    }
+
+    /** @param canDelete true if the user can delete the import. This needs a permission for all of its files. */
+    record Details(Runs.Run run, boolean canDelete, List<Runs.OtherTimes> otherTimes, List<Runs.File> files) {
+    }
+
     /** The answer is the same as for an archive that does not exist. */
     // [impl->dsn~archive-permissions~1]
     private DeliveryArchive archive(String name) {
@@ -124,8 +132,9 @@ class DeliveryController {
 
     @Needs(Right.READ)
     @GetMapping
-    List<DeliveryArchive> list() {
-        return archives.archives().stream().filter(archive -> users.canSeeArchive(archive.name())).toList();
+    List<Listed> list() {
+        return archives.archives().stream().filter(archive -> users.canSeeArchive(archive.name()))
+                .map(archive -> new Listed(archive.name(), archive.profiles(), archive.longestSet(), users.canSendTo(archive.name()))).toList();
     }
 
     @Needs(Right.CONFIGURE)
@@ -263,9 +272,11 @@ class DeliveryController {
 
     @Needs(Right.READ)
     @GetMapping("/{archive}/runs/{run}")
-    Runs.Details run(@PathVariable String archive, @PathVariable UUID run) {
+    Details run(@PathVariable String archive, @PathVariable UUID run) {
         var target = archive(archive);
-        return archives.details(target, run, reading(target));
+        var details = archives.details(target, run, reading(target));
+        boolean canDelete = users.has(Right.APPROVE) && archives.canDelete(target, run, writing(target, Operation.DELETE));
+        return new Details(details.run(), canDelete, details.otherTimes(), details.files());
     }
 
     @Needs(value = Right.APPROVE, action = "deletion")

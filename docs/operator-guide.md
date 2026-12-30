@@ -177,7 +177,7 @@ A program gets a token from Keycloak and sends it in the header `Authorization: 
 
 ### Give permissions for a delivery archive
 
-On the page with your name, write `archive:NAME` in the field for the dataset. A program that sends files needs the role "modeler" and the operations "Read" and "Create". The design contains the [table with all rights](design/delivery-archive.md#permissions-of-an-archive).
+On the page "Permissions", select "Archive of deliveries" as the type of the data, and then the archive. Without an archive, the page does not show this type. A program writes `archive:NAME` in place of the dataset. A program that sends files needs the role "modeler" and the operations "Read" and "Create". The design contains the [table with all rights](design/delivery-archive.md#permissions-of-an-archive).
 
 **Before you make the first archive, examine the permissions with a star.** A star in the field for the dataset applies to all datasets and to all archives. It also applies to an archive that you make later. The permissions at the start have such stars. Thus a new archive immediately gives these permissions to existing users:
 
@@ -185,7 +185,7 @@ On the page with your name, write `archive:NAME` in the field for the dataset. A
 - Each user with the role "modeler" can also send files, for each authority.
 - Each user with the role "model manager" can also delete imports.
 
-Must some of these users not see the files of other authorities? Then replace the star in their permissions by the names of the datasets first.
+The page "Archives" below "Deliveries" shows these permissions next to the form for a new archive. Must some of these users not see the files of other authorities? Then replace the star in their permissions by the names of the datasets first.
 
 ## Encrypt the connections
 
@@ -328,7 +328,7 @@ These functions help:
 curl -X DELETE "http://localhost:8080/study/version/branches/draft?data=true"
 ```
 
-- **Delete an import of a delivery archive.** The service never deletes one automatically. It keeps the files that other imports need. The [permission](design/delivery-archive.md#permissions-of-an-archive) for this needs the role "model manager":
+- **Delete an import of a delivery archive.** The service never deletes one automatically. It keeps the files that other imports need. The [permission](design/delivery-archive.md#permissions-of-an-archive) for this needs the role "model manager". Use the page "Deliveries", or a request:
 
 ```text
 curl -X DELETE http://localhost:8080/delivery-archives/day-ahead/runs/RUN

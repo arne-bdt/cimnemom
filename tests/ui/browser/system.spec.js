@@ -1143,12 +1143,12 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~page-limits~2]
+// [utest->dsn~page-limits~3]
 // [utest->dsn~ui-table~5]
 // [utest->dsn~ui-findings~3]
 test('a page tells that a limit hides a part of the result', async ({ page, browserName }) => {
   const { problems, dataset, table, files } = start(page, `limits-${browserName}`)
-  expect(await (await page.request.get('/limits')).json()).toEqual({ maxFound: 10000, maxFindings: 5000, maxReports: 20, maxRuns: 500 })
+  expect(await (await page.request.get('/limits')).json()).toEqual({ maxFound: 10000, maxFindings: 5000, maxReports: 20, maxRuns: 500, maxImports: 1000, maxTimes: 3000, parallelUploads: expect.any(Number) })
   await files()
   const answer = await page.request.post(`/${dataset}/update`, { headers: { 'Content-Type': 'application/sparql-update' },
     data: 'PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:uuid:50000000-0000-4000-8000-000000000002> a cim:ACLineSegment ; cim:IdentifiedObject.name "Line 2" } }' })

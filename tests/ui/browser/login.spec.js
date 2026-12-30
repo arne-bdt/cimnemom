@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { hourOf, modelOf } from './archives.js'
 
 /** The login with Keycloak. The system must operate with the file compose.login.yaml. */
 const LOGIN = process.env.CIMNEMOM_LOGIN
@@ -35,7 +36,7 @@ async function makeUser(name, role, realm = 'cimnemom') {
 }
 
 // [utest->dsn~ui-session~1]
-// [utest->dsn~ui-permissions~7]
+// [utest->dsn~ui-permissions~8]
 // [utest->dsn~ui-review~2]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
@@ -231,7 +232,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-permissions~7]
+// [utest->dsn~ui-permissions~8]
 // [utest->dsn~rules-right~2]
 test('an administrator gives the right for the rules to a role, and takes it away again', async ({ browser, baseURL, browserName }) => {
   // The right applies to all users of a role. The other tests expect that a modeler and a manager do not have it, thus this test uses model users.
@@ -509,4 +510,89 @@ test('a workflow operates only after an administrator gave it permissions and ap
     await max.reload()
     await expect(start).toBeVisible()
   })
+})
+
+// [utest->dsn~ui-menu~5]
+// [utest->dsn~ui-archives~1]
+// [utest->dsn~ui-imports~1]
+// [utest->dsn~ui-uploads~1]
+// [utest->dsn~ui-permissions~8]
+test('the pages for deliveries show only what the user can do', async ({ browser, baseURL, browserName }) => {
+  test.setTimeout(120_000)
+  const id = `${browserName}-${Date.now()}`
+  const names = { admin: `archive-admin-${id}`, anna: `archive-anna-${id}`, max: `archive-max-${id}`, rita: `archive-rita-${id}`, guest: `archive-guest-${id}` }
+  await Promise.all([makeUser(names.admin, 'model-administrator'), makeUser(names.anna, 'modeler'), makeUser(names.max, 'model-manager'), makeUser(names.rita, 'model-user'), makeUser(names.guest)])
+  const archive = `login-${id}`
+  const problems = []
+  const open = async (name, address) => {
+    const page = await (await browser.newContext({ baseURL })).newPage()
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('response', (response) => { if (response.status() === 403) problems.push(`${name}: 403 for ${response.url()}`) })
+    await page.goto(address)
+    await page.locator('#username').fill(name)
+    await page.locator('#password').fill(PASSWORD)
+    await page.locator('#kc-login').click()
+    await expect(page.getByRole('link', { name: 'cimnemom', exact: true })).toBeVisible()
+    return page
+  }
+  const menu = (page) => page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Deliveries', exact: true })
+  const imports = (page) => page.getByRole('region', { name: 'Imports', exact: true })
+  const address = `/?view=imports&archive=${archive}`
+
+  const admin = await open(names.admin, '/?view=archives')
+  await test.step('an administrator sees who can use a new archive, and makes it', async () => {
+    await expect(admin.getByRole('region', { name: 'Permissions for all archives' })).toContainText('role Model user')
+    await admin.getByLabel('Name', { exact: true }).fill(archive)
+    await admin.getByRole('button', { name: 'Make the archive' }).click()
+    await expect(admin.getByRole('region', { name: 'Archives', exact: true })).toContainText(archive)
+    await admin.goto('/?view=permissions')
+    await admin.getByLabel('Type', { exact: true }).selectOption('user')
+    await admin.getByLabel('Login name').fill(names.anna)
+    await admin.getByLabel('Type of the data').selectOption('archive')
+    await admin.getByLabel('Applies to the archive').selectOption(archive)
+    await admin.locator('form label').filter({ hasText: /^Create$/ }).click()
+    const add = admin.getByRole('button', { name: 'Add the permission' })
+    // The tests of the other browsers change the same permissions at the same time.
+    await expect(async () => {
+      if (await add.isEnabled()) await add.click()
+      await expect(admin.getByRole('region', { name: 'Permissions of all users' }).getByRole('row').filter({ hasText: names.anna })).toContainText(`archive ${archive}`, { timeout: 2000 })
+    }).toPass()
+    await admin.goto(address)
+    await expect(admin.getByText('There is no import that you can see.')).toBeVisible()
+    await expect(admin.locator('#deliveries')).toHaveCount(0)
+  })
+  await test.step('a modeler sends files with the own name, but cannot delete them', async () => {
+    const anna = await open(names.anna, address)
+    await expect(anna.getByLabel('Your name')).toHaveCount(0)
+    await expect(anna.getByRole('link', { name: 'Archives', exact: true })).toHaveCount(0)
+    const equipment = modelOf({ authority: 'north', profile: 'EQ', time: '2026-01-01T00:00:00Z' })
+    await anna.locator('#deliveries').setInputFiles([equipment, ...hourOf('north', '2026-01-05T00:00:00Z', equipment.id)].map(({ name, text }) => ({ name, mimeType: 'text/xml', buffer: Buffer.from(text) })))
+    await expect(anna.getByRole('region', { name: 'Your import' })).toContainText('The import is complete. 1 complete.')
+    await expect(imports(anna)).toContainText(names.anna)
+    await imports(anna).getByRole('row').nth(1).getByRole('link').click()
+    await expect(anna.getByRole('region', { name: 'Files of the import' }).getByRole('row')).toHaveCount(4)
+    await expect(anna.getByRole('button', { name: 'Delete the import' })).toHaveCount(0)
+  })
+  await test.step('a model user only reads', async () => {
+    const rita = await open(names.rita, address)
+    await expect(menu(rita)).toBeVisible()
+    await expect(imports(rita)).toContainText(names.anna)
+    await expect(rita.locator('#deliveries')).toHaveCount(0)
+    await imports(rita).getByRole('row').nth(1).getByRole('link').click()
+    await expect(rita.getByRole('region', { name: 'Files of the import' }).getByRole('row')).toHaveCount(4)
+    await expect(rita.getByRole('button', { name: 'Delete the import' })).toHaveCount(0)
+  })
+  await test.step('a user without a role has no entry in the menu', async () => {
+    const guest = await open(names.guest, '/')
+    await expect(guest.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Permissions', exact: true })).toBeVisible()
+    await expect(menu(guest)).toHaveCount(0)
+  })
+  await test.step('a manager deletes the import', async () => {
+    const max = await open(names.max, address)
+    await imports(max).getByRole('row').nth(1).getByRole('link').click()
+    await max.getByRole('button', { name: 'Delete the import' }).click()
+    await max.getByRole('dialog').getByRole('button', { name: 'Delete the import' }).click()
+    await expect(max.getByText('The import is deleted.')).toBeVisible()
+  })
+  expect(problems.filter((text) => !text.startsWith(names.guest))).toEqual([])
 })

@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,9 +37,11 @@ final class DeliveryQueries {
             coalesce(m.arrived > m.valid_from, false) AS is_late, m.status, m.problem, c.size""";
 
     private final Database database;
+    private final Set<String> structuralProfiles;
 
-    DeliveryQueries(Database database) {
+    DeliveryQueries(Database database, List<String> structuralProfiles) {
         this.database = database;
+        this.structuralProfiles = Set.copyOf(structuralProfiles);
     }
 
     private static Model model(ResultSet row, String file) throws SQLException {
@@ -97,16 +100,19 @@ final class DeliveryQueries {
 
     /** The numbers must not tell a user how much data of other authorities there is. */
     // [impl->dsn~archive-permissions~1]
-    private static Optional<Run> visible(DeliveryArchive archive, Run run, List<Part> files, List<SetPart> sets, Reading reading) {
+    private Optional<Run> visible(DeliveryArchive archive, Run run, List<Part> files, List<SetPart> sets, Reading reading) {
         var own = files.stream().filter(part -> reading.canRead(part.authority, part.profiles)).toList();
         boolean isOwner = run.author().equals(reading.user());
         if (own.isEmpty() && !isOwner && !reading.canReadAll()) {
             return Optional.empty();
         }
+        // The validity of the equipment often starts a long time before the import. Thus it does not tell the times of the import.
+        var timed = own.stream().filter(part -> !structuralProfiles.containsAll(part.profiles) && part.first != null).toList();
+        var times = timed.isEmpty() ? own : timed;
         return Optional.of(new Run(run.id(), run.author(), run.process(), run.status(), run.started(), run.ended(), isOwner || reading.canReadAll() ? run.error() : null,
                 own.stream().collect(Collectors.toMap(Part::result, Part::files, Integer::sum, TreeMap::new)), own.stream().mapToLong(Part::bytes).sum(),
-                own.stream().map(Part::first).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null),
-                own.stream().map(Part::last).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null),
+                times.stream().map(Part::first).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null),
+                times.stream().map(Part::last).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null),
                 sets.stream().filter(part -> canSee(archive, part.authority, part.profiles, reading))
                         .collect(Collectors.toMap(SetPart::status, SetPart::sets, Integer::sum, TreeMap::new))));
     }
@@ -185,12 +191,19 @@ final class DeliveryQueries {
             }
             var visible = rows.stream().filter(row -> canSee(archive, row.authority, row.profiles, reading)).toList();
             var models = new HashMap<Long, List<Model>>();
+            var ids = visible.stream().map(row -> row.item.id()).toArray(Long[]::new);
             Sql.query(connection, "SELECT x.delivered_set, " + MODEL + """
+                    , (SELECT f.file FROM delivery_run_model f WHERE f.model = m.id ORDER BY f.run LIMIT 1) AS file
                      FROM delivered_set_model x JOIN delivered_model m ON m.id = x.model JOIN delivered_content c ON c.id = m.content
                     WHERE x.delivered_set = ANY(?) ORDER BY m.profile, m.is_difference, m.id""", row -> models.computeIfAbsent(row.getLong("delivered_set"), key -> new ArrayList<>())
-                    .add(model(row, null)), (Object) visible.stream().map(row -> row.item.id()).toArray(Long[]::new));
+                    .add(model(row, row.getString("file"))), (Object) ids);
+            var imports = new HashMap<Long, List<Sets.Import>>();
+            Sql.query(connection, """
+                    SELECT x.delivered_set, r.public_id, r.started, r.author, r.process FROM delivery_run_set x JOIN delivery_run r ON r.id = x.run
+                    WHERE x.delivered_set = ANY(?) ORDER BY r.id""", row -> imports.computeIfAbsent(row.getLong("delivered_set"), key -> new ArrayList<>())
+                    .add(new Sets.Import(row.getObject("public_id", UUID.class), Sql.time(row, "started"), row.getString("author"), row.getString("process"))), (Object) ids);
             var authorities = visible.stream().collect(Collectors.groupingBy(Row::authority, Collectors.mapping(Row::item, Collectors.toList())));
-            return visible.stream().map(row -> set(row, models.getOrDefault(row.item.id(), List.of()), authorities.get(row.authority), from, reading)).toList();
+            return visible.stream().map(row -> set(row, models.getOrDefault(row.item.id(), List.of()), imports.getOrDefault(row.item.id(), List.of()), authorities.get(row.authority), from, reading)).toList();
         });
     }
 
@@ -209,16 +222,18 @@ final class DeliveryQueries {
                 Sql.time(row, "completed"), row.getString("other_times") != null);
     }
 
-    private static Sets.Set set(Row row, List<Model> all, List<Item> others, Instant from, Reading reading) {
+    private static Sets.Set set(Row row, List<Model> all, List<Sets.Import> imports, List<Item> others, Instant from, Reading reading) {
         var item = row.item;
         var start = item.start().isBefore(from) ? from : item.start();
         var choice = Overviews.choice(others, start);
         var models = all.stream().filter(model -> canRead(model, reading)).toList();
         // A missing identifier has no profile. Thus only a user who can read all data gets it.
         boolean isLimited = models.size() < all.size() || !row.missingModels.isEmpty() && !reading.canReadAll();
+        var chosen = models.stream().map(Model::id).filter(row.chosen::contains).toList();
         return new Sets.Set(item.id(), row.authority, item.start(), item.end(), item.status(), isLimited ? null : row.reason, item.created(), item.completed(),
                 item.equals(choice.usable()), item.equals(choice.usable()) && choice.isOlder(), isLimited ? List.of() : row.missingModels, row.missingProfiles, isLimited, row.runs,
-                models.stream().map(Model::id).filter(row.chosen::contains).toList(),
+                // A user who can see no file of an import does not see the import.
+                chosen.isEmpty() && !reading.canReadAll() ? List.of() : imports, chosen,
                 row.otherTimes.stream().filter(time -> reading.canRead(row.authority, List.of(time.profile()))).toList(), models);
     }
 

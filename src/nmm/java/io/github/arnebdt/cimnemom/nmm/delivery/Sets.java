@@ -20,6 +20,11 @@ public final class Sets {
     public record OtherTime(String profile, Instant start) {
     }
 
+    /** One import that contains the models of a set. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Import(UUID id, Instant started, String author, String process) {
+    }
+
     /**
      * The models of one import for one authority and one time.
      *
@@ -32,11 +37,12 @@ public final class Sets {
      * @param chosen          the numbers of the models of the import that apply at this time. All others come from the dependencies.
      * @param otherTimes      the profiles whose model starts at a different time, without a header that tells that it applies at this time. Nobody knows if
      *                        such a file is missing in the import.
-     * @param runs            the imports that contain exactly these models
+     * @param runs            the identifiers of the imports that contain exactly these models
+     * @param imports         the same imports with their start and author. The list is empty if the user can see no file of them.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Set(long id, String authority, Instant start, Instant end, String status, String reason, Instant created, Instant completed, boolean isApplied, boolean isOlder,
-                      List<String> missingModels, List<String> missingProfiles, boolean isLimited, List<UUID> runs, List<Long> chosen,
+                      List<String> missingModels, List<String> missingProfiles, boolean isLimited, List<UUID> runs, List<Import> imports, List<Long> chosen,
                       List<OtherTime> otherTimes, List<Runs.Model> models) {
     }
 

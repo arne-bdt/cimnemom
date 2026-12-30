@@ -34,7 +34,7 @@ test('the name of a new branch is free and simple', () => {
   expect(problemOfBranch('work-1', refs)).toBe('')
 })
 
-// [utest->dsn~ui-permissions~7]
+// [utest->dsn~ui-permissions~8]
 test('a permission always contains the operation Read', () => {
   const form = { type: 'group', name: ' /Planning ', dataset: '', mas: '', profile: 'SSH', operations: ['DELETE'], approveOwn: false }
   expect(access.grantOf(form)).toEqual({ subject: 'group:/Planning', dataset: '*', mas: '*', profile: 'SSH', operations: ['READ', 'DELETE'], approveOwn: false })
@@ -57,7 +57,17 @@ test('a name that nobody uses gets a warning', () => {
   const known = { datasets: ['demo'], authorities: ['http://a'], profiles: ['EQ'] }
   expect(access.unknownNames({ dataset: ' Demo', mas: '', profile: '*' }, known)).toEqual([])
   expect(access.unknownNames({ dataset: 'dmo', mas: 'http://b', profile: 'EG' }, known)).toHaveLength(3)
-  expect(access.unknownNames({ dataset: 'archive:day-ahead', mas: '', profile: 'EQ' }, known)).toEqual([])
+  expect(access.unknownNames({ dataset: 'archive:day-ahead', mas: '', profile: 'EQ' }, { ...known, archives: ['day-ahead'] })).toEqual([])
+  expect(access.unknownNames({ dataset: 'archive:week', mas: '', profile: 'EQ' }, { ...known, archives: ['day-ahead'] })).toEqual(['There is no archive "week".'])
+})
+
+// [utest->dsn~ui-archives~1]
+test('a permission can apply to an archive of deliveries', () => {
+  expect(access.archiveOfGrant(access.grantForArchive('day-ahead'))).toBe('day-ahead')
+  expect(access.archiveOfGrant('archive')).toBe(null)
+  expect(['*', 'demo', 'archive:day-ahead'].map(access.placeText)).toEqual(['all', 'demo', 'archive day-ahead'])
+  // Only an entry for everything also applies to an archive that does not exist now.
+  expect(access.grantsOfNewArchive([{ dataset: '*' }, { dataset: 'demo' }, { dataset: 'archive:day-ahead' }])).toEqual([{ dataset: '*' }])
 })
 
 // [utest->dsn~workflow-rights~2]

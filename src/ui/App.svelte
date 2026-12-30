@@ -24,7 +24,7 @@
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
   import { isUnsaved } from './lib/unsaved.js'
   import { makeTerms } from './lib/terms.svelte.js'
-  import { FIRST, VIEWS, bookOf, hasContext, keyOf } from './lib/views.js'
+  import { FIRST, VIEWS, areaOf, bookOf, hasContext, keyOf } from './lib/views.js'
 
   const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
   const terms = makeTerms()
@@ -140,7 +140,7 @@
   async function load(dataset, at, signal) {
     isBusy = true
     let version
-    const next = { datasets: [], dataset, at, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null }
+    const next = { datasets: [], dataset, at, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null, archives: [], archiveProblem: null }
     try {
       next.session = await readSession(dataset, signal)
       setSession(next.session)
@@ -151,7 +151,10 @@
         const list = await readSettings(session.login, storage)
         settingList ??= list
       }
+      // The menu needs the archives. They load together with the datasets, thus no entry of the menu appears later.
+      const archives = read('/delivery-archives', signal).then((list) => { next.archives = list }, (error) => { next.archiveProblem = error })
       next.datasets = await read('/datasets', signal)
+      await archives
       if (!next.dataset && next.datasets.length) {
         const first = await defaultDataset(next.datasets, (name) => readSession(name, signal), storage)
         next.dataset = first.dataset
@@ -294,13 +297,13 @@
 {#if session?.notice}
 <Content><Notice text={session.notice} confirm={async () => { await confirmNotice(session.notice); reloads++ }} {logout} /></Content>
 {:else}
-<Menu {selection} {session} {profiles} logout={() => logout().catch((error) => { problem = error })} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
+<Menu {selection} {session} {profiles} archives={data?.archives} logout={() => logout().catch((error) => { problem = error })} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
 
 <Content>
   <div class="bar">
     {#if data?.datasets.length}
       {#key answers}
-      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && leave(() => navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets', 'workflows', 'runs'].includes(selection.view) ? selection.view : FIRST }))}>
+      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && leave(() => navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets', 'workflows', 'runs'].includes(selection.view) || areaOf(selection.view) === 'deliveries' ? selection.view : FIRST }))}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}

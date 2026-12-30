@@ -99,6 +99,12 @@ class DeliveryPermissionTest extends PermissionTestBase {
         var set = get(UPLOADER, path + "/sets" + PERIOD + "&authority=" + encode(NORTH)).get(0);
         assertThat(set.get("status").asString()).isEqualTo("COMPLETE");
         assertThat(set.get("end").asString()).isEqualTo("2026-01-01T01:30:00Z");
+        // The page names the files and the import of a set.
+        assertThat(set.get("models").findValuesAsString("file")).containsExactly("folder/eq.xml", "ssh.xml", "tp.xml");
+        assertThat(set.get("imports")).singleElement().satisfies(item -> assertThat(item.toString()).isEqualTo("{\"id\":\"" + run.get("id").asString() + "\",\"started\":\""
+                + details.get("run").get("started").asString() + "\",\"author\":\"uploader\",\"process\":\"1D\"}"));
+        // The start of the equipment is a year earlier. It does not tell the times of the import.
+        assertThat(List.of(details.get("run").get("first").asString(), details.get("run").get("last").asString())).containsExactly(T0, T0);
         var overview = get(UPLOADER, path + "/overview" + PERIOD);
         assertThat(overview.get("authorities").get(0).get("states").asString()).isEqualTo("C" + "-".repeat(23));
         assertThat(overview.get("authorities").get(0).get("sets").get(0).asLong()).isEqualTo(set.get("id").asLong());
@@ -185,6 +191,19 @@ class DeliveryPermissionTest extends PermissionTestBase {
 
     // [utest->dsn~archive-permissions~1]
     @Test
+    void aSetWithoutAVisibleFileDoesNotTellItsImport() throws Exception {
+        grant(entries(entry("user:rita", "archive:" + name, "SSH", "[\"READ\"]", false), entry("user:uploader", "archive:" + name, "*", "[\"CREATE\",\"READ\"]", false)));
+        json(post(UPLOADER, path + "/runs", TP_FILE.getBytes(StandardCharsets.UTF_8), XML));
+        assertThat(get(UPLOADER, path + "/sets" + PERIOD).get(0).get("imports")).hasSize(1);
+        var set = get(READER, path + "/sets" + PERIOD).get(0);
+        assertThat(set.get("isLimited").asBoolean()).isTrue();
+        assertThat(set.get("models")).isEmpty();
+        assertThat(set.get("imports")).isEmpty();
+        assertThat(set.toString()).doesNotContain("uploader");
+    }
+
+    // [utest->dsn~archive-permissions~1]
+    @Test
     void onlyTheAuthorChangesAnImport() throws Exception {
         grant(entries(entry("user:boss", "archive:" + name, "*", ALL, true), entry("user:uploader", "archive:" + name, "*", "[\"CREATE\",\"READ\"]", false),
                 entry("user:max", "archive:" + name, "EQ", ALL, false), entry("user:anna", "archive:" + name, "EQ", "[\"READ\"]", false)));
@@ -218,6 +237,22 @@ class DeliveryPermissionTest extends PermissionTestBase {
         assertThat(get(UPLOADER, path + "/runs/" + run.get("id").asString()).get("files").get(0).get("message").asString()).contains("structural and other profiles");
     }
 
+    private boolean canDelete(String user, String run) {
+        try {
+            return get(user, run).get("canDelete").asBoolean();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private boolean canSend(String user) {
+        try {
+            return get(user, "/delivery-archives").valueStream().filter(archive -> archive.get("name").asString().equals(name)).findFirst().orElseThrow().get("canSend").asBoolean();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
     // [utest->dsn~archive-permissions~1]
     // [utest->dsn~archive-deletion~1]
     @Test
@@ -227,6 +262,9 @@ class DeliveryPermissionTest extends PermissionTestBase {
         assertDenied(post(MANAGER, path + "/runs", all(), ZIP));
         assertDenied(post(MANAGER, path + "/runs", "<x/>".getBytes(StandardCharsets.UTF_8), XML));
         var run = path + "/runs/" + json(post(UPLOADER, path + "/runs", all(), ZIP)).get("id").asString();
+        // The page shows only the buttons that operate.
+        assertThat(List.of(UPLOADER, MANAGER, READER, BOSS).stream().map(user -> canDelete(user, run))).containsExactly(false, false, false, true);
+        assertThat(List.of(UPLOADER, MANAGER, READER, BOSS, ADMIN).stream().map(this::canSend)).containsExactly(true, true, false, true, false);
         assertDenied(as(UPLOADER, "DELETE", run, null));
         assertDenied(as(MANAGER, "DELETE", run, null));
         assertDenied(as(BOSS, "PUT", path, "{}", "Content-Type", JSON));

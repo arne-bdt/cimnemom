@@ -50,12 +50,21 @@ export const OPERATIONS = [['READ', 'Read'], ['CREATE', 'Create'], ['UPDATE', 'C
 export const RIGHTS = { READ: 'read data', EDIT: 'change data in branches', APPROVE: 'change protected branches', CONFIGURE: 'change schemas, shapes and datasets', RULES: 'change rule sets, quality gates and severities', GRANT: 'change permissions' }
 export const SUBJECTS = [['role', 'Role'], ['group', 'Group'], ['user', 'User'], ['workflow', 'Workflow']]
 
-// [impl->dsn~ui-permissions~7]
+// [impl->dsn~ui-permissions~8]
 export function subjectText(subject) {
   const [type, ...rest] = subject.split(':')
   const name = rest.join(':')
   return type === 'role' ? `role ${ROLES.find(([id]) => id === name)?.[1] ?? name}` : `${type} ${name}`
 }
+
+// [impl->dsn~ui-permissions~8]
+const ARCHIVE = 'archive:'
+/** An entry can apply to an archive of deliveries. Then the field for the dataset contains its name with a prefix. The result is null for a dataset. */
+export const archiveOfGrant = (dataset) => dataset.trim().startsWith(ARCHIVE) ? dataset.trim().slice(ARCHIVE.length) : null
+export const grantForArchive = (name) => `${ARCHIVE}${name}`
+export const placeText = (dataset) => dataset === '*' ? 'all' : archiveOfGrant(dataset) === null ? dataset : `archive ${archiveOfGrant(dataset)}`
+/** The entries that apply to each new archive. */
+export const grantsOfNewArchive = (grants) => grants.filter(({ dataset }) => dataset === '*')
 
 export const newGrant = () => ({ type: 'role', name: 'modeler', dataset: '', mas: '', profile: '', operations: ['READ'], approveOwn: false })
 /** The form with the values of an entry. An empty field is the same as a star. */
@@ -90,9 +99,8 @@ export function problemOfGrant(form, grants, changed = null) {
 }
 
 /** Names that the service does not know. They are permitted, because data can come later. But a wrong letter gives a permission without an effect. */
-export const unknownNames = (form, { datasets, authorities, profiles }) => [
-  // The page does not know the names of the delivery archives.
-  [form.dataset.trim().startsWith('archive:') ? '' : form.dataset, datasets, (name) => `There is no dataset "${name}".`],
+export const unknownNames = (form, { datasets, authorities, profiles, archives = [] }) => [
+  archiveOfGrant(form.dataset) === null ? [form.dataset, datasets, (name) => `There is no dataset "${name}".`] : [archiveOfGrant(form.dataset), archives, (name) => `There is no archive "${name}".`],
   [form.mas, authorities, (name) => `The open dataset contains no data of the authority "${name}".`],
   [form.profile, profiles, (name) => `The open dataset contains no data of the profile "${name}".`],
 ].filter(([name, known]) => name.trim() && name.trim() !== '*' && !known.some((other) => other.toLowerCase() === name.trim().toLowerCase())).map(([name, , text]) => text(name.trim()))
@@ -102,7 +110,7 @@ export const unchangeable = (grants) => session.internalProfiles.filter((name) =
 /** An entry for all profiles contains only the reading of internal profiles. */
 export const isLimited = (grant) => grant.profile === '*' && grant.operations.length > 1 && session.internalProfiles.length > 0
 
-// [impl->dsn~ui-permissions~7]
+// [impl->dsn~ui-permissions~8]
 /** The model administrator always has the right "Rules". The service does not store this. */
 export const ALWAYS_RULES = 'model-administrator'
 /**

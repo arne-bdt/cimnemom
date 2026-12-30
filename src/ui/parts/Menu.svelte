@@ -1,12 +1,12 @@
 <script>
   import * as model from '../lib/model.js'
   import { VIEWS, areaOf, menuFor } from '../lib/views.js'
-  /** The menu. On a small screen, a button opens it. The profiles are the addresses of the profiles in the dataset. */
-  let { selection, session, profiles = [], isOpen, close, logout } = $props()
+  /** The menu. On a small screen, a button opens it. The profiles are the addresses of the profiles in the dataset, and the archives are those for deliveries. */
+  let { selection, session, profiles = [], archives = [], isOpen, close, logout } = $props()
 </script>
 
 <nav id="menu" class={['menu', isOpen && 'open']} aria-label="Pages">
-  {#each menuFor(session?.rights ?? [], selection.view, profiles) as [group, views] (group)}
+  {#each menuFor(session?.rights ?? [], selection.view, profiles, archives) as [group, views] (group)}
     <h2 id={`menu-${group}`}>{group}</h2>
     <ul aria-labelledby={`menu-${group}`}>
       {#each views as view (view)}

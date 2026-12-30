@@ -175,7 +175,7 @@ With `after`, the answer waits until the history has an entry with a larger numb
 
 ## Send files to a delivery archive
 
-An [archive](design/delivery-archive.md) keeps grid models of other authorities without a change of a byte. It changes no dataset. An administrator makes it one time. This one needs EQ, SSH and TP for a complete set:
+An [archive](design/delivery-archive.md) keeps grid models of other authorities without a change of a byte. It changes no dataset. The page "Deliveries" of the web interface has the same functions as these requests. An administrator makes the archive one time. This one needs EQ, SSH and TP for a complete set:
 
 ```sh
 curl -X PUT -H "Content-Type: application/json" -d '{"profiles":["EQ","SSH","TP"],"longestSet":"PT1H"}' http://localhost:8080/delivery-archives/day-ahead
@@ -208,6 +208,8 @@ curl "http://localhost:8080/delivery-archives/day-ahead/overview?from=2026-01-05
 curl "http://localhost:8080/delivery-archives/day-ahead/sets?from=2026-01-05T10:00:00Z&to=2026-01-05T11:00:00Z"
 curl -O -J http://localhost:8080/delivery-archives/day-ahead/models/MODEL/file
 ```
+
+The member `imports` of a set tells who sent it and when. The answers also tell what you can do: `canSend` in the list of the archives, and `canDelete` in a single import.
 
 In the overview, a `T` in the member `marks` shows the same assumption. The design explains the [characters of the overview](design/delivery-archive.md#overview-of-a-period), and contains the list of [all requests](design/delivery-archive.md#http-interface-of-the-archives).
 

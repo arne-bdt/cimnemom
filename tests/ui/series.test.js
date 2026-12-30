@@ -208,7 +208,7 @@ describe('the series of an object', () => {
   })
 })
 
-// [utest->dsn~ui-menu~4]
+// [utest->dsn~ui-menu~5]
 it('the menu contains the page only for a dataset with the profile', () => {
   const has = (profiles, view = 'start') => menuFor(['READ'], view, profiles).flatMap(([, views]) => views).includes('series')
   expect([has([]), has(['urn:eq']), has(['urn:eq', `${SERIES_PROFILE}1.0`]), has([], 'series')]).toEqual([false, false, true, true])

@@ -276,15 +276,27 @@ final class DeliveryLog {
         }
     }
 
+    /** Examine the permission of the user for each file of an import. */
+    void requirePermission(long run, Writing permission) {
+        database.read(connection -> {
+            requirePermission(connection, run, permission);
+            return null;
+        });
+    }
+
+    private static void requirePermission(Connection connection, long run, Writing permission) throws SQLException {
+        Sql.query(connection, "SELECT DISTINCT m.authority, m.profiles FROM delivery_run_model f LEFT JOIN delivered_model m ON m.id = f.model WHERE f.run = ?", row -> {
+            permission.require(row.getString(1), row.getArray(2) == null ? List.of() : Sql.texts(row, "profiles"));
+            return null;
+        }, run);
+    }
+
     /** Delete an import with all data that no other import needs. */
     // [impl->dsn~archive-deletion~1]
     Runs.Deleted delete(DeliveryArchive archive, long run, Writing permission) {
         return database.write(connection -> {
             lockForDeletion(connection, archive.id());
-            Sql.query(connection, "SELECT DISTINCT m.authority, m.profiles FROM delivery_run_model f LEFT JOIN delivered_model m ON m.id = f.model WHERE f.run = ?", row -> {
-                permission.require(row.getString(1), row.getArray(2) == null ? List.of() : Sql.texts(row, "profiles"));
-                return null;
-            }, run);
+            requirePermission(connection, run, permission);
             // An earlier deletion can have left the base of a difference model without its import.
             var candidates = Sql.query(connection, """
                     WITH RECURSIVE c AS (SELECT model FROM delivery_run_model WHERE run = ? AND model IS NOT NULL

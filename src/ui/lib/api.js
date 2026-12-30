@@ -27,14 +27,17 @@ async function send(path, options) {
     throw new ServiceError('The service does not answer. Make sure that it operates, and try again.', 'no_answer')
   }
   if (response.ok) return response
-  if (response.status === 401 && globalThis.location) {
+  throw errorOf(response.status, await response.json().catch(() => ({})))
+}
+/** The error for an answer of the service. */
+function errorOf(status, problem) {
+  if (status === 401 && globalThis.location) {
     // The session ended. The browser goes to the login and then opens the same address again.
     location.reload()
-    throw new ServiceError('Your session ended. The page opens the login.', 'login')
+    return new ServiceError('Your session ended. The page opens the login.', 'login')
   }
-  const problem = await response.json().catch(() => ({}))
-  const error = new ServiceError(problem.detail ?? `The service returned the status ${response.status}.`, problem.code, problem.conflicts, problem.validations, problem.start, response.status)
-  throw Object.assign(error, { problems: problem.problems ?? [], problemCount: problem.problemCount ?? 0 })
+  const error = new ServiceError(problem.detail ?? `The service returned the status ${status}.`, problem.code, problem.conflicts, problem.validations, problem.start, status)
+  return Object.assign(error, { problems: problem.problems ?? [], problemCount: problem.problemCount ?? 0 })
 }
 
 /** Read JSON from the service. */
@@ -87,6 +90,27 @@ export const change = async (path, options) => (await sendChange(path, options))
 
 /** Send a file. If it is not saved in the answer, all users can read the data, but the database does not contain it now. */
 export const importFile = sendChange
+
+// [impl->dsn~ui-uploads~1]
+/**
+ * Send a file and tell the progress. Only this older function of the browser supplies it.
+ * @param report gets the part that is on its way, from 0 to 1
+ */
+export const sendFile = (path, file, type, report) => new Promise((resolve, reject) => {
+  const request = new XMLHttpRequest()
+  const readAnswer = () => { try { return JSON.parse(request.responseText) } catch { return null } }
+  request.upload.addEventListener('progress', ({ loaded, total }) => report(total ? loaded / total : 1))
+  request.addEventListener('load', () => {
+    const answer = readAnswer()
+    if (request.status >= 200 && request.status < 300 && answer) resolve(answer)
+    else reject(errorOf(request.status, answer ?? {}))
+  })
+  request.addEventListener('error', () => reject(new ServiceError('The connection stopped. The file is possibly not complete on the server.', 'no_answer')))
+  request.open('POST', path)
+  request.setRequestHeader('Content-Type', type)
+  request.setRequestHeader('Accept', 'application/json')
+  request.send(file)
+})
 
 const MAX_TEXT = 16 * 1024 * 1024
 /** Read a text. The result is null if it is too long for a page. */

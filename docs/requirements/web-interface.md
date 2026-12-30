@@ -11,6 +11,7 @@ More requirements of the web interface:
 - [Pages for the Validation](web-interface-validation.md)
 - [Diagrams and Map](web-interface-diagrams.md)
 - [Page for Time Series](web-interface-series.md)
+- [Pages for Deliveries](web-interface-deliveries.md)
 - [Settings of the Users](settings.md)
 
 ### Web Interface in the Browser

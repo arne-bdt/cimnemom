@@ -52,7 +52,7 @@ class SettingsTest {
                 .hasMessage("The setting nmm.workflow-retention has the value 331d. It must be from 0s to 330d.");
     }
 
-    // [utest->dsn~page-limits~2]
+    // [utest->dsn~page-limits~3]
     // [utest->dsn~limit-settings~1]
     @Test
     void aLimitOfThePagesHasARange() {

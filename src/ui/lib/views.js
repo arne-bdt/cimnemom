@@ -14,6 +14,7 @@ const BOOK = 'https://arne-bdt.github.io/cimnemom/'
  *   reload   the name for the automatic reload. Without it, the page never reloads itself, because the user enters data there.
  *   rights   the menu shows the page only to a user with one of these rights. The address operates for all users.
  *   profile  the menu shows the page only if the dataset contains this profile. The text is the start of its address.
+ *   hasArchive the menu shows the page only to a user who can see an archive of deliveries or make one
  *   isAll    the page shows all data of a branch, and not one context
  *   context  tells if the bar above the page contains the authorities and the scenario time
  *   help     what the user can do here
@@ -52,6 +53,11 @@ export const VIEWS = {
   history: { page: 'History', title: 'History', reload: 'History', isFree: true, isAll: true, key: ['graph'], help: 'All commits, imports and exports, starting with the newest one. You can undo a commit after a preview.', book: 'model-header' },
   commit: { page: 'Commit', title: 'Commit', area: 'history', isFree: true, key: ['commit'], help: 'One version of the data, with the objects that it changed. An undo makes a new commit with the opposite changes.', book: 'model-header' },
   files: { page: 'Files', title: 'Import and export', isFree: true, isGlobal: true, help: 'Import the files of a grid, or export the models of a context. Keep your files until the page tells that they are saved. The page also has the names of the objects in other systems, and the last exchanges.', book: 'work-with-cimnemom' },
+  deliveries: { page: 'Deliveries', title: 'Deliveries', isFree: true, isGlobal: true, hasArchive: true, key: ['archive'], help: 'An archive keeps the grid models that other authorities send. It is separate from the datasets. The table shows which authority delivered data for which hour. A delivery is all files of one authority for one hour in one import. Imports overlap, and the newest complete delivery applies. Select an hour to see its files. With the keyboard, use the arrow keys and Enter.', book: 'model-header' },
+  delivery: { page: 'Delivery', title: 'One hour', area: 'deliveries', isFree: true, isGlobal: true, key: ['archive', 'authority', 'time', 'step'], help: 'The page shows all deliveries of an authority for one hour, with the newest one first. It tells which one applies, and why. Select the name of a file to get the original file.', book: 'model-header' },
+  imports: { page: 'Imports', title: 'Imports', area: 'deliveries', isFree: true, isGlobal: true, key: ['archive'], help: 'Select ZIP archives and CIMXML files to send them to the archive. All files of one selection are one import. The deliveries appear in the week after the end of the import. The table also shows the imports of programs.', book: 'model-header' },
+  import: { page: 'Import', title: 'Import', area: 'deliveries', isFree: true, isGlobal: true, key: ['archive', 'import'], help: 'The page shows what one import brought, and each file with a problem. A model manager can delete the import.', book: 'model-header' },
+  archives: { page: 'Archives', title: 'Archives', area: 'deliveries', isFree: true, isGlobal: true, rights: ['CONFIGURE'], help: 'An archive tells which profiles a complete delivery needs. Each archive can have its own permissions.' },
   datasets: { page: 'Datasets', title: 'Datasets and branches', isFree: true, isGlobal: true, rights: ['EDIT', 'CONFIGURE'], help: 'Load, unload and delete branches, add schemas, set the type of the data, or make a dataset.', book: 'work-with-cimnemom' },
   rules: { page: 'Rules', title: 'Rules', rights: ['EDIT', 'CONFIGURE', 'RULES'], key: ['dataset'], help: 'A rule set contains shapes (SHACL) for one task. Select its name to see its settings and its rules. There, a user with the right "Rules" can give a rule a different severity, or make the rule set a quality gate.', book: 'work-with-cimnemom#quality-gates' },
   permissions: { page: 'Permissions', title: 'Permissions', isFree: true, isGlobal: true, help: 'A permission lets a role, a group or a user do operations on the data of an authority and a profile.' },
@@ -66,19 +72,22 @@ export const hasContext = (selection) => Boolean(VIEWS[selection.view].context?.
 export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
 
 /** The pages with one entry in the menu. A line with links above the content connects them. */
-export const PARTS = { objects: [['objects', 'All types'], ['structure', 'Grid structure']], differences: [['differences', 'Versions and times'], ['compare', 'Studies']], calculation: [['calculation', 'New calculation'], ['calculations', 'Your calculations']], workflows: [['workflows', 'Workflows of the dataset'], ['runs', 'All runs']] }
+export const PARTS = { objects: [['objects', 'All types'], ['structure', 'Grid structure']], differences: [['differences', 'Versions and times'], ['compare', 'Studies']], calculation: [['calculation', 'New calculation'], ['calculations', 'Your calculations']], workflows: [['workflows', 'Workflows of the dataset'], ['runs', 'All runs']], deliveries: [['deliveries', 'Week'], ['imports', 'Imports'], ['archives', 'Archives']] }
 
 /** The menu. The groups are the types of work, because one user usually does only some of them. */
-export const MENU = [['Work', ['start', 'objects', 'series', 'diagrams', 'results', 'projects', 'calculation', 'studies', 'workflows', 'files']], ['Check', ['validation', 'review', 'differences', 'history', 'overview', 'context']], ['Manage', ['datasets', 'rules', 'permissions', 'settings']]]
-// [impl->dsn~ui-menu~4]
+export const MENU = [['Work', ['start', 'objects', 'series', 'diagrams', 'results', 'projects', 'calculation', 'studies', 'workflows', 'files', 'deliveries']], ['Check', ['validation', 'review', 'differences', 'history', 'overview', 'context']], ['Manage', ['datasets', 'rules', 'permissions', 'settings']]]
+// [impl->dsn~ui-menu~5]
 /**
  * The menu for the rights of a user and for the profiles of a dataset. The page that is open is always a part of it.
  * @param profiles the addresses of the profiles
+ * @param archives the archives of deliveries that the user can see
  */
-export const menuFor = (rights, view, profiles = []) => MENU.map(([group, views]) => [group, views.filter((name) => {
-  const { rights: needed, profile } = VIEWS[name]
-  return areaOf(view) === name || (!needed || needed.some((right) => rights.includes(right))) && hasProfile(profiles, profile)
+export const menuFor = (rights, view, profiles = [], archives = []) => MENU.map(([group, views]) => [group, views.filter((name) => {
+  const { rights: needed, profile, hasArchive } = VIEWS[name]
+  return areaOf(view) === name || (!needed || needed.some((right) => rights.includes(right))) && hasProfile(profiles, profile) && (!hasArchive || archives.length > 0 || rights.includes('CONFIGURE'))
 })])
+/** The links above the content. The page that is open is always one of them. */
+export const partsFor = (view, rights) => PARTS[areaOf(view)].filter(([name]) => name === view || !VIEWS[name].rights || VIEWS[name].area === undefined || VIEWS[name].rights.some((right) => rights.includes(right)))
 export const hasProfile = (profiles, start) => !start || profiles.some((address) => address.startsWith(start))
 /** A page that the header shows. */
 export const HEADER = ['changes']

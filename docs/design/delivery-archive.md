@@ -1,6 +1,6 @@
 # Design: Archive of Delivered Grid Models
 
-The requirements are in [delivery-archive.md](../requirements/delivery-archive.md). This is the first part of the step D1 of the [concept](../studies/delivery-archive.md#steps). It has no page in the web interface.
+The requirements are in [delivery-archive.md](../requirements/delivery-archive.md). This is the step D1 of the [concept](../studies/delivery-archive.md#steps). The [pages for deliveries](web-interface-deliveries.md) use it.
 
 The archives are in the package `delivery` of the NMM service, and in tables of its database. No table refers to a dataset, and no graph of a file comes into the memory. Without a PostgreSQL database, each request gets the status 503.
 
@@ -184,9 +184,9 @@ Needs: impl, utest
 
 Status: approved
 
-The list of imports is from new to old. Each entry has the number of files with each result, and the number of sets with each status. It also has the size, the first time and the last time. A single import also contains its files, and a summary of the sets with models of a different time.
+The list of imports is from new to old. Each entry has the number of files with each result, and the number of sets with each status. It also has the size, the first time and the last time. These two times ignore the [structural profiles](../server-settings.md#delivery-archives), because an EQ can apply for a year. If an import contains only such files, they count. A single import also contains its files, and a summary of the sets with models of a different time. Its member `canDelete` tells if the user can delete it.
 
-The sets of a period contain their models, the imports that delivered them, and all missing data. The member `chosen` has the numbers of the models that apply at this time. The member `otherTimes` contains the assumptions about the time. All other models are there because a header names them. For example, a TP for a complete hour can name an SSH of an earlier quarter hour. The member `isApplied` tells if the set applies at its first time in the period, and `isOlder` if a newer set is not usable. For a model, `isLate` tells that the file arrived after the start of its time.
+The sets of a period contain their models, the imports that delivered them, and all missing data. The member `imports` has the start, the author and the process of each import, and `runs` only the identifiers. For a model, `file` is its name in its first import. The member `chosen` has the numbers of the models that apply at this time. The member `otherTimes` contains the assumptions about the time. All other models are there because a header names them. For example, a TP for a complete hour can name an SSH of an earlier quarter hour. The member `isApplied` tells if the set applies at its first time in the period, and `isOlder` if a newer set is not usable. For a model, `isLate` tells that the file arrived after the start of its time.
 
 If a period has more sets than the setting `nmm.archive.max-sets` permits, the answer is an error. It is never a part of the list without a message.
 
@@ -261,7 +261,7 @@ Status: approved
 
 | Request | Function |
 |---|---|
-| `GET /delivery-archives` | List the archives |
+| `GET /delivery-archives` | List the archives. `canSend` tells if the user can start an import. |
 | `PUT /delivery-archives/{archive}` | Make or change an archive: `{"profiles":["EQ","SSH","TP"],"longestSet":"PT1H"}` |
 | `DELETE /delivery-archives/{archive}` | Delete an empty archive |
 | `POST /delivery-archives/{archive}/runs` | Without a body: start an import. With a ZIP archive or a CIMXML file: do the complete import. The parameter `process` is a text of the client. |

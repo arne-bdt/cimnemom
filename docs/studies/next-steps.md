@@ -108,7 +108,7 @@ The blocks A to F are in their order, with one exception that the project owner 
 |---|---|:-:|---|---|
 | C1 | [Converter](frames-and-conversion.md#steps-for-the-converter) for bus-branch grids, both directions. Library and command line. **Complete** | L | – | Convert the present deliveries with a command |
 | C2 | Converter in the import and the export, also for difference models | M | C1 | Receive a day in 2.4.15, change it, and send the changes back |
-| D1 | [Archive](delivery-archive.md#steps) with overlapping imports and the overview of a week. The part without the page, D1a, is **complete** | L | – | See who delivered which hour in which import |
+| D1 | [Archive](delivery-archive.md#steps) with overlapping imports and the overview of a week. **Complete** | L | – | See who delivered which hour in which import |
 | D2 | Connector with an own schedule, and automatic retention | M | D1 | The archive fills itself and does not grow for ever |
 | D8 | [Prepared data](delivery-archive.md#prepared-data) after the arrival, converted | L | D1, SZ7. C2 for files in 2.4.15 | The next step becomes quick |
 | D3 | Study from the master data and [several imports](delivery-archive.md#combine-several-imports), with a measurement of 35 grids | L | D8. SZ9 for 35 grids | Start a study with selected hours, authorities and imports in some seconds, if the measurement shows it |

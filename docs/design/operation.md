@@ -104,7 +104,7 @@ Covers:
 Needs: impl, utest
 
 ### Limits of the Pages
-`dsn~page-limits~2`
+`dsn~page-limits~3`
 
 Status: approved
 
@@ -116,6 +116,9 @@ A page reads its data into the memory of the browser. `GET /limits` supplies the
 | `maxFindings` | `nmm.ui.max-findings` | The results in a report that the page of an object reads |
 | `maxReports` | `nmm.ui.max-reports` | The reports that the page of an object reads |
 | `maxRuns` | `nmm.engine.max-runs` | The runs that the page "Runs" reads |
+| `maxImports` | `nmm.archive.max-runs` | The imports of deliveries that a page reads together |
+| `maxTimes` | `nmm.archive.max-times` | The cells for one authority on the page "Deliveries" |
+| `parallelUploads` | `nmm.archive.max-uploads` | The files that the page "Imports" sends at the same time |
 
 A page reads the limits one time at its start and does not wait for them. Until the answer arrives, the defaults of the service apply. They also apply if there is no answer, or if a value is not a positive integer.
 

@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxFindings a page does not read a report of a validation with more results
  * @param maxReports  the largest number of reports that a page reads for the results of one object
  */
-// [impl->dsn~page-limits~2]
+// [impl->dsn~page-limits~3]
 @ConfigurationProperties("nmm.ui")
 public record PageLimits(
         @DefaultValue("10000") int maxFound,

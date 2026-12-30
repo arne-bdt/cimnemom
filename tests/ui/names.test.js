@@ -7,7 +7,7 @@ import { cellsQuery, objectsQuery, readCells, readTargets, targetsQuery } from '
 import { problemsOf, reviewsOf } from '../../src/ui/lib/start.js'
 import { columnScale, isNumeric, largeChange, otherUnit, scaleOf, showFixed, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
 import { SERIES_PROFILE } from '../../src/ui/lib/seriesnames.js'
-import { HEADER, MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf, menuFor } from '../../src/ui/lib/views.js'
+import { HEADER, MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf, menuFor, partsFor } from '../../src/ui/lib/views.js'
 import { existsSync, readFileSync } from 'node:fs'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
@@ -156,7 +156,6 @@ describe('the table of the pages', () => {
       if (part) expect(titles, name).toContain(part)
     }
   })
-  // [utest->dsn~ui-menu~4]
   it('shows only the entries that a role can use, and the page that is open', () => {
     const names = (rights, view = 'start') => menuFor(rights, view, [SERIES_PROFILE]).flatMap(([, views]) => views)
     expect(names(['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'GRANT'])).toEqual(MENU.flatMap(([, views]) => views))
@@ -165,6 +164,17 @@ describe('the table of the pages', () => {
     expect(names(['READ'])).toContain('permissions')
     expect(names(['READ'], 'rules')).toContain('rules')
     expect(names(['READ', 'EDIT'], 'calculations')).toContain('calculation')
+  })
+  // [utest->dsn~ui-menu~5]
+  // [utest->dsn~ui-archives~1]
+  it('shows the deliveries only to a user who can see an archive or make one', () => {
+    const has = (rights, archives, view = 'start') => menuFor(rights, view, [], archives).flatMap(([, views]) => views).includes('deliveries')
+    expect(has(['READ', 'EDIT', 'APPROVE'], [])).toBe(false)
+    expect(has(['READ'], [{ name: 'day-ahead' }])).toBe(true)
+    expect(has(['READ', 'CONFIGURE'], [])).toBe(true)
+    expect(has(['READ'], [], 'imports')).toBe(true)
+    expect(partsFor('deliveries', ['READ']).map(([name]) => name)).toEqual(['deliveries', 'imports'])
+    expect(partsFor('import', ['CONFIGURE']).map(([name]) => name)).toEqual(['deliveries', 'imports', 'archives'])
   })
   it('has each page in the menu, in the header, or below an entry of the menu', () => {
     const menu = [...HEADER, ...MENU.flatMap(([, views]) => views)]

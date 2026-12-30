@@ -11,6 +11,7 @@ More designs of the web interface:
 - [Pages for the Validation](web-interface-validation.md)
 - [Diagrams and Map](web-interface-diagrams.md)
 - [Page for Time Series](web-interface-series.md)
+- [Pages for Deliveries](web-interface-deliveries.md)
 - [Pages for Workflows](web-interface-workflows.md)
 - [Settings of the Users](settings.md)
 
@@ -147,7 +148,7 @@ Covers:
 Needs: impl, utest
 
 ### Permissions Page
-`dsn~ui-permissions~7`
+`dsn~ui-permissions~8`
 
 Status: approved
 
@@ -158,6 +159,8 @@ Each change sends the complete list with the version that the user read. If a di
 For a [workflow](workflows.md#rights-of-a-run), the form asks for its short name and does not offer the approval of own changes. The history also names new and ended [approvals](workflows.md#approval-of-definitions) of definitions. "Restore" does not change them.
 
 "Change" in a row puts the entry into the form. An empty field in the form is a star in the entry. A problem is visible only after the user changed the form.
+
+If an [archive of deliveries](delivery-archive.md#permissions-of-an-archive) exists, the form also offers it in place of a dataset, with a list of the names. The tables show "archive NAME" for such an entry.
 
 The form warns about an unknown name, because a wrong letter gives an entry without an effect. The datasets are complete. The authorities and the profiles come from the open dataset. An unknown name is permitted, because the data can come later.
 
@@ -295,7 +298,7 @@ Covers:
 Needs: impl, utest
 
 ### Entries of the Menu
-`dsn~ui-menu~4`
+`dsn~ui-menu~5`
 
 Status: approved
 
@@ -307,7 +310,7 @@ The [list of the pages](#menu-help-and-search) contains the rights for which a p
 | Datasets and branches | Edit or Configure |
 | Rules | Edit, Configure or Rules |
 
-The page "Time series" is visible only if the dataset contains the [profile for the mapping](web-interface-series.md). All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
+The page "Time series" is visible only if the dataset contains the [profile for the mapping](web-interface-series.md). The page "Deliveries" has its [own rule](web-interface-deliveries.md#page-of-the-archives). All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
 
 Some entries have more than one page. Links above the content connect these pages:
 
@@ -316,6 +319,7 @@ Some entries have more than one page. Links above the content connect these page
 | Data | All types, grid structure |
 | Calculations | New calculation, your calculations |
 | Compare | Versions and times, studies |
+| Deliveries | Week, imports, archives |
 
 Covers:
 - `req~ui-menu~1`
