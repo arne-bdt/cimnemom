@@ -37,7 +37,25 @@ The steps in each block, their content and their sequence are a proposal.
 
 ## The sequence
 
-The blocks A to F are in their order, with one exception that the project owner decided. The blocks G, H and I have their own rules for their places. Each row is a release. Work without a common dependency can also occur at the same time.
+The blocks A to F are in their order, with one exception that the project owner decided. The blocks G to J have their own rules for their places. Each row is a release. Work without a common dependency can also occur at the same time.
+
+### Present order
+
+The project owner decided this order on 2026-12-30. If a table below shows a different place, this table applies.
+
+| Place | Work | Steps |
+|---|---|---|
+| 1 | Basic workflow for studies with two small modules | Part of WF1 and WF4 |
+| 2 | Move objects and substations | F1a, F1c |
+| 3 | Archive: get deliveries automatically and delete old files | D2 |
+| 4 | Master data without times | TY1, TY2, TY3 |
+| 5 | Converter in the import and export, prepared deliveries, studies from deliveries | C2, D8, D3 |
+| 6 | Test use cases of ReliCapGrid | UC1, UC2 |
+| 7 | Languages of the web interface, and projects as bars | UL1, PJ1 |
+| 8 | The other steps of the blocks A to H, first the notebooks | NB1 and more |
+| 9 | Add-ins | AD1 |
+| 10 | Results of a security analysis as an export | SR1 |
+| 11 | Help from an AI model | AI1, AI2 |
 
 ### The exception: the archive comes before the notebooks
 
@@ -171,6 +189,25 @@ The [concept](move-between-models.md#steps) contains the steps F1a to F1f, their
 | F1d, F1e, F1f | When a user needs them | One person can do a move, and projects and the other profiles have a way by hand |
 
 **First usable result:** F1a.
+
+### J. Use cases of ENTSO-E, languages, projects, add-ins and AI
+
+These steps come from requests of the project owner on 2026-12-30. The step UC1 is an examination. The other steps need a concept before the work starts.
+
+| Step | Content | Size | Needs | Benefit for the user |
+|---|---|:-:|---|---|
+| UC1 | Do each [test use case of ReliCapGrid](https://github.com/entsoe/ReliCapGrid/tree/cgmes-3.0_ncp-2.5_tc-2.1/TestUseCases) in the system, with master data and studies. A table shows what operates, what is difficult and what is missing | M | TY3 | See if cimnemom does the work that ENTSO-E describes |
+| UC2 | The calculation of outages reads the contingencies and the assessed elements from their profiles | M | UC1 | Calculate the official list of outages |
+| UL1 | The web interface in English, German, Dutch and French. Texts of a schema or a rule appear in the language of the user if they exist, and in English if not | L | – | Work in the own language |
+| PJ1 | [Projects](../design/projects.md) as bars from their creation to their target date, with zoom. States with dates, and import and export with the profile for power system projects (PowerSystemProject) | M | – | See the status, the dependencies and the dates of all projects together |
+| AD1 | Add-ins: a module describes its functions, permissions, profiles, settings and pages in one package. An administrator approves the permissions. The modules for power flow become add-ins | L | WF4 | Add a function without a change of cimnemom |
+| SR1 | Export of violated limits and outages with the profile SecurityAnalysisResult | S | UC2 | Send the results of a security analysis to other systems |
+| AI1 | A guide for AI programs on how to use cimnemom and how to write a module, and an MCP server that only reads | M | – | Ask questions with an own AI program |
+| AI2 | Assistant for notebooks. It writes and tests queries with the rights of the user. The user examines and saves each change. Only administrators manage the keys, and its use needs a permission | L | NB2, AI1 | Get a page with a view without knowledge of SPARQL |
+
+The profile SecurityAnalysisResult does not replace SV. Its description tells this, and thus the service does not store its results in it. The other profiles for network codes stay normal data until a use case needs a function for them.
+
+**First usable result:** UC1.
 
 ### Later, when a user needs it
 

@@ -19,7 +19,7 @@ The numbers of the milestones are only names. They do not show an order, because
 
 ## Sequence of the next work
 
-The document [Sequence of the next work](studies/next-steps.md) contains all steps, their size and their dependencies. The project owner selected the sequence of block A and agreed to the order of the other blocks. The first steps of block E come [before the notebooks](studies/next-steps.md#the-exception-the-archive-comes-before-the-notebooks) of block A. Their steps are a proposal.
+The document [Sequence of the next work](studies/next-steps.md) contains all steps, their size and their dependencies. Its [present order](studies/next-steps.md#present-order) is of 2026-12-30. The project owner selected the sequence of block A and agreed to the order of the other blocks. The first steps of block E come [before the notebooks](studies/next-steps.md#the-exception-the-archive-comes-before-the-notebooks) of block A. Their steps are a proposal.
 
 | Block | Content | Concept |
 |---|---|---|
@@ -30,6 +30,7 @@ The document [Sequence of the next work](studies/next-steps.md) contains all ste
 | E | Conversion from and to CGMES 2.4.15, and an archive of delivered grid models | [Archive](studies/delivery-archive.md), [frames and conversion](studies/frames-and-conversion.md) |
 | F | Many users of one study on several servers | [Size and servers](studies/size-and-scenario-servers.md) |
 | G | Master data without times, and studies with times. The block has its [own place](studies/next-steps.md#g-master-data-and-studies) in the sequence | [Master data and studies](studies/master-data-and-scenarios.md) |
+| J | Test use cases of ENTSO-E, languages of the web interface, projects as bars, add-ins, and help from an AI model | [Steps](studies/next-steps.md#j-use-cases-of-entso-e-languages-projects-add-ins-and-ai) |
 
 ## CGMES 2.4.15
 
