@@ -37,7 +37,7 @@ Needs: impl, utest
 
 Status: approved
 
-The NMM service sends the headers `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` with each answer. It does this with and without the login.
+The NMM service sends the headers `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` with each answer. It does this with and without the login. The first header contains the rules of the start page, and it also rejects frames.
 
 Covers:
 - `req~response-headers~1`

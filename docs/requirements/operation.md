@@ -46,13 +46,13 @@ Covers:
 Needs: dsn
 
 ### Health and Measurements
-`req~health~1`
+`req~health~2`
 
 Status: approved
 
-The server must tell the platform its health, its measurements and its log messages in standard formats.
+The server must tell the platform its health, its measurements and its log messages in standard formats. It must also answer a question about its health while it does very much work.
 
-Rationale: The platform can then restart a service and give an alarm.
+Rationale: The platform can then restart a service and give an alarm. A service that only works must not get a restart, because this deletes unsaved data.
 
 Covers:
 - `feat~operation~1`
@@ -226,12 +226,40 @@ Covers:
 
 Needs: dsn
 
-### Work at the Same Time
-`req~concurrent-work~1`
+### Growth of a Text
+`req~text-growth~1`
 
 Status: approved
 
-The server must limit the number of queries and calculations at the same time, also for each user. The operator can change the limits.
+A short text must not need very much memory or time while the server reads it. The server must reject a text whose names become much longer than the text itself, and report the cause. This applies to queries, updates, shapes and files.
+
+Rationale: The limit for the size of a request does not limit what the text becomes in the memory.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
+### Size of the Log
+`req~log-size~1`
+
+Status: approved
+
+The server must limit the number of lines that one text of a user adds to the log. The log must tell how many warnings it does not contain.
+
+Rationale: A file with many warnings must not fill the disk.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
+### Work at the Same Time
+`req~concurrent-work~2`
+
+Status: approved
+
+The server must limit the number of queries, updates, validations and calculations at the same time, also for each user. This includes the validations that wait. The operator can change the limits.
 
 Rationale: The work of one user must not stop the work of the others.
 

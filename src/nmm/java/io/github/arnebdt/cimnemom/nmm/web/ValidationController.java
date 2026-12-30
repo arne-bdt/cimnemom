@@ -12,7 +12,6 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
-import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
@@ -23,6 +22,7 @@ import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Report;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationScopes;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
+import io.github.arnebdt.cimnemom.text.RdfTexts;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -44,7 +44,6 @@ import java.util.stream.Collectors;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.Lang;
-import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -145,7 +144,7 @@ class ValidationController {
     private static void read(InputStream in, Lang lang, String name, TreeMap<String, ProfProfile> found) {
         var graph = GraphMemFactory.createDefaultGraph();
         try {
-            RDFParser.source(in).lang(lang).base("urn:cimnemom:profile/").parse(graph);
+            RdfTexts.read(in, name, graph, options -> options.lang(lang).base("urn:cimnemom:profile/"));
         } catch (RiotException e) {
             throw new VersionException(Code.INVALID, "This file is not correct: " + name + ": " + e.getMessage());
         }
@@ -228,7 +227,7 @@ class ValidationController {
         // If the data has only one time, the report tells it.
         var time = contexts.resolve(dataset, context).scenarioTime();
         var report = validations.start(dataset, commit, version.selector().branch(), new ValidationScopes.Scope(context.authorities(), time),
-                validations.rules(dataset, commit).get(rules), commit, Trigger.MANUAL, version.info().author());
+                validations.rules(dataset, commit).get(rules), version.info().author());
         return ResponseEntity.accepted().location(URI.create(StoreClient.path(dataset, "/validations/" + report.id()))).body(report);
     }
 

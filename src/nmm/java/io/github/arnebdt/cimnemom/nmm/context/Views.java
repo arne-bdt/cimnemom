@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.text.SparqlTexts;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -22,8 +23,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.query.QueryException;
-import org.apache.jena.query.QueryFactory;
-import org.apache.jena.update.UpdateFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -184,11 +183,11 @@ public class Views {
         try {
             // Without the prefixes, the text contains the complete IRIs.
             if (isUpdate) {
-                var update = UpdateFactory.create(sparql);
+                var update = SparqlTexts.update(sparql, null);
                 update.getPrefixMapping().clearNsPrefixMap();
                 return update.toString();
             } else {
-                var query = QueryFactory.create(sparql);
+                var query = SparqlTexts.query(sparql, null);
                 query.getPrefixMapping().clearNsPrefixMap();
                 return query.serialize();
             }

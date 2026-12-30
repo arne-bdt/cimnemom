@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -136,9 +137,22 @@ class StoreController {
         if (view.link() != null) {
             response.setHeader(HttpHeaders.LINK, view.link());
         }
-        // One user must not use all the slots of the store.
+        inSlot(false, () -> forward(view.path(request), view.headers(userHeaders(request)), view.body(request, body), request, response));
+    }
+
+    /**
+     * One user must not use all the slots of the store.
+     *
+     * @param isShort the store does no query for this request, thus it needs no slot
+     */
+    // [impl->dsn~concurrent-queries~2]
+    private void inSlot(boolean isShort, Slots.Action action) throws IOException {
+        if (isShort) {
+            action.run();
+            return;
+        }
         var name = users.current().name();
-        slots.run(name == null ? "" : name, () -> forward(view.path(request), view.headers(userHeaders(request)), view.body(request, body), request, response));
+        slots.run(name == null ? "" : name, action);
     }
 
     @Needs(Right.APPROVE)
@@ -200,7 +214,7 @@ class StoreController {
     ResponseEntity<Commit> change(@PathVariable String dataset, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         if (VersionHeaders.isTrial(request)) {
-            forward(path(request), request, response);
+            inSlot(!request.getRequestURI().endsWith("/update"), () -> forward(path(request), request, response));
             return null;
         }
         for (var name : List.of("id", "beside", "reverts")) {
@@ -216,9 +230,11 @@ class StoreController {
         boolean isStream = (isGraph || isPatch) && expected != null && !expected.strip().equals("*");
         var in = isStream ? stream(request) : null;
         var body = isStream ? null : body(request);
-        return Requests.response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(), request.getQueryString(),
-                merged(request), userHeaders(request), () -> isStream ? in : new ByteArrayInputStream(body),
-                () -> isPatch ? Views.View.NONE : isGraph ? views.ofGraphs(dataset, request, "graph") : views.ofQuery(dataset, request, body)));
+        var result = new AtomicReference<ResponseEntity<Commit>>();
+        inSlot(isGraph || isPatch, () -> result.set(Requests.response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(),
+                request.getQueryString(), merged(request), userHeaders(request), () -> isStream ? in : new ByteArrayInputStream(body),
+                () -> isPatch ? Views.View.NONE : isGraph ? views.ofGraphs(dataset, request, "graph") : views.ofQuery(dataset, request, body)))));
+        return result.get();
     }
 
     @Needs({Right.EDIT, Right.CONFIGURE})

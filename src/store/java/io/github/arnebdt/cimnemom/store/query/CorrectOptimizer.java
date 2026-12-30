@@ -55,6 +55,8 @@ import org.apache.jena.sparql.util.Context;
  * have no value outside.
  *
  * @see <a href="https://github.com/apache/jena/issues/4499">The report for Jena</a>
+ *
+ * <p>The class also gives a limit to the functions that make long texts.
  */
 // [impl->dsn~correct-filters~1]
 public final class CorrectOptimizer extends OptimizerStd {
@@ -66,6 +68,13 @@ public final class CorrectOptimizer extends OptimizerStd {
     /** Use this optimizer for all queries, updates and shapes of this process. */
     public static void install() {
         Optimize.setFactory(CorrectOptimizer::new);
+    }
+
+    // [impl->dsn~function-limits~1]
+    @Override
+    public Op rewrite(Op query) {
+        // Jena calculates constant parts during the optimization.
+        return super.rewrite(LimitedFunctions.in(query));
     }
 
     @Override

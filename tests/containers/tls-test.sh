@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test the encrypted access: the certificates, the closed paths and a complete login. COMPOSE_FILE must contain the three files.
-# [utest->dsn~tls-proxy~1]
+# [utest->dsn~tls-proxy~2]
 set -eu
 port="${CIMNEMOM_TLS_PORT:-443}"
 suffix="${CIMNEMOM_TLS_SUFFIX:-}"
@@ -20,7 +20,9 @@ test -z "$(docker compose port nmm 8080 2> /dev/null | grep -v ':0$' || true)" |
 equal "Data without a login" 401 "$(status "$app/datasets")"
 equal "Measurements" 404 "$(status "$app/actuator/prometheus")"
 equal "Health" 404 "$(status "$app/actuator")"
-for path in /admin /admin/ /admin/master/console/ /metrics /health; do equal "$path" 404 "$(status "$login$path")"; done
+for path in /admin /admin/ /admin/master/console/ /metrics /health /realms/master /realms/master/protocol/openid-connect/token /realms/Master/account "/realms/master;a=b/account" /realms//master/account \
+  /realms/%6Daster/account /realms/cimnemom/../master/account "/realms/cimnemom/..;/master/account" /realms/cimnemom/..%2Fmaster/account "/realms/cimnemom/%2e%2e;/master/account" "/resources/..;/realms/master/account"; do equal "$path" 404 "$(status --path-as-is "$login$path")"; done
+for path in /realms/cimnemom/.well-known/openid-configuration /realms/cimnemom/account/; do equal "$path" 200 "$(status "$login$path")"; done
 equal "A different host name" "" "$(get "https://other.localhost$suffix/" 2> /dev/null || true)"
 if curl -s -o /dev/null --max-time 5 --cacert "$work/root.crt" --tls-max 1.1 --connect-to "::127.0.0.1:$port" "$app/"; then fail "The proxy accepts an old version of TLS."; fi
 if curl -s -o /dev/null --max-time 5 --connect-to "::127.0.0.1:$port" "$app/"; then fail "The certificate is not from the own authority."; fi

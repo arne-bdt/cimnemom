@@ -12,6 +12,8 @@ import de.soptim.opencgmes.cimxml.sparql.core.LinkedCimDatasetGraph;
 import de.soptim.opencgmes.cimxml.writer.CimXmlWriter;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.ChangedGraph;
+import io.github.arnebdt.cimnemom.text.RdfTexts;
+import io.github.arnebdt.cimnemom.text.Warnings;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -40,17 +42,13 @@ import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
-import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
-import org.apache.jena.riot.SysRIOT;
 import org.apache.jena.riot.system.ErrorHandler;
 import org.apache.jena.riot.system.ErrorHandlerFactory;
 import org.apache.jena.riot.system.StreamRDFBase;
 import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.util.XML11Char;
 import org.apache.jena.vocabulary.RDF;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /** Reads and writes CIMXML (IEC 61970-552): full models and difference models. */
 public final class CimXml {
@@ -72,7 +70,6 @@ public final class CimXml {
     private static final Pattern CIM = Pattern.compile("http://iec\\.ch/TC57/(CIM100#|\\d{4}/CIM-schema-cim\\d+#)|https://cim\\.ucaiug\\.io/ns#");
     /** The media type of a Jelly document. */
     public static final String JELLY = "application/x-jelly-rdf";
-    private static final Logger LOG = LoggerFactory.getLogger(CimXml.class);
     private static final Set<CimXmlDocumentContext> CONTENT = EnumSet.of(CimXmlDocumentContext.body, CimXmlDocumentContext.forwardDifferences,
             CimXmlDocumentContext.reverseDifferences, CimXmlDocumentContext.preconditions);
     /** An error becomes an exception, and nobody sees a warning. */
@@ -145,24 +142,6 @@ public final class CimXml {
         }
     }
 
-    /** Tells the name of the file in each warning, because many threads read files at the same time. */
-    private record FileErrors(String file) implements ErrorHandler {
-        @Override
-        public void warning(String message, long line, long column) {
-            LOG.warn("{}: {}", file, SysRIOT.fmtMessage(message, line, column));
-        }
-
-        @Override
-        public void error(String message, long line, long column) {
-            SILENT.error(message, line, column);
-        }
-
-        @Override
-        public void fatal(String message, long line, long column) {
-            SILENT.fatal(message, line, column);
-        }
-    }
-
     public CimDatasetGraph read(InputStream in) {
         return read(in, null);
     }
@@ -177,9 +156,17 @@ public final class CimXml {
             throw schemas.missing("this model");
         }
         CimDatasetGraph model;
-        try {
-            var target = new StreamCimXmlToDatasetGraph();
-            new ReaderCIMXML_StAX_SR(file == null ? ErrorHandlerFactory.errorHandlerStd : new FileErrors(file)).read(in, parser.getCimProfileRegistry(), target);
+        var text = new RdfTexts.CountedInput(in);
+        var names = new RdfTexts.Names(text, true);
+        try (var warnings = new Warnings(file == null ? "A model" : file)) {
+            var target = new StreamCimXmlToDatasetGraph() {
+                @Override
+                public void triple(Triple triple) {
+                    names.add(triple);
+                    super.triple(triple);
+                }
+            };
+            new ReaderCIMXML_StAX_SR(warnings).read(text, parser.getCimProfileRegistry(), target);
             model = target.getCimDatasetGraph();
         } catch (RiotException | IllegalArgumentException | IllegalStateException e) {
             throw new VersionException(Code.INVALID, "This is not a CIMXML document: " + e.getMessage());
@@ -208,7 +195,7 @@ public final class CimXml {
         }
         var graphs = new LinkedHashMap<Node, Graph>();
         try {
-            RDFParser.source(in).forceLang(JellyLanguage.JELLY).parse(new StreamRDFBase() {
+            RdfTexts.read(in, "A model", new StreamRDFBase() {
                 @Override
                 public void triple(Triple triple) {
                     add(Quad.defaultGraphIRI, triple);
@@ -222,7 +209,9 @@ public final class CimXml {
                 private void add(Node graph, Triple triple) {
                     graphs.computeIfAbsent(graph, name -> GraphMemFactory.createDefaultGraphSameTerm()).add(withDatatype(triple));
                 }
-            });
+            }, options -> options.forceLang(JellyLanguage.JELLY));
+        } catch (VersionException e) {
+            throw e;
         } catch (RuntimeException e) {
             // The reader has no common class for its errors.
             throw new VersionException(Code.INVALID, "This is not a correct Jelly document: " + e.getMessage());

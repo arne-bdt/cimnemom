@@ -665,7 +665,7 @@ class ServerTest extends ServerTestBase {
         assertThat(entries("")).hasSize(2).contains(M1 + ".xml").isEqualTo(entries(""));
     }
 
-    // [utest->dsn~shacl-time-limit~1]
+    // [utest->dsn~shacl-time-limit~2]
     @Test
     void stopsASlowValidation() throws Exception {
         var numbers = new StringBuilder(":a a :T ; :p 0");
@@ -993,7 +993,7 @@ class ServerTest extends ServerTestBase {
         assertThat(send("GET", "/" + dataset + "/cimxml?graph=" + encode("cgmes:model:EQ"), null).body()).contains(">y<").doesNotContain(">x<");
     }
 
-    // [utest->dsn~health~1]
+    // [utest->dsn~health~2]
     @Test
     void tellsItsHealth() throws Exception {
         assertThat(send("GET", "/actuator/health/liveness", null).body()).contains("UP");
@@ -1009,9 +1009,18 @@ class ServerTest extends ServerTestBase {
             var headers = send("GET", path, null).headers();
             assertThat(headers.firstValue("X-Content-Type-Options")).as(path).contains("nosniff");
             assertThat(headers.firstValue("X-Frame-Options")).as(path).contains("DENY");
+            assertThat(headers.firstValue("Content-Security-Policy").orElse("")).as(path).contains("default-src 'none'; script-src 'self';", "frame-ancestors 'none'");
             assertThat(headers.firstValue("Referrer-Policy")).as(path).contains("no-referrer");
             assertThat(headers.firstValue("Cache-Control").orElse("")).as(path).contains("no-");
         }
+    }
+
+    // [utest->dsn~response-headers~1]
+    @Test
+    void theHeaderAndThePageHaveTheSameRules() throws Exception {
+        var page = Files.readString(Path.of("src/ui/index.html"));
+        var rules = page.substring(page.indexOf("default-src"), page.indexOf('"', page.indexOf("default-src")));
+        assertThat(send("GET", "/datasets", null).headers().firstValue("Content-Security-Policy")).contains(rules + "; frame-ancestors 'none'");
     }
 
     // [utest->dsn~managed-change~3]

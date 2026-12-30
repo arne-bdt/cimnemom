@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import io.github.arnebdt.cimnemom.nmm.validation.Validations;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.http.HttpResponse;
@@ -7,15 +8,22 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Rule sets, validations in the background and actions that need a validation. */
 class ValidationTest extends ValidationTestBase {
+
+    @Autowired
+    private Validations validations;
 
     // [utest->dsn~validation-queue~1]
     // [utest->dsn~validation-reports~2]
@@ -59,6 +67,34 @@ class ValidationTest extends ValidationTestBase {
         assertThat(reports.get(0).get("status").asString()).as(reports.toString()).isEqualTo("CONFORMS");
         assertThat(reports.get(1).get("violations").asInt()).isEqualTo(1);
         assertProblem(send("POST", "/" + dataset + "/validations?rules=none" + mas(NORTH), ""), 404, "not_found");
+    }
+
+    // [utest->dsn~open-validations~1]
+    @Test
+    void aUserHasALimitForOpenValidations() throws Exception {
+        var statement = " . ?s%1$d ?p%1$d ?o%1$d";
+        putShapes("slow", """
+                @prefix sh: <http://www.w3.org/ns/shacl#> . @prefix cim: <http://iec.ch/TC57/CIM100#> . @prefix : <http://example.org/> .
+                :S a sh:NodeShape ; sh:targetClass cim:Breaker ; sh:sparql [ sh:select "SELECT $this { $this a ?c%s FILTER (?o1 = $this && ?o2 = $this && ?o3 = <urn:none>) }" ] .
+                """.formatted(IntStream.range(1, 12).mapToObj(statement::formatted).collect(Collectors.joining())));
+        requireRules("{\"name\":\"slow\",\"shapes\":[\"slow\"]}");
+        var commit = id(load(eq("good")));
+        var limit = ReflectionTestUtils.getField(validations, "maxOpen");
+        ReflectionTestUtils.setField(validations, "maxOpen", 2);
+        try {
+            var path = "/" + dataset + "/validations?rules=slow" + mas(NORTH);
+            for (int i = 0; i < 2; i++) {
+                assertThat(send("POST", path, "", "SPARQL-VC-Author", "one").statusCode()).isEqualTo(202);
+            }
+            var rejected = send("POST", path, "", "SPARQL-VC-Author", "one");
+            assertProblem(rejected, 429, "too_many");
+            assertThat(rejected.body()).contains("You have 2 open validations. Wait for the end of one.");
+            assertThat(send("POST", path, "", "SPARQL-VC-Author", "two").statusCode()).isEqualTo(202);
+            assertThat(validations(commit)).hasSize(3);
+            assertThat(send("POST", path, "", "SPARQL-VC-Author", "one").statusCode()).isEqualTo(202);
+        } finally {
+            ReflectionTestUtils.setField(validations, "maxOpen", limit);
+        }
     }
 
     // [utest->dsn~validation-gate~2]

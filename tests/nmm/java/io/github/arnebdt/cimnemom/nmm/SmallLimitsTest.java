@@ -1,8 +1,14 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,6 +49,31 @@ class SmallLimitsTest extends GridTestBase {
         var rejected = send("GET", path, null);
         assertProblem(rejected, 413, "too_large");
         assertThat(rejected.body()).contains("more than 3 different statements", "nmm.comparisons.max-statements");
+    }
+
+    // [utest->dsn~name-growth~1]
+    @Test
+    void doesNotReadAFileWhoseNamesGrow() throws Exception {
+        // The reader of XML has its own limit for one name. Thus the file needs many of them.
+        var file = model(EQ, "CoreEquipment", NORTH, T1, 1, "eq").replace("<rdf:RDF ", "<rdf:RDF xmlns:a=\"urn:" + "x".repeat(900) + "\" ")
+                .replace("</rdf:RDF>", "<cim:Breaker rdf:about=\"#_" + UUID.randomUUID() + "\">" + "<a:b>1</a:b>".repeat(60_000) + "</cim:Breaker></rdf:RDF>");
+        var rejected = send("POST", "/" + dataset + "/cimxml", file, "Content-Type", "application/xml");
+        assertProblem(rejected, 400, "invalid");
+        assertThat(rejected.body()).contains("access.max-name-growth");
+    }
+
+    // [utest->dsn~log-warnings~1]
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void writesOnlyTheFirstWarningsAboutAFile(CapturedOutput output) throws Exception {
+        var bad = IntStream.range(0, 3000).mapToObj(i -> "urn:x:%zz" + i).toList();
+        send("POST", "/" + dataset + "/cimxml", model(EQ, "CoreEquipment", NORTH, T1, 1, "eq").replace("</rdf:RDF>",
+                bad.stream().map(name -> "<cim:Breaker rdf:about=\"#_" + name.replace(":", "") + "\"/>").collect(Collectors.joining("", "", "</rdf:RDF>"))), "Content-Type", "application/xml");
+        assertThat(output.getAll().lines().filter(line -> line.contains("%zz")).count()).isBetween(1L, 110L);
+        send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:warnings"),
+                bad.stream().map(name -> "<" + name + "> a <http://www.w3.org/ns/shacl#NodeShape> .").collect(Collectors.joining("\n")), "Content-Type", TURTLE);
+        send("POST", "/" + dataset + "/sparql", bad.stream().collect(Collectors.joining("> <", "SELECT * { VALUES ?v { <", "> } }")), "Content-Type", "application/sparql-query");
+        assertThat(output.getAll().lines().filter(line -> line.contains("%zz")).count()).isLessThan(500);
     }
 
     @Test

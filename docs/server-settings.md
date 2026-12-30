@@ -78,6 +78,9 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | Setting | Service | Meaning | Default | Permitted |
 |---|---|---|---|---|
 | `store.query-timeout` | store | The time limit for a query, an update or a validation | `60s` | 1ms to 1d |
+| `store.query-memory` | store | The Java memory in use, after a garbage collection, from which the store [ends the query with the most memory](design/sparql-access.md#memory-of-a-query) | three quarters of the Java memory | 1B to nine tenths of the Java memory |
+| `store.max-text-size` | store | The largest number of characters of one text that a [function in a query](design/sparql-access.md#limits-for-the-functions-of-a-query) makes. Here, `1MB` is 1,048,576 characters. | `16MB` | 1B to 2147483647B |
+| `store.max-digits` | store | The largest number of digits of one number that a query makes | `10000` | 1 to 2147483647 |
 | `store.max-queries` | store | The number of queries, updates and validations [at the same time](design/operation.md#queries-at-the-same-time) | `32` | 1 to 10000 |
 | `store.client-secret` | store | The secret that the NMM service also has in `nmm.store-secret`. Without it, the store [accepts all requests](design/operation.md#key-of-the-store). | none, but `compose.yaml` uses the password of the database |  |
 | `store.refresh-interval` | store | The time between two searches for new commits of a different store with the same database | `1s` | 1ms to 1d |
@@ -119,7 +122,9 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.import-sequence-wait` | NMM | The time that an import waits for the request with the [import before it](design/model-exchange.md#sequence-of-several-imports). A slow network needs a longer time. | `1m` | 1ms to 1d |
 | `nmm.import-sequence-kept` | NMM | The time after the end of an import in which a different import can name it | `1h` | 1ms to 1d |
 | `nmm.page-imports` | NMM | The number of files that the page "Import and export" [sends at the same time](design/web-interface-data.md#several-imports-from-one-page-at-the-same-time). It must not be larger than `nmm.parallel-imports`. | 3, or `nmm.parallel-imports` if this is smaller | 1 to 10000 |
-| `nmm.max-queries` | NMM | The number of queries and validations of one user at the same time | `16` | 1 to 10000 |
+| `nmm.max-queries` | NMM | The number of queries, updates and validations of one user at the same time | `16` | 1 to 10000 |
+| `nmm.max-validations` | NMM | The number of [open validations](design/validation.md#open-validations-of-a-user) that one user started | `50` | 1 to 10000 |
+| `nmm.max-check-size` | NMM | The number of characters of a query for the [vocabulary check](design/validation.md#vocabulary-of-a-query). Here, `100KB` is 102,400 characters. | `100KB` | 1B to 1MB |
 | `nmm.max-calculations` | NMM | The number of open calculations of one user | `50` | 1 to 10000 |
 | `nmm.calculation-timeout` | NMM | The time limit for one calculation. It must not be shorter than `nmm.store-timeout`. | `30m` | 1ms to 30d |
 | `nmm.calculation-entries` | NMM | The number of entries in the reports of all [calculations](design/power-flow.md#calculations-in-the-nmm-service) in memory together. One entry is a violated limit, an outage or a place, and needs less than 1 KB. All times of one calculation share this number, and the browser reads one complete calculation. | `200000` | 1000 to 100000000 |
@@ -263,6 +268,8 @@ The [design](design/delivery-archive.md) describes the archives for delivered gr
 | Setting | Service | Meaning | Default | Permitted |
 |---|---|---|---|---|
 | `access.max-body-size` | store, NMM | The size limit for a query, for shapes and for JSON. Use the same value for the two services. | `1MB` | 1B to 2147483647B |
+| `access.max-name-growth` | store, NMM | How many times longer than their text the [names](design/operation.md#growth-of-names) of a query or a file can be | `32` | 1 to 10000 |
+| `access.max-warnings` | store, NMM | The number of [warnings about one text](design/operation.md#warnings-in-the-log) in the log | `100` | 1 to 10000 |
 | `access.max-update-size` | store, NMM | The size limit for an update, a revert, and the update of a project. Use the same value for the two services. | `64MB` | 1B to 2147483647B |
 | `access.query-origins` | store, NMM | The web sites that can send queries from a browser | the book |  |
 | `access.allowed-hosts` | store, NMM, PowSyBl | More host names for the service | none |  |
@@ -392,6 +399,7 @@ All numbers of threads stay at their defaults. The services then calculate these
 
 - **Memory of the containers:** the sum must be smaller than the memory of the computer. PostgreSQL also needs memory.
 - **Memory in a service:** `store.unsaved-limit` must not be more than three quarters of the Java memory of the store. `nmm.import-memory`, `nmm.archive.memory` and `work.result-memory` together must not be more than three quarters of the Java memory of the NMM service. The service warns about this.
+- **Memory of queries:** the loaded data and `store.unsaved-limit` together must be smaller than `store.query-memory`. If not, the store can end large queries early, and it does more garbage collections.
 - **Unsaved work:** `store.temporary-data.branch-limit` is smaller than `store.temporary-data.limit`. If not, one user can use all the space, and the store warns about this. `store.files.limit` needs space for the SV graphs of the unsaved work and of the loaded branches together. If the files need more, the store reads them again from the database, and queries become slower.
 - **Connections:** the pools of all services, and 5 more connections, must not be more than `max_connections`. The service warns about this. If `work.threads` is much larger than `store.database.pool`, threads wait for a connection.
 - **Times:** `store.query-timeout` is shorter than `nmm.store-timeout`, and this is shorter than `nmm.calculation-timeout`. The NMM service warns about the second pair.

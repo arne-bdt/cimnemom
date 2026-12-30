@@ -41,16 +41,33 @@ Covers:
 Needs: impl, utest
 
 ### Health and Measurements
-`dsn~health~1`
+`dsn~health~2`
 
 Status: approved
 
-The paths `/actuator/health/liveness`, `/actuator/health/readiness` and `/actuator/prometheus` supply the health and the measurements. A service is ready only if it can use its database. In a container, the log is JSON on the standard output. OpenTelemetry sends traces if the operator sets an address for them.
+The paths `/actuator/health/liveness`, `/actuator/health/readiness` and `/actuator/prometheus` supply the health and the measurements. A service is ready only if it can use its database. If requests use all connections to the database, the service is also ready, because the database then operates. In a container, the log is JSON on the standard output. OpenTelemetry sends traces if the operator sets an address for them.
 
 If a client ends a request too early, for example because a user leaves a page, this is not an error. The log then contains a line with the level `INFO`. A lost connection between two services stays an error.
 
 Covers:
-- `req~health~1`
+- `req~health~2`
+
+Needs: impl, utest
+
+### Threads of the Requests
+`dsn~request-threads~1`
+
+Status: approved
+
+In the store and in the NMM service, each request has its own thread of the operating system. The operating system divides the processors between these threads. Thus some long calculations cannot stop short requests, for example the examination of the health.
+
+Virtual threads do not have this property. They share few threads of the operating system, and a calculation does not release its thread. The services use them only for work that waits.
+
+The number of connections limits the number of threads (`server.tomcat.max-connections`).
+
+Covers:
+- `req~health~2`
+- `req~concurrent-work~2`
 
 Needs: impl, utest
 
@@ -217,13 +234,13 @@ Covers:
 Needs: impl, utest
 
 ### Encrypted Access
-`dsn~tls-proxy~1`
+`dsn~tls-proxy~2`
 
 Status: approved
 
 The file `compose.tls.yaml` adds the web server Caddy as a proxy. It is the only container with a port for other computers. It accepts TLS 1.2 and 1.3.
 
-There are two host names, one for cimnemom and one for the login. The proxy answers with 404 for the measurements, the health and the administration of Keycloak. An administrator uses the port 8180 on the computer of the server.
+There are two host names, one for cimnemom and one for the login. The proxy answers with 404 for the measurements and the health. At the login, it forwards only the paths of the users: the realm `cimnemom` and the styles and images of the pages. All other paths get a 404, also the administration of Keycloak and the login of its administrator. An administrator uses the port 8180 on the computer of the server.
 
 Without a certificate from the operator, Caddy makes its own authority. Browsers show a warning until they know this authority. The connections between the containers are not encrypted, because they do not leave the computer.
 
@@ -331,18 +348,48 @@ Covers:
 Needs: impl, utest
 
 ### Queries at the Same Time
-`dsn~concurrent-queries~1`
+`dsn~concurrent-queries~2`
 
 Status: approved
 
 The store calculates 32 queries, updates and validations at the same time (`store.max-queries`). The next ones wait. After the time limit of a query, the answer has the status 503 and the code `busy`. A query that waits for an [identical query](sparql-access.md) does not count.
 
-The store does not know the users. Thus the NMM service has a limit of 16 queries and validations for each user (`nmm.max-queries`). The next ones wait for one minute at most. Without the login, all clients together are one user.
+The store does not know the users. Thus the NMM service has a limit of 16 queries, updates and validations for each user (`nmm.max-queries`). The next ones wait for one minute at most. Without the login, all clients together are one user. A trial of an update also counts. A request that only writes a graph or a patch does not count, because the store does no query for it.
 
-The number of open calculations has a [limit of its own](power-flow.md#calculations-in-the-nmm-service).
+The validations in the background have a [limit of their own](validation.md#open-validations-of-a-user). The number of open calculations also has a [limit of its own](power-flow.md#calculations-in-the-nmm-service).
 
 Covers:
-- `req~concurrent-work~1`
+- `req~concurrent-work~2`
+
+Needs: impl, utest
+
+### Growth of Names
+`dsn~name-growth~1`
+
+Status: approved
+
+A prefix or a base can make a short name very long. While a service reads a text, it adds the lengths of all names. If the sum is more than 32 times the size of the text (`access.max-name-growth`), the answer has the status 400 and the code `invalid`. A text of less than one megabyte counts as one megabyte, thus a small query can have a few long names.
+
+- **Texts:** queries, updates, RDF files, CIMXML files, Jelly files, and the queries in shapes. The vocabulary check also examines this.
+- **Statements:** a format such as Turtle does not repeat a subject or a predicate. Then the service counts it one time.
+- **Datatypes:** Jena keeps the name of each unknown datatype until the end of the process. The services replace this list with one that forgets the unused names.
+
+Covers:
+- `req~text-growth~1`
+
+Needs: impl, utest
+
+### Warnings in the Log
+`dsn~log-warnings~1`
+
+Status: approved
+
+The readers of RDF and CIMXML report unusual parts of a text as warnings, for example an incorrect character in an IRI. For each text, a service writes the first 100 warnings (`access.max-warnings`) into the log. One more line contains the number of the other ones. A line has a maximum of 500 characters.
+
+The reader of SPARQL has no name for a text, and its warnings do not help an operator. Thus the log contains only its errors.
+
+Covers:
+- `req~log-size~1`
 
 Needs: impl, utest
 

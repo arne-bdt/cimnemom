@@ -33,6 +33,8 @@ import org.springframework.util.unit.DataSize;
  * @param modules           the names and the addresses of the modules for calculations
  * @param calculationTimeout the time limit for one calculation
  * @param maxCalculations   the number of open calculations of one user
+ * @param maxValidations     the number of open validations that one user started
+ * @param maxCheckSize       the size of a query for the vocabulary check
  * @param calculationEntries the number of entries in the reports of all calculations together
  * @param projectReferences the largest number of objects for which the service examines the links of a project
  * @param maxQueries        the number of queries and validations of one user at the same time
@@ -75,6 +77,8 @@ public record NmmSettings(
         @DefaultValue Map<String, URI> modules,
         @DefaultValue("30m") Duration calculationTimeout,
         @DefaultValue("50") int maxCalculations,
+        @DefaultValue("50") int maxValidations,
+        @DefaultValue("100KB") DataSize maxCheckSize,
         @DefaultValue("200000") int calculationEntries,
         @DefaultValue("20000") int projectReferences,
         @DefaultValue("16") int maxQueries,
@@ -117,6 +121,8 @@ public record NmmSettings(
         Range.time("nmm.project-interval", projectInterval, Range.SHORT, Range.DAY);
         Range.time("nmm.calculation-timeout", calculationTimeout, Range.SHORT, Duration.ofDays(30));
         Range.number("nmm.max-calculations", maxCalculations, 1, Range.MANY);
+        Range.number("nmm.max-validations", maxValidations, 1, Range.MANY);
+        Range.size("nmm.max-check-size", maxCheckSize, Range.BYTE, DataSize.ofMegabytes(1));
         Range.number("nmm.calculation-entries", calculationEntries, 1000, 100_000_000);
         Range.number("nmm.project-references", projectReferences, 1, 10_000_000);
         Range.number("nmm.max-queries", maxQueries, 1, Range.MANY);

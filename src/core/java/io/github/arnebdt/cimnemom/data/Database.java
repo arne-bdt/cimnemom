@@ -263,7 +263,13 @@ public final class Database implements AutoCloseable {
         }
     }
 
+    /** If requests use all connections, the database operates. Then the examination must not wait for one of them. */
+    // [impl->dsn~health~2]
     public boolean isReady() {
+        var pool = source.getHikariPoolMXBean();
+        if (pool != null && pool.getActiveConnections() >= source.getMaximumPoolSize()) {
+            return true;
+        }
         return read(connection -> connection.isValid(seconds(readyTimeout)));
     }
 

@@ -26,6 +26,7 @@ import io.github.arnebdt.cimnemom.settings.WorkConfiguration;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import io.github.arnebdt.cimnemom.web.BodyLimits;
+import io.github.arnebdt.cimnemom.web.RequestThreads;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import io.github.arnebdt.cimnemom.nmm.workflow.Runs;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -46,7 +47,7 @@ import org.springframework.core.Ordered;
 
 /** The NMM service: CIM models, their headers and their files, on top of the store. */
 @SpringBootApplication
-@Import({SecurityLogConfiguration.class, SettingsConfiguration.class, WorkConfiguration.class})
+@Import({SecurityLogConfiguration.class, SettingsConfiguration.class, WorkConfiguration.class, RequestThreads.class})
 @EnableConfigurationProperties({NmmSettings.class, AccessSettings.class, LoginSettings.class, PageLimits.class})
 public class NmmApplication {
 
@@ -185,7 +186,7 @@ public class NmmApplication {
         return filter;
     }
 
-    // [impl->dsn~health~1]
+    // [impl->dsn~health~2]
     @Bean
     HealthIndicator databaseHealthIndicator(Storage storage) {
         return () -> (storage.database().map(Database::isReady).orElse(true) ? Health.up() : Health.down()).build();

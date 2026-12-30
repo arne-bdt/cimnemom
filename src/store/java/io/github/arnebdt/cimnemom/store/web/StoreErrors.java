@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.log.EventLog.MissingCopyException;
 import io.github.arnebdt.cimnemom.store.log.EventLog.OutdatedException;
+import io.github.arnebdt.cimnemom.store.query.QueryWatch;
 import io.github.arnebdt.cimnemom.version.MissingGraphException;
 import io.github.arnebdt.cimnemom.web.Errors;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,6 +34,12 @@ class StoreErrors extends Errors {
         problem.setProperty("count", e.count());
         problem.setProperty("violations", e.violations());
         return send(problem, response, e);
+    }
+
+    // [impl->dsn~query-memory~1]
+    @ExceptionHandler
+    ResponseEntity<Object> memory(QueryWatch.MemoryException e, HttpServletResponse response) {
+        return send(problem(HttpStatus.SERVICE_UNAVAILABLE, "memory", e.getMessage()), response, e);
     }
 
     @ExceptionHandler({OutdatedException.class, MissingCopyException.class})

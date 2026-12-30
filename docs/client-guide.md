@@ -123,6 +123,21 @@ curl http://localhost:8080/grid/sparql --data-urlencode 'query=SELECT ?s ?name {
 
 A value cannot change the structure of the query. The [design](design/sparql-access.md#parameters-for-queries-and-updates) contains the rules.
 
+## Know the limits of a request
+
+The server protects itself against requests that need too much. Each answer has a `code` and a text with the cause:
+
+| Status and code | Cause | What to do |
+|---|---|---|
+| 503 `timeout` | A query, an update or a validation needed too much time | Select less data, or make the pattern more exact |
+| 503 `memory` | The free memory of the server was too small for the work | Sort, group or join fewer rows. Do not repeat the same request immediately |
+| 503 `busy` | You have too many queries, updates and validations at the same time | Try again later, with fewer requests at the same time |
+| 429 `too_many` | You have too many [open validations](design/validation.md#open-validations-of-a-user) or calculations | Wait for the end of one |
+| 413 `too_large` | The request is larger than a limit, for example of the [examination of a query](design/validation.md#vocabulary-of-a-query) | Divide the request |
+| 400 `invalid` | For example, a function makes a [very long text](design/sparql-access.md#limits-for-the-functions-of-a-query), or a prefix makes [very long names](design/operation.md#growth-of-names) | Read the text. It names the setting |
+
+If an update gets one of these answers, it changed nothing. The server sends the first part of a large result before the end of the calculation. If it then ends the query, it breaks the connection.
+
 ## Import in the background
 
 An import usually answers after the database contains the data. With `save=background`, the answer comes when all users can read the data. The status is then 202, and the header `Location` contains an address. This address tells if the data is saved:

@@ -1,5 +1,8 @@
 package io.github.arnebdt.cimnemom.settings;
 
+import io.github.arnebdt.cimnemom.text.Datatypes;
+import io.github.arnebdt.cimnemom.text.TextLimits;
+import io.github.arnebdt.cimnemom.web.AccessSettings;
 import java.lang.reflect.InvocationTargetException;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
@@ -11,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.convert.DurationStyle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -65,6 +69,8 @@ public class SettingsConfiguration {
             }
             Range.number(PARAMETERS, environment.getProperty(PARAMETERS, Integer.class), 1, Integer.MAX_VALUE);
             TIMES.forEach(time -> time.value(environment));
+            TextLimits.configure(Binder.get(environment).bindOrCreate("access", AccessSettings.class).texts());
+            Datatypes.install();
         };
     }
 

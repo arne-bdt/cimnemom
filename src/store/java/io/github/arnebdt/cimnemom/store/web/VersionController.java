@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
+import io.github.arnebdt.cimnemom.store.query.QueryWatch;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.Operation;
@@ -89,8 +90,10 @@ class VersionController {
 
     private final Datasets datasets;
     private final StoreSettings settings;
+    private final QueryWatch watch;
 
-    VersionController(Datasets datasets, StoreSettings settings) {
+    VersionController(Datasets datasets, StoreSettings settings, QueryWatch watch) {
+        this.watch = watch;
         this.datasets = datasets;
         this.settings = settings;
     }
@@ -361,7 +364,11 @@ class VersionController {
         Version.access(request).requireRead(changes);
         Function<DatasetState, Changes> edit = state -> {
             if (shapes != null) {
-                Validation.requireNoViolation(state, changes, shapes, graphs, disable, Version.view(request, store), settings.queryTimeout());
+                var view = Version.view(request, store);
+                watch.run(settings.queryTimeout(), () -> {
+                    Validation.requireNoViolation(state, changes, shapes, graphs, disable, view);
+                    return null;
+                });
             }
             return changes;
         };

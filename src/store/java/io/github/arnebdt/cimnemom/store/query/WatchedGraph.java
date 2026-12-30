@@ -1,37 +1,28 @@
-package io.github.arnebdt.cimnemom.store.web;
+package io.github.arnebdt.cimnemom.store.query;
 
-import java.time.Duration;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
-import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.graph.Node;
 import org.apache.jena.graph.impl.GraphBase;
-import org.apache.jena.query.QueryCancelledException;
 import org.apache.jena.util.iterator.ExtendedIterator;
 
-/** A graph that stops its reader after a time limit. Jena has no time limit for a SHACL validation. */
-// [impl->dsn~shacl-time-limit~1]
-final class TimeLimitedGraph extends GraphBase {
+/** A graph that stops its reader when the work must end. Jena examines this neither in a SHACL validation nor in a property path. */
+// [impl->dsn~query-end~1]
+public final class WatchedGraph extends GraphBase {
 
     private final Graph graph;
-    private final long end;
+    private final QueryWatch.Work work = QueryWatch.work();
 
-    TimeLimitedGraph(Graph graph, Duration limit) {
+    public WatchedGraph(Graph graph) {
         this.graph = graph;
-        this.end = System.nanoTime() + limit.toNanos();
-    }
-
-    private void checkTime() {
-        if (System.nanoTime() - end > 0) {
-            throw new QueryCancelledException();
-        }
     }
 
     @Override
     protected ExtendedIterator<Triple> graphBaseFind(Triple pattern) {
-        checkTime();
+        work.check();
         return graph.find(pattern).mapWith(triple -> {
-            checkTime();
+            work.check();
             return triple;
         });
     }
@@ -40,13 +31,13 @@ final class TimeLimitedGraph extends GraphBase {
     @Override
     public Stream<Triple> stream(Node subject, Node predicate, Node object) {
         checkOpen();
-        checkTime();
-        return graph.stream(subject, predicate, object).peek(triple -> checkTime());
+        work.check();
+        return graph.stream(subject, predicate, object).peek(triple -> work.check());
     }
 
     @Override
     protected boolean graphBaseContains(Triple pattern) {
-        checkTime();
+        work.check();
         return graph.contains(pattern);
     }
 

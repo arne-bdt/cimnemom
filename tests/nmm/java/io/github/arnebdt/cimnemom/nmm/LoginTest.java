@@ -52,6 +52,7 @@ class LoginTest extends PermissionTestBase {
         LOGIN.isClosed = false;
         var start = get(browser, "/?dataset=a", "Accept", "text/html");
         assertThat(start.headers().firstValue("Location").orElseThrow()).endsWith("/oauth2/authorization/keycloak");
+        assertThat(start.headers().firstValue("Content-Security-Policy").orElse("")).contains("default-src 'none'");
         var login = get(browser, "/oauth2/authorization/keycloak").headers().firstValue("Location").orElseThrow();
         assertThat(login).startsWith(LOGIN.issuer() + "/protocol/openid-connect/auth").contains("code_challenge=");
         LOGIN.nonce = parameter(login, "nonce");

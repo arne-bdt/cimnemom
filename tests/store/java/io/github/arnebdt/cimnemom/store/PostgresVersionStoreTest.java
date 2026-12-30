@@ -185,7 +185,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         }
 
         // The base stays in the database while a different graph uses it.
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, Duration.ZERO, null, null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, 10_000, null, Duration.ZERO, null, null));
         datasets.create("two");
         var last = NodeFactory.createURI("urn:SSH:20260101T190000Z");
         datasets.copy("two", "main", null, null, info, new GraphCopies("one", Map.of(last, one.branches().get("main")), new Changes()));
@@ -400,7 +400,9 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         try (var small = Database.open(settings, "store").orElseThrow()) {
             var start = System.nanoTime();
             small.read(first -> {
-                assertThatThrownBy(small::isReady).hasMessageContaining("not available");
+                // The health examination does not wait for a free connection.
+                assertThat(small.isReady()).isTrue();
+                assertThatThrownBy(() -> small.read(second -> second.isValid(1))).hasMessageContaining("not available");
                 return null;
             });
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofMillis(250), Duration.ofSeconds(10));

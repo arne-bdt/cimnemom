@@ -217,7 +217,7 @@ Without the last line, the proxy makes its own certificates. For a test on one c
 docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt .
 ```
 
-The administration of Keycloak stays at `http://localhost:8180/admin/`, only on the computer of the server. If you used the login before, Keycloak keeps the old address of cimnemom. Change it there in "Clients", "cimnemom".
+The administration of Keycloak stays at `http://localhost:8180/admin/`, only on the computer of the server. The proxy also does not forward the login of the administrator and the paths of other realms. If you used the login before, Keycloak keeps the old address of cimnemom. Change it there in "Clients", "cimnemom".
 
 For a different port, set `CIMNEMOM_TLS_PORT=8443` and `CIMNEMOM_TLS_SUFFIX=:8443`.
 
@@ -310,11 +310,12 @@ docker stats --no-stream
 | Unsaved graphs in the database | `cimnemom_temporary_data_bytes` of the store | Compare it with `store.temporary-data.limit`. At the limit, users get the status 507 and the code `no_space`. Ask them to save or discard their results, or [increase the limit](server-settings.md#settings-that-must-agree) |
 | Growth of the delivery archives | `cimnemom_archive_stored_bytes_total` and `cimnemom_archive_received_bytes_total` | If the stored size is more than a tenth of the received size for a long time, the files are not similar. Then calculate the space again |
 | Files with a problem in the delivery archives | `cimnemom_archive_files_total` with the results `unreadable`, `damaged` and `conflict` | Look at the import, and ask the sender |
+| Queries that need too much memory | The log of the store, with the words "The server ends a query" | The user got a message. If this occurs frequently with normal queries, give the store more memory. See the [design](design/sparql-access.md#memory-of-a-query) |
 | Slow or rejected requests | `http_server_requests_seconds`, with the status 503 | Look for large queries. Then compare the number of users with [the limits](#settings) |
 | Free space on the disk | Your tool for the computer | The volumes `database` and `graphs`, and the directory `backups` grow |
 | Age of the last backup | The names in the directory `backups` | Examine the task that starts the backup |
 
-If Java has no more memory, the container stops, and Docker starts it again. This deletes unsaved work. The store then loads the same branches again. If it stops again, increase its memory first, and then unload data.
+The store ends [a query that needs too much memory](design/sparql-access.md#memory-of-a-query). But loaded data and imports can also fill the memory. If Java has no more memory, the container stops, and Docker starts it again. This deletes unsaved work. The store then loads the same branches again. If it stops again, increase its memory first, and then unload data.
 
 ## Delete data that you do not need
 

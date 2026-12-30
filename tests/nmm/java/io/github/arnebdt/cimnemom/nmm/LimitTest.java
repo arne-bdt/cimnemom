@@ -6,21 +6,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.web.ServiceKey;
+import io.github.arnebdt.cimnemom.web.Slots;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.URI;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestClient;
 
 /** The limits for the size of a request. */
 @SpringBootTest(classes = NmmApplication.class, properties = "spring.config.name=nmm", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class LimitTest extends ServerTestBase {
+
+    @Autowired
+    @Qualifier("storeController")
+    private Object controller;
 
     private static final String JSON = "application/json";
     private static final String QUERY = "application/sparql-query";
@@ -79,7 +91,7 @@ class LimitTest extends ServerTestBase {
         assertThat(query("SELECT ?x { GRAPH :g { :a :p ?x } }", "")).isEqualTo("x\n2\n");
     }
 
-    // [utest->dsn~concurrent-queries~1]
+    // [utest->dsn~concurrent-queries~2]
     @Test
     void theStoreDoesNotCalculateAllQueriesAtTheSameTime() throws Exception {
         try (var own = startStore("--store.query-timeout=2s", "--store.max-queries=1")) {
@@ -96,6 +108,61 @@ class LimitTest extends ServerTestBase {
             assertThat(System.nanoTime() - start).isGreaterThan(800_000_000L);
             assertProblem(first.get(), 503, "timeout");
         }
+    }
+
+    // [utest->dsn~vocabulary-check~2]
+    @Test
+    void theVocabularyCheckHasItsOwnLimit() throws Exception {
+        var rejected = send("POST", "/" + dataset + "/vocabulary-check", "#" + "x".repeat(110_000) + "\nASK {}", "Content-Type", QUERY);
+        assertProblem(rejected, 413, "too_large");
+        assertThat(rejected.body()).contains("102400 characters", "nmm.max-check-size");
+    }
+
+    // [utest->dsn~name-growth~1]
+    @Test
+    void doesNotReadShortNamesWithAVeryLongPrefix() throws Exception {
+        var prefix = "PREFIX a: <urn:" + "x".repeat(50_000) + "> ";
+        for (var path : List.of("/sparql", "/vocabulary-check")) {
+            var rejected = send("POST", "/" + dataset + path, prefix + "SELECT * { VALUES ?v { " + "a:b ".repeat(1000) + "} }", "Content-Type", QUERY);
+            assertProblem(rejected, 400, "invalid");
+            assertThat(rejected.body()).contains("access.max-name-growth");
+        }
+        assertProblem(update(prefix + "INSERT DATA { " + "a:b a:b a:b . ".repeat(500) + "}"), 400, "invalid");
+        assertProblem(put(prefix + "a:b a:b a:b . ".repeat(500)), 400, "invalid");
+    }
+
+    // [utest->dsn~concurrent-queries~2]
+    @Test
+    void anUpdateUsesTheLimitForTheQueriesOfAUser() throws Exception {
+        var slots = ReflectionTestUtils.getField(controller, "slots");
+        ReflectionTestUtils.setField(controller, "slots", new Slots(1, Duration.ofMillis(1)));
+        try {
+            put(IntStream.range(0, 400).mapToObj(String::valueOf).collect(Collectors.joining(", ", ":a :p ", "")));
+            var slow = "SELECT (COUNT(*) AS ?n) { GRAPH :g { ?a ?b ?c . ?d ?e ?f . ?g ?h ?i . ?j ?k ?l } FILTER (?c + ?f + ?i + ?l = -1) }";
+            for (var first : List.of("INSERT { :x :y ?n } WHERE { " + slow + " }", "INSERT { :x :z ?n } WHERE { " + slow + " }")) {
+                var running = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return update(first);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
+                Thread.sleep(400);
+                assertProblem(update("INSERT DATA { :a :p 1 }"), 503, "busy");
+                assertProblem(send("POST", "/" + dataset + "/update?trial=true", "INSERT DATA { <urn:a> <urn:p> 1 }", "Content-Type", "application/sparql-update"), 503, "busy");
+                assertProblem(send("POST", "/" + dataset + "/sparql", "ASK {}", "Content-Type", QUERY), 503, "busy");
+                // The store does no query for this.
+                assertThat(sendToGraph().statusCode()).isEqualTo(201);
+                assertProblem(running.get(), 503, "timeout");
+            }
+            assertThat(update("INSERT DATA { :a :p 1 }").statusCode()).isEqualTo(201);
+        } finally {
+            ReflectionTestUtils.setField(controller, "slots", slots);
+        }
+    }
+
+    private HttpResponse<String> sendToGraph() throws Exception {
+        return send("PUT", "/" + dataset + "/data?graph=urn:other", "<urn:a> <urn:p> " + System.nanoTime() + " .", "Content-Type", TURTLE);
     }
 
     private static HttpRequest ask(String base, String query) {

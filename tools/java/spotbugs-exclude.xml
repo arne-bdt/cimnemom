@@ -61,4 +61,6 @@
   <Match><Class name="io.github.arnebdt.cimnemom.nmm.workflow.Worker"/><Method name="dispatch"/><Bug pattern="RV_RETURN_VALUE_IGNORED"/></Match>
   <!-- The method object gives null if the JSON value is not an object. The pattern examines this and names the result. -->
   <Match><Class name="io.github.arnebdt.cimnemom.nmm.workflow.Definition$Reader"/><Method name="~inputs|names|read|step|steps"/><Bug pattern="BC_VACUOUS_INSTANCEOF"/></Match>
+  <!-- Before the store ends a query of a user, it must know the memory that is really in use. The next automatic collection can be too late. -->
+  <Match><Class name="io.github.arnebdt.cimnemom.store.query.QueryWatch"/><Method name="examine"/><Bug pattern="DM_GC"/></Match>
 </FindBugsFilter>

@@ -30,7 +30,7 @@ class SignsOfLifeTest {
             }
             return null;
         });
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, Duration.ZERO, null, null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, 10_000, null, Duration.ZERO, null, null));
         try (var thread = new SignsOfLife(datasets, new Limits(1, Duration.ofMillis(100), Duration.ZERO))) {
             assertThat(thread).isNotNull();
             assertThat(signs.await(20, TimeUnit.SECONDS)).isTrue();

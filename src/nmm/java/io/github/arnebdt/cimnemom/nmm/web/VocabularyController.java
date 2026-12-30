@@ -4,10 +4,12 @@ import de.soptim.opencgmes.cimvocabcheck.core.SparqlValidationAnnotation;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
+import io.github.arnebdt.cimnemom.text.SparqlTexts;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Compares the classes and properties of a query with the schemas of a dataset. OpenCGMES does the work. */
-// [impl->dsn~vocabulary-check~1]
+// [impl->dsn~vocabulary-check~2]
 @RestController
 class VocabularyController {
 
@@ -42,8 +44,10 @@ class VocabularyController {
 
     private final StoreClient store;
     private final SchemaCache schemas;
+    private final long maxSize;
 
-    VocabularyController(StoreClient store, SchemaCache schemas) {
+    VocabularyController(StoreClient store, SchemaCache schemas, NmmSettings settings) {
+        this.maxSize = settings.maxCheckSize().toBytes();
         this.store = store;
         this.schemas = schemas;
     }
@@ -52,6 +56,12 @@ class VocabularyController {
     @Needs(Right.READ)
     @PostMapping(path = "/{dataset}/vocabulary-check", consumes = {"application/sparql-query", "application/sparql-update"})
     ResponseEntity<Report> check(@PathVariable String dataset, @RequestBody String sparql, HttpServletRequest request) {
+        // The time for the check grows with the square of the size, and nobody can stop it.
+        if (sparql.length() > maxSize) {
+            throw new VersionException(Code.TOO_LARGE, "The query for the vocabulary check has more than " + maxSize + " characters. Divide it, or ask the operator to change the limit "
+                    + "(nmm.max-check-size).");
+        }
+        SparqlTexts.examine(sparql);
         var state = new RemoteState(store, dataset, store.resolve(dataset, Version.of(request).selector()));
         var known = schemas.of(state).schemas();
         if (known.isEmpty()) {

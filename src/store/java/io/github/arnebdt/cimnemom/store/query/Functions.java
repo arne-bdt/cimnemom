@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.store.query;
 
+import org.apache.jena.cdt.CDT;
 import org.apache.jena.query.ARQ;
+import org.apache.jena.sparql.ARQConstants;
 import org.apache.jena.sparql.function.FunctionFactory;
 import org.apache.jena.sparql.function.FunctionRegistry;
 import org.apache.jena.sparql.pfunction.PropertyFunctionFactory;
@@ -14,6 +16,10 @@ public final class Functions {
 
     private Functions() {
     }
+
+    /** Texts of this type contain lists and maps. Jena has functions that make them longer without a limit. They are not a part of SPARQL. */
+    private static final String COMPOSITE = CDT.CDTFunctionLibraryURI;
+    private static final String CONCAT = ARQConstants.ARQPropertyFunctionLibraryURI + "concat";
 
     /** Remove the access to classes for all queries, updates and shapes of this process. */
     public static void restrict() {
@@ -29,7 +35,13 @@ public final class Functions {
             }
         };
         var known = FunctionRegistry.get();
-        known.keys().forEachRemaining(name -> functions.put(name, known.get(name)));
+        known.keys().forEachRemaining(name -> {
+            if (!name.startsWith(COMPOSITE)) {
+                functions.put(name, known.getFunctionFactory(name));
+            }
+        });
+        // Jena loads some of these functions only at their first use.
+        LimitedFunctions.NAMED.forEach((name, examination) -> functions.put(name, LimitedFunctions.limited(known.getFunctionFactory(name), examination)));
         FunctionRegistry.set(ARQ.getContext(), functions);
 
         var properties = new PropertyFunctionRegistry() {
@@ -40,7 +52,8 @@ public final class Functions {
 
             @Override
             public PropertyFunctionFactory get(String name) {
-                return name.startsWith(CLASS) ? null : super.get(name);
+                // Jena gives priority to its own class for this name.
+                return name.startsWith(CLASS) ? null : name.equals(CONCAT) ? property -> new LimitedFunctions.Joined() : super.get(name);
             }
         };
         var knownProperties = PropertyFunctionRegistry.get();

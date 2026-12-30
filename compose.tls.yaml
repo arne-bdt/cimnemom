@@ -1,6 +1,6 @@
 # Encrypted access from the network. Use it together with the two other files:
 #   docker compose -f compose.yaml -f compose.login.yaml -f compose.tls.yaml up --build --detach --wait
-# [impl->dsn~tls-proxy~1]
+# [impl->dsn~tls-proxy~2]
 services:
   proxy:
     image: caddy:2-alpine

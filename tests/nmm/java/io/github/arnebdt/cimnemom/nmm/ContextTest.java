@@ -21,7 +21,7 @@ class ContextTest extends GridTestBase {
         return send("POST", "/" + dataset + "/vocabulary-check", sparql, "Content-Type", "application/sparql-" + type);
     }
 
-    // [utest->dsn~vocabulary-check~1]
+    // [utest->dsn~vocabulary-check~2]
     @Test
     void findsIncorrectNamesInAQuery() throws Exception {
         var prefix = "PREFIX cim: <http://iec.ch/TC57/CIM100#> ";

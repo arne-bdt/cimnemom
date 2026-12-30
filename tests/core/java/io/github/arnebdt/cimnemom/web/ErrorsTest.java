@@ -19,7 +19,7 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 class ErrorsTest {
     private final Errors errors = new Errors() { };
 
-    // [utest->dsn~health~1]
+    // [utest->dsn~health~2]
     @Test
     void aClientThatEndsTheRequestIsNotAnError(CapturedOutput output) {
         var gone = new Errors.IncompleteResponseException(new AsyncRequestNotUsableException("The page is closed", new IOException("Broken pipe")));
@@ -27,14 +27,14 @@ class ErrorsTest {
         assertThat(output.getAll()).contains("The client ended GET /a").doesNotContain("ERROR", "Broken pipe");
     }
 
-    // [utest->dsn~health~1]
+    // [utest->dsn~health~2]
     @Test
     void aClientThatDoesNotSendItsCompleteRequestIsNotAnError(CapturedOutput output) {
         errors.other(new ClientAbortException(new EOFException("Unexpected end")), new MockHttpServletRequest("POST", "/c"), new MockHttpServletResponse());
         assertThat(output.getAll()).contains("The client ended POST /c").doesNotContain("ERROR", "Unexpected end");
     }
 
-    // [utest->dsn~health~1]
+    // [utest->dsn~health~2]
     @Test
     void aLostConnectionToADifferentServiceStaysAnError(CapturedOutput output) {
         errors.other(new IllegalStateException(new IOException("Broken pipe")), new MockHttpServletRequest("GET", "/b"), new MockHttpServletResponse());

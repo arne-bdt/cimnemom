@@ -7,12 +7,16 @@ import io.github.arnebdt.cimnemom.store.log.EventLogs;
 import io.github.arnebdt.cimnemom.store.log.MemoryEventLogs;
 import io.github.arnebdt.cimnemom.store.log.PostgresEventLogs;
 import io.github.arnebdt.cimnemom.store.log.UnsavedContents;
+import io.github.arnebdt.cimnemom.store.query.QueryLimits;
+import io.github.arnebdt.cimnemom.store.query.QueryWatch;
+import io.github.arnebdt.cimnemom.store.query.WatchedExecutor;
 import io.github.arnebdt.cimnemom.version.GraphFiles;
 import io.github.arnebdt.cimnemom.web.AccessFilter;
 import io.github.arnebdt.cimnemom.store.query.CorrectOptimizer;
 import io.github.arnebdt.cimnemom.store.query.Functions;
 import io.github.arnebdt.cimnemom.web.AccessSettings;
 import io.github.arnebdt.cimnemom.web.BodyLimits;
+import io.github.arnebdt.cimnemom.web.RequestThreads;
 import io.github.arnebdt.cimnemom.web.SecurityLogConfiguration;
 import io.github.arnebdt.cimnemom.web.ServiceKey;
 import io.github.arnebdt.cimnemom.web.Slots;
@@ -35,7 +39,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /** The store: a SPARQL server that keeps each version of its datasets. It knows nothing about CIM. */
 @SpringBootApplication
 @EnableScheduling
-@Import({SecurityLogConfiguration.class, SettingsConfiguration.class, WorkConfiguration.class})
+@Import({SecurityLogConfiguration.class, SettingsConfiguration.class, WorkConfiguration.class, RequestThreads.class})
 @EnableConfigurationProperties({StoreSettings.class, AccessSettings.class})
 public class StoreApplication {
 
@@ -46,6 +50,7 @@ public class StoreApplication {
         ARQ.globalServiceAllowed = false;
         Functions.restrict();
         CorrectOptimizer.install();
+        WatchedExecutor.install();
     }
 
     /** The settings are in store.properties. Thus a test can start more than one service in one process. */
@@ -131,7 +136,14 @@ public class StoreApplication {
         return new Slots(settings.maxQueries(), settings.queryTimeout());
     }
 
-    // [impl->dsn~health~1]
+    // [impl->dsn~query-end~1]
+    @Bean
+    QueryWatch queryWatch(StoreSettings settings) {
+        QueryLimits.configure(new QueryLimits(settings.maxTextSize().toBytes(), settings.maxDigits()));
+        return new QueryWatch(settings.queryMemory().toBytes());
+    }
+
+    // [impl->dsn~health~2]
     @Bean
     HealthIndicator databaseHealthIndicator(EventLogs logs) {
         return () -> (logs.isReady() ? Health.up() : Health.down()).build();

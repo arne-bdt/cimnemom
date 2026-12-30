@@ -17,14 +17,32 @@ Covers:
 Needs: impl, utest
 
 ### Time Limit for SHACL
-`dsn~shacl-time-limit~1`
+`dsn~shacl-time-limit~2`
 
 Status: approved
 
-Jena has no time limit for a validation. Thus the server gives Jena a graph that examines the time when Jena reads a triple. After the time limit for queries, this graph stops the validation with an error.
+Jena has no time limit for a validation. The store ends it after the time limit for queries, in the same way as a [query](sparql-access.md#end-of-a-query). The validation examines the end at three places:
+
+- when it reads a triple of the data
+- at each step of the validator, for example before each constraint
+- during the comparison of a text with `sh:pattern`, after each 1024 characters. For this, the store has its own version of this constraint. The results are the same.
 
 Covers:
 - `req~validation-time-limit~1`
+
+Needs: impl, utest
+
+### Open Validations of a User
+`dsn~open-validations~1`
+
+Status: approved
+
+A user can start validations until 50 of them are open (`nmm.max-validations`). An open validation waits or operates. For the next one, the answer has the status 429 and the code `too_many`. Without the login, all clients together are one user.
+
+The limit does not apply to the validations that the [rule sets](#rule-sets) start after a change. A large import needs many of them, and without them the data would have no reports.
+
+Covers:
+- `req~concurrent-work~2`
 
 Needs: impl, utest
 
@@ -53,11 +71,13 @@ Covers:
 Needs: impl, utest
 
 ### Vocabulary of a Query
-`dsn~vocabulary-check~1`
+`dsn~vocabulary-check~2`
 
 Status: approved
 
 `POST /{dataset}/vocabulary-check` accepts a query or an update as its body. The usual parameters select the version of the schemas. The service does not execute the query. The library `cimvocabcheck-core` of OpenCGMES examines it.
+
+To limit the time, the service accepts a maximum of 102,400 characters (`nmm.max-check-size`). For a longer query, the answer has the status 413 and the code `too_large`.
 
 The answer is a JSON object. `isValid` is false if there is an error. `findings` contains for each problem the severity, a code, a message, the position and the name.
 

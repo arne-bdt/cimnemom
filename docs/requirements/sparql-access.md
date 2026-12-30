@@ -80,6 +80,20 @@ Covers:
 
 Needs: dsn
 
+### Limit the Query Memory
+`req~query-memory~1`
+
+Status: approved
+
+A query, an update or a validation can need so much memory that the server cannot continue. The server must then end this work and report the cause. The work of the other users and their unsaved data must stay available.
+
+Rationale: All users share the memory of the server. An example is a sort of very many rows.
+
+Covers:
+- `feat~sparql-access~1`
+
+Needs: dsn
+
 ### Identical Queries at the Same Time
 `req~identical-queries~1`
 

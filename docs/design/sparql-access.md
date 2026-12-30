@@ -51,6 +51,55 @@ Covers:
 
 Needs: impl, utest
 
+### End of a Query
+`dsn~query-end~1`
+
+Status: approved
+
+The store watches each query, each update and each validation. At the end of its time, or if the [memory](#memory-of-a-query) is too small, the watch interrupts the thread of the work. The parts of Apache Jena that read data examine this sign. The store adds the same examination to a sort, to a property path and to the [comparison of texts in a shape](validation.md#time-limit-for-shacl).
+
+After the interruption, each error means that the watch ended the work. The watch covers only the calculation. It never interrupts the save of a commit, thus an update has its complete effect or none.
+
+Covers:
+- `req~query-time~1`
+- `req~validation-time-limit~1`
+
+Needs: impl, utest
+
+### Memory of a Query
+`dsn~query-memory~1`
+
+Status: approved
+
+After each garbage collection, the store examines the memory in use. If it is more than `store.query-memory`, the store does a complete collection, because the first number can contain garbage. If the number is still above the limit, the store ends one query, update or validation. The answer has the status 503 and the code `memory`.
+
+The store ends the work that keeps the most memory. For this, each work tells the watch about some of the rows and triples that it collects. It does this before a sort, for `DISTINCT`, for joins and `MINUS`, for `CONSTRUCT` and in an update. The watch holds weak references to these samples. The samples that still exist after the collection are the measure.
+
+- **Second measure:** the samples can explain less than half of the free memory, while the free memory is less than half of the usual reserve. Then the store ends the work that allocated the most memory since its start. Work with groups, paths or shapes has priority.
+- **Loaded data:** the data of the datasets can need almost all memory. If all work together keeps only a small part of the rest, no work ends, because this would not help.
+- **Next examination:** after an end, the store waits for two seconds, because the memory must become free first. If no work ended, the next complete collection comes only after a quarter of the free memory is also in use.
+
+Covers:
+- `req~query-memory~1`
+
+Needs: impl, utest
+
+### Limits for the Functions of a Query
+`dsn~function-limits~1`
+
+Status: approved
+
+The store has two limits for the values that a query makes: `store.max-text-size` for the characters of one text, and `store.max-digits` for the digits of one number. The answer has the status 400 and the code `invalid`, and it names the setting.
+
+- **Functions:** `CONCAT`, `REPLACE`, `ENCODE_FOR_URI`, `GROUP_CONCAT` and the multiplication, and the functions with an IRI that do the same. The store examines the size before it makes the text.
+- **Other limits:** Jena already limits the time of `REGEX` and `REPLACE` and the size of powers.
+- **Lists and maps:** the store does not support the composite datatypes of Jena and `FOLD`. They are not a part of SPARQL.
+
+Covers:
+- `req~query-memory~1`
+
+Needs: impl, utest
+
 ### Comparison of Two Variables
 `dsn~correct-filters~1`
 

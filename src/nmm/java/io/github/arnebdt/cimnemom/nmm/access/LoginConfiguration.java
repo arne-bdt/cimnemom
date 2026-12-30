@@ -75,6 +75,11 @@ class LoginConfiguration implements WebMvcConfigurer {
     /** Get a new access token before the old token ends. */
     private static final int SECONDS_BEFORE_END = 10;
 
+    /** The same rules as in the start page. The last one is possible only in a header. */
+    // [impl->dsn~response-headers~1]
+    private static final String PAGE_RULES = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; "
+            + "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
     private final LoginSettings settings;
     private final RightsInterceptor rights;
     private final CalculationKeys keys;
@@ -115,7 +120,7 @@ class LoginConfiguration implements WebMvcConfigurer {
         http.csrf(AbstractHttpConfigurer::disable);
         // Together with the default headers: no frames, no guess of the content type, and no copy in the cache of the browser.
         // [impl->dsn~response-headers~1]
-        http.headers(headers -> headers.referrerPolicy(policy -> policy.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
+        http.headers(headers -> headers.contentSecurityPolicy(policy -> policy.policyDirectives(PAGE_RULES)).referrerPolicy(policy -> policy.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)));
         http.addFilterBefore(keys.filter(), AuthorizationFilter.class);
         if (!settings.isEnabled()) {
             return http.authorizeHttpRequests(all -> all.anyRequest().permitAll())

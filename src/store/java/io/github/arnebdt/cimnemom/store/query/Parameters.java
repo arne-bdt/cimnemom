@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.query.Query;
 import org.apache.jena.sparql.core.Var;
 import org.apache.jena.sparql.engine.binding.Binding;
@@ -36,6 +37,9 @@ import org.apache.jena.update.UpdateRequest;
 public record Parameters(Map<Var, List<Node>> values) {
 
     public static final Parameters NONE = new Parameters(Map.of());
+    /** A short value for the search of a variable. The text of a query with a long value at many places would need much memory. */
+    // [impl->dsn~name-growth~1]
+    private static final Node MARK = NodeFactory.createURI("urn:cimnemom:value");
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
     /** @param request the parameters of a request. The names of the variables start with a dollar sign. */
@@ -65,7 +69,8 @@ public record Parameters(Map<Var, List<Node>> values) {
         var blocks = new Blocks();
         var result = QueryTransformOps.transform(query, blocks, new ExprTransformApplyElementTransform(blocks));
         for (var value : single(blocks.used).entrySet()) {
-            result = requireChange(value.getKey(), result, QueryTransformOps.replaceVars(result, Map.of(value.getKey(), value.getValue())));
+            requireChange(value.getKey(), result, QueryTransformOps.replaceVars(result, Map.of(value.getKey(), MARK)));
+            result = QueryTransformOps.replaceVars(result, Map.of(value.getKey(), value.getValue()));
         }
         return result;
     }
@@ -77,8 +82,8 @@ public record Parameters(Map<Var, List<Node>> values) {
         var blocks = new Blocks();
         var result = withGraphs(update, UpdateTransformOps.transform(update, blocks, new ExprTransformApplyElementTransform(blocks)));
         for (var value : single(blocks.used).entrySet()) {
-            result = requireChange(value.getKey(), result,
-                    withGraphs(result, UpdateTransformOps.transform(result, Map.of(value.getKey(), value.getValue()))));
+            requireChange(value.getKey(), result, UpdateTransformOps.transform(result, Map.of(value.getKey(), MARK)));
+            result = withGraphs(result, UpdateTransformOps.transform(result, Map.of(value.getKey(), value.getValue())));
         }
         return result;
     }
@@ -111,11 +116,10 @@ public record Parameters(Map<Var, List<Node>> values) {
     }
 
     /** A value without a variable is probably an error of the client. */
-    private static <T> T requireChange(Var variable, T before, T after) {
+    private static void requireChange(Var variable, Object before, Object after) {
         if (after.toString().equals(before.toString())) {
             throw new VersionException(Code.INVALID, "The query does not contain the variable " + variable + ".");
         }
-        return after;
     }
 
     /** Writes the values into the empty blocks. */

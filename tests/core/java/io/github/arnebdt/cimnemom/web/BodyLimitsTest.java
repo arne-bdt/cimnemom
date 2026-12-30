@@ -19,7 +19,7 @@ class BodyLimitsTest {
 
     private static final String FORM = "application/x-www-form-urlencoded";
 
-    private final BodyLimits filter = new BodyLimits(new AccessSettings(List.of(), List.of(), DataSize.ofBytes(10), DataSize.ofBytes(100)), "/update", "/import");
+    private final BodyLimits filter = new BodyLimits(new AccessSettings(List.of(), List.of(), DataSize.ofBytes(10), DataSize.ofBytes(100), 32, 100), "/update", "/import");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 
     /** @param isChunked if true, the request does not tell its size */

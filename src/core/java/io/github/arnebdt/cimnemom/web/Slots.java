@@ -9,7 +9,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /** Limits the number of actions at the same time, for each owner. An action waits for a free slot, but not without end. */
-// [impl->dsn~concurrent-queries~1]
+// [impl->dsn~concurrent-queries~2]
 public final class Slots {
 
     /** An action that can write to a client. */

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.store.web;
 
+import io.github.arnebdt.cimnemom.store.query.QueryWatch;
 import io.github.arnebdt.cimnemom.web.Formats;
 import io.github.arnebdt.cimnemom.web.Slots;
 import io.github.arnebdt.cimnemom.store.Datasets;
@@ -26,8 +27,10 @@ class ShaclController {
     private final Datasets datasets;
     private final StoreSettings settings;
     private final Slots slots;
+    private final QueryWatch watch;
 
-    ShaclController(Datasets datasets, StoreSettings settings, Slots slots) {
+    ShaclController(Datasets datasets, StoreSettings settings, Slots slots, QueryWatch watch) {
+        this.watch = watch;
         this.slots = slots;
         this.datasets = datasets;
         this.settings = settings;
@@ -51,10 +54,11 @@ class ShaclController {
         var view = Version.view(request, store);
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), List.of(Lang.TURTLE, Lang.NTRIPLES, Lang.RDFXML, Lang.JSONLD));
         var rules = shapes == null ? DataController.read(request) : Validation.named(state, List.of(shapes), view);
-        slots.run(SparqlController.ALL, () -> {
-            var report = Validation.validate(rules, disable, Validation.named(state, graphs, view), settings.queryTimeout());
+        slots.run(SparqlController.ALL, () -> watch.run(settings.queryTimeout(), () -> {
+            var report = Validation.validate(rules, disable, Validation.named(state, graphs, view));
             var out = Responses.start(response, Formats.mediaType(format), commit);
             RDFWriter.source(report.getGraph()).lang(format).output(out);
-        });
+            return null;
+        }));
     }
 }

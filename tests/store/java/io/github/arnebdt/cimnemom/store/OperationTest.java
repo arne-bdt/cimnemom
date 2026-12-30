@@ -39,7 +39,7 @@ class OperationTest {
     }
 
     static Datasets server(EventLogs logs) {
-        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, Duration.ZERO, null, null));
+        return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, 10_000, null, Duration.ZERO, null, null));
     }
 
     @BeforeEach

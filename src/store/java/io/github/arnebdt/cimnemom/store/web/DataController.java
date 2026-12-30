@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.store.web;
 
+import io.github.arnebdt.cimnemom.text.RdfTexts;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Formats;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
@@ -20,9 +21,7 @@ import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.riot.Lang;
-import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RDFWriter;
-import org.apache.jena.riot.system.ErrorHandlerFactory;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphMapLink;
 import org.apache.jena.sparql.core.Quad;
@@ -137,8 +136,7 @@ class DataController {
         var format = Formats.input(type == null ? null : MediaType.parseMediaType(type));
         var graph = GraphMemFactory.createDefaultGraphSameTerm();
         // Without a base, a relative IRI would contain the path of a directory of the server.
-        RDFParser.source(request.getInputStream()).forceLang(format).base(request.getRequestURL().toString())
-                .errorHandler(ErrorHandlerFactory.errorHandlerStd).parse(graph);
+        RdfTexts.read(request.getInputStream(), request.getRequestURI(), graph, options -> options.forceLang(format).base(request.getRequestURL().toString()));
         return graph;
     }
 }

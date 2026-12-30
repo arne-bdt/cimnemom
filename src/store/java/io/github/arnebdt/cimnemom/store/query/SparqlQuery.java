@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.store.query;
 
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import eu.neverblink.jelly.convert.jena.sparql.JellySparqlLanguage;
+import io.github.arnebdt.cimnemom.text.SparqlTexts;
 import io.github.arnebdt.cimnemom.version.ReadOnlyDataset;
 import io.github.arnebdt.cimnemom.web.RecentTexts;
 import java.io.IOException;
@@ -11,9 +12,9 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.query.Query;
-import org.apache.jena.query.QueryFactory;
 import org.apache.jena.query.ResultSet;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFWriter;
@@ -46,7 +47,7 @@ public final class SparqlQuery {
         }
 
         private static Parsed parse(String text, String base) {
-            var query = QueryFactory.create(text, base);
+            var query = SparqlTexts.query(text, base);
             var normal = query.cloneQuery();
             normal.setPrefixMapping(new PrefixMappingImpl());
             var full = normal.serialize();
@@ -125,7 +126,14 @@ public final class SparqlQuery {
             } else if (query.isDescribeType()) {
                 RDFWriter.source(execution.describe()).lang(format).output(out);
             } else {
-                RDFWriter.source(execution.construct()).lang(format).output(out);
+                var graph = GraphMemFactory.createDefaultGraphSameTerm();
+                var work = QueryWatch.work();
+                execution.constructTriples().forEachRemaining(triple -> {
+                    work.keep(triple);
+                    graph.add(triple);
+                });
+                graph.getPrefixMapping().setNsPrefixes(query.getPrefixMapping());
+                RDFWriter.source(graph).lang(format).output(out);
             }
         }
         out.flush();

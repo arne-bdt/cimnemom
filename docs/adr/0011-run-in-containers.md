@@ -8,7 +8,7 @@ Accepted
 
 ## Context
 
-The system now has two services and a database. The project owner wants containers with Docker or Podman, Compose files, and the recommendations of the Cloud Native Computing Foundation (CNCF). See `req~container-images~1` and `req~health~1`.
+The system now has two services and a database. The project owner wants containers with Docker or Podman, Compose files, and the recommendations of the Cloud Native Computing Foundation (CNCF). See `req~container-images~1` and `req~health~2`.
 
 ## Options
 

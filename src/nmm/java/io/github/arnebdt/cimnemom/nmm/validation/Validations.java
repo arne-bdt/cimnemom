@@ -98,6 +98,7 @@ public class Validations implements DisposableBean {
     }
 
     private final int maximum;
+    private final int maxOpen;
     /** The rule sets of the last commits. Each change of the data reads them. */
     private final Map<Commit, RuleSets> known = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
         @Override
@@ -128,6 +129,7 @@ public class Validations implements DisposableBean {
 
     public Validations(StoreClient store, Contexts contexts, ValidationScopes scopes, ProfileCache profiles, ValidationLog log, NmmSettings settings) {
         this.maximum = settings.cache().ruleSets();
+        this.maxOpen = settings.maxValidations();
         this.store = store;
         this.contexts = contexts;
         this.scopes = scopes;
@@ -191,10 +193,19 @@ public class Validations implements DisposableBean {
     // Start
 
     /** @param rulesCommit the commit that contains the rule set */
-    public Report start(String dataset, UUID commit, String branch, Scope scope, RuleSet rules, UUID rulesCommit, Trigger trigger, String author) {
+    private Report start(String dataset, UUID commit, String branch, Scope scope, RuleSet rules, UUID rulesCommit, Trigger trigger, String author) {
         var report = create(commit, branch, scope, rules, rulesCommit, trigger, author);
         enqueue(dataset, report, rules);
         return report;
+    }
+
+    /** Start a validation for a user. The limit does not apply to the validations after a change, because the rule sets demand them. */
+    // [impl->dsn~open-validations~1]
+    public synchronized Report start(String dataset, UUID commit, String branch, Scope scope, RuleSet rules, String author) {
+        if (active.values().stream().filter(item -> item.report().trigger() == Trigger.MANUAL && Objects.equals(item.report().author(), author)).count() >= maxOpen) {
+            throw new VersionException(VersionException.Code.TOO_MANY, "You have " + maxOpen + " open validations. Wait for the end of one.");
+        }
+        return start(dataset, commit, branch, scope, rules, commit, Trigger.MANUAL, author);
     }
 
     private static Report create(UUID commit, String branch, Scope scope, RuleSet rules, UUID rulesCommit, Trigger trigger, String author) {

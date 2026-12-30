@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.store.web;
 
+import io.github.arnebdt.cimnemom.store.query.QueryWatch;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Formats;
 import io.github.arnebdt.cimnemom.web.Slots;
@@ -45,6 +46,7 @@ class SparqlController {
     private final StoreSettings settings;
     private final SharedResults results;
     private final Slots slots;
+    private final QueryWatch watch;
 
     /**
      * All parts of a request that have an effect on its result. The view and the permissions are a part of it. Thus a user
@@ -55,7 +57,8 @@ class SparqlController {
                             List<String> namedGraphs, Parameters parameters, String accept) {
     }
 
-    SparqlController(Datasets datasets, StoreSettings settings, Slots slots, MeterRegistry measurements) {
+    SparqlController(Datasets datasets, StoreSettings settings, Slots slots, QueryWatch watch, MeterRegistry measurements) {
+        this.watch = watch;
         this.slots = slots;
         results = new SharedResults(Counter.builder("cimnemom.queries.shared")
                 .description("Queries that got the result of an identical query").register(measurements)::increment);
@@ -93,7 +96,13 @@ class SparqlController {
         var out = Responses.start(response, Formats.mediaType(format), commit);
         results.write(query.isRepeatable() ? identity : null, settings.queryTimeout(), out,
                 // A request that waits for an identical one needs no slot.
-                to -> slots.run(ALL, () -> query.execute(Version.view(request, store).dataset(store.state(commit.id())), format, settings.queryTimeout(), to)));
+                to -> slots.run(ALL, () -> {
+                    var data = Version.view(request, store).dataset(store.state(commit.id()));
+                    watch.run(settings.queryTimeout(), () -> {
+                        query.execute(data, format, settings.queryTimeout(), to);
+                        return null;
+                    });
+                }));
     }
 
     @PostMapping(path = "/{dataset}/update", consumes = FORM)
@@ -114,7 +123,7 @@ class SparqlController {
         var update = new SparqlUpdate(text, request.getRequestURL().toString(), graphs(request, "using-graph-uri"), graphs(request, "using-named-graph-uri"),
                 Parameters.of(request.getParameterMap()));
         var view = Version.view(request, store);
-        slots.run(ALL, () -> version.change(store, "SPARQL update", state -> update.changes(state, view, settings.queryTimeout()), request, response));
+        slots.run(ALL, () -> version.change(store, "SPARQL update", state -> watch.run(settings.queryTimeout(), () -> update.changes(state, view, settings.queryTimeout())), request, response));
     }
 
     private static List<String> graphs(HttpServletRequest request, String parameter) {

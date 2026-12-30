@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 class SlotsTest {
 
-    // [utest->dsn~concurrent-queries~1]
+    // [utest->dsn~concurrent-queries~2]
     @Test
     void onlySomeActionsRunAtTheSameTime() throws Exception {
         var slots = new Slots(3, Duration.ofMinutes(1));
@@ -52,7 +52,7 @@ class SlotsTest {
         }
     }
 
-    // [utest->dsn~concurrent-queries~1]
+    // [utest->dsn~concurrent-queries~2]
     @Test
     void anActionDoesNotWaitWithoutEnd() throws Exception {
         var slots = new Slots(1, Duration.ofMillis(20));
@@ -87,7 +87,7 @@ class SlotsTest {
         assertThat(slots.size()).isZero();
     }
 
-    // [utest->dsn~concurrent-queries~1]
+    // [utest->dsn~concurrent-queries~2]
     @Test
     void aStopOfTheServerEndsTheWait() throws Exception {
         assertThatThrownBy(() -> new Slots(0, Duration.ZERO)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("must be 1 or more");

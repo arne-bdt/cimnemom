@@ -24,6 +24,9 @@ import org.springframework.util.unit.DataSize;
  * @param files           the files for large graphs
  * @param temporaryData   the graphs of temporary branches in the database
  * @param maxQueries      the number of queries, updates and validations at the same time
+ * @param queryMemory     the used Java memory after a garbage collection from which the server ends the query with the most memory, or null for three quarters
+ * @param maxTextSize     the largest number of characters of one text that a query makes. A unit such as MB counts characters here.
+ * @param maxDigits       the largest number of digits of one number that a query makes
  * @param unsavedLimit    the memory for the commits of all datasets that the store saves in the background, or null for one quarter of the Java memory
  * @param stopTimeout     the time to save these commits at the stop of the store
  * @param stopTime        the time that the platform permits for the stop, or null. The file compose.yaml supplies it.
@@ -40,6 +43,9 @@ public record StoreSettings(
         @DefaultValue Files files,
         @DefaultValue TemporaryData temporaryData,
         @DefaultValue("32") int maxQueries,
+        DataSize queryMemory,
+        @DefaultValue("16MB") DataSize maxTextSize,
+        @DefaultValue("10000") int maxDigits,
         DataSize unsavedLimit,
         @DefaultValue("2m") Duration stopTimeout,
         Duration stopTime,
@@ -56,6 +62,10 @@ public record StoreSettings(
         Range.time("store.snapshot-retention", snapshotRetention, Duration.ZERO, LONGEST_RETENTION);
         Range.time("store.temporary-branch-timeout", temporaryBranchTimeout, Range.SHORT, LONGEST_RETENTION);
         Range.number("store.max-queries", maxQueries, 1, Range.MANY);
+        queryMemory = queryMemory == null ? DataSize.ofBytes(Range.javaMemory().toBytes() / 4 * 3)
+                : Range.size("store.query-memory", queryMemory, Range.BYTE, DataSize.ofBytes(Range.javaMemory().toBytes() / 10 * 9));
+        Range.size("store.max-text-size", maxTextSize, Range.BYTE, DataSize.ofBytes(Integer.MAX_VALUE));
+        Range.number("store.max-digits", maxDigits, 1, Integer.MAX_VALUE);
         unsavedLimit = unsavedLimit == null ? Range.partOfJavaMemory(4) : Range.size("store.unsaved-limit", unsavedLimit, Range.BYTE, Range.javaMemory());
         Range.time("store.stop-timeout", stopTimeout, Duration.ZERO, Range.DAY);
         Range.time("store.stop-time", stopTime, Range.SHORT, Range.DAY);

@@ -6,6 +6,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -68,6 +69,9 @@ class SettingsFilesTest {
     void anIncorrectValueStopsTheStart() throws Exception {
         assertThat(start(Map.of("store.properties", "store.max-queries=0\n"), Map.of())).doesNotContain(STARTED)
                 .contains("The setting store.max-queries has the value 0. It must be from 1 to 10000.");
+        for (var name : List.of("store.query-memory", "store.max-text-size", "store.max-digits", "access.max-name-growth", "access.max-warnings")) {
+            assertThat(start(Map.of("store.properties", name + "=0\n"), Map.of())).doesNotContain(STARTED).contains("The setting " + name + " has the value 0").contains("It must be from 1");
+        }
         assertThat(start(Map.of("store.properties", "store.temporary-data.owner-timeout=1s\n"), Map.of())).doesNotContain(STARTED)
                 .contains("The setting store.temporary-data.owner-timeout has the value 1s. It must be from 10s to 1d.");
         // Tomcat would read this as "no limit".

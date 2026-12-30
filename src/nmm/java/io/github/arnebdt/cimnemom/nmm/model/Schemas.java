@@ -6,6 +6,7 @@ import de.soptim.opencgmes.cimxml.graph.CimGraph;
 import de.soptim.opencgmes.cimxml.graph.CimProfile;
 import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
 import de.soptim.opencgmes.cimxml.rdfs.CimProfileRegistry;
+import io.github.arnebdt.cimnemom.text.RdfTexts;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -136,7 +137,7 @@ public final class Schemas {
     public static Optional<CimProfile> read(InputStream in, String name) {
         var graph = GraphMemFactory.createDefaultGraph();
         try {
-            RDFParser.source(in).lang(Lang.RDFXML).base("urn:cimnemom:schema").errorHandler(ErrorHandlerFactory.errorHandlerStd).parse(graph);
+            RdfTexts.read(in, name, graph, options -> options.lang(Lang.RDFXML).base("urn:cimnemom:schema"));
         } catch (RiotException e) {
             throw new VersionException(Code.INVALID, "This is not correct RDF/XML: " + name + ": " + e.getMessage());
         }
