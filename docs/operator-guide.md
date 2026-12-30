@@ -165,7 +165,7 @@ Open `http://localhost:8180/admin/` and log in as `admin` with the password from
 
 ### Supplied workflow
 
-The workflow [`basic-study`](design/supplied-workflows.md#basic-study) is a part of the installation. To permit it with a login, do step 5 for each dataset with master data. The permission needs all four operations for the profiles of the grid, because the workflow also makes the study and saves its result. Its studies need no more permission if the entry applies to all datasets or to the names of the studies.
+The workflow [`basic-study`](design/supplied-workflows.md#basic-study) is a part of the installation. To permit it with a login, do step 5 for each dataset with master data. The permission needs all four operations for the profiles of the grid, because the workflow also makes the study and saves its result. The entry and the approval of this dataset also apply to its studies.
 
 To change the workflow for all datasets, copy the file `src/nmm/resources/workflows/basic-study.json` into the folder `config/workflows`. Then set [`nmm.engine.supplied-workflows`](server-settings.md#engine-of-the-workflows) to `file:./config/workflows/` and start the NMM service again. An empty value switches the supplied workflows off. If one of the containers `cgmes` and `solution` does not operate, a run waits for it and then fails. The other functions of the system do not need them. The [tutorial](module-tutorial.md) tells how to add a module of your own.
 

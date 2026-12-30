@@ -464,8 +464,8 @@ test('a workflow operates only after an administrator gave it permissions and ap
   })
   const approve = admin.getByRole('button', { name: 'Approve this definition' })
   /** The other tests change the permissions at the same time. The server then rejects one change. */
-  const approveIt = () => expect(async () => {
-    await admin.goto(address)
+  const approveIt = (place = address) => expect(async () => {
+    await admin.goto(place)
     await expect(admin.getByText('approved this version of the definition.')).toBeVisible()
     if (await approve.count()) await approve.click({ timeout: 1000 })
     await expect(admin.getByText('An administrator approved this version of the definition.')).toBeVisible({ timeout: 2000 })
@@ -512,6 +512,24 @@ test('a workflow operates only after an administrator gave it permissions and ap
     await expect(max.getByText('The workflow "Basic steps for a study" cannot start now. The workflow does not have all necessary permissions.')).toBeVisible()
     await max.getByLabel('Name of the study').fill(`${dataset}-study`)
     await expect(max.getByRole('button', { name: 'Make the study', exact: true })).toBeEnabled()
+  })
+  // [utest->dsn~example-modules~1]
+  await test.step('with a permission and an approval, the modules read the data with their key', async () => {
+    await expect(async () => {
+      const { number, grants: { grants, rulesRoles } } = await (await admin.request.get('/permissions')).json()
+      const mine = { subject: 'workflow:basic-study', dataset, mas: '*', profile: '*', operations: ['READ', 'CREATE', 'UPDATE', 'DELETE'], approveOwn: false }
+      const all = [...grants.filter(({ subject, dataset: place }) => subject !== mine.subject || place !== dataset), mine]
+      expect((await admin.request.put('/permissions', { data: { grants: all, rulesRoles }, headers: { 'If-Match': `"${number}"` } })).status()).toBe(200)
+    }).toPass()
+    await approveIt(`${list}&group=basic-study`)
+    await max.reload()
+    await expect(max.getByLabel('After the copy')).toHaveValue('basic-study')
+    await max.getByLabel('Name of the study').fill(`${dataset}-study`)
+    await max.getByLabel('Authority of the result').selectOption({ index: 1 })
+    await max.getByRole('button', { name: 'Make the study', exact: true }).click()
+    await expect(max.locator('.facts')).toContainText('successful, with remarks: Study complete, with remarks', { timeout: 60_000 })
+    await expect(max.getByRole('region', { name: 'Steps', exact: true })).toContainText('The study contains no model of CGMES 3.0 or 2.4.15.')
+    await expect(max.locator('main p.problem')).toContainText('Version of CGMES: Something else. The workflow calculates no power flow.')
   })
   await test.step('a changed definition needs a new approval', async () => {
     await admin.goto(list)
