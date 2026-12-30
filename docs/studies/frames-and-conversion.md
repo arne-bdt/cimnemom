@@ -12,7 +12,7 @@ The words "frame", "model part" and "edge model" are [proposed terms](#proposed-
 |---|---|
 | Frames | Use one authority for each model part. Do not change the key of the working data. |
 | First function for frames | Move objects between two authorities in one commit. |
-| Large master data profile | Cut it by profile first, with a [migration package](schema-migration.md#three-types-of-steps). Cut it by region only if different teams own the regions. |
+| Large master data profile | Cut it by profile first, with a [migration package](schema-migration.md#three-types-of-steps). Areas with own permissions inside an authority are [not necessary](move-between-models.md#statements-of-the-project-owner). |
 | CGMES 2.4.15 | Keep only CGMES 3.0 and later in the working data. Convert at the border of the system. |
 | Converter | Write a Java library with a command line. Build both directions together, and bus-branch grids first. Step C1 is [complete](#result-of-step-c1). |
 
@@ -121,7 +121,7 @@ The method for the region is simple: an object belongs to the region of its cont
 | Merges | The number of conflicts changes little, because a conflict is for one property | The same |
 | Export for others | An official EQ needs all profiles in one file. This function does not exist | An official EQ of the organization needs all regions in one file. This function also does not exist |
 
-**Recommendation.** Make the cut by profile now, because the subjects and the teams already exist. Use regions if different teams change different areas, or if one graph becomes too large. For a grid with 800 MB, regions are the only cut that makes the main part much smaller.
+**Recommendation.** Make the cut by profile now, because the subjects and the teams already exist. Use regions only if one graph becomes too large. The project owner does not need areas with [own permissions](move-between-models.md#statements-of-the-project-owner) inside an authority. For a grid with 800 MB, regions are the only cut that makes the main part much smaller.
 
 ## How to store frames
 
@@ -135,22 +135,9 @@ With option A, a frame is an entry in a list. The entry has a name, its authorit
 
 ## The smallest useful function: move objects
 
-A user moves a substation from the TSO to a DSO as follows:
-
-1. The user makes a temporary branch and selects objects, for example one substation.
-2. The service adds their parts, with the rule of the copy function.
-3. The user selects the new authority. The service shows how many statements move in each profile and scenario time.
-4. The service lists each link that now goes from one authority to the other. For each connectivity node in this list, it proposes a move to the boundary.
-5. The service writes all changes in one commit. The identifiers stay the same.
-6. The usual review follows. An export gives one difference model for each authority.
+A user moves single objects or a complete substation to a different authority, to a boundary or to the common data. All changes are in one commit, and the identifiers stay the same. The concept [Move objects between models](move-between-models.md) contains the details, the rights and the steps.
 
 The **cut by profile** is a [migration package](schema-migration.md#three-types-of-steps) and not this function. It changes the schemas, and it must also apply to unloaded branches, projects and old scenarios. The two use the same internal code to move statements between graphs.
-
-These rules are necessary:
-
-- The user needs the right to delete in the old part and the right to create in the new part.
-- Both sides must approve the move of a boundary node. In the first version, a review comment is sufficient.
-- An open project that changes a moved object gets a conflict. The service must name these projects before the move.
 
 **Alternative:** an import of two prepared difference models gives the same data. This operates today if both files are correct. But nobody then checks the links or connects the two changes. For one large migration, a SPARQL script is a good alternative.
 
@@ -158,7 +145,7 @@ These rules are necessary:
 
 | Step | Content | After it, the user can | Size |
 |---|---|---|---|
-| F1 | Move of objects to a different authority in a temporary branch, with the list of links | Hand over a substation | M |
+| F1 | Move of objects to a different authority, a boundary or the common data. The [concept](move-between-models.md#steps) divides this step into F1a to F1f | Hand over a substation | M for the first part |
 | F2 | Export of several authorities or profiles as one official model with one authority | Cut the data and still supply the same files | M |
 | F3 | List of frames and saved selections | Select "TSO with DSO 1" with one name | S |
 | F4 | Edge models. The document about [network equivalents](network-equivalents.md) divides this step into F4a to F4e | Replace a neighbor for a study, and go back | L |

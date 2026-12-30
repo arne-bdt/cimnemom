@@ -31,12 +31,13 @@ These decisions are of 2026-12-28:
 - Master data and scenarios are two types of datasets, and a scenario gets the name "study". Only a study has a power flow. See the [rules](master-data-and-scenarios.md#rules-of-the-project-owner).
 - Some imports go only into the archive, and one study can [combine several of them](delivery-archive.md#combine-several-imports). The latest one is the default.
 - The last time is the full model, and each other time is one difference from it. The reason is quick access to the hours at the end of an import. This answers the earlier question 13.
+- An authority needs no areas with [own permissions](move-between-models.md#statements-of-the-project-owner) inside it. It is sufficient to move objects and complete substations between authorities, boundaries and common data. The decision is of 2026-12-30. It answers the earlier question 15: the cut of a profile is by class and property, and not by region and team.
 
 The steps in each block, their content and their sequence are a proposal.
 
 ## The sequence
 
-The blocks A to F are in their order, with one exception that the project owner decided. The blocks G and H have their own rules for their places. Each row is a release. Work without a common dependency can also occur at the same time.
+The blocks A to F are in their order, with one exception that the project owner decided. The blocks G, H and I have their own rules for their places. Each row is a release. Work without a common dependency can also occur at the same time.
 
 ### The exception: the archive comes before the notebooks
 
@@ -159,11 +160,23 @@ The [concept](time-axis.md#steps) contains the steps VT1 to VT8, their sizes and
 
 **First usable result:** VT1.
 
+### I. Move objects between models
+
+The [concept](move-between-models.md#steps) contains the steps F1a to F1f, their sizes and their dependencies. This block is a proposal, and it starts after the approval of the project owner. Its letter does not show its place in the sequence:
+
+| Steps | Place | Reason |
+|---|---|---|
+| F1a, F1b | At any time, together | They need no other step. Without F1b, the next import can undo a move |
+| F1c, F1d | After F1a | Nobody must make the border by hand, and two persons can do a move together |
+| F1e, F1f | When a user needs them | Projects and the other profiles have a way by hand |
+
+**First usable result:** F1a with F1b.
+
 ### Later, when a user needs it
 
 | Subject | Steps |
 |---|---|
-| Large profile in smaller ones | F2 (joined official export, M), together with a migration package. Then F1 (move objects between authorities, M) |
+| Large profile in smaller ones | F2 (joined official export, M), together with a migration package. The [move of objects](#i-move-objects-between-models) does not depend on it |
 | Workflows | WF6c and WF6d (commits, times), WF7 (webhooks), WF8 (`forEach`) |
 | Migration | MI5 (modules), MI6 (old files), MI7 (large models, several servers), MI8 (drafts of packages) |
 | Archive | D6 (validation), D7 (registry) |
@@ -199,7 +212,7 @@ A workflow gets the newest uploaded file of a group. Another program can upload 
 
 ## Open questions for the project owner
 
-The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions). The questions about views over time are in the [concept](time-axis.md#open-questions) for these views. The questions about the archive are in its [concept](delivery-archive.md#open-questions), and number 12 moved there.
+The numbers stay the same. A missing number has an answer, and [Decisions](#what-the-project-owner-decided) contains it. The questions about the two types of datasets are in their [concept](master-data-and-scenarios.md#open-questions). The questions about views over time are in the [concept](time-axis.md#open-questions) for these views. The questions about moves are in their [concept](move-between-models.md#open-questions). The questions about the archive are in its [concept](delivery-archive.md#open-questions), and number 12 moved there.
 
 | Number | Question | Recommendation |
 |---|---|---|
@@ -211,7 +224,6 @@ The numbers stay the same. A missing number has an answer, and [Decisions](#what
 | 8 | Who can open a correction branch? | The right "Approve". "Edit" is sufficient to work in it |
 | 9 | Must a second person always approve a migration package or a scheduled workflow that changes data? | No. The present rule for own changes applies |
 | 10 | Must files with old profile versions convert at import? | Only as an option for each dataset, and without losses |
-| 15 | Is the cut of the large profile by class and property, or by region and team? | By class and property. Then F2 is sufficient |
 | 16 | Must unsaved work survive the failure of a server? | Not at first. Decide again after SZ6 |
 | 18 | Can the [proposed terms](#proposed-terms) go into the glossary? | Yes, when the first step of a subject starts |
 | 19 | How many values change in an hour? | We assume 16,244 values in the SSH of each grid. The answer decides the size of SZ7 and D8 |

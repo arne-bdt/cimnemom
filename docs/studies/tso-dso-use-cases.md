@@ -140,7 +140,7 @@ The project owner decides which proposals become requirements. The effort is an 
 | P8 | **Register of names** for objects in the GIS, the control system and the asset management | D1, digital twin | medium |
 | P9 | **Capacity for connections**: increase the power at each station until a limit is violated | D3 | medium, after P3 |
 | P10 | **Load cases and outages from time series** | T1, outage planning | large. The project owner agreed to the [concept](time-series.md) |
-| P11 | **Frames and moves between authorities** | TSO with DSO, D5 | large |
+| P11 | **Frames and moves between authorities** | TSO with DSO, D5 | large. There is a [concept](move-between-models.md) for the moves |
 | P12 | **Phases and low voltage**: a schema with phases, a module that calculates unbalanced grids, and a view by region | D7 | large |
 
 P1 to P4 were first, because they remove two dangers and complete the daily work of a TSO. P5 answers the next question after a power flow. P7 shows why two hours or two results are different. With P6, new equipment is a copy of similar equipment. P9 answers requests for new connections. With P8, a planner finds an object with its number in the GIS. For a DSO, P1, P3, P6 and P9 together make the first complete product. P12 needs a partner with real data.
