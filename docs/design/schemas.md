@@ -4,7 +4,7 @@ The requirements are in [schemas.md](../requirements/schemas.md). The code is in
 The decision about versions, data contracts and migrations is in [ADR 12](../adr/0012-keep-the-schemas-in-the-datasets.md).
 
 ### Read a Schema
-`dsn~schemas~1`
+`dsn~schemas~2`
 
 Status: approved
 
@@ -12,7 +12,7 @@ A schema is an RDFS file in the form of CIM 16, CIM 17 or CIM 18. Its keyword is
 
 A profile and its schema can have different addresses, for example `ap.cim4.eu/Contingency/2.3` and `ap-voc.cim4.eu/Contingency/2.3`. If no identifier is equal, the service compares the last two parts of the address: the name and the version. It ignores the ending `-EU` of a name.
 
-The service keeps the prepared schemas in memory. The newest commit that changed a schema identifies them.
+The service keeps the prepared schemas in memory. The newest commit that changed a schema identifies them. Requests for the same schemas wait for the first one of them, and all other requests continue. If the first request fails, the next one reads the schemas again.
 
 Covers:
 - `req~own-schemas~1`

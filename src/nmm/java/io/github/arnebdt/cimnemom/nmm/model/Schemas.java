@@ -50,7 +50,7 @@ import org.apache.jena.vocabulary.RDFS;
  * <p>The program contains no schema. The operator or a client supplies them, and the dataset keeps them in the graphs
  * "cgmes:schema:NAME". Thus each version of the dataset contains the schemas that describe its models.
  */
-// [impl->dsn~schemas~1]
+// [impl->dsn~schemas~2]
 public final class Schemas {
 
     public static final String START = "cgmes:schema:";

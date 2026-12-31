@@ -2,7 +2,10 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
+import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
+import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Report;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Status;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
@@ -40,6 +43,7 @@ import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -435,5 +439,75 @@ class StoreFailureTest extends GridTestBase {
         assertThat(log.get(0).get("detail").asString()).contains("The store does not want it");
         failure = NONE;
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
+    }
+
+    @Autowired
+    private SchemaCache schemas;
+    @Autowired
+    private StoreClient store;
+
+    /** Many tasks read the schemas. A slow answer for one dataset must not stop the others. */
+    // [utest->dsn~schemas~2]
+    @Test
+    void aSlowRequestForTheSchemasStopsNoOtherDataset() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
+        var slow = dataset;
+        createDataset();
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
+        var states = List.of(new RemoteState(store, slow, store.head(slow, "main")), new RemoteState(store, dataset, store.head(dataset, "main")));
+        // A state reads the names of its graphs one time.
+        states.forEach(RemoteState::graphNames);
+        var isWaiting = new CountDownLatch(1);
+        var end = new CountDownLatch(1);
+        failure = (exchange, path) -> {
+            if (path.contains(slow)) {
+                isWaiting.countDown();
+                end.await(30, TimeUnit.SECONDS);
+            }
+            return false;
+        };
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = threads.submit(() -> schemas.of(states.getFirst()));
+            try {
+                assertThat(isWaiting.await(20, TimeUnit.SECONDS)).isTrue();
+                assertThat(threads.submit(() -> schemas.of(states.getLast())).get(10, TimeUnit.SECONDS)).isNotNull();
+                assertThat(first.isDone()).isFalse();
+            } finally {
+                end.countDown();
+            }
+            assertThat(first.get(20, TimeUnit.SECONDS)).isNotNull();
+        }
+    }
+
+    /** Many requests for the same schemas do the work only one time. After an error, the next request tries again. */
+    // [utest->dsn~schemas~2]
+    @Test
+    void theServiceReadsTheSameSchemasOneTime() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
+        var commit = store.head(dataset, "main");
+        var states = IntStream.range(0, 9).mapToObj(i -> new RemoteState(store, dataset, commit)).toList();
+        states.forEach(RemoteState::graphNames);
+        // The import already read the schemas. Without them in memory, the next request must read them again.
+        ((Map<?, ?>) ReflectionTestUtils.getField(schemas, "readers")).clear();
+        var reads = new AtomicInteger();
+        failure = (exchange, path) -> !path.contains("/version/history") && send(exchange, 500, "text/plain", "x");
+        assertThatThrownBy(() -> schemas.of(states.getFirst())).isInstanceOf(StoreClient.StoreException.class);
+        failure = (exchange, path) -> {
+            if (!path.contains("/version/history")) {
+                reads.incrementAndGet();
+                Thread.sleep(20);
+            }
+            return false;
+        };
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var found = states.stream().map(state -> threads.submit(() -> schemas.of(state))).toList();
+            var first = found.getFirst().get(60, TimeUnit.SECONDS);
+            for (var item : found) {
+                assertThat(item.get(60, TimeUnit.SECONDS)).isSameAs(first);
+            }
+        }
+        long graphs = states.getFirst().graphNames().stream().filter(name -> name.toString().startsWith("cgmes:schema:")).count();
+        assertThat(graphs).isPositive();
+        assertThat(reads.get()).isEqualTo((int) graphs);
     }
 }

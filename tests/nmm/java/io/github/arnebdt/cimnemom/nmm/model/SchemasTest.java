@@ -42,7 +42,7 @@ public class SchemasTest {
         return schemas.list().stream().map(Schemas.Info::name).toList();
     }
 
-    // [utest->dsn~schemas~1]
+    // [utest->dsn~schemas~2]
     @Test
     void theSchemasGiveTheirOwnNames() {
         assertThat(names(readAllOfCgmes())).containsExactly("DL", "DY", "EQ", "EQBD", "FH", "GL", "OP", "SC", "SSH", "SV", "TP");
@@ -50,7 +50,7 @@ public class SchemasTest {
                 "SHS", "SIS", "SM", "SSI");
     }
 
-    // [utest->dsn~schemas~1]
+    // [utest->dsn~schemas~2]
     // [utest->dsn~schema-graphs~2]
     @ParameterizedTest
     @ValueSource(strings = {"small", "cgmes-3.0", "ncp-2.5.0"})
@@ -64,7 +64,7 @@ public class SchemasTest {
         assertThat(properties).allSatisfy(property -> assertThat(stored.datatype(property)).isEqualTo(original.datatype(property)));
     }
 
-    // [utest->dsn~schemas~1]
+    // [utest->dsn~schemas~2]
     @Test
     void twoPublicationsOperateTogether() {
         var all = readAllOfCgmes().with(read("ncp-2.5.0").profiles());
@@ -75,7 +75,7 @@ public class SchemasTest {
         assertThat(all.find("https://ap.cim4.eu/RemedialAction/2.4")).isEmpty();
     }
 
-    // [utest->dsn~schemas~1]
+    // [utest->dsn~schemas~2]
     @Test
     void rejectsFilesThatAreNoSchemas() throws IOException {
         var small = Files.readString(FILES.resolve("small/test-equipment.rdf"));
@@ -89,7 +89,7 @@ public class SchemasTest {
         assertThatThrownBy(() -> Schemas.EMPTY.with(List.of(profile, profile))).isInstanceOf(VersionException.class).hasMessageContaining("EQ");
     }
 
-    // [utest->dsn~schemas~1]
+    // [utest->dsn~schemas~2]
     @Test
     void doesNotReadOtherFiles() throws IOException {
         var attack = Files.readString(FILES.resolve("small/test-equipment.rdf")).replace("<rdf:RDF",

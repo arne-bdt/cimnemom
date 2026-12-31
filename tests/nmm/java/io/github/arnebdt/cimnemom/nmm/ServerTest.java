@@ -965,7 +965,7 @@ class ServerTest extends ServerTestBase {
     }
 
     // [utest->dsn~schema-versions~1]
-    // [utest->dsn~schemas~1]
+    // [utest->dsn~schemas~2]
     @Test
     void eachVersionOfADatasetHasItsOwnSchemas() throws Exception {
         var old = head();

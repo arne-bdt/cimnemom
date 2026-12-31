@@ -912,6 +912,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1317 | 2026-12-31 | A merge that names a commit or a tag also follows the rules of the project that this commit belongs to. The project is in operation only if it was the newest commit of the branch. The agent approved `dsn~project-status~2`. | The changes of a cancelled project could go into the parent. | [Projects](design/projects.md) |
 | R1318 | 2026-12-31 | A trial does not wait for the lock of its dataset. It possibly calculates with a commit that is not the newest one. The agent approved `dsn~trial~2`. | The commit after the trial uses `If-Match`, and the client then starts again. | [Trial](design/versions.md) |
 | R1319 | 2026-12-31 | An update gets its place for queries after it has the lock of its dataset. The update can then hold the lock while it waits for a place. The agent approved `dsn~concurrent-queries~3`. | Updates that waited for one dataset stopped the queries of all datasets. The NMM service calculates its updates as trials, thus only direct clients of the store use the lock in this way. | [Limits](design/operation.md) |
+| R1320 | 2026-12-31 | The memory for the schemas has no lock during a request to the store. Requests for the same schemas wait for the first one. The agent approved `dsn~schemas~2`. | A slow answer for one dataset stopped the imports and exports of all others. | [Schemas](design/schemas.md) |
 
 ## Questions
 
