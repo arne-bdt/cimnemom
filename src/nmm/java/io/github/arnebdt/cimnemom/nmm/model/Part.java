@@ -179,8 +179,13 @@ public record Part(Kind kind, String profile, String owner, String time) {
         return of(schemas.find(profiles, true), target, authority, time);
     }
 
+    /** Tell if all data of a profile is a boundary, for example EQBD. */
+    static boolean isOnlyForBoundaries(String profile) {
+        return profile.length() > ONLY_BOUNDARY.length() && profile.endsWith(ONLY_BOUNDARY);
+    }
+
     private static Part of(String profile, Kind kind, String authority, Instant time) {
-        boolean onlyBoundary = profile.length() > ONLY_BOUNDARY.length() && profile.endsWith(ONLY_BOUNDARY);
+        boolean onlyBoundary = isOnlyForBoundaries(profile);
         if (onlyBoundary) {
             profile = profile.substring(0, profile.length() - ONLY_BOUNDARY.length());
         }

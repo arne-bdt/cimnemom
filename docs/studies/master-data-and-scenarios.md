@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification, and only the [renaming](#renaming) is in the code.
+This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification. The [renaming](#renaming) and the step TY1 are in the code. For TY1, the [design](../design/studies.md#type-of-a-dataset) applies.
 
 - **"Study" is the new name of a scenario.** Since the [renaming](#renaming), only older documents use the old word. "Scenario time" stays, because it is a term of CIM.
 - **Rules of the project owner** are only in the [next section](#rules-of-the-project-owner).
@@ -68,7 +68,7 @@ flowchart LR
 |---|---|
 | The time of the header becomes a part of the graph name for each model, also for EQ. An EQ with a later time is a second graph | `CimXml.java`, `Part.java`, [ADR 13](../adr/0013-separate-working-data-from-exchanged-models.md) |
 | Projects need special code for this | [Complete models](../design/projects.md#complete-models), [ADR 27](../adr/0027-keep-each-project-in-a-branch.md) |
-| A user can make a project in a study | `Projects.java` examines only the branch |
+| A user could make a project in a study before the step TY1 | `Projects.java` |
 | The marks "official", "test" and "study" do not limit the data. One mark answers two questions: the type, and if the data is official | `AccessController.java` |
 | "Keep this grid" gives a future grid a scenario time, in the master data | [Copy to a different time](../design/contexts.md#copy-to-a-different-time) |
 
@@ -278,7 +278,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
 | TY0 | Complete: [renaming](#renaming) from scenario to study | Read one clear word | L | – |
-| TY1 | Type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No new projects in a study | See if a dataset is master data or a study | M | – |
+| TY1 | [Complete](../design/studies.md#selection-of-a-type): type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No new projects in a study | See if a dataset is master data or a study | M | – |
 | TY2 | Master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
 | TY3 | Study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
 | TY4 | Pages without a time in master data, demo with two datasets, and new text in the book | Learn the two types with the demo | M | TY3 |

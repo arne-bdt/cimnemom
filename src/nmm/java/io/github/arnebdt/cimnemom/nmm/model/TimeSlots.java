@@ -28,9 +28,10 @@ import org.apache.jena.sparql.graph.GraphFactory;
  *
  * @param zone     the time zone for the length of a day
  * @param profiles the resolutions, by the short names of the profiles
+ * @param types    the types of the profiles
  */
 // [impl->dsn~time-slots~4]
-public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
+public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles, ProfileTypes types) {
 
     /** The length of a time slot. */
     public enum Resolution {
@@ -55,7 +56,7 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
     }
 
     public static final Node GRAPH = NodeFactory.createURI("cgmes:time-resolutions");
-    public static final TimeSlots NONE = new TimeSlots(ZoneOffset.UTC, Map.of());
+    public static final TimeSlots NONE = new TimeSlots(ZoneOffset.UTC, Map.of(), ProfileTypes.NONE);
     private static final Node ZONE = WorkingData.property("timeZone");
     private static final Node RESOLUTION = WorkingData.property("timeResolution");
 
@@ -64,7 +65,7 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
         var resolutions = new TreeMap<String, Resolution>();
         profiles.forEach((profile, text) -> resolutions.put(profile, Resolution.of(text)));
         try {
-            return new TimeSlots(zone == null ? ZoneOffset.UTC : ZoneId.of(zone), resolutions);
+            return new TimeSlots(zone == null ? ZoneOffset.UTC : ZoneId.of(zone), resolutions, ProfileTypes.NONE);
         } catch (DateTimeException e) {
             throw new VersionException(Code.INVALID, "This is not a time zone, for example Europe/Brussels: " + zone);
         }
@@ -78,6 +79,11 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
         return of(WorkingData.value(graph, GRAPH, ZONE), profiles);
     }
 
+    public TimeSlots with(ProfileTypes others) {
+        return new TimeSlots(zone, profiles, others);
+    }
+
+    /** The graph with the resolutions. The types have their own graph. */
     public Graph graph() {
         var graph = GraphFactory.createDefaultGraph();
         if (!zone.equals(ZoneOffset.UTC)) {
@@ -97,10 +103,15 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
      * Tell if some data describes the grid and not the operation at one time. Only this data is important for a grid of the future.
      * The result of a calculation is never such data, but this class does not know the results.
      */
-    // [impl->dsn~project-complete-models~3]
+    // [impl->dsn~project-complete-models~4]
     public boolean isStructure(WorkingData data) {
         if (data.part().kind() != Part.Kind.GRID) {
             return true;
+        }
+        // The decision of an administrator is better than each assumption.
+        var type = types.of(data.part().profile());
+        if (type != null) {
+            return type == ProfileType.STRUCTURAL;
         }
         var resolution = of(data);
         return resolution == Resolution.GLOBAL

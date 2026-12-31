@@ -29,8 +29,6 @@ import tools.jackson.databind.JsonNode;
 @Component
 class WorkflowRights {
 
-    /** The inputs of each calculation. */
-    private static final List<String> INPUTS = List.of("EQ", "SSH");
     private static final Set<Operation> READ = EnumSet.of(Operation.READ);
     private static final Set<Operation> CHANGE = EnumSet.allOf(Operation.class);
     private static final String ASK = " An administrator can add this on the page Permissions.";
@@ -58,11 +56,14 @@ class WorkflowRights {
     private final Users users;
     private final String solution;
     private final List<String> results;
+    /** The inputs of each calculation. */
+    private final List<String> inputs;
 
     WorkflowRights(Users users, NmmSettings settings) {
         this.users = users;
         this.solution = settings.solutionProfile();
         this.results = settings.resultProfiles();
+        this.inputs = settings.inputProfiles();
     }
 
     private Grants grants(String name, String dataset) {
@@ -161,7 +162,7 @@ class WorkflowRights {
     private List<Missing> missing(Grants all, Step step, Map<String, JsonNode> inputs) {
         var result = new ArrayList<Missing>();
         var authorities = inputs == null && Definition.isInput(step.authorities()) ? List.<String>of() : Definition.texts(step.authorities(), inputs);
-        for (var profile : step.isModule() ? INPUTS : List.<String>of()) {
+        for (var profile : step.isModule() ? this.inputs : List.<String>of()) {
             if (!all.permits(profile, null, READ)) {
                 result.add(new Missing(step.id(), "The workflow has no permission to read the profile " + profile + "." + ASK, true));
             }

@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.project;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
@@ -71,9 +73,12 @@ public class Projects {
     private final ModelChanges changes;
     private final StoreClient store;
     private final Users users;
+    private final DatasetTypes types;
     private final SavingImports imports;
 
-    Projects(ProjectLog log, ProjectChecks checks, Transfer transfer, ModelChanges changes, StoreClient store, Users users, SavingImports imports, NmmSettings settings) {
+    Projects(ProjectLog log, ProjectChecks checks, Transfer transfer, ModelChanges changes, StoreClient store, Users users, SavingImports imports, NmmSettings settings,
+             DatasetTypes types) {
+        this.types = types;
         this.maxNeeds = settings.projects().maxNeeds();
         this.imports = imports;
         this.log = log;
@@ -124,8 +129,11 @@ public class Projects {
         }).toList();
     }
 
-    // [impl->dsn~project-records~1]
+    // [impl->dsn~project-records~2]
     public Project create(String dataset, Step step, HttpHeaders headers) {
+        if (types.of(dataset) == DatasetType.STUDY) {
+            throw new VersionException(Code.INVALID, "A study cannot have new projects. Make the project in the master data.");
+        }
         if (step.status() != null && step.status() != Status.PLANNED) {
             throw new VersionException(Code.INVALID, "A new project has the status PLANNED.");
         }

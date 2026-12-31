@@ -161,7 +161,8 @@ The [concept](master-data-and-scenarios.md#steps) contains the steps TY0 to TY7,
 |---|---|---|
 | TY0 | Complete | The project owner decided this. New functions start with the new word |
 | TY6a | At any time | It closes a gap of the present quality gates |
-| TY1, TY2, TY3 | After SZ7, at the same time as D1, D2 and D8. Before D3, D5, TS10 and WF1 | The last four steps make or fill a study. Without the types, we build them for mixed datasets and then change them |
+| TY1 | Complete | It is the base of the other steps |
+| TY2, TY3 | After SZ7, at the same time as D1, D2 and D8. Before D3, D5, TS10 and WF1 | The last four steps make or fill a study. Without the types, we build them for mixed datasets and then change them |
 | TY6b | With TY2 | A gate for a power flow can never pass in master data |
 | TY4 | After TY3 | The demo needs the two types |
 | TY5 | After TY4 | Users first need studies from their master data |

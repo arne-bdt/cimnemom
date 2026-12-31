@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
 import de.soptim.opencgmes.cimxml.graph.CimProfile;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
@@ -60,11 +61,11 @@ class SchemaController {
         this.bodies = bodies;
     }
 
-    /** Make a dataset. It contains the schemas from the directory of the operator, if there is one. */
+    /** Make a dataset. Without a type, it operates as before the types existed, and an administrator can select one later. It contains the schemas from the directory of the operator, if there is one. */
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}")
-    ResponseEntity<Void> create(@PathVariable String name) {
-        datasets.create(name, null);
+    ResponseEntity<Void> create(@PathVariable String name, @RequestParam(required = false) DatasetType type) {
+        datasets.create(name, type);
         if (!newSchemas.isEmpty()) {
             add(name, new Version(new Selector(Selector.MAIN, null, null, null), null, new Commit.Info("cimnemom", MESSAGE)), newSchemas.profiles());
         }

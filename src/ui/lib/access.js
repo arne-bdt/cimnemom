@@ -3,7 +3,7 @@ import { change, read } from './api.js'
 /** The user of the page, and the permissions of all users. */
 
 /** Without a login, the user has all rights. */
-const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'RULES', 'GRANT'], grants: [], protectedBranches: [], internalProfiles: [], parallelImports: 1, notice: null, content: null }
+const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'RULES', 'GRANT'], grants: [], protectedBranches: [], internalProfiles: [], parallelImports: 1, notice: null, content: null, type: null }
 let session = LOCAL
 export const getSession = () => session
 export const setSession = (value) => { session = value ? { internalProfiles: [], ...value } : LOCAL }

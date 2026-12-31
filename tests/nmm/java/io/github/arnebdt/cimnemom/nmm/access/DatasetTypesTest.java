@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -46,8 +47,9 @@ class DatasetTypesTest {
         server.start();
         var settings = new Binder(new MapConfigurationPropertySource(Map.of("nmm.store-url", "http://localhost:" + server.getAddress().getPort()))).bind("nmm", NmmSettings.class).get();
         types = new DatasetTypes(sources, new StoreClient(settings, RestClient.builder()));
-        sources.put("Grid", "grid");
-        sources.put("week", "grid");
+        sources.add("Grid", "grid");
+        sources.add("week", "grid");
+        sources.put("Typed", new DatasetSources.Entry("typed", DatasetType.MASTER_DATA, null));
     }
 
     @AfterEach
@@ -60,9 +62,11 @@ class DatasetTypesTest {
         assertThat(types.of("Week")).isEqualTo(DatasetType.STUDY);
         assertThat(types.isKnownStudy("grid")).isFalse();
         assertThat(types.isKnownStudy("week")).isTrue();
+        assertThat(types.selected("TYPED")).contains(DatasetType.MASTER_DATA);
+        assertThat(types.selected("week")).contains(DatasetType.STUDY);
     }
 
-    // [utest->dsn~dataset-types~1]
+    // [utest->dsn~dataset-types~2]
     @Test
     void theRecordIsSufficient() {
         assertRecordedTypes();
@@ -76,7 +80,22 @@ class DatasetTypesTest {
         assertThatThrownBy(() -> types.of("old")).isInstanceOf(ResourceAccessException.class);
     }
 
-    // [utest->dsn~dataset-types~1]
+    // [utest->dsn~dataset-types~2]
+    @Test
+    void aUserSelectsTheType() {
+        assertThat(types.selected("grid")).isEmpty();
+        assertThat(types.of("grid")).isEqualTo(DatasetType.MASTER_DATA);
+        types.select("Grid", DatasetType.STUDY);
+        assertThat(types.of("grid")).isEqualTo(DatasetType.STUDY);
+        // This dataset has no entry before.
+        types.select("old", DatasetType.MASTER_DATA);
+        assertThat(types.selected("old")).contains(DatasetType.MASTER_DATA);
+        assertThat(sources.get("old")).contains("old");
+        status = 409;
+        assertThatThrownBy(() -> types.select("older", DatasetType.STUDY)).isInstanceOf(VersionException.class).hasMessageContaining("Load its branch main first");
+    }
+
+    // [utest->dsn~dataset-types~2]
     @Test
     void anUnknownTypeIsAnError() {
         for (int problem : new int[] {404, 409}) {

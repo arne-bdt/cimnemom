@@ -26,7 +26,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
     // [utest->dsn~workflow-start~2]
     // [utest->dsn~workflow-tasks~3]
     // [utest->dsn~workflow-interface~5]
-    // [utest->dsn~study-copy~5]
+    // [utest->dsn~study-copy~6]
     // [utest->dsn~calculations~10]
     @Test
     void aNewStudyIsComplete() throws Exception {

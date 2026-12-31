@@ -31,7 +31,7 @@ class PackagesTest {
             Map.entry("context", List.of("access", "cache", "config", "model", "register", "store")),
             Map.entry("validation", List.of("cache", "config", "context", "model", "store")),
             Map.entry("change", List.of("access", "cache", "context", "model", "saving", "store", "validation")),
-            Map.entry("study", List.of("access", "cache", "calculation", "change", "context", "model", "register", "saving", "store", "validation")),
+            Map.entry("study", List.of("access", "cache", "calculation", "change", "config", "context", "model", "register", "saving", "store", "validation")),
             Map.entry("workflow", List.of("access", "calculation", "change", "config", "context", "model", "register", "saving", "store", "study", "validation")),
             Map.entry("project", List.of("access", "cache", "change", "config", "context", "model", "saving", "store", "validation")),
             Map.entry("move", List.of("access", "cache", "change", "config", "context", "model", "project", "store")),
@@ -59,7 +59,7 @@ class PackagesTest {
     }
 
     /** Only one class decides the type of a dataset. The other classes read or write the period of a study. */
-    // [utest->dsn~dataset-types~1]
+    // [utest->dsn~dataset-types~2]
     @Test
     void onlyOneClassDecidesTheTypeOfADataset() throws IOException {
         try (var files = Files.walk(SOURCES)) {

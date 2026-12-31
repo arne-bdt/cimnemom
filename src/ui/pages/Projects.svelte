@@ -63,7 +63,7 @@
     {const facts = $derived([['Type', 'type'], ['Group', 'group'], ['Responsible', 'responsible']].filter(([, name]) => shown.some(({ project }) => project[name])))}
     {const titles = $derived(new Map(views.map(({ project }) => [project.id, project])))}
     <div {@attach again(views, () => { turn++ })}>
-      {#if may('EDIT') && !isNew}<p><Button size="small" on:click={() => { isNew = true }}>New project</Button></p>{/if}
+      {#if data.session.type === 'STUDY'}<p>A study gets no new projects. Make them in the master data.</p>{:else if may('EDIT') && !isNew}<p><Button size="small" on:click={() => { isNew = true }}>New project</Button></p>{/if}
       {#if isNew}
         <section><h2>New project</h2>
           <ProjectForm others={views.map(({ project }) => project)} {branches} isBusy={Boolean(task.text)} text="Make the project" send={create} cancel={() => { isNew = false }} /></section>

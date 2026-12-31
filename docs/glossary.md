@@ -37,8 +37,10 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | shared diagram | A diagram that shows the grids of more than one authority and is common data | - |
 | temporary branch | A branch that only one server knows. It disappears if this server stops | - |
 | migration | A change of models and schemas to a new version of the schemas, in one commit | - |
+| master data | A dataset with structural data and projects, and without times in its data | - |
 | module | A program that uses the network models for one task, for example a power flow calculation | - |
 | NMM service | The service for network models, their headers and their files | - |
+| operating data | Data of the types Schedule and Market Time Unit | - |
 | operator | The person who installs and configures the server | - |
 | permission | An entry that lets a role, a group, a user or a workflow do operations on the data of an authority and a profile | - |
 | project | A plan for a change of the grid, with a target date and a branch of its own | - |
@@ -56,12 +58,14 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | state | All data of a dataset at one commit | - |
 | step | One part of a workflow with one task | - |
 | store | The service that keeps all versions of RDF datasets | - |
+| structural data | Data that describes the grid and not its operation at one time | - |
 | study | A dataset with its own copy of the data for a period, for example for one week. Older documents call it "scenario". The official term "scenario time" has a different meaning: it is the time that a model describes. The files in `docs/studies` are analyses and concepts, and not studies. | - |
 | tag | A name for a commit that never moves | - |
 | task | Work that the service or a module does for one step of a workflow | - |
 | time resolution | The length of the time slots of a profile: global, daily, hourly or quarter-hourly | - |
 | time slot | A period in which the same data of a profile applies | - |
 | trigger | The reason for the start of a workflow run | - |
+| type of a profile | Structural, Schedule or Market Time Unit. It tells in which type of dataset the data of a profile can be | - |
 | union graph | A graph that shows the statements of more than one other graph | - |
 | view | Names for graphs from one or more commits, for one request to the store | - |
 | vocabulary | The RDF description of the classes and properties of a profile | - |

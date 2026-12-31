@@ -137,7 +137,7 @@ public class Contexts {
      *
      * @param end the first time after the period
      */
-    // [impl->dsn~study-copy~5]
+    // [impl->dsn~study-copy~6]
     public Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         return between(dataset, selector, commit, authorities, start, end, context -> { });
     }

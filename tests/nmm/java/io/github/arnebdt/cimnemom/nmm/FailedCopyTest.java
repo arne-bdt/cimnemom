@@ -46,7 +46,7 @@ class FailedCopyTest extends PermissionTestBase {
                 as(ANNA, "POST", "/" + name + "/version/merge", "{\"into\":\"main\",\"from\":\"work\"}", "Content-Type", JSON).statusCode());
     }
 
-    // [utest->dsn~dataset-types~1]
+    // [utest->dsn~dataset-types~2]
     // [utest->dsn~protected-branches~1]
     @Test
     void theAnswersAreEqualAfterAFailedCopy() throws Exception {
@@ -59,8 +59,7 @@ class FailedCopyTest extends PermissionTestBase {
         assertThat(proxy.faults).isNotEmpty();
         proxy.reset();
 
-        // Nobody saved who made the study. Thus only an administrator can delete it.
-        assertDenied(as(BOSS, "DELETE", "/datasets/" + failed, null));
+        assertDenied(as(MANAGER, "DELETE", "/datasets/" + failed, null));
         var problem = as(BOSS, "GET", "/" + failed + "/study", null);
         assertProblem(problem, 404, "not_found");
         assertThat(problem.body()).contains("does not contain the period of a study").doesNotContain("is not a study");
@@ -69,13 +68,14 @@ class FailedCopyTest extends PermissionTestBase {
         assertThat(answers(dataset)).isEqualTo(MASTER_DATA);
 
         for (var name : List.of(failed, complete)) {
-            assertThat(as(ADMIN, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
+            // The data does not contain the creator after a failed copy, but the service remembers it.
+            assertThat(as(BOSS, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
             assertThat(as(ADMIN, "PUT", "/datasets/" + name, null).statusCode()).isEqualTo(201);
             assertThat(answers(name)).isEqualTo(MASTER_DATA);
         }
     }
 
-    // [utest->dsn~dataset-types~1]
+    // [utest->dsn~dataset-types~2]
     @Test
     void aStudyCanHaveTheNameOfItsDeletedSource() throws Exception {
         loadSecret();
@@ -84,5 +84,19 @@ class FailedCopyTest extends PermissionTestBase {
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
         json(copy(middle, dataset));
         assertThat(answers(dataset)).isEqualTo(STUDY);
+    }
+
+    /** A different person saves data in the empty dataset. */
+    // [utest->dsn~dataset-types~2]
+    @Test
+    void theCreatorCannotDeleteTheDataOfADifferentPerson() throws Exception {
+        loadSecret();
+        var failed = dataset + "-failed";
+        proxy.plan(request -> request.contains("/version/copies") ? StoreProxy.Fault.AWAY : StoreProxy.Fault.NONE);
+        assertThat(copy(dataset, failed).statusCode()).isEqualTo(502);
+        proxy.reset();
+        json(as(ADMIN, "PUT", "/" + failed + "/data?graph=" + encode("cgmes:shapes:Names"), ValidationTestBase.NAMES, "Content-Type", TURTLE));
+        assertDenied(as(BOSS, "DELETE", "/datasets/" + failed, null));
+        assertThat(as(ADMIN, "DELETE", "/datasets/" + failed, null).statusCode()).isEqualTo(204);
     }
 }

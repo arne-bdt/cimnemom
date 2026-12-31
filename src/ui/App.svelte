@@ -25,7 +25,7 @@
   import { countChanges } from './lib/changes.js'
   import { startClock } from './lib/clock.svelte.js'
   import { cut, isKey, isTextAction } from './lib/cut.svelte.js'
-  import { defaultDataset, rememberDataset } from './lib/datasets.js'
+  import { TYPES, defaultDataset, rememberDataset } from './lib/datasets.js'
   import { gridName, readProjects } from './lib/projects.js'
   import { readChangeSets } from './lib/reviews.js'
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
@@ -352,6 +352,7 @@
       <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && leave(() => navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets', 'workflows', 'runs'].includes(selection.view) || areaOf(selection.view) === 'deliveries' ? selection.view : FIRST }))}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
       </Select>
+      {#if data.session?.type === 'MASTER_DATA'}<span class="quiet" title={TYPES.MASTER_DATA[1]}>{TYPES.MASTER_DATA[0]}</span>{/if}
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
       <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}

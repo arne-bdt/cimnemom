@@ -74,6 +74,9 @@ function start(page, browserName) {
       await page.goto('/?view=datasets')
       await page.getByLabel('Your name').fill('Zoë')
       await page.getByLabel('Name of the new dataset').fill(dataset)
+      // [utest->dsn~ui-types~1]
+      await expect(page.getByRole('button', { name: 'Make a dataset' })).toBeDisabled()
+      await page.locator('label').filter({ hasText: /^\s*Master data/ }).click()
       await page.getByRole('button', { name: 'Make a dataset' }).click()
       await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
       // The old address of the page "Files" opens the page for the exchange.
@@ -220,6 +223,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
   // [utest->dsn~official-data~2]
   await test.step('mark the data as official', async () => {
     await page.goto(`/?dataset=${dataset}&view=datasets`)
+    await expect(page.locator('.bar')).toContainText('Master data')
     await expect(page.locator('.bar')).toContainText('Test data')
     await page.getByRole('button', { name: 'Mark as official data' }).click()
     await expect(page.locator('.bar .content')).toHaveText('Official data')
@@ -1030,6 +1034,15 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
     await done('Time resolutions')
     await page.reload()
     await expect(page.getByLabel('Time resolution of SSH')).toHaveValue('hourly')
+  })
+  // [utest->dsn~ui-types~1]
+  await test.step('confirm the types of the profiles', async () => {
+    await expect(table('Types of the profiles').getByRole('row', { name: /^SSH/ })).toContainText('Proposal: Most of its objects belong to other profiles.')
+    await expect(page.getByLabel('Type of SSH')).toHaveValue('market-time-unit')
+    await button('Confirm the types').click()
+    await done('Types of the profiles')
+    await expect(table('Types of the profiles').getByRole('row', { name: /^EQ/ })).toContainText('confirmed')
+    await expect(button('Confirm the types')).toBeDisabled()
   })
   await test.step('make two studies', async () => {
     await area('Studies')

@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The projects of a dataset, their checks, and the grid of the future. */
-// [impl->dsn~project-records~1]
+// [impl->dsn~project-records~2]
 @RestController
 @RequestMapping("/{dataset}/projects")
 class ProjectController {

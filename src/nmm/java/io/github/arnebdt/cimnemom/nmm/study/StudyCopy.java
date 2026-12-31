@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.study;
 
 import io.github.arnebdt.cimnemom.data.GraphCopies;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
@@ -8,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
@@ -40,7 +43,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.springframework.stereotype.Component;
 
 /** Copies the data of a period into a new dataset. It uses the permissions of the present user. */
-// [impl->dsn~study-copy~5]
+// [impl->dsn~study-copy~6]
 // [impl->dsn~study-permissions~2]
 @Component
 public class StudyCopy {
@@ -61,9 +64,9 @@ public class StudyCopy {
      * A copy that is ready. An error in the request thus leaves no empty dataset.
      *
      * @param id     the identifier of the first commit with data
-     * @param source the dataset that the permissions come from
+     * @param entry  what the service remembers about the study, also if the copy fails
      */
-    public record Prepared(Study study, UUID id, String source, GraphCopies content, List<Register.Entry> models) {
+    public record Prepared(Study study, UUID id, DatasetSources.Entry entry, GraphCopies content, List<Register.Entry> models) {
     }
 
     /** The shapes and their settings, and the workflows. */
@@ -130,7 +133,7 @@ public class StudyCopy {
         if (source == null) {
             throw new VersionException(Code.INVALID, "The source of the study " + dataset + " is not known. Load its branch main first.");
         }
-        return new Prepared(study, id, source, content, models);
+        return new Prepared(study, id, new DatasetSources.Entry(source, DatasetType.STUDY, author), content, models);
     }
 
     private static void requireValues(String member, List<String> values) {
@@ -147,7 +150,7 @@ public class StudyCopy {
      */
     public void make(Prepared prepared, Commit.Info info, Operation operation, Consumer<Runnable> guard) {
         var name = prepared.study().name();
-        datasets.create(name, prepared.source(), operation, guard);
+        datasets.create(name, prepared.entry(), operation, guard);
         store.copy(name, Selector.MAIN, store.head(name, Selector.MAIN), prepared.id(), info, prepared.content(), operation);
         guard.accept(() -> complete(prepared));
     }
@@ -163,11 +166,11 @@ public class StudyCopy {
     }
 
     /** The store copies the data. This service makes only the information about the data. */
-    // [impl->dsn~study-copy~5]
+    // [impl->dsn~study-copy~6]
     private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id) {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();
-        newest.stream().filter(name -> name.equals(TimeSlots.GRAPH) || name.toString().startsWith(Schemas.START)
+        newest.stream().filter(name -> name.equals(TimeSlots.GRAPH) || name.equals(ProfileTypes.GRAPH) || name.toString().startsWith(Schemas.START)
                 || COPIED.stream().anyMatch(name.toString()::startsWith)).forEach(name -> graphs.put(name, commit));
         // The list of the graphs also contains graphs that the user cannot read.
         var access = users.forReading(dataset);

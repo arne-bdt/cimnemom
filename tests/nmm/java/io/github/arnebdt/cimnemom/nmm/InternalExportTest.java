@@ -194,7 +194,7 @@ class InternalExportTest extends GridTestBase {
         assertThat(inputs(asModule(run, "GET", "/context", null, JSON))).contains("cgmes:model:SSH").doesNotContain("cgmes:model:OP");
     }
 
-    // [utest->dsn~session-interface~2]
+    // [utest->dsn~session-interface~3]
     @Test
     void theSessionTellsTheInternalProfiles() throws Exception {
         assertThat(send("GET", "/session", null).body()).contains("\"internalProfiles\":[\"DL\",\"OP\"]");

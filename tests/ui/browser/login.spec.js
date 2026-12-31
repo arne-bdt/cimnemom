@@ -64,6 +64,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
   await test.step('an administrator makes a dataset and permissions', async () => {
     // The address is the same after the login.
     await admin.getByLabel('Name of the new dataset').fill(dataset)
+    await admin.locator('label').filter({ hasText: /^\s*Master data/ }).click()
     await admin.getByRole('button', { name: 'Make a dataset' }).click()
     await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
     await admin.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
@@ -253,6 +254,7 @@ test('an administrator gives the right for the rules to a role, and takes it awa
   }
   const admin = await open(adminName, '/?view=datasets')
   await admin.getByLabel('Name of the new dataset').fill(dataset)
+  await admin.locator('label').filter({ hasText: /^\s*Master data/ }).click()
   await admin.getByRole('button', { name: 'Make a dataset' }).click()
   await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
   const address = `/?view=rules&dataset=${dataset}`
@@ -448,6 +450,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
   const address = `${list}&group=check-master-data`
   const admin = await open(adminName, '/?view=datasets')
   await admin.getByLabel('Name of the new dataset').fill(dataset)
+  await admin.locator('label').filter({ hasText: /^\s*Master data/ }).click()
   await admin.getByRole('button', { name: 'Make a dataset' }).click()
   await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
   await admin.goto(list)

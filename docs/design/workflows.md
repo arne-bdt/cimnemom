@@ -423,7 +423,7 @@ At the start and at "Continue", the service examines these permissions of the wo
 | Step | Necessary permissions of the workflow |
 |---|---|
 | With authorities | Read data of each authority |
-| With a module | Read the profiles EQ and SSH. A check sees only the data that the workflow can read. |
+| With a module | Read the profiles in the setting [`nmm.input-profiles`](../server-settings.md#nmm-service), usually EQ and SSH. A check sees only the data that the workflow can read. |
 | `MODULE/POWER_FLOW` | Create, change and delete the data of the solution profile (`nmm.solution-profile`) for the authority of the result. For grids with connectivity nodes, this also applies to the other result profiles. The page tells this, but the start does not need it. |
 
 The service examines the table of the permissions again for each step and for each commit. The store applies them to each view and each commit. Thus a changed permission applies immediately. A study uses the entries of its [source](login.md#permissions-for-datasets).

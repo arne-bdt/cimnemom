@@ -143,7 +143,7 @@ public class Workflows {
      * @param message  the message for the commit, or an empty text
      */
     // [impl->dsn~workflow-start~2]
-    // [impl->dsn~study-copy~5]
+    // [impl->dsn~study-copy~6]
     public Run startWithStudy(String source, Start request, StudyCopy.Request study, Selector selector, Commit.Info info) {
         runs.database();
         var known = known(source, request.key());
@@ -348,10 +348,6 @@ public class Workflows {
      */
     // [impl->dsn~workflow-interface~5]
     public boolean madeEmpty(String dataset) {
-        if (!runs.isAvailable() || runs.copies(dataset, users.current().name()).stream().noneMatch(operation -> store.isMadeBy(dataset, operation))) {
-            return false;
-        }
-        var heads = store.branches(dataset).values().stream().map(StoreClient.Ref::commit).distinct().toList();
-        return heads.size() == 1 && store.commit(dataset, heads.getFirst()).parents().isEmpty();
+        return runs.isAvailable() && runs.copies(dataset, users.current().name()).stream().anyMatch(operation -> store.isMadeBy(dataset, operation)) && store.isEmpty(dataset);
     }
 }

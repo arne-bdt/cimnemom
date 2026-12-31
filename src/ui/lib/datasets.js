@@ -1,4 +1,20 @@
-/** Which dataset opens if the address does not name one? */
+import { change, read } from './api.js'
+
+/** The types of the datasets and of the profiles, and the dataset that opens if the address does not name one. */
+
+// [impl->dsn~ui-types~1]
+/** The name of a type, its explanation, and the effects of the decision */
+export const TYPES = {
+  MASTER_DATA: ['Master data', 'The structure of the grid, with projects and without operating data.', 'Use it for the structure of the grid. Operating data belongs in a study.'],
+  STUDY: ['Study', 'Data with times, for example for a power flow.', 'A study has no protected branches and no new projects. It is never official.'],
+}
+const typePath = (dataset) => `/datasets/${encodeURIComponent(dataset)}/type`
+export const readType = (dataset, signal) => read(typePath(dataset), signal)
+export const saveType = (dataset, type) => change(typePath(dataset), { method: 'PUT', type: 'application/json', body: JSON.stringify(type) })
+export const PROFILE_TYPES = { structural: 'Structural', schedule: 'Schedule', 'market-time-unit': 'Market Time Unit' }
+/** One row for each profile. Without a decision of an administrator, the row contains the proposal. */
+export const typeRows = ({ profiles, proposals }, edited = {}) => Object.entries(proposals).map(([name, { type, reason, isFixed }]) =>
+  ({ name, type: edited[name] ?? profiles[name] ?? type, isFixed, isConfirmed: name in profiles && !(name in edited), reason }))
 
 const LAST = 'cimnemom.dataset'
 const isStudy = (session) => session?.content === 'STUDY'

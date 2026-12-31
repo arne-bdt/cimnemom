@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.study;
 
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetSources.Entry;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.calculation.Calculations;
@@ -52,21 +54,22 @@ public class Datasets {
     }
 
     /**
-     * Make an empty dataset.
+     * Make an empty dataset that is no copy.
      *
-     * @param source the dataset that the permissions come from, or null for the dataset itself
+     * @param type the type that the user selected, or null
      */
-    public void create(String name, String source) {
-        create(name, source, null, Runnable::run);
+    public void create(String name, DatasetType type) {
+        create(name, new Entry(name, type, null), null, Runnable::run);
     }
 
     /**
+     * @param entry     what this service remembers about the dataset
      * @param operation the name of this change, or null. With the same one, a second call has no effect.
      * @param guard     does the changes of the tables, or gives an error if they are too late. An old attempt of a step must not delete the data
      *                  of the dataset that a later attempt made.
      */
     // [impl->dsn~workflow-step-sequence~2]
-    void create(String name, String source, Operation operation, Consumer<Runnable> guard) {
+    void create(String name, Entry entry, Operation operation, Consumer<Runnable> guard) {
         checkName(name);
         var headers = new HttpHeaders();
         StoreClient.name(headers, operation);
@@ -75,7 +78,7 @@ public class Datasets {
         users.forgetApprovals(name);
         guard.accept(() -> {
             forget(name);
-            sources.put(name, source == null ? name : source);
+            sources.put(name, entry);
         });
     }
 

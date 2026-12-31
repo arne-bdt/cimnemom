@@ -16,6 +16,39 @@ Covers:
 
 Needs: dsn
 
+### Type of a Dataset
+`req~dataset-type~1`
+
+Status: approved
+
+A dataset must be master data or a study. A user who makes a dataset must be able to select the type. The server must tell the type to each user of the dataset.
+
+An older dataset without a type must operate as before. The server must propose a type for it with a reason. Only a model administrator can confirm a type. The server must reject a type that does not agree with the data of the dataset. The type must not change while the dataset contains data.
+
+Rationale: Master data has projects and no times in its data. A study has times and no projects. A wrong type without a question would change what users can do with their data.
+
+Covers:
+- `feat~studies~1`
+
+Needs: dsn
+
+### Type of a Profile
+`req~profile-type~1`
+
+Status: approved
+
+Each profile of a dataset must have one of three types: Structural, Schedule or Market Time Unit. The server must propose a type with a reason, and only a model administrator can confirm it. A study must get a copy of the types.
+
+The server must reject a change of a type if the data of this profile does not agree with the new type.
+
+Rationale: Master data contains only structural data. The types come from the ENTSO-E NMM Implementation Guide, version 1.0, Figure 9.
+
+Covers:
+- `feat~studies~1`
+- `feat~contexts~1`
+
+Needs: dsn
+
 ### Time Resolution of a Profile
 `req~time-resolution~1`
 

@@ -23,7 +23,7 @@ import java.util.UUID;
  * @param closed      true if the branch does not exist now. Then nobody can change the project.
  * @param history     all entries from old to new
  */
-// [impl->dsn~project-records~1]
+// [impl->dsn~project-records~2]
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Project(UUID id, String branch, String title, String description, LocalDate target, String responsible, String type, String group,
                String parent, List<UUID> needs, Status status, UUID agreed, UUID merged, boolean closed, String author, Instant created,

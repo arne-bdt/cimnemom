@@ -137,6 +137,21 @@ Covers:
 
 Needs: dsn
 
+### Types in the Browser
+`req~ui-types~1`
+
+Status: approved
+
+The web interface must show the type of the dataset, and the type of each profile. A user who makes a dataset must select its type. A model administrator must see each proposal with its reason, and must be able to confirm or change it.
+
+Rationale: A user must see if a dataset is master data or a study before the user works with it.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~studies~1`
+
+Needs: dsn
+
 ### Time Resolutions in the Browser
 `req~ui-time-resolutions~1`
 

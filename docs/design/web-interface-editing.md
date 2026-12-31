@@ -221,6 +221,25 @@ Covers:
 
 Needs: impl, utest
 
+### Types in the Web Interface
+`dsn~ui-types~1`
+
+Status: approved
+
+The page "Datasets and branches" shows the [type of the dataset](studies.md#selection-of-a-type). The bar above each page also shows "Master data". For a study, it shows "Study" as before.
+
+- **New dataset:** the user must select "Master data" or "Study". There is no default.
+- **Dataset without a type:** an administrator sees the proposal with its reason, and one button for each type that is possible. A dialog tells the effect before the page saves the type. Other users see only that the dataset has no type.
+- **Profiles:** a table above the time resolutions contains the [type of each profile](studies.md#types-of-the-profiles). Without a confirmed type, it shows the proposal and its reason. One button confirms all types of the table.
+
+In a study, the page "Projects" has no button for a new project. The page "Studies" also shows a study that is not a copy of master data.
+
+Covers:
+- `req~ui-types~1`
+- `req~no-study-projects~1`
+
+Needs: impl, utest
+
 ### Time Resolutions in the Web Interface
 `dsn~ui-time-resolutions~1`
 

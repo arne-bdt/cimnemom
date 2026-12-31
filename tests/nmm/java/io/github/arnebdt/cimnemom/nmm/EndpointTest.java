@@ -33,6 +33,8 @@ class EndpointTest extends PermissionTestBase {
             mMa  POST   /datasets/{d}/load
             mMa  POST   /datasets/{d}/unload
             a    PUT    /datasets/{d}/content               application/json "OFFICIAL"
+            a    GET    /datasets/{d}/type
+            a    PUT    /datasets/{d}/type                  application/json "MASTER_DATA"
             umMa GET    /{d}/data
             umMa GET    /{d}/version/history
             umMa GET    /{d}/version/commits/{id}/saving
@@ -76,6 +78,8 @@ class EndpointTest extends PermissionTestBase {
             a    POST   /{d}/supplied-profiles/TimeSeriesMapping
             umMa GET    /{d}/time-resolutions
             a    PUT    /{d}/time-resolutions               application/json {"profiles":{}}
+            umMa GET    /{d}/profile-types
+            a    PUT    /{d}/profile-types                  application/json {"profiles":{}}
             umMa POST   /{d}/vocabulary-check               application/sparql-query ASK{}
             umMa GET    /{d}/profiles
             umMa GET    /{d}/profiles/EQ
@@ -161,6 +165,10 @@ class EndpointTest extends PermissionTestBase {
             400 a PUT    /{d}/time-resolutions              application/json {"timeZone":"Mars","profiles":{"EQ":"daily"}}
             400 a PUT    /settings/names/default            application/json {"value":null,"canChange":true}
             400 a PUT    /datasets/{d}/content              application/json "STUDY"
+            400 a PUT    /datasets/{d}/type                 application/json "OTHER"
+            400 a PUT    /datasets/{d}/type                 application/json null
+            400 a PUT    /{d}/profile-types                 application/json {"profiles":{"EQ":null}}
+            400 a PUT    /{d}/profile-types                 application/json {"profiles":{"EQ":"static"}}
             400 M POST   /{d}/change-sets                   application/json {"branch":null,"title":"x"}
             404 M POST   /{d}/change-sets                   application/json {"branch":"none","title":"x"}
             400 u POST   /{d}/projects/grid                 application/json {"date":null}

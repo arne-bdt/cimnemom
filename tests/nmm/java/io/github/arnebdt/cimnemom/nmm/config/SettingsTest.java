@@ -1,6 +1,9 @@
 package io.github.arnebdt.cimnemom.nmm.config;
 
 import io.github.arnebdt.cimnemom.nmm.access.LoginSettings;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -34,7 +37,7 @@ class SettingsTest {
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("nmm.login.client-secret");
         }
         var login = bind("nmm.login", LoginSettings.class, Map.of("nmm.login.issuer", "https://example.org/realms/a/", "nmm.login.client-secret", "s\n"));
-        assertThat(login).isEqualTo(new LoginSettings("https://example.org/realms/a", "https://example.org/realms/a", "cimnemom", "s", java.util.List.of("main")));
+        assertThat(login).isEqualTo(new LoginSettings("https://example.org/realms/a", "https://example.org/realms/a", "cimnemom", "s", List.of("main")));
         assertThat(login.isEnabled()).isTrue();
         assertThat(bind("nmm.login", LoginSettings.class, Map.of()).isEnabled()).isFalse();
     }
@@ -56,7 +59,7 @@ class SettingsTest {
     // [utest->dsn~move-limits~2]
     @Test
     void theSettingsForMovesHaveACheck() {
-        assertThat(bind("nmm", NmmSettings.class, Map.of()).moves()).isEqualTo(new MoveLimits(java.util.List.of("Equipment.EquipmentContainer", "^RegulatingCondEq.RegulatingControl",
+        assertThat(bind("nmm", NmmSettings.class, Map.of()).moves()).isEqualTo(new MoveLimits(List.of("Equipment.EquipmentContainer", "^RegulatingCondEq.RegulatingControl",
                 "^TapChanger.TapChangerControl"), 10_000, 1_000_000, 1000, 1000, 10, null));
         assertThat(bind("nmm", NmmSettings.class, Map.of("nmm.moves.owners", " Own.Container, ,Own.Container")).moves().owners()).containsExactly("Own.Container");
         for (var name : new String[] {"max-objects", "max-statements", "max-users", "max-candidates", "max-proposals"}) {
@@ -182,5 +185,20 @@ class SettingsTest {
         var own = TestSettings.with(Map.of("nmm.workflow-threads", "8", "nmm.engine.steps-for-person", "9", "nmm.engine.cleaners", "1"));
         assertThat(own.engine().cleaners()).isEqualTo(1);
         assertThat(own.disagreements()).singleElement().asString().contains("nmm.engine.steps-for-person", "nmm.workflow-threads");
+    }
+
+    // [utest->dsn~profile-types~1]
+    @Test
+    void theArchiveAgreesWithTheTypesOfTheProfiles() throws IOException {
+        var supplied = TestSettings.supplied();
+        assertThat(supplied.archive().structuralProfiles()).contains("EQ", "SC");
+        assertThat(supplied.inputProfiles()).containsExactly("EQ", "SSH");
+        assertThat(supplied.disagreements()).isEmpty();
+        for (var other : List.of(Map.of("nmm.profile-types.OP", "schedule"), Map.of("nmm.result-profiles", "TP,OP"), Map.of("nmm.solution-profile", "OP"))) {
+            var values = new HashMap<>(other);
+            values.put("nmm.archive.structural-profiles", "EQ,OP");
+            values.put("nmm.profile-types.EQ", "structural");
+            assertThat(TestSettings.with(values).disagreements()).singleElement().asString().contains("nmm.archive.structural-profiles", "OP");
+        }
     }
 }

@@ -1,5 +1,5 @@
 ---
-original: "07be1f70ced0"
+original: "913364d224bd"
 ---
 
 # Arbeiten mit cimnemom
@@ -45,7 +45,7 @@ Wenn Sie sich verlaufen haben, gehen Sie zu „Start“. Dort steht, wie viele U
 
 In der Demo ist dieser Schritt schon erledigt. Verwenden Sie für Ihr eigenes Netz eine Installation ohne Anmeldung, denn dort haben Sie alle Rechte. Die ersten beiden Schritte erledigen Sie auf der Seite „Datasets and branches“, die anderen auf „Import and export“:
 
-1. **Ein Dataset.** Geben Sie einen Namen ein und klicken Sie auf „Make a dataset“. Ein Dataset ist ein Behälter mit einer eigenen Historie.
+1. **Ein Dataset.** Geben Sie einen Namen ein, wählen Sie den Typ „Master data“ und klicken Sie auf „Make a dataset“. Ein Dataset ist ein Behälter mit einer eigenen Historie.
 2. **Schemas.** Klicken Sie auf „Add schemas“ und nehmen Sie die RDFS-Dateien Ihrer Profile von [ENTSO-E](https://github.com/entsoe/CGMES-AP). Sie sind das [Wörterbuch](./dictionary): Aus ihnen erfährt der Server die Typen und Einheiten.
 3. **Gemeinsame Daten und Boundaries.** Das sind die Objekte, die sich [alle Netze teilen](./boundaries).
 4. **Netze.** EQ, SSH und danach TP und SV, falls vorhanden. Sie können auch alles zusammen in ein ZIP-Archiv packen.

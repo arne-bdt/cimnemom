@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;
@@ -35,6 +36,7 @@ class AccessController {
     /**
      * @param notice            the text that the user must confirm before the work, or null
      * @param content           the type of the data in the dataset, or null without a dataset
+     * @param type              master data or a study, or null if nobody selected it
      * @param login             false if the service has no login
      * @param grants            the permissions of this user
      * @param protectedBranches the branches of the dataset that need the right APPROVE
@@ -42,7 +44,7 @@ class AccessController {
      * @param parallelImports   the number of files that the page can send at the same time
      */
     record Session(boolean login, String user, String name, List<String> roles, Set<Right> rights, List<Grants.Grant> grants,
-                   List<String> protectedBranches, List<String> internalProfiles, int parallelImports, String notice, Content content) {
+                   List<String> protectedBranches, List<String> internalProfiles, int parallelImports, String notice, Content content, DatasetType type) {
     }
 
     /** A study is an isolated copy. Thus it never contains official data. */
@@ -76,20 +78,21 @@ class AccessController {
         this.log = log;
     }
 
-    // [impl->dsn~session-interface~2]
+    // [impl->dsn~session-interface~3]
     @Needs({})
     @GetMapping("/session")
     Session session(@RequestParam(required = false) String dataset, HttpServletRequest request) {
         var user = users.current();
         if (user.isLocal()) {
-            return new Session(false, null, null, List.of(), users.rights(), List.of(), List.of(), internal.names(), parallelImports, null, dataset == null ? null : content(dataset));
+            return new Session(false, null, null, List.of(), users.rights(), List.of(), List.of(), internal.names(), parallelImports, null, dataset == null ? null : content(dataset),
+                    dataset == null ? null : types.selected(dataset).orElse(null));
         }
         var isVisible = dataset != null && users.canSee(dataset);
         // Without a dataset, the answer contains the permissions for all datasets.
         var grants = isVisible ? users.grants(dataset) : log.newest().grants();
         return new Session(true, user.name(), user.displayName(), user.roles().stream().map(Role::id).sorted().toList(), users.rights(),
                 grants.grants().stream().filter(grant -> grant.appliesTo(user)).toList(), users.protectedBranches(isVisible ? dataset : null),
-                internal.names(), parallelImports, openNotice(request), isVisible ? content(dataset) : null);
+                internal.names(), parallelImports, openNotice(request), isVisible ? content(dataset) : null, isVisible ? types.selected(dataset).orElse(null) : null);
     }
 
     // [impl->dsn~official-data~2]

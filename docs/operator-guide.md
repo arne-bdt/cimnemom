@@ -28,6 +28,7 @@ These parts operate after the start. The files `compose.yaml`, `compose.sparlect
 - A module for calculations cannot connect to `store` and `database`. If you add a module in a file of your own, use the network `modules`.
 - Use only [one active container](arc42/07-deployment.md#one-active-container) of `store` and of `nmm`. A restart deletes unsaved work, and it ends the calculations. Tell the users before a restart.
 - cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Datasets and branches".
+- A dataset of an older version has no [type](design/studies.md#selection-of-a-type), and it operates as before. An administrator can confirm a type in "Datasets and branches". If the page has no proposal, keep the dataset without a type.
 - Each dataset shows the workflow "Basic steps for a study". Without a login, each user can start it. With a login, it can do nothing before an administrator gives it [permissions and an approval](#supplied-workflow).
 - An administrator can write a notice in "Settings". Each user must confirm it after a login.
 

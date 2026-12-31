@@ -600,6 +600,12 @@ public class StoreClient {
     private record Known(boolean madeDataset) {
     }
 
+    /** Test if nobody saved data in a dataset. A new dataset has one branch, and its commit has no parent. */
+    public boolean isEmpty(String dataset) {
+        var heads = branches(dataset).values().stream().map(Ref::commit).distinct().toList();
+        return heads.size() == 1 && commit(dataset, heads.getFirst()).parents().isEmpty();
+    }
+
     /** Test if an operation of this service made the dataset that has this name now. */
     // [impl->dsn~named-operations~1]
     public boolean isMadeBy(String dataset, String operation) {

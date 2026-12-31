@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
@@ -40,7 +41,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
     private static final Set<Operation> ONLY_READ = EnumSet.of(Operation.READ);
     /** The graphs with the settings of a dataset. The rule sets have their own right. */
     private static final List<String> SETTINGS = List.of(Schemas.START + "**", ProfileCatalog.SHAPES + "**", ProfileDescription.START + "**",
-            TimeSlots.GRAPH.getURI(), WorkflowTexts.GRAPH.getURI());
+            TimeSlots.GRAPH.getURI(), ProfileTypes.GRAPH.getURI(), WorkflowTexts.GRAPH.getURI());
     private static final List<String> FACTS = List.of("cgmes:study", Part.CONTEXT.getURI());
 
     /** These grants apply until an administrator changes them. The roles limit the operations also. */

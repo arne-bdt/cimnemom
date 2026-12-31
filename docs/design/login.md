@@ -289,7 +289,7 @@ Needs: impl, utest
 
 Status: approved
 
-A study contains only the data that its creator can read. If a [workflow](workflows.md#rights-of-a-run) makes it, it contains the data that the workflow can read. Its creator can delete it. All other permissions apply as in the master data.
+A study contains only the data that its creator can read. If a [workflow](workflows.md#rights-of-a-run) makes it, it contains the data that the workflow can read. Its creator can delete it, also after a failed copy if the study is empty. All other permissions apply as in the master data.
 
 Covers:
 - `req~secret-profiles~2`
@@ -298,11 +298,11 @@ Covers:
 Needs: impl, utest
 
 ### Data about the Session
-`dsn~session-interface~2`
+`dsn~session-interface~3`
 
 Status: approved
 
-`GET /session` returns the user, the roles, the rights, the permissions, the protected branches of a dataset and the [internal profiles](#internal-profiles). The web interface uses them to hide functions. The service always examines the permissions itself.
+`GET /session` returns the user, the roles, the rights, the permissions, the protected branches of a dataset, its [content](studies.md#mark-for-official-data), its [type](studies.md#selection-of-a-type) and the [internal profiles](#internal-profiles). The web interface uses them to hide functions. The service always examines the permissions itself.
 
 Covers:
 - `req~roles~1`

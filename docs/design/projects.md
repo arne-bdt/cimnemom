@@ -3,7 +3,7 @@
 The requirements are in [projects.md](../requirements/projects.md). The concept is in [ADR 27](../adr/0027-keep-each-project-in-a-branch.md).
 
 ### Records of Projects
-`dsn~project-records~1`
+`dsn~project-records~2`
 
 Status: approved
 
@@ -21,10 +21,11 @@ The NMM service keeps the projects in the table `project`. The store does not kn
 
 The members of a request are `title`, `description`, `target`, `responsible`, `type`, `group`, `parent`, `needs`, `status`, `commit` and `comment`. A new project can also have the member `branch`. If this branch does not exist, the service makes it from the parent. Without this member, the service makes a name from the title. A branch can have only one project. The branch `main`, protected branches and temporary branches cannot be a project.
 
-If somebody deletes the branch, the project stays with the member `closed`. If somebody deletes the dataset, the service deletes its projects. A study starts without projects. All users of the dataset can read the text of a project.
+If somebody deletes the branch, the project stays with the member `closed`. If somebody deletes the dataset, the service deletes its projects. A study starts without projects, and the service rejects a new one with the status 400. Projects of an older study stay, and users can change, update and merge them. All users of the dataset can read the text of a project.
 
 Covers:
 - `req~project-records~1`
+- `req~no-study-projects~1`
 
 Needs: impl, utest
 
@@ -133,7 +134,7 @@ A rule set has the member [`project`](validation.md#rule-sets) with the value `O
 
 For each stage, the service applies the rules only to the authorities whose grid changes. It compares the results with the stage before. A new result is a finding with the kind `RULE`. It belongs to the projects of this stage that change its object. If there are none, it belongs to all projects of this stage that change the grid of this authority.
 
-In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data with the time resolution `global`. Data without a resolution is also structure, if it needs no grid data with a different profile. For example, an EQ can need a different EQ. A result is never structure. But a [topology that is an input](contexts.md#role-of-a-topology) and applies to all times is structure.
+In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data whose profile has the selected [type](studies.md#types-of-the-profiles) `structural`. If nobody selected a type, the structure is all data with the time resolution `global`. Data without a resolution is also structure, if it needs no grid data with a different profile. For example, an EQ can need a different EQ. A result is never structure. But a [topology that is an input](contexts.md#role-of-a-topology) and applies to all times is structure.
 
 The member `rules` tells the status and the date of the grid:
 
@@ -155,7 +156,7 @@ Covers:
 Needs: impl, utest
 
 ### Complete Models
-`dsn~project-complete-models~3`
+`dsn~project-complete-models~4`
 
 Status: approved
 

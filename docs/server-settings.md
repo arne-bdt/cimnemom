@@ -113,6 +113,8 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.map-directory` | NMM | A directory with the file `map.pmtiles` for the [background of the map](operator-guide.md#add-a-background-for-the-map) | no background |  |
 | `nmm.file-cache-time` | NMM | The time that a browser keeps a [file with a hash in its name](design/web-interface.md#delivery-of-the-web-interface) | `365d` | 0 to 365d |
 | `nmm.result-profiles` | NMM | The short names of the profiles that contain results of calculations. The service finds [if a TP is an input](operator-guide.md#grids-without-connectivity-nodes). | `TP,SV` |  |
+| `nmm.input-profiles` | NMM | The short names of the profiles that each calculation reads. A [workflow](design/workflows.md#rights-of-a-run) with a module needs the permission to read them. | `EQ,SSH` |  |
+| `nmm.profile-types.NAME` | NMM | The [type that the service proposes](design/studies.md#types-of-the-profiles) for the profile `NAME`, if its schema does not tell it: `structural`, `schedule` or `market-time-unit`. An administrator selects the type in each dataset. | SC is `structural`. GD, IAM and SM are `schedule`. |  |
 | `nmm.boundary-users` | NMM | The short names of the profiles whose headers usually name only boundaries and common data. For an unknown model in such a header, the service uses the [valid boundary](design/contexts.md#versions-of-boundaries-and-common-data). An empty value turns this off. | `EQ` |  |
 | `nmm.input-if.NAME` | NMM | For a profile `NAME` of the results: the [condition for data that is an input](design/contexts.md#role-of-a-topology) | one condition for `TP` |  |
 | `nmm.internal-profiles` | NMM | The short names of the [internal profiles](operator-guide.md#keep-internal-data-in-the-system), with a comma between them | none |  |
@@ -274,7 +276,7 @@ The [design](design/delivery-archive.md) describes the archives for delivered gr
 | `nmm.archive.max-newer-imports` | NMM | The number of [imports with unknown files](design/delivery-archive.md#newer-imports-with-unknown-files) that one answer names | `10` | 1 to 1000 |
 | `nmm.archive.max-text-length` | NMM | The number of characters of the parameters `process`, `name` and `mas` | `300` | 1 to 1000 |
 | `nmm.archive.profiles.NAME` | NMM | The names of a profile in its IRI, for the short name NAME. Add a line for each profile that the service does not know. | the profiles of CGMES 2.4.15 and 3.0, in [nmm.properties](../src/nmm/resources/nmm.properties) | names with commas |
-| `nmm.archive.structural-profiles` | NMM | The profiles that belong to a set only if a different model names them | `EQ,OP,SC,EQBD,TPBD,CD` | short names with commas |
+| `nmm.archive.structural-profiles` | NMM | The profiles that belong to a set only if a different model names them. They must be [structural](design/studies.md#types-of-the-profiles). | `EQ,OP,SC,EQBD,TPBD,CD` | short names with commas |
 
 ## Login
 

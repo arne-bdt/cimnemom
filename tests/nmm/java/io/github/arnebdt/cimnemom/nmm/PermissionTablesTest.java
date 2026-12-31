@@ -3,6 +3,8 @@ package io.github.arnebdt.cimnemom.nmm;
 import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetSources.Entry;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
@@ -23,6 +25,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import java.sql.DriverManager;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -57,11 +61,15 @@ class PermissionTablesTest {
     }
 
     private static void change(DatasetSources sources) {
-        sources.put("Study", "old");
-        sources.put("STUDY", "Grid");
+        sources.put("Study", new Entry("old", null, null));
+        sources.put("STUDY", new Entry("Grid", DatasetType.STUDY, "Mona"));
         sources.add("study", "different");
         sources.add("late", "Grid");
-        sources.put("gone", "Grid");
+        sources.add("Own", "own");
+        sources.add("chosen", "chosen");
+        sources.setType("Chosen", DatasetType.MASTER_DATA);
+        sources.setType("absent", DatasetType.STUDY);
+        sources.put("gone", new Entry("Grid", null, null));
         sources.delete("GONE");
         examine(sources);
     }
@@ -70,6 +78,31 @@ class PermissionTablesTest {
         assertThat(sources.get("sTudy")).contains("grid");
         assertThat(sources.get("LATE")).contains("grid");
         assertThat(sources.get("gone")).isEmpty();
+        assertThat(sources.find("study")).contains(new Entry("grid", DatasetType.STUDY, "Mona"));
+        assertThat(sources.find("late")).contains(new Entry("grid", DatasetType.STUDY, null));
+        assertThat(sources.find("OWN")).contains(new Entry("own", null, null));
+        assertThat(sources.find("chosen")).contains(new Entry("chosen", DatasetType.MASTER_DATA, null));
+        assertThat(sources.find("absent")).isEmpty();
+    }
+
+    /** An old study gets its type without a question. For all other datasets, an administrator decides. */
+    // [utest->dsn~dataset-types~2]
+    @Test
+    void anUpdateGivesATypeOnlyToStudies() throws Exception {
+        var url = POSTGRES.getJdbcUrl();
+        Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword()).schemas("old_types").createSchemas(true).locations("classpath:db/nmm").target("18").load().migrate();
+        try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword()); var statement = connection.createStatement()) {
+            statement.execute("INSERT INTO old_types.dataset_source (dataset, source) VALUES ('grid', 'grid'), ('week', 'grid')");
+        }
+        Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword()).schemas("old_types").locations("classpath:db/nmm").load().migrate();
+        try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+             var rows = connection.createStatement().executeQuery("SELECT dataset, type, creator FROM old_types.dataset_source ORDER BY dataset")) {
+            rows.next();
+            assertThat(rows.getString(2)).isNull();
+            rows.next();
+            assertThat(rows.getString(2)).isEqualTo("STUDY");
+            assertThat(rows.getString(3)).isNull();
+        }
     }
 
     // [utest->dsn~official-data~2]
@@ -254,7 +287,7 @@ class PermissionTablesTest {
         return JsonMapper.shared().treeToValue(node.put("status", status).put("closed", isClosed), Project.class);
     }
 
-    // [utest->dsn~project-records~1]
+    // [utest->dsn~project-records~2]
     @Test
     void keepsTheProjects() {
         var ids = Stream.generate(UUID::randomUUID).limit(3).sorted(Comparator.comparing(UUID::toString)).toList();

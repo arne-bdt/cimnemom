@@ -22,7 +22,7 @@ export const timesOf = (places) => [...new Set(places.map(({ applies, time }) =>
 /** For example "SSH of North" */
 export const dataText = ({ profile, kind, authority }) => `${profile}${kind === 'grid' ? '' : ` (${kind})`}${authority ? ` of ${authority}` : ''}`
 
-const OTHERS = [[/^cgmes:schema:(.+)/, (name) => `Schema of ${name}`], [/^cgmes:(shapes|rule-sets?|inheritance)\b/, () => 'Rules'], [/^cgmes:time-resolutions$/, () => 'Time resolutions'], [/^cgmes:workflows$/, () => 'Workflows'],
+const OTHERS = [[/^cgmes:schema:(.+)/, (name) => `Schema of ${name}`], [/^cgmes:(shapes|rule-sets?|inheritance)\b/, () => 'Rules'], [/^cgmes:time-resolutions$/, () => 'Time resolutions'], [/^cgmes:profile-types$/, () => 'Types of the profiles'], [/^cgmes:workflows$/, () => 'Workflows'],
   [/^cgmes:study$/, () => 'Start of the study'], [/^cgmes:names:([^:]+)/, (name) => `External names of ${name}`], [/^cgmes:profile:(.+)/, (name) => `Profile ${name}`]]
 /** The names of graphs that do not contain the objects of a model */
 export function otherText(graph) {

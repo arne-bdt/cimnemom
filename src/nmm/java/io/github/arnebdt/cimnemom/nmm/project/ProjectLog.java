@@ -17,7 +17,7 @@ import java.util.function.UnaryOperator;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Keeps the projects of all datasets. */
-// [impl->dsn~project-records~1]
+// [impl->dsn~project-records~2]
 public interface ProjectLog {
 
     /** Add a project. Its branch must not have a different project. */

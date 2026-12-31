@@ -20,6 +20,20 @@ Covers:
 
 Needs: dsn
 
+### No New Projects in a Study
+`req~no-study-projects~1`
+
+Status: approved
+
+The server must reject a new project in a study. A project that is already there must stay readable, and users must be able to change it and to complete it.
+
+Rationale: A project is a plan for the master data. A study is a copy for a period.
+
+Covers:
+- `feat~projects~1`
+
+Needs: dsn
+
 ### Status of a Project
 `req~project-status~1`
 
