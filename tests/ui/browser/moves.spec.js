@@ -226,8 +226,16 @@ test('a preview tells if the data changed, and an address without objects has a 
   const change = await page.request.post(`/${dataset}/update`, { headers: { 'Content-Type': 'application/sparql-update' },
     data: `PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ:example.org_north:20260101T003000Z> { <urn:uuid:${STATION}> cim:IdentifiedObject.description "new" } }` })
   expect(change.ok(), await change.text()).toBe(true)
+  // The data of the page comes after the preview. Until then, a click could get lost, because the preview loads again.
+  let isSlow = true
+  await page.route(/\/models\?/, async (route) => { while (isSlow) await new Promise((resolve) => { setTimeout(resolve, 50) }); await route.continue() })
+  const newPreview = page.waitForResponse((answer) => answer.url().includes('/moves/preview') && answer.url().includes('branch=') && answer.ok())
   await button('Add to your changes').click()
   await expect(page.getByText('The data changed after you opened this preview.')).toBeVisible()
+  await newPreview
+  await page.waitForTimeout(500)
+  await expect(button('Add to your changes')).toBeDisabled()
+  isSlow = false
   await expect(button('Add to your changes')).toBeEnabled()
   await button('Add to your changes').click()
   await expect(page.getByRole('heading', { name: 'Moved', exact: true })).toBeVisible()

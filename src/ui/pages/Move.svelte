@@ -153,7 +153,8 @@
   {#if isRefused && moves.hasChoices(choices)}<p><button type="button" class="plain" onclick={() => change(moves.NO_CHOICES)}>{PAGE.startAgain}</button></p>{/if}
   <Loader {load} title="The preview of the move did not load">
     {#snippet children(preview, isLoading)}
-      {const isBusy = $derived(isLoading || preview.commit === refused)}
+      <!-- After a refused move, the preview can be here before the data of the copy. The data then loads the preview again. -->
+      {const isBusy = $derived(isLoading || preview.commit === refused || data.at !== selection.at)}
       {const selected = $derived(wanted.objects.map((object) => preview.objects.find((item) => item.object === object) ?? { object, name: '', type: '' }))}
       {const types = $derived(moves.typesOf(preview.objects))}
       {const problems = $derived(moves.problemsOf(preview, data.entries))}
