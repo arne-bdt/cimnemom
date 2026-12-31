@@ -12,7 +12,7 @@
   import { dataText, placeOf } from '../lib/places.js'
   import { newIdentifier } from '../lib/session.js'
   import { MAX_ROWS, columnsOf } from '../lib/table.js'
-  import { useTerms } from '../lib/terms.svelte.js'
+  import { NO_UNITS, useTerms } from '../lib/terms.svelte.js'
   import { NO_GAPS, readBrokenLinks, readNamed, readNames } from '../lib/view.js'
   import { localName } from '@cimnemom/cim'
   import BrokenLinks from './BrokenLinks.svelte'
@@ -44,7 +44,7 @@
 
   const progress = (text) => (ready, all) => { task.text = `${text}: ${ready.toLocaleString('en')} of ${counted(all, 'object')}` }
   const options = async (list) => {
-    if (hasUnits) await terms.load(list.map((column) => column.property))
+    if (hasUnits && !await terms.load(list.map((column) => column.property))) throw new Error(NO_UNITS)
     return { hasComma, unitOf: hasUnits ? ({ property }) => terms.get(property)?.unit?.text ?? '' : null }
   }
   /** The user selects one type for this file, and sees its columns. Thus the file can contain internal data, but the page tells it. */

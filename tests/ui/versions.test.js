@@ -32,7 +32,7 @@ describe('the first dataset', () => {
   })
 })
 
-// [utest->dsn~ui-problems~1]
+// [utest->dsn~ui-problems~2]
 it('offers a second try only if it can help', () => {
   const problem = (status, code) => new ServiceError('text', code, [], [], null, status)
   expect([problem(0, 'no_answer'), problem(503), problem(429), new Error('text')].map(canRetry)).toEqual([true, true, true, true])

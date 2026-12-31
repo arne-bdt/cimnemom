@@ -33,13 +33,21 @@ export function serve(answer) {
 }
 
 let shown = null
-/** @returns { props, change } "change" gives the page a new selection or new data */
+/** @returns { terms, props, change } "terms" has the open card, and "change" gives the page a new selection or new data */
 export function show(Page, { search, data, ...others }) {
   close()
   let props = $state.raw({ selection: readSelection(search), data, navigate: vi.fn(), reload: vi.fn(), settings: { list: null }, titles: NO_TITLES, ...others })
-  shown = mount(Host, { target: document.body, props: { Page, get props() { return props } } })
+  let terms
+  shown = mount(Host, { target: document.body, props: { Page, get props() { return props }, onterms: (found) => { terms = found } } })
   flushSync()
-  return { get props() { return props }, change({ search: next, ...more }) { props = { ...props, ...more, ...next === undefined ? {} : { selection: readSelection(next) } }; flushSync() } }
+  return { terms, get props() { return props }, change({ search: next, ...more }) { props = { ...props, ...more, ...next === undefined ? {} : { selection: readSelection(next) } }; flushSync() } }
+}
+/** Show the complete application at an address. */
+export function open(App, search) {
+  close()
+  history.replaceState(null, '', search)
+  shown = mount(App, { target: document.body, props: { appearance: 'light', setAppearance: () => {} } })
+  flushSync()
 }
 export function close() {
   if (shown) unmount(shown)

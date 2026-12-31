@@ -3,6 +3,7 @@
   import { keyProperties } from '../lib/keys.js'
   import { contextParameters, withTime } from '../lib/model.js'
   import { choiceName, readable } from '../lib/names.js'
+  import { once } from '../lib/once.js'
   import { factsQuery, readFacts } from '../lib/objects.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { openContext, readNames } from '../lib/view.js'
@@ -27,8 +28,8 @@
   /** Many previews on one page have the same context. */
   function contextOf(selection) {
     const key = `${terms.data.base} ${terms.data.commit} ${contextParameters(withTime(selection, terms.data.entries))}`
-    if (!contexts.has(key)) { contexts.clear(); contexts.set(key, openContext(terms.data, selection)) }
-    return contexts.get(key)
+    if (!contexts.has(key)) { contexts.clear(); contexts.set(key, once(() => openContext(terms.data, selection))) }
+    return contexts.get(key)()
   }
   // [impl->dsn~ui-preview~1]
   async function preview({ object, selection }) {

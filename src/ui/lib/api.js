@@ -16,7 +16,7 @@ export class ServiceError extends Error {
   }
 }
 
-// [impl->dsn~ui-problems~1]
+// [impl->dsn~ui-problems~2]
 /** A second try can help, for example after a break of the network. It cannot help if the request itself is not possible. */
 export const canRetry = ({ status = 0 }) => status < 400 || status >= 500 || [408, 429].includes(status)
 

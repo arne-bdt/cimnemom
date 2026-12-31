@@ -11,7 +11,7 @@ const serve = (...answers) => vi.stubGlobal('fetch', vi.fn(async () => {
   return next
 }))
 
-// [utest->dsn~ui-problems~1]
+// [utest->dsn~ui-problems~2]
 describe('a problem with the service', () => {
   it('has a clear text and permits a second try if the network is cut', async () => {
     serve(new TypeError('fetch failed'))

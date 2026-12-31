@@ -285,13 +285,15 @@ Covers:
 Needs: impl, utest
 
 ### Messages about Problems
-`dsn~ui-problems~1`
+`dsn~ui-problems~2`
 
 Status: approved
 
 The title of a message names the content that did not load, or the action that was not successful. The text below it is the reason from the service.
 
 The button "Try again" does the same again. It is visible after an interruption, after an error of the service, and after an error in the page. If the service rejects a request with a status from 400 to 499, a second try usually cannot help. Then there is no button. The exceptions are the statuses 408 and 429.
+
+Parts of a page share data, for example the classes and the descriptions of the schemas. The page keeps an answer, but not a failure. Thus "Try again" asks the service again. Without the descriptions, a page stays usable, and it asks for them again if the user opens a different page or the data loads again. A file with units is different: if the units do not load, the page saves no file and tells it.
 
 If a main button is not active, a text next to it tells what is absent.
 

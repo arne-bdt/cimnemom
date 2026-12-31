@@ -12,7 +12,7 @@
   import * as shapes from '../lib/shapes.js'
   import { counted, readable } from '../lib/names.js'
   import { query } from '../lib/api.js'
-  import { useTerms } from '../lib/terms.svelte.js'
+  import { NO_UNITS, useTerms } from '../lib/terms.svelte.js'
   import { guard } from '../lib/unsaved.js'
   import { openContext, readNames } from '../lib/view.js'
   import Gaps from '../parts/Gaps.svelte'
@@ -98,10 +98,14 @@
   })
 
   /** The table contains the names of all objects, and not only of the objects on the page. */
-  async function saveTable({ opened, results }) {
+  const saveTable = (content) => {
+    problem = null
+    return writeTable(content).catch((error) => { problem = Object.assign(error, { title: 'The table was not saved' }) })
+  }
+  async function writeTable({ opened, results }) {
     const names = await readNames(opened, [...new Set(results.flatMap((item) => item.object?.type === 'uri' ? [item.object.value] : []))])
     const properties = [...new Set(results.map((item) => item.path.at(-1)).filter((path) => path && !path.startsWith('^')))]
-    await terms.load(properties)
+    if (!await terms.load(properties)) throw new Error(NO_UNITS)
     save('validation.csv', shapes.reportTable(results, names, (property) => terms.get(property)?.unit?.text ?? ''), 'text/csv')
   }
   const saveReport = async (report) => save('validation.nt', (await download(`${data.base}/validations/${report.id}/report`)).content)
@@ -167,7 +171,7 @@
 
 <svelte:head><title>Validation – {selection.dataset} – cimnemom</title></svelte:head>
 
-{#if problem}<Problem error={problem} title={problem.action ? 'The severities are not saved' : 'The validation did not start'} />{/if}
+{#if problem}<Problem error={problem} title={problem.title ?? (problem.action ? 'The severities are not saved' : 'The validation did not start')} />{/if}
 <svelte:window onbeforeunload={(event) => { if (drafts.size) event.preventDefault() }} />
 {#if selection.report}
   <h1>Report</h1>

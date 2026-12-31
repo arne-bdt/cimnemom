@@ -16,7 +16,7 @@ const { ServiceError } = await import('../../src/ui/lib/api.js')
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
 
-// [utest->dsn~ui-problems~1]
+// [utest->dsn~ui-problems~2]
 describe('an action of the user', () => {
   it('shows its text while it operates', async () => {
     const task = new Task(() => {}, 'old')
@@ -166,17 +166,41 @@ describe('the descriptions of the names', () => {
     await terms.load([A])
     expect(fetchStub).toHaveBeenCalledTimes(2)
   })
-  it('are not necessary: after a problem, the page does not ask again and again', async () => {
+  const failOnce = () => fetchStub.mockImplementationOnce(async () => new Response('', { status: 503 })).mockImplementation(async () => none())
+  it('are not necessary: after a problem, the visible names do not ask again and again', async () => {
     fetchStub.mockImplementation(async () => new Response('', { status: 500 }))
     const terms = make()
-    await terms.load([A])
     expect(terms.get(A)).toBeNull()
-    await terms.load([A])
+    await terms.load([])
+    for (let i = 0; i < 3; i++) { expect(terms.get(A)).toBeNull(); await vi.advanceTimersByTimeAsync(0) }
     expect(fetchStub).toHaveBeenCalledOnce()
-    // After a change of the schemas, the next request can find them.
-    terms.forget()
-    await terms.load([A])
+  })
+  it('come after a problem if a page or a file needs them again', async () => {
+    failOnce()
+    const terms = make()
+    expect(await terms.load([A])).toBe(false)
+    expect(await terms.load([A])).toBe(true)
     expect(fetchStub).toHaveBeenCalledTimes(2)
+    // An empty answer is also an answer.
+    expect(await terms.load([A])).toBe(true)
+    expect(fetchStub).toHaveBeenCalledTimes(2)
+  })
+  it('come after a problem if the data loads again, or if the service answers a different request', async () => {
+    failOnce()
+    const terms = make()
+    await terms.load([A])
+    terms.use({ base: '/g' }, 'branch=main')
+    terms.get(A)
+    await terms.load([])
+    expect(asked().map(([, names]) => names)).toEqual([[A], [A]])
+    fetchStub.mockReset()
+    failOnce()
+    const other = make()
+    await other.load([A])
+    await other.load([B])
+    other.get(A)
+    await other.load([])
+    expect(asked().map(([, names]) => names)).toEqual([[A], [B], [A]])
   })
 })
 
