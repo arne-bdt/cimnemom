@@ -165,7 +165,6 @@ export const PROBLEMS = {
   PROFILE: ({ data, names }) => `${data} cannot contain: ${listOf(names, 12)}.`,
   NO_DATA: ({ names }) => `The target has no data of the profile ${names.join(', ')}. First import a model of this profile.`,
   TIMES: () => 'The target has the same data for more than one scenario time, but the source has different objects or values for these times.',
-  VERSIONS: ({ data, names }) => `${data} applies to scenario times with different versions of other data: ${names.join(', ')}. It can use only one of them. First add a link to the correct version to this data.`,
   USED: ({ names }) => `A boundary or the common data uses ${names.join(', ')}, and it cannot refer to a grid.`,
 }
 /** Without the names, only the service can tell the reason. */

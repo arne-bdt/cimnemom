@@ -288,7 +288,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** The register knows the model of a temporary branch, but its commit exists only in the memory of the store. */
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     @Test
     void anExportDoesNotSupersedeAModelThatDisappeared() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
@@ -386,7 +386,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&start=TP").body()).contains("new eq");
     }
 
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     @Test
     void anExportContainsEachNewModelThatItNeeds() throws Exception {
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
@@ -401,7 +401,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("SSH")).isEqualTo(ssh);
     }
 
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     @Test
     void anExportNeverUsesAVersionTwoTimes() throws Exception {
         var version = "<md:Model.version>1</md:Model.version>";
@@ -413,7 +413,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(version(export("EQ"))).isEqualTo("2");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void aResultThatAnInputUsesMustAlsoAgree() throws Exception {
         loadNorth();
@@ -426,20 +426,22 @@ class ExchangeTest extends GridTestBase {
         assertProblem(select("TP", ""), 409, "model_conflict");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void theDependenciesOfReplacedInputsAreNotInTheContext() throws Exception {
         load(model(id('a'), "EquipmentBoundary", BORDER, T0, 1, "old border"), model(id('b'), "EquipmentBoundary", BORDER, T1, 1, "new border"),
                 model(EQ, "CoreEquipment", NORTH, T0, 1, "old eq", id('a')), model(id('9'), "CoreEquipment", NORTH, T1, 1, "new eq", id('b')),
                 model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
         var context = context("scenarioTime=" + T1 + mas(NORTH));
-        assertThat(context.get("models").toString()).contains("cgmes:boundary:EQ:example.org_border:20251201T000000Z")
-                .doesNotContain("cgmes:boundary:EQ:example.org_border:20260101T003000Z");
+        // The time and not the replaced equipment selects the boundary.
+        assertThat(context.get("models").toString()).contains("cgmes:boundary:EQ:example.org_border:20260101T003000Z")
+                .doesNotContain("cgmes:boundary:EQ:example.org_border:20251201T000000Z");
+        assertThat(context.get("notes")).hasSize(1);
         assertThat(context.get("leftOut")).hasSize(1);
         assertThat(select("EQ", "&scenarioTime=" + T1).body()).contains("old eq").doesNotContain("new eq");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void deletedDataIsMissing() throws Exception {
         loadNorth();
@@ -450,7 +452,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     // [utest->dsn~context-neighbours~2]
-    // [utest->dsn~context-report~2]
+    // [utest->dsn~context-report~3]
     @Test
     void theReportContainsTheMissingModelsOfAllData() throws Exception {
         loadNorth();
@@ -507,7 +509,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/models", null).body()).doesNotContain("cgmes:model:DL");
     }
 
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     @Test
     void exportsAtTheSameTimeUseTheSameIdentifier() throws Exception {
         loadNorth();

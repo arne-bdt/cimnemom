@@ -1,5 +1,5 @@
 <script>
-  const SYMBOLS = { edited: '✎', outdated: '⚠', missing: '✖' }
+  const SYMBOLS = { edited: '✎', outdated: '⚠', missing: '✖', note: 'ℹ' }
   let { marks } = $props()
 </script>
 

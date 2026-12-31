@@ -89,12 +89,12 @@ function in_two_parts(line)
 end
 
 "An NMM service with the grid. The channel gets the documents that a module sends."
-function service(; graphs = Dict("EQ" => document(EQUIPMENT), "SSH" => document(STATE)))
+function service(; graphs = Dict("EQ" => document(EQUIPMENT), "SSH" => document(STATE)), missing_objects = [])
     received = Channel{Vector{UInt8}}(Inf)
     model(profile) = (model = "cgmes:model:$profile:grid", profile, mas = AUTHORITY, scenarioTime = TIME, data = "cgmes:model:$profile:grid", revision = "1")
     server = HTTP.serve!("127.0.0.1", 0) do request
         path = HTTP.URI(request.target).path
-        endswith(path, "/context") && return HTTP.Response(200, ["Content-Type" => "application/json"], JSON.json((models = [model(profile) for profile in sort!(collect(keys(graphs)))], missing = [])))
+        endswith(path, "/context") && return HTTP.Response(200, ["Content-Type" => "application/json"], JSON.json((models = [model(profile) for profile in sort!(collect(keys(graphs)))], missing = [], missingObjects = missing_objects)))
         if endswith(path, "/sparql")
             profile = match(r"cgmes:file:([A-Z]+):", String(request.body))[1]
             return HTTP.Response(200, ["Content-Type" => "application/x-jelly-rdf"], graphs[profile])

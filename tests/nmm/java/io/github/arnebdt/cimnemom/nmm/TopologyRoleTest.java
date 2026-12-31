@@ -63,7 +63,7 @@ class TopologyRoleTest extends GridTestBase {
     }
 
     // [utest->dsn~topology-role~1]
-    // [utest->dsn~context-interface~3]
+    // [utest->dsn~context-interface~4]
     @Test
     void theTopologyStaysOnlyInAGridWithoutConnectivityNodes() throws Exception {
         loadBoth();
@@ -104,7 +104,7 @@ class TopologyRoleTest extends GridTestBase {
         assertThat(topologies(context("").get("models"))).containsExactly(COORDINATOR);
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void theLinkOfAnInputTopologyDoesNotSelectTheOperatingDataOfOneTime() throws Exception {
         // In CGMES 3.0, a topology names the SSH and not the EQ.
@@ -122,7 +122,7 @@ class TopologyRoleTest extends GridTestBase {
         assertThat(versions(context("scenarioTime=" + T2).get("models"))).contains("SV 1", "TP 1");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void theContextContainsTheDataBehindAnInputTopology() throws Exception {
         // Only the topology names the SSH, and only the SSH names the EQ.
@@ -149,7 +149,7 @@ class TopologyRoleTest extends GridTestBase {
         assertThat(versions(context("model=urn:uuid:" + SV).get("models"))).isEqualTo(all);
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void anEquipmentThatNeedsOtherEquipmentIsNotOperatingData() throws Exception {
         load(equipment(EQ, NORTH, 1, "eq", null).replace("</md:FullModel>", "<md:Model.DependentOn rdf:resource=\"urn:uuid:" + SOUTH_EQ + "\"/></md:FullModel>"),
@@ -158,7 +158,7 @@ class TopologyRoleTest extends GridTestBase {
         assertThat(versions(models)).containsExactly("EQ 1", "EQ 1", "TP 1");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void aResultAfterAChangeOfTheEquipmentAgreesWithTheOldTopology() throws Exception {
         load(equipment(EQ, NORTH, 1, "eq", null), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1", EQ), topology(TP, NORTH, SSH1));

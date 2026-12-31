@@ -136,7 +136,7 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles) {
     }
 
     /** The times to which some data applies. */
-    // [impl->dsn~context-interface~3]
+    // [impl->dsn~context-interface~4]
     public Applies applies(WorkingData data) {
         var start = data.start();
         if (start == null) {

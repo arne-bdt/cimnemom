@@ -131,7 +131,7 @@ The project owner decided this order on 2026-12-30. If a table below shows a dif
 |---|---|:-:|---|---|
 | C1 | [Converter](frames-and-conversion.md#steps-for-the-converter) for bus-branch grids, both directions. Library and command line. **Complete** | L | – | Convert the present deliveries with a command |
 | C2 | Converter in the import and the export, also for difference models | M | C1 | Receive a day in 2.4.15, change it, and send the changes back |
-| BV1 | A context uses the boundary and the common data that are valid at the scenario time. The version in a header is only a note in the report. An object that the selected version does not contain is an error | M | – | Merge grids whose authorities used different versions of a boundary |
+| BV1 | A context uses the boundary and the common data that are valid at the scenario time. The version in a header is only a note in the report. An object that the selected version does not contain is an error. **Complete** | M | – | Merge grids whose authorities used different versions of a boundary |
 | D1 | [Archive](delivery-archive.md#steps) with overlapping imports and the overview of a week. **Complete** | L | – | See who delivered which hour in which import |
 | D2 | Connector with an own schedule, and automatic retention | M | D1 | The archive fills itself and does not grow for ever |
 | D8 | [Prepared data](delivery-archive.md#prepared-data) after the arrival, converted | L | D1, SZ7. C2 for files in 2.4.15 | The next step becomes quick |

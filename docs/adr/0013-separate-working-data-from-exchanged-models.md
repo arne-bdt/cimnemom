@@ -34,6 +34,8 @@ We will use option 3.
 
 With `start=SV`, the newest SV is the start, and each link selects the exact commit. With `version` or `model`, the context contains the exchanged models.
 
+The project owner later decided an exception for [boundaries and common data](../design/contexts.md#versions-of-boundaries-and-common-data). The scenario time selects their version, and not a link.
+
 **No automatic selection from the query.** The service examines which graphs a query names, but only to report an error. If the query selected the start, an optional part of a query could change the values of all other parts.
 
 **Two types of change.** A correction is a commit, and it applies to each scenario time that uses the data. A change of the real grid is new working data with a later scenario time.

@@ -36,7 +36,7 @@ import org.apache.jena.sparql.exec.RowSet;
  *
  * <p>PowSyBl expects the literals of CIMXML without datatypes, identifiers with a "#", and the profile in the name of a graph.
  */
-// [impl->dsn~powsybl-queries~4]
+// [impl->dsn~powsybl-queries~5]
 final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoCloseable {
 
     private static final String BASE = "http://cimnemom/#_";

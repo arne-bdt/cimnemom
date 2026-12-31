@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { newerOf } from '../../src/ui/lib/view.js'
+import { lostObjects, newerOf, notesOf } from '../../src/ui/lib/view.js'
 import { brokenLinksQuery, changesSince } from '../../src/ui/lib/changes.js'
 import { describeImport, exportPath, importPath, loadPath, receiversOf, runSteps, startsOf, typeOf, describeFile, STUDY_FORMS, studyPath, viewPath } from '../../src/ui/lib/files.js'
 import { findTypes } from '../../src/ui/lib/find.js'
@@ -243,7 +243,7 @@ it('describes the result of an import', () => {
   expect(describeImport(null)).toBe('There was nothing to change.')
 })
 
-// [utest->dsn~context-report~2]
+// [utest->dsn~context-report~3]
 it('names newer data that a link hides', () => {
   const item = (profile, newer) => ({ profile, mas: 'http://example.org/north', newer })
   expect(newerOf({ leftOut: [item('EQ', true), item('EQ', true), item('SV')] })).toBe('There is newer data, but other data refers to the older data: EQ of example.org/north.')
@@ -254,4 +254,26 @@ it('names newer data that a link hides', () => {
 it('loads and unloads a branch', () => {
   expect(loadPath('a b', 'main', true)).toBe('/datasets/a%20b/unload?branch=main')
   expect(loadPath('g', 'x', false)).toBe('/datasets/g/load?branch=x')
+})
+
+// [utest->dsn~ui-context~4]
+describe('a different version of a boundary', () => {
+  const [EQ, OLD, NEW] = ['cgmes:model:EQ:example.org_north:1', 'cgmes:boundary:EQ:example.org_border:1', 'cgmes:boundary:EQ:example.org_border:2']
+  const entries = [[EQ, 'north'], [OLD, 'border'], [NEW, 'border']].map(([data, name]) => ({ data: { data, profile: 'EQ', mas: `http://example.org/${name}`, scenarioTime: null } }))
+  it('is a note', () => {
+    const texts = (named, used) => notesOf({ notes: [{ neededBy: EQ, named, used }] }, entries).map(({ data, named: name, text }) => `${data}|${name}|${text}`)
+    expect(texts(OLD, [NEW])).toEqual(['EQ of example.org/north|EQ (boundary) of example.org/border|The context contains EQ (boundary) of example.org/border.'])
+    expect(texts('urn:uuid:1', [NEW])[0]).toContain('|the unknown model urn:uuid:1|')
+    expect(texts(NEW, [NEW])[0]).toContain('with an earlier content')
+    expect(texts(OLD, [])[0]).toContain('You cannot read')
+    expect(notesOf({}, entries)).toEqual([])
+  })
+  it('is a problem only if objects are missing', () => {
+    const missingObjects = Array.from({ length: 12 }, (_, i) => ({ object: `urn:${i}`, neededBy: EQ, model: 'urn:uuid:9', named: OLD }))
+    const [item, ...others] = lostObjects({ missingObjects }, entries)
+    expect(others).toEqual([])
+    expect(item).toMatchObject({ data: 'EQ of example.org/north', model: 'urn:uuid:9', named: [OLD], more: 2 })
+    expect(item.objects).toHaveLength(10)
+    expect(lostObjects({}, entries)).toEqual([])
+  })
 })

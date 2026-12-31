@@ -28,7 +28,7 @@ describe('the address', () => {
   })
 })
 
-// [utest->dsn~ui-overview~1]
+// [utest->dsn~ui-overview~2]
 describe('the overview', () => {
   it('has one row for each authority and profile, and one column for each time', () => {
     const table = model.overview([entry('SSH', '2026-01-01T01:30:00Z'), entry('SSH', '2026-01-01T00:30:00Z'), entry('EQ', '2026-01-01T00:30:00Z'),
@@ -52,11 +52,13 @@ describe('the overview', () => {
     expect(model.marks(entry('SV', '', { data: { outdated: true } }))[0].text).toContain('indirectly')
     expect(model.versionLabel(item)).toBe('after 4')
     expect(model.marks(entry('EQ', ''))).toEqual([])
+    // The valid boundary takes the place of an unknown one.
+    expect(model.marks(entry('EQ', '', { notes: [{ named: 'urn:uuid:2', used: ['bd'] }] }))).toEqual([{ type: 'note', text: expect.stringContaining('urn:uuid:2') }])
     expect(model.versionLabel(entry('EQ', '', { data: { version: null } }))).toBe('new')
   })
 })
 
-// [utest->dsn~ui-context~3]
+// [utest->dsn~ui-context~4]
 describe('the dependency trees', () => {
   const item = (data, ...uses) => ({ data, uses: uses.map((name) => ({ data: name, outdated: name === 'eq' })) })
   const names = (nodes) => nodes.map((node) => node.item.data + (node.repeated ? '*' : '') + (node.children.length ? `(${names(node.children)})` : '')).join()

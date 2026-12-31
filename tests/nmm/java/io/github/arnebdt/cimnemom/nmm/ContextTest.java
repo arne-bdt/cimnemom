@@ -132,8 +132,8 @@ class ContextTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~context-resolution~4]
-    // [utest->dsn~context-report~2]
+    // [utest->dsn~context-resolution~5]
+    // [utest->dsn~context-report~3]
     @Test
     void takesTheResultsOnlyIfTheyAgreeWithTheNewestInputs() throws Exception {
         loadNorth();
@@ -148,7 +148,7 @@ class ContextTest extends GridTestBase {
         assertThat(context.get("models").toString()).contains("the newest input", "used by cgmes:model:SSH:example.org_north:20260101T003000Z");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void aStartUsesExactlyTheVersionsOfItsInputs() throws Exception {
         loadNorth();
@@ -178,7 +178,7 @@ class ContextTest extends GridTestBase {
         assertThat(select("SV", "&start=SV").body()).contains("sv");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     // [utest->dsn~context-gaps~1]
     @Test
     void aMissingDependencyIsVisibleUntilItArrives() throws Exception {
@@ -194,7 +194,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~context-parameters~1]
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void theScenarioTimeSelectsTheHour() throws Exception {
         loadNorth();
@@ -213,7 +213,7 @@ class ContextTest extends GridTestBase {
         assertProblem(select("SSH", "&model=" + SV + mas(NORTH)), 400, "invalid");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void findsExchangedModels() throws Exception {
         loadNorth();
@@ -227,7 +227,7 @@ class ContextTest extends GridTestBase {
         assertProblem(send("GET", "/" + dataset + "/context?model=" + SV + "&model=" + SSH2, null), 409, "model_conflict");
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void anEarlierTimeGivesTheEarlierContext() throws Exception {
         loadNorth();
@@ -241,7 +241,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~context-queries~1]
-    // [utest->dsn~context-report~2]
+    // [utest->dsn~context-report~3]
     @Test
     void anAnswerRefersToTheReport() throws Exception {
         loadNorth();
@@ -290,7 +290,7 @@ class ContextTest extends GridTestBase {
         assertProblem(send("POST", "/" + dataset + "/update?start=SV&scenarioTime=" + T1 + mas(NORTH), insert.replace("'new'", "'x'"), type), 400, "invalid");
     }
 
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     // [utest->dsn~cimxml-interface~15]
     @Test
     void anExportRegistersNewModelsOneTime() throws Exception {
@@ -345,7 +345,7 @@ class ContextTest extends GridTestBase {
         assertThat(context("scenarioTime=" + T1).get("models").toString()).contains(shared);
     }
 
-    // [utest->dsn~context-interface~3]
+    // [utest->dsn~context-interface~4]
     @Test
     void listsAllDataWithItsExchangedModels() throws Exception {
         loadNorth();
@@ -492,7 +492,7 @@ class ContextTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~context-resolution~4]
+    // [utest->dsn~context-resolution~5]
     @Test
     void anAuthorityWithOnlyAnOldResultGetsTheReason() throws Exception {
         loadNorth();

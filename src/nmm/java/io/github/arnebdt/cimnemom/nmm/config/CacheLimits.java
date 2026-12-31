@@ -13,6 +13,7 @@ import org.springframework.util.unit.DataSize;
  * @param schemas    the number of different combinations of schemas
  * @param ruleSets   the number of commits with their rule sets
  * @param roles      the number of answers to the question if some data is a result
+ * @param missingObjects the number of answers to the question which objects of a boundary are missing
  * @param queryTexts the size of all queries whose graphs the service knows. One character counts as one byte.
  */
 // [impl->dsn~capability-limits~1]
@@ -23,6 +24,7 @@ public record CacheLimits(
         Integer schemas,
         @DefaultValue("256") int ruleSets,
         @DefaultValue("100000") int roles,
+        @DefaultValue("10000") int missingObjects,
         @DefaultValue("2MB") DataSize queryTexts) {
 
     public CacheLimits {
@@ -33,6 +35,7 @@ public record CacheLimits(
         schemas = Range.number("nmm.cache.schemas", schemas, atLeast(16, 2 * gigabytes), 1, 100_000);
         Range.number("nmm.cache.rule-sets", ruleSets, 1, 1_000_000);
         Range.number("nmm.cache.roles", roles, 1, 100_000_000);
+        Range.number("nmm.cache.missing-objects", missingObjects, 1, 100_000_000);
         Range.size("nmm.cache.query-texts", queryTexts, Range.BYTE, DataSize.ofGigabytes(1));
     }
 

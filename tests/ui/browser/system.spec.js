@@ -2123,6 +2123,29 @@ test('a user can find the critical times of a calculation', async ({ page, brows
   expect(problems).toEqual([])
 })
 
+// [utest->dsn~ui-context~4]
+test('the context shows a different boundary as a note, and its missing objects as a problem', async ({ page }) => {
+  const id = '01234567-89ab-7def-8123-456789abcdef'
+  const [EQ, OLD, NEW] = ['cgmes:model:EQ:example.org_north:1', 'cgmes:boundary:EQ:example.org_border:1', 'cgmes:boundary:EQ:example.org_border:2']
+  const item = (data, mas, scenarioTime, uses = []) => ({ graph: data.split(':').slice(0, 3).join(':'), data, profile: 'EQ', mas, scenarioTime, revision: id, model: 'urn:uuid:1', version: '1', edited: false, outdated: false, reason: 'newest input', uses })
+  const all = [item(EQ, 'http://example.org/north', '2026-01-02T00:00:00Z', [{ data: NEW, outdated: false }]), item(OLD, 'http://example.org/border', '2026-01-01T00:00:00Z'), item(NEW, 'http://example.org/border', '2026-01-02T00:00:00Z')]
+  const report = { commit: id, scenarioTime: '2026-01-02T00:00:00Z', models: [all[0], all[2]], leftOut: [], missing: [], limited: false, notes: [{ neededBy: EQ, named: OLD, used: [NEW], text: '' }], missingObjects: [] }
+  await page.route((address) => !/\.(js|css|svg)$/.test(address.pathname) && address.pathname !== '/', (route) => {
+    const path = new URL(route.request().url()).pathname
+    const answers = { '/datasets': ['grid'], '/session': { login: false, rights: ['READ', 'EDIT', 'MANAGE'], roles: [], grants: [], protectedBranches: [] }, '/grid/version/refs': [{ type: 'branch', name: 'main', id }], '/grid/context': report,
+      '/grid/models': all.map((data) => ({ kind: data.data === EQ ? 'grid' : 'boundary', period: false, end: null, missing: [], notes: [], exchanged: [], applies: { from: data.scenarioTime }, data })) }
+    return route.fulfill({ json: answers[path] ?? (path.endsWith('/sparql') ? { head: { vars: [] }, results: { bindings: [] } } : []) })
+  })
+  await page.goto('/?dataset=grid&view=context')
+  const notes = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Notes about boundaries and common data' }) })
+  await expect(notes.getByRole('listitem')).toHaveText(/^EQ of example.org\/north from .+ names EQ \(boundary\) of example.org\/border from 2026-01-01 .+\. The context contains EQ \(boundary\) of example.org\/border from 2026-01-02 .+\.$/)
+  await expect(page.getByRole('heading', { name: 'Missing objects of a boundary' })).toHaveCount(0)
+  report.missingObjects = [{ object: 'urn:uuid:9', neededBy: EQ, model: 'urn:uuid:1', named: OLD }]
+  await page.reload()
+  const missing = page.locator('section.problem').filter({ has: page.getByRole('heading', { name: 'Missing objects of a boundary' }) })
+  await expect(missing.getByRole('listitem')).toHaveText(`EQ of example.org/north (urn:uuid:1) uses urn:uuid:9. Its header names ${OLD}.`)
+})
+
 // [utest->dsn~ui-critical-times~1]
 test('the critical times of invented results', async ({ page }) => {
   const { problems, table } = start(page, 'invented')

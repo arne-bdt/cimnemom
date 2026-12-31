@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Tells which quality gates a version passes. */
-// [impl->dsn~gate-interface~1]
+// [impl->dsn~gate-interface~2]
 @RestController
 class GateController {
 

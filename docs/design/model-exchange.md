@@ -181,16 +181,16 @@ Covers:
 Needs: impl, utest
 
 ### Identifiers of an Export
-`dsn~model-export~5`
+`dsn~model-export~6`
 
 Status: approved
 
-If the register contains a model with the same commit and the same dependencies, the export uses this model again. Otherwise, the service makes a new header:
+If the register contains a model with the same commit and the same dependencies, the export uses this model again. A [different version of a boundary or of common data](contexts.md#versions-of-boundaries-and-common-data) makes no new model. Thus a model that did not change keeps its identifier and its header after a new boundary. Otherwise, the service makes a new header:
 
 - The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
 - The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier version, it is 1 or 1.0.0. If the version exists, the number increases again.
 - The previous version is the model with the highest version. A model does not count if its commit was in a temporary branch that disappeared. A difference model of a [series](studies.md#archive-of-a-study) also does not count, because a receiver of usual exports does not know it. But its version number counts. A receiver that got only the series names what it has, with the parameter `base` or `exchange`.
-- The dependencies are the models of the used data in this context. A model never names an internal model, unless it is internal itself.
+- The dependencies are the models of the used data in this context. For a boundary and common data, these are the versions in the context, and not the version that the received header names. An export of a period can contain more than one version. Then the start of the data selects it. A model never names an internal model, unless it is internal itself.
 - All other properties come from the information about the working data.
 
 If the client selects only one graph and its new model depends on other new models, the export also contains them. The receiver does not know them.

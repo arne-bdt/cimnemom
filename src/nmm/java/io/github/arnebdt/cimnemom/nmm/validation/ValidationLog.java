@@ -147,7 +147,7 @@ public interface ValidationLog {
     }
 
     /** The same rule set, branch, authorities and time have the same value. It is null without a branch, because no newer version then exists. */
-    // [impl->dsn~quality-gates~1]
+    // [impl->dsn~quality-gates~2]
     static String scope(String ruleSet, String branch, List<String> mas, Instant time) {
         return branch == null ? null : ValidationInput.hash(Stream.concat(Stream.of(ruleSet, branch, String.valueOf(time)), mas.stream().sorted()).toList());
     }

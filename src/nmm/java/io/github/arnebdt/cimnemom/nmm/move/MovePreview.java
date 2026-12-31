@@ -63,8 +63,6 @@ public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Pl
         NO_DATA,
         /** The target has the same data for two times, but the source has different values. */
         TIMES,
-        /** The data applies to times that use different versions of a boundary, of common data or of the target. */
-        VERSIONS,
         /** A boundary or common data uses the object, and it cannot refer to a grid. */
         USED
     }

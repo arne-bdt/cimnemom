@@ -1,5 +1,5 @@
 ---
-original: "54b145f422b5"
+original: "9a82d1cf4c47"
 ---
 
 # Arbeiten mit cimnemom
@@ -267,6 +267,8 @@ Ein Dataset kann viele Netze, Stunden und Versionen enthalten. Der **Kontext** i
 1. Er nimmt die neuesten Eingaben für diesen Zeitpunkt, zum Beispiel EQ und SSH.
 2. Er folgt ihren Verweisen zu den anderen Modellen, die sie brauchen, zum Beispiel zur Boundary.
 3. Er nimmt ein Ergebnis wie TP oder SV nur dann hinzu, wenn es aus genau diesen Eingaben entstanden ist.
+
+Für die Boundary gilt [eine eigene Regel](./assembly#the-boundary-is-an-exception): Der Server nimmt die Version, die zum Szenariozeitpunkt gültig ist, auch wenn im Header eines Modells noch eine ältere steht. Auf der Seite „Context“ finden Sie dann einen Hinweis. Ein Problem gibt es erst, wenn ein Netz ein Objekt verwendet, das in dieser Version nicht mehr vorkommt.
 
 Sobald Sie eine Last ändern, verschwindet das alte SV aus dem Kontext. Das ist kein Fehler, denn es enthält Spannungen für einen [Zustand, den niemand mehr annimmt](./power-flow#a-result-has-an-expiry-date). Die Seite warnt dann: „The data is not complete.“ (Die Daten sind nicht vollständig.) Der Link „Show the reasons“ öffnet die Seite „Context“. Sie zeigt die ausgewählten Modelle, die weggelassenen, die fehlenden und die Gründe.
 

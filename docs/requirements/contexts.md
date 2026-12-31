@@ -60,6 +60,22 @@ Covers:
 
 Needs: dsn
 
+### Versions of Boundaries and Common Data
+`req~shared-versions~1`
+
+Status: approved
+
+For a boundary and for common data, the server must select the version that is valid at the scenario time. A header that names a different or an unknown version must not cause an error.
+
+If data uses an object that the selected version does not contain, the server must name this object and this data.
+
+Rationale: Not all authorities use a new boundary on the same day. A merged grid can contain only one version of each boundary. ENTSO-E uses the official version, and the header does not decide.
+
+Covers:
+- `feat~contexts~1`
+
+Needs: dsn
+
 ### Newest Inputs
 `req~newest-inputs~1`
 

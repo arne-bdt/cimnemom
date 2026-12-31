@@ -47,7 +47,7 @@ class MoveTimesTest extends MoveTestBase {
                 "&scenarioTime=" + time + (authority == null ? "" : mas(authority)));
     }
 
-    // [utest->dsn~move-commit~2]
+    // [utest->dsn~move-commit~3]
     // [utest->dsn~move-times~2]
     @Test
     void eachTimeKeepsItsVersionOfTheCommonData() throws Exception {
@@ -64,9 +64,9 @@ class MoveTimesTest extends MoveTestBase {
         context("scenarioTime=" + T2);
     }
 
-    // [utest->dsn~move-commit~2]
+    // [utest->dsn~move-commit~3]
     @Test
-    void dataNeverUsesTwoVersionsOfTheSameData() throws Exception {
+    void theTimeSelectsTheCommonDataOfMovedObjects() throws Exception {
         loadAll();
         loadCommon(T2, "115");
         resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
@@ -74,9 +74,11 @@ class MoveTimesTest extends MoveTestBase {
         load(MoveTestGrid.model("CoreEquipment", SOUTH, T1, MoveTestGrid.south(), uuid("EquipmentBoundary" + BORDER + T1)).replace("<md:Model.version>1<", "<md:Model.version>2<")
                 .replaceFirst(uuid("CoreEquipment" + SOUTH + T1), uuid("without")));
         load(second(NORTH, MoveTestGrid.north()));
-        var preview = preview(open(FROM_NORTH, TO_SOUTH, "?scenarioTime=" + T1), "?scenarioTime=" + T1);
-        assertThat(preview.get("problems").valueStream().map(item -> item.get("kind").asString())).containsExactly("VERSIONS");
-        assertThat(preview.get("problems").get(0).get("names").valueStream().map(JsonNode::asString)).containsExactly(COMMON_GRAPH, later(COMMON_GRAPH));
+        move(open(FROM_NORTH, TO_SOUTH, "?scenarioTime=" + T1), T1);
+        // One link is sufficient. It does not select the version.
+        assertThat(voltage(T1, SOUTH)).isEqualTo("v\n110\n");
+        assertThat(voltage(T2, SOUTH)).isEqualTo("v\n115\n");
+        assertThat(context("scenarioTime=" + T2 + mas(SOUTH)).get("models").toString()).contains(later(COMMON_GRAPH)).doesNotContain(COMMON_GRAPH);
     }
 
     // [utest->dsn~move-times~2]

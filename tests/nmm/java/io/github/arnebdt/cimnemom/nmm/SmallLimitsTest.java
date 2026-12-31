@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "nmm.comparisons.max-statements=3", "nmm.comparisons.cache-statements=1", "nmm.comparisons.kept=1", "nmm.events.max-clients=1", "nmm.events.heartbeat=100ms", "nmm.events.longest=1s",
         "nmm.projects.max-needs=1", "nmm.projects.check-threads=3", "nmm.projects.rule-threads=2", "nmm.projects.future-grids=1", "nmm.project-interval=100ms",
         "nmm.cache.commits=1", "nmm.cache.revisions=1", "nmm.cache.profiles=1", "nmm.cache.schemas=1", "nmm.cache.rule-sets=1", "nmm.cache.roles=1",
-        "nmm.cache.query-texts=1B"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        "nmm.cache.missing-objects=1", "nmm.cache.query-texts=1B"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SmallLimitsTest extends GridTestBase {
 
     private static final String JSON = "application/json";

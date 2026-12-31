@@ -23,7 +23,8 @@ const LIMITS = { WARNING: 'Warnings also stop this gate', INFO: 'Each result sto
 
 /** Why the scope has this status. The user must see what "passed" means. */
 export function detailOf(scope, severity = 'VIOLATION') {
-  if (scope.cause === 'NO_DATA') return [scope.missing.length && `no data for ${scope.missing.join(', ')}`, scope.models?.length && `the dataset does not contain ${counted(scope.models.length, 'model')} that this data needs`].filter(Boolean).join(', and ')
+  if (scope.cause === 'NO_DATA') return [scope.missing.length && `no data for ${scope.missing.join(', ')}`, scope.models?.length && `the dataset does not contain ${counted(scope.models.length, 'model')} that this data needs`,
+    scope.objects?.length && `the valid boundary does not contain ${counted(new Set(scope.objects.map(({ object }) => object)).size, 'object')} that this data uses, for example ${scope.objects[0].object}`].filter(Boolean).join(', and ')
   if (scope.cause === 'NO_SHAPES') return scope.missing.length ? `no shapes examined the data of ${scope.missing.join(', ')}` : 'no shapes apply to this data'
   if (scope.cause === 'ERROR') return scope.message ? `the validation gave an error: ${scope.message}` : 'the validation gave an error'
   // The numbers of the old report would look like the numbers of this version.

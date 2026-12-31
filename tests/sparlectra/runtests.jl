@@ -67,7 +67,7 @@ voltage(network, name) = abs(PowerFlow.state(network.imported.net).voltages[bus(
 
 Logging.with_logger(Logging.NullLogger()) do
     @testset "Jelly" begin
-        # [utest->dsn~sparlectra-data~2]
+        # [utest->dsn~sparlectra-data~3]
         writer = Jelly.QuadWriter()
         expected = [("urn:s$(i % 7)", "http://example.org/p#$(i % 3)", i % 2 == 0 ? "text ä $i" : "http://example.org/o/$i") for i in 1:5000]
         for (i, (subject, predicate, object)) in enumerate(expected)
@@ -77,7 +77,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Topology" begin
-        # [utest->dsn~sparlectra-data~2]
+        # [utest->dsn~sparlectra-data~3]
         data = store()
         nodes = Grid.calculate_topology!(data)
         # The closed breaker connects two of the four connectivity nodes.
@@ -500,7 +500,7 @@ Logging.with_logger(Logging.NullLogger()) do
 
     @testset "Many time stamps" begin
         # [utest->dsn~sparlectra-imbalance~1]
-        # [utest->dsn~sparlectra-data~2]
+        # [utest->dsn~sparlectra-data~3]
         # The calculations use the same equipment from the memory, but each one has its own SSH model.
         engine = Calculations.Engine(Capacity(; calculations = 3))
         services = [Example.service(; graphs = Dict("EQ" => Example.document(Example.EQUIPMENT), "SSH" => Example.document(Example.STATE; change = line -> with("Generator B", "RotatingMachine.p", -power)(line[1] == "Breaker" && power == 20 ? out_of_service(line) : line)))) for power in (5, 20, 45)]
@@ -525,7 +525,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Topology as an input" begin
-        # [utest->dsn~sparlectra-data~2]
+        # [utest->dsn~sparlectra-data~3]
         # [utest->dsn~sparlectra-results~1]
         # A grid without connectivity nodes and switches. The TP model contains the connections.
         names = Dict(:NA => "TA", :NS => "TA", :NB => "TB", :NL => "TL")
@@ -551,7 +551,7 @@ Logging.with_logger(Logging.NullLogger()) do
     end
 
     @testset "Boundary of a grid without connectivity nodes" begin
-        # [utest->dsn~sparlectra-data~2]
+        # [utest->dsn~sparlectra-data~3]
         # A line of each grid ends at the node X of the boundary. Only the topology tells this.
         data = Grid.store_of()
         for (profile, table) in ((:EQ_BD, [("X", "ConnectivityNode"), ("Y", "ConnectivityNode")]),
@@ -584,6 +584,20 @@ Logging.with_logger(Logging.NullLogger()) do
             finally
                 HTTP.forceclose(nmm)
             end
+        end
+        # The valid boundary does not contain an object of the grid.
+        nmm, nmm_address, _ = Example.service(; missing_objects = [(object = "urn:uuid:1", neededBy = "cgmes:model:EQ:grid")])
+        try
+            service = Client.Service(nmm_address, "example", "key", 60)
+            problem = try
+                Client.context(service, Client.Selection("1", "result", String[], nothing, false))
+            catch error
+                error
+            end
+            @test problem isa Grid.Problem && occursin("does not contain the object urn:uuid:1. cgmes:model:EQ:grid uses it.", problem.message)
+            @test length(Client.context(service, Client.Selection("1", "result", String[], nothing, true))) == 2
+        finally
+            HTTP.forceclose(nmm)
         end
         # A service that does not answer, until the user stops the calculation
         gate = Base.Event()

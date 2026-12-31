@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Errors and incomplete answers of the NMM service. The user reads the messages. */
-// [utest->dsn~powsybl-queries~4]
+// [utest->dsn~powsybl-queries~5]
 class NmmClientTest {
 
     private static final NmmClient.Selection ALL = new NmmClient.Selection(null, List.of(), null, true);
@@ -60,13 +60,25 @@ class NmmClientTest {
         assertMessage(() -> client.context(ALL), "The NMM service returned the status 409: Load the branch.");
         assertMessage(() -> client.differences(OLD, OLD, "g"), "The NMM service returned the status 409: Load the branch.");
         assertMessage(() -> client.send(ALL, List.of(new byte[1]), "x"), "The NMM service returned the status 409: Load the branch.");
-        var report = new NmmClient.Report(OLD, List.of(), List.of(), List.of());
+        var report = new NmmClient.Report(OLD, List.of(), List.of(), List.of(), List.of());
         assertMessage(() -> client.query(report, ALL, "SELECT * {}", rows -> rows), "The NMM service returned the status 409: Load the branch.");
         // These answers come from a different server between the two services.
         for (var text : List.of("<h1>Bad Gateway</h1>", "", "{\"error\":\"x\"}")) {
             body = text;
             assertMessage(() -> client.context(ALL), "The NMM service returned the status 409.");
         }
+    }
+
+    @Test
+    void anObjectThatTheBoundaryDoesNotContainIsAnError() {
+        var part = "{\"commit\":\"" + OLD + "\",\"models\":[],\"leftOut\":[],\"missing\":[]";
+        body = part + ",\"missingObjects\":[{\"object\":\"urn:uuid:1\",\"neededBy\":\"cgmes:model:EQ:north\"}]}";
+        assertThatThrownBy(() -> new NmmNetworks(client).load(new NmmClient.Selection(null, List.of(), null, false)))
+                .hasMessage("The boundary that is valid at the scenario time does not contain the object urn:uuid:1. cgmes:model:EQ:north uses it.");
+        // The user can permit it. An older service does not send the list.
+        assertThatThrownBy(() -> new NmmNetworks(client).load(ALL)).hasMessage("The selected data contains no EQ model.");
+        body = part + "}";
+        assertThatThrownBy(() -> new NmmNetworks(client).load(new NmmClient.Selection(null, List.of(), null, false))).hasMessage("The selected data contains no EQ model.");
     }
 
     private static void assertMessage(org.assertj.core.api.ThrowableAssert.ThrowingCallable action, String message) {

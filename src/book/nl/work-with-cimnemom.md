@@ -1,5 +1,5 @@
 ---
-original: "54b145f422b5"
+original: "9a82d1cf4c47"
 ---
 
 # Werken met cimnemom
@@ -265,6 +265,8 @@ Een dataset kan veel netten, uren en versies bevatten. De **context** is het dee
 1. Hij neemt de nieuwste invoer voor dit tijdstip, bijvoorbeeld EQ en SSH.
 2. Hij volgt de verwijzingen daarvan naar de andere modellen die nodig zijn, zoals de boundary.
 3. Hij voegt een resultaat toe, zoals TP of SV, maar alleen als het uit precies deze invoer is gemaakt.
+
+Voor de boundary geldt [een eigen regel](./assembly#the-boundary-is-an-exception). De server neemt de versie die op het scenariotijdstip geldig is, ook als er in een header nog een oudere staat. Op de pagina "Context" zie je dan een opmerking. Pas als een net een object gebruikt dat niet meer in deze versie zit, is er een probleem.
 
 Verander je een belasting, dan verdwijnt de oude SV uit de context. Dat is geen fout. Het is een spanning voor een [toestand die niemand meer aanneemt](./power-flow#a-result-has-an-expiry-date). De pagina waarschuwt je dan: "The data is not complete." (de data is niet compleet). De link "Show the reasons" opent de pagina "Context". Die toont de gekozen modellen, de modellen die zijn weggelaten, de modellen die ontbreken, en waarom.
 

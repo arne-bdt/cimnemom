@@ -93,7 +93,7 @@ public final class NmmNetworks {
     }
 
     /** Read the network. The other parameters are the same as for the import of files in PowSyBl. */
-    // [impl->dsn~powsybl-queries~4]
+    // [impl->dsn~powsybl-queries~5]
     public LoadedNetwork load(NmmClient.Selection selection, Conversion.Config config, List<CgmesImportPreProcessor> before, List<CgmesImportPostProcessor> after,
                               NetworkFactory factory, ReportNode messages) {
         var report = client.context(selection);
@@ -289,6 +289,11 @@ public final class NmmNetworks {
     private static void requireComplete(NmmClient.Report report, boolean isIncomplete) {
         if (!isIncomplete && !report.missing().isEmpty()) {
             throw new NmmException(0, "The model " + report.missing().getFirst().model() + " is missing. " + report.missing().getFirst().neededBy() + " needs it.");
+        }
+        // An older NMM service does not send this list.
+        if (!isIncomplete && report.missingObjects() != null && !report.missingObjects().isEmpty()) {
+            var first = report.missingObjects().getFirst();
+            throw new NmmException(0, "The boundary that is valid at the scenario time does not contain the object " + first.object() + ". " + first.neededBy() + " uses it.");
         }
         for (var profile : List.of("EQ", "SSH")) {
             if (report.models().stream().noneMatch(item -> item.isGrid() && item.profile().equals(profile))) {

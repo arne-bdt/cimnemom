@@ -78,7 +78,7 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Reads from the Service
-`dsn~powsybl-queries~4`
+`dsn~powsybl-queries~5`
 
 Status: approved
 
@@ -101,7 +101,7 @@ PowSyBl selects some data by the sequence of the rows, but SPARQL does not defin
 
 PowSyBl finds the nodes of a boundary with the profile in an `md:FullModel` header. A header with DCAT does not always contain this profile, and the boundary points then have a different class. Without these nodes, PowSyBl does not connect the grids, but the power flow can have a solution all the same. Thus the class finds a boundary with the name of its graph, and it reads the two classes. If a new version of PowSyBl uses a different query, an error occurs.
 
-An error occurs if a model is missing, if there is no EQ or SSH, or if the header of a grid is not an `md:FullModel`. A client can permit missing models. An error also occurs if terminals have neither a connectivity node nor a topological node.
+An error occurs if a model or an [object of a boundary](contexts.md#missing-objects-of-a-boundary) is missing. An error also occurs if there is no EQ or SSH, or if the header of a grid is not an `md:FullModel`. A client can permit missing models and objects. An error also occurs if terminals have neither a connectivity node nor a topological node.
 
 Covers:
 - `req~powsybl-network~2`

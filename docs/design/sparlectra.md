@@ -4,11 +4,11 @@ The requirements are in [sparlectra.md](../requirements/sparlectra.md). The deci
 The code is in `src/sparlectra`, and its tests are in `tests/sparlectra`. The module has the [interface of all modules](power-flow.md#interface-of-a-module). It has the functions `POWER_FLOW` and `OUTAGES`, but not `CAPACITY`.
 
 ### Data of the Grid
-`dsn~sparlectra-data~2`
+`dsn~sparlectra-data~3`
 
 Status: approved
 
-The module asks for the models of the context. Then it reads each graph of EQ, SSH and TP with one query in Jelly. A small decoder makes the objects of Sparlectra from it. Sparlectra usually makes them from CIMXML. The module does not read SV, because this is an older result.
+The module asks for the models of the context. Then it reads each graph of EQ, SSH and TP with one query in Jelly. A small decoder makes the objects of Sparlectra from it. Sparlectra usually makes them from CIMXML. The module does not read SV, because this is an older result. If a model or an [object of a boundary](contexts.md#missing-objects-of-a-boundary) is missing, the calculation fails, unless the client permits it.
 
 - **Memory:** the equipment of the last grids stays in memory ([`sparlectra.networks`](../server-settings.md#module-sparlectra)). The key contains the exact links to the data. SSH comes from the server for each calculation.
 - **Topology:** if a terminal has no connectivity node, the TP model is an input. Without this model, the calculation fails. In all other cases, the module ignores the TP model and calculates the nodes from the switches.

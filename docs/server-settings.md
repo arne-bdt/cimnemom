@@ -112,6 +112,7 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.schemas-directory` | NMM | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |  |
 | `nmm.map-directory` | NMM | A directory with the file `map.pmtiles` for the [background of the map](operator-guide.md#add-a-background-for-the-map) | no background |  |
 | `nmm.result-profiles` | NMM | The short names of the profiles that contain results of calculations. The service finds [if a TP is an input](operator-guide.md#grids-without-connectivity-nodes). | `TP,SV` |  |
+| `nmm.boundary-users` | NMM | The short names of the profiles whose headers usually name only boundaries and common data. For an unknown model in such a header, the service uses the [valid boundary](design/contexts.md#versions-of-boundaries-and-common-data). An empty value turns this off. | `EQ` |  |
 | `nmm.input-if.NAME` | NMM | For a profile `NAME` of the results: the [condition for data that is an input](design/contexts.md#role-of-a-topology) | one condition for `TP` |  |
 | `nmm.internal-profiles` | NMM | The short names of the [internal profiles](operator-guide.md#keep-internal-data-in-the-system), with a comma between them | none |  |
 | `nmm.solution-profile` | NMM | The short name of the profile with the result of a power flow | `SV` |  |
@@ -131,6 +132,7 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.calculation-timeout` | NMM | The time limit for one calculation. It must not be shorter than `nmm.store-timeout`. | `30m` | 1ms to 30d |
 | `nmm.calculation-entries` | NMM | The number of entries in the reports of all [calculations](design/power-flow.md#calculations-in-the-nmm-service) in memory together. One entry is a violated limit, an outage or a place, and needs less than 1 KB. All times of one calculation share this number, and the browser reads one complete calculation. | `200000` | 1000 to 100000000 |
 | `nmm.project-references` | NMM | The number of objects for which the service searches the [links between a project and its parent](design/projects.md#transfer-of-changes). With more objects, the project gets a warning and no search. | `20000` | 1 to 10000000 |
+| `nmm.missing-objects` | NMM | The number of [missing objects of a boundary](design/contexts.md#missing-objects-of-a-boundary) that one answer names for each header | `100` | 1 to 1000000 |
 | `nmm.ui.max-found` | NMM | The number of objects that a [page](design/operation.md#limits-of-the-pages) reads for one search. A large number needs memory in the browser. | `10000` | 1 to 1000000 |
 | `nmm.ui.max-findings` | NMM | The page of an object does not read a report of a validation with more results. | `5000` | 1 to 1000000 |
 | `nmm.ui.max-reports` | NMM | The number of reports that the page of an object reads | `20` | 1 to 1000 |
@@ -153,6 +155,7 @@ The service keeps data from the store in memory. If an entry is not there any mo
 | `nmm.cache.schemas` | NMM | The number of different combinations of schemas | 2 for each GB of the Java memory, but not less than 16 | 1 to 100000 |
 | `nmm.cache.rule-sets` | NMM | The number of commits with their rule sets | `256` | 1 to 1000000 |
 | `nmm.cache.roles` | NMM | The number of answers to the question [if a model is a result](design/contexts.md#role-of-a-topology) | `100000` | 1 to 100000000 |
+| `nmm.cache.missing-objects` | NMM | The number of answers to the question [which objects of a boundary are missing](design/contexts.md#missing-objects-of-a-boundary) | `10000` | 1 to 100000000 |
 | `nmm.cache.query-texts` | NMM | The size of all queries whose names of graphs the service knows | `2MB` | 1B to 1GB |
 
 ### Comparisons, projects and events

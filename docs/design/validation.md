@@ -254,7 +254,7 @@ Covers:
 Needs: impl, utest
 
 ### Quality Gates
-`dsn~quality-gates~1`
+`dsn~quality-gates~2`
 
 Status: approved
 
@@ -263,7 +263,7 @@ The service calculates the status of a gate for one or more authorities at one t
 | Status | Condition |
 |---|---|
 | `LIMITED` | The user cannot read all data of the context |
-| `NOT_PASSED` with the cause `NO_DATA` | The context has no data for a profile in `needs`, or this data depends on a model that the server does not know |
+| `NOT_PASSED` with the cause `NO_DATA` | The context has no data for a profile in `needs`, or this data depends on a model that the server does not know. This also applies if the data uses an [object that the valid boundary does not contain](contexts.md#missing-objects-of-a-boundary). |
 | `RUNNING` | A validation of this input waits or operates |
 | `NOT_PASSED` with the cause `ERROR` | A set of shapes gave an error, the validation failed, or the service cannot make the context |
 | `NOT_PASSED` with the cause `RESULTS` | A result has the severity of the member `severity`, or a higher one |
@@ -272,7 +272,7 @@ The service calculates the status of a gate for one or more authorities at one t
 | `OUT_OF_DATE` | There is only a report about a different input, for the same rule set, branch, authorities and time, and the user can read it |
 | `NOT_EXAMINED` | There is no such report |
 
-**Necessary data:** only the member `needs` tells which data a gate cannot do without. If a set of shapes does not operate because its data is absent, the gate can pass. The reason is that a gate for a power flow can contain sets for TP, but a node-breaker model has no TP. The answer contains the number of these sets. An unknown model has an effect only if the data of a profile in `needs` depends on it. An example is an EQ without its boundary.
+**Necessary data:** only the member `needs` tells which data a gate cannot do without. If a set of shapes does not operate because its data is absent, the gate can pass. The reason is that a gate for a power flow can contain sets for TP, but a node-breaker model has no TP. The answer contains the number of these sets. An unknown model has an effect only if the data of a profile in `needs` depends on it. An example is an SSH without its EQ. A header that names a [different version of a boundary](contexts.md#versions-of-boundaries-and-common-data) does not stop a gate.
 
 **Necessary shapes:** with the member `profiles`, the service selects the sets. A person with the right "Configure" can delete a set, and nothing would name it. Thus each profile in `needs` must have a set that operated. If the gate names its sets in `shapes`, a deleted set gives an error. The author of the gate then decides which profiles they examine.
 
@@ -301,7 +301,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Quality Gates
-`dsn~gate-interface~1`
+`dsn~gate-interface~2`
 
 Status: approved
 
@@ -319,11 +319,11 @@ Status: approved
 {"commit": "0197...", "isLimited": false, "next": null, "gates": [
   {"name": "power-flow", "title": "Ready for power flow", "isGate": true, "severity": "VIOLATION", "status": "NOT_PASSED", "scopes": [
     {"mas": ["http://north.example/CGMES"], "scenarioTime": "2026-01-01T10:00:00Z", "status": "NOT_PASSED", "cause": "RESULTS",
-     "missing": [], "models": [], "report": "0197...", "finished": "2026-01-01T11:00:00Z", "message": null, "violations": 3, "warnings": 12, "infos": 0,
+     "missing": [], "models": [], "objects": [], "report": "0197...", "finished": "2026-01-01T11:00:00Z", "message": null, "violations": 3, "warnings": 12, "infos": 0,
      "changed": 9, "off": 2, "sets": 14, "skipped": 2}]}]}
 ```
 
-`missing` contains the profiles of `needs` without data, or without shapes for the cause `NO_SHAPES`. `models` contains the unknown models that the necessary data depends on. `severity` is the lowest severity that stops the gate. `off` is the number of rules with `OFF` in the sets that operated. Such a rule has no results, thus the other numbers do not tell that it exists. `message` contains the reason for the cause `ERROR`, if the user can read all data. `sets` is the number of sets that operated, and `skipped` is the number of sets that did not. For `OUT_OF_DATE`, `report` is the old report. For `LIMITED`, all members after `status` are empty.
+`missing` contains the profiles of `needs` without data, or without shapes for the cause `NO_SHAPES`. `models` contains the unknown models that the necessary data depends on. `objects` contains the objects that the necessary data uses and that the context does not contain. The members of an entry are the same as in the [report about the context](contexts.md#report). `severity` is the lowest severity that stops the gate. `off` is the number of rules with `OFF` in the sets that operated. Such a rule has no results, thus the other numbers do not tell that it exists. `message` contains the reason for the cause `ERROR`, if the user can read all data. `sets` is the number of sets that operated, and `skipped` is the number of sets that did not. For `OUT_OF_DATE`, `report` is the old report. For `LIMITED`, all members after `status` are empty.
 
 The status of a gate is the first of these that one of its scopes has: `NOT_PASSED`, `RUNNING`, `OUT_OF_DATE`, `NOT_EXAMINED`, `LIMITED`, `PASSED`. If the user cannot see all authorities, `isLimited` is `true`, and no gate has the status `PASSED`. A gate without a scope is `NOT_EXAMINED`.
 

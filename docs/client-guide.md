@@ -38,6 +38,8 @@ The start page `http://localhost:8080/` is the web interface. On the page "Datas
 
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
 
+For a boundary and for common data, the scenario time selects the version, and not the header of a model. If a header names a different or an unknown version, the report has an entry in `notes`. This is no error. If a model uses an object that the selected version does not contain, the report names it in `missingObjects`. Then a quality gate does not pass, and a power flow stops. All other references are exact. The [design](design/contexts.md#versions-of-boundaries-and-common-data) contains all cases.
+
 A change makes a new commit. Only an export makes a new model identifier and a new version. If nothing changed, the export contains the same models again.
 
 All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:boundary-header:EQ`. Common data, for example the base voltages of all grids, is in `cgmes:common:EQ` and `cgmes:common-header:EQ`. If a file has the header `dcat:Dataset`, its keyword tells this purpose. With the older header, the profile can be Core Equipment, the same as for a grid. Then import the file with the parameter `kind=boundary` or `kind=common`. If the older header contains no authority, give it with the parameter `mas`. To change one of two or more boundaries, use the name of its stored graph. The path `/grid/models` lists these names.

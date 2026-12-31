@@ -1,5 +1,5 @@
 # The requests to the NMM service. The key of a calculation permits only these ones.
-# [impl->dsn~sparlectra-data~2]
+# [impl->dsn~sparlectra-data~3]
 module Client
 
 using ..Grid: Problem
@@ -91,6 +91,11 @@ function context(service::Service, selection::Selection)
     missing_models = report["missing"]
     if !selection.is_incomplete && !isempty(missing_models)
         throw(Problem("The model $(missing_models[1]["model"]) is missing. $(missing_models[1]["neededBy"]) needs it."))
+    end
+    # An older NMM service does not send this list.
+    missing_objects = get(report, "missingObjects", [])
+    if !selection.is_incomplete && !isempty(missing_objects)
+        throw(Problem("The boundary that is valid at the scenario time does not contain the object $(missing_objects[1]["object"]). $(missing_objects[1]["neededBy"]) uses it."))
     end
     for profile in ("EQ", "SSH")
         any(model -> is_grid(model) && model.profile == profile, models) || throw(Problem("The selected data contains no $profile model."))

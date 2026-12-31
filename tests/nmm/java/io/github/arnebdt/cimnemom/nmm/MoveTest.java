@@ -86,7 +86,7 @@ class MoveTest extends MoveTestBase {
         assertThat(objectsIn(EQ_SOUTH.replace("EQ", "SSH"))).isEmpty();
     }
 
-    // [utest->dsn~move-commit~2]
+    // [utest->dsn~move-commit~3]
     @Test
     void theWayBackGivesTheSameData() throws Exception {
         loadAll();
@@ -100,7 +100,7 @@ class MoveTest extends MoveTestBase {
         assertThat(statements("model:")).isEqualTo(all);
     }
 
-    // [utest->dsn~move-commit~2]
+    // [utest->dsn~move-commit~3]
     @Test
     void anOldPreviewIsNotSufficient() throws Exception {
         loadAll();
@@ -195,7 +195,7 @@ class MoveTest extends MoveTestBase {
     }
 
     // [utest->dsn~move-links~3]
-    // [utest->dsn~move-commit~2]
+    // [utest->dsn~move-commit~3]
     @Test
     void commonDataMovesAloneAndComesBack() throws Exception {
         loadAll();
@@ -235,7 +235,7 @@ class MoveTest extends MoveTestBase {
         assertThat(question(group, "TO_STAYING", "LoadGroup.test").get("choices").toString()).isEqualTo("[\"USE\"]");
     }
 
-    // [utest->dsn~move-commit~2]
+    // [utest->dsn~move-commit~3]
     @Test
     void anObjectNeverGetsTwoValues() throws Exception {
         loadAll();
@@ -270,7 +270,7 @@ class MoveTest extends MoveTestBase {
     }
 
     // [utest->dsn~move-content~1]
-    // [utest->dsn~move-commit~2]
+    // [utest->dsn~move-commit~3]
     @Test
     void objectsOfOtherProfilesAreInTheList() throws Exception {
         loadAll(MoveTestGrid.model("DiagramLayout", NORTH, T1, MoveTestGrid.diagram(), uuid("CoreEquipment" + NORTH + T1)),

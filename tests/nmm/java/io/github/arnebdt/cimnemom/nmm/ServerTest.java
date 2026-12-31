@@ -796,7 +796,7 @@ class ServerTest extends ServerTestBase {
 
     // [utest->dsn~managed-change~3]
     // [utest->dsn~info-merge~1]
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     @Test
     void onlyAnExportGivesAChangedModelANewIdentifier() throws Exception {
         load(full(M1, "a", false).getBytes(StandardCharsets.UTF_8), "application/xml");

@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -37,7 +38,7 @@ import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 
 /** The calculation of one context. Each object calculates only one time. */
-// [impl->dsn~context-resolution~4]
+// [impl->dsn~context-resolution~5]
 final class ContextResolution {
 
     private static final int TIMES_IN_MESSAGE = 10;
@@ -51,7 +52,7 @@ final class ContextResolution {
     }
 
     /** Where the calculation finds its data. */
-    record Sources(StoreClient store, WorkingDataCache cache, Register register, Roles roles) {
+    record Sources(StoreClient store, WorkingDataCache cache, Register register, Roles roles, List<String> boundaryUsers) {
     }
 
     private final Sources sources;
@@ -61,6 +62,9 @@ final class ContextResolution {
     /** All working data at the commit of the request. */
     private final Map<Node, WorkingData> newest;
     private final TimeSlots slots;
+    private final SharedVersions shared;
+    /** The versions of boundaries and of common data that the requested models themselves name, by the series. */
+    private final Map<String, WorkingData> requested = new HashMap<>();
     private final Dependencies dependencies;
     /** If true, the context is a part of a longer period. An authority can then have no data. */
     private final boolean isPart;
@@ -92,6 +96,7 @@ final class ContextResolution {
         this.newest = newest;
         this.slots = sources.cache().slots(dataset, commit);
         this.dependencies = dependencies;
+        this.shared = new SharedVersions(newest.values(), dependencies, sources.boundaryUsers());
         this.isPart = isPart;
         this.access = access;
     }
@@ -111,7 +116,8 @@ final class ContextResolution {
 
     Context resolve() {
         select();
-        return new Context(commit, time, chosen(), List.copyOf(leftOut.values()), List.copyOf(missing), false);
+        var chosen = chosen();
+        return new Context(commit, time, chosen, List.copyOf(leftOut.values()), List.copyOf(missing), notes(chosen), false);
     }
 
     /** Select the data, without the information about the exchanged models. */
@@ -273,7 +279,8 @@ final class ContextResolution {
     private void collect(WorkingData data, Map<String, Map<Node, Displacing>> used, Set<Node> done) {
         if (done.add(data.part().model())) {
             for (var link : links(data, this::content)) {
-                var target = newest(link);
+                // A boundary and common data never select data for a different time.
+                var target = shared.contains(link) ? null : newest(link);
                 if (target != null && !isResult(target)) {
                     used.computeIfAbsent(target.part().series(), series -> new LinkedHashMap<>()).putIfAbsent(target.part().model(), new Displacing(data, target));
                     collect(target, used, done);
@@ -342,16 +349,54 @@ final class ContextResolution {
     }
 
     private void exchanged(Collection<Register.Entry> entries) {
+        var models = new LinkedHashMap<Register.Entry, WorkingData>();
         for (var entry : entries) {
             var data = at(Dependencies.link(entry));
             if (data == null) {
                 throw new VersionException(Code.NOT_FOUND, "The store does not contain the commit " + entry.revision() + " of the model " + entry.model() + ".");
             }
             time = time == null ? data.start() : time;
+            models.put(entry, data);
+        }
+        if (!request.models().isEmpty()) {
+            requested(models);
+        }
+        models.forEach((entry, data) -> {
             links(data, dependencies.exact(List.of(entry)), true, "used by " + entry.model());
             choose(data, "the exchanged model " + entry.model());
-        }
+        });
         operatingData(true);
+    }
+
+    /**
+     * Find the versions of boundaries and of common data that the requested models name. A user who selects a model gets it with the data for
+     * which somebody made it. If the models do not agree, the scenario time selects the version.
+     */
+    // [impl->dsn~shared-versions~1]
+    private void requested(Map<Register.Entry, WorkingData> models) {
+        var named = new HashMap<String, Set<Link>>();
+        models.forEach((entry, data) -> named(data, dependencies.exact(List.of(entry)), named, new HashSet<>()));
+        named.values().stream().filter(links -> links.size() == 1).map(links -> at(links.iterator().next())).filter(Objects::nonNull)
+                .forEach(data -> requested.put(data.part().series(), data));
+        // The client can also select the version itself.
+        models.values().stream().filter(data -> shared.contains(new Link(data.part().model(), data.revision()))).forEach(data -> requested.put(data.part().series(), data));
+    }
+
+    private void named(WorkingData data, Map<Node, UUID> fromUser, Map<String, Set<Link>> named, Set<Node> done) {
+        if (!done.add(data.part().model())) {
+            return;
+        }
+        var exact = Dependencies.exact(data, fromUser);
+        for (var used : dependencies.links(data)) {
+            var link = Dependencies.exact(used, exact);
+            if (shared.contains(link)) {
+                named.computeIfAbsent(link.part().series(), series -> new HashSet<>()).add(link);
+            }
+            var target = at(link);
+            if (target != null) {
+                named(target, exact, named, done);
+            }
+        }
     }
 
     // Dependencies
@@ -370,6 +415,12 @@ final class ContextResolution {
         Function<Link, WorkingData> content = isExact ? link -> at(Dependencies.exact(link, exact)) : this::content;
         operatingData(data, content).forEach(item -> operating.add(new Used(item, exact)));
         for (var link : links(data, content)) {
+            if (shared.contains(link)) {
+                if (version(link.part().series()) == null) {
+                    missing.add(new Missing(data, link.graph().getURI()));
+                }
+                continue;
+            }
             var target = isExact ? content.apply(link) : newest(link);
             if (target != null && !isExact && isResult(target)) {
                 usedResults.putIfAbsent(target.part().model(), target);
@@ -382,7 +433,50 @@ final class ContextResolution {
                 }
             }
         }
+        for (var target : sharedBy(data)) {
+            if (!isChosen(target)) {
+                links(target, exact, isExact, "used by " + target.part().model());
+                if (!open.contains(target.part().model())) {
+                    choose(target, reason);
+                }
+            }
+        }
         open.remove(data.part().model());
+    }
+
+    /** The version of a boundary or of common data in this context, or null if none is valid. */
+    // [impl->dsn~shared-versions~1]
+    private WorkingData version(String series) {
+        var data = requested.get(series);
+        return data != null ? data : shared.at(series, time);
+    }
+
+    /** The boundaries and the common data for some data, whatever version its header names. */
+    private List<WorkingData> sharedBy(WorkingData data) {
+        return shared.usedBy(data, time).stream().map(item -> version(item.part().series())).toList();
+    }
+
+    /** The references to a different version of a boundary or of common data. */
+    // [impl->dsn~shared-versions~1]
+    private List<Context.Note> notes(List<Chosen> chosen) {
+        var notes = new ArrayList<Context.Note>();
+        for (var item : chosen) {
+            var data = item.data();
+            var exact = Dependencies.exact(data, item.model() == null ? Map.of() : dependencies.exact(List.of(item.model())));
+            dependencies.links(data).stream().filter(shared::contains).map(link -> Dependencies.exact(link, exact)).forEach(link -> {
+                var used = version(link.part().series());
+                if (used != null && !(used.part().model().equals(link.graph()) && used.revision().equals(link.revision()))) {
+                    notes.add(new Context.Note(data, link.graph().getURI(), link.revision(), List.of(used)));
+                }
+            });
+            for (var model : dependencies.unknown(data)) {
+                var used = shared.inPlaceOf(data, model, time).stream().map(other -> version(other.part().series())).toList();
+                if (!used.isEmpty()) {
+                    notes.add(new Context.Note(data, model, null, used));
+                }
+            }
+        }
+        return List.copyOf(notes);
     }
 
     /**
@@ -447,7 +541,7 @@ final class ContextResolution {
                     + ", and " + text(data) + " is " + reason + ". Select fewer authorities, or one start for the context. If one of the two is a boundary or common data, import it again and select this content.");
         }
         chosen.put(data.part().series(), new Chosen(data, isNewest(data), isResult(data), reason, null, null));
-        dependencies.unknown(data).forEach(id -> missing.add(new Missing(data, id)));
+        shared.missing(data, time).forEach(id -> missing.add(new Missing(data, id)));
     }
 
     private String text(WorkingData data) {
@@ -544,12 +638,15 @@ final class ContextResolution {
         if (other != null && !other.part().equals(data.part())) {
             return "It uses " + text(data) + " and also " + text(other) + ".";
         }
-        var unknown = dependencies.unknown(data);
+        var unknown = shared.missing(data, time);
         if (!unknown.isEmpty() && isResult(data)) {
             return "It needs a model that the server does not know: " + unknown + ".";
         }
         // Also examine the links of the selected data. A result is incorrect if one of its indirect inputs changed.
         for (var used : links(data, link -> at(Dependencies.exact(link, exact)))) {
+            if (shared.contains(used)) {
+                continue;
+            }
             var link = Dependencies.exact(used, exact);
             var target = at(link);
             if (target == null) {
@@ -558,6 +655,15 @@ final class ContextResolution {
             var problem = disagreement(target, exact, addition, visited);
             if (problem != null) {
                 return problem;
+            }
+        }
+        // A different version of a boundary does not make a result incorrect. The context only needs the valid one.
+        for (var target : sharedBy(data)) {
+            if (!isChosen(target)) {
+                var problem = disagreement(target, exact, addition, visited);
+                if (problem != null) {
+                    return problem;
+                }
             }
         }
         if (known != null) {
@@ -572,8 +678,8 @@ final class ContextResolution {
      * Its links must not add a different version of a grid to the context.
      */
     // [impl->dsn~shared-data~1]
-    private boolean isShared(WorkingData data) {
-        return data.part().kind() == Kind.COMMON && dependencies.links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID);
+    private boolean isForGrids(WorkingData data) {
+        return dependencies.isForGrids(data);
     }
 
     /** If the user cannot read a linked grid, the context must not show if this grid exists. */
@@ -584,7 +690,7 @@ final class ContextResolution {
     private boolean hasAllLinks(WorkingData data) {
         return dependencies.links(data).stream().allMatch(link -> {
             var target = chosen.get(link.part().series());
-            return target != null && target.data().part().equals(link.part());
+            return target != null && (shared.contains(link) || target.data().part().equals(link.part()));
         });
     }
 
@@ -595,7 +701,7 @@ final class ContextResolution {
         while (progress) {
             progress = false;
             var found = new LinkedHashMap<String, WorkingData>();
-            newest.values().stream().filter(data -> isShared(data) && isReadable(data)
+            newest.values().stream().filter(data -> isForGrids(data) && isReadable(data)
                             || data.part().kind() == Kind.GRID && data.hasPeriod() && slots.covers(data, time) && !isResult(data))
                     .filter(data -> !chosen.containsKey(data.part().series()) && !leftOut.containsKey(data.part().model()))
                     .filter(data -> dependencies.links(data).stream().anyMatch(link -> link.part().kind() == Kind.GRID))
@@ -612,8 +718,8 @@ final class ContextResolution {
     /** Without a selected authority, the context also contains all boundaries and all common data that agrees with the grids. */
     private void addOtherKinds() {
         var found = new LinkedHashMap<String, WorkingData>();
-        newest.values().stream().filter(data -> data.part().kind() != Kind.GRID && !chosen.containsKey(data.part().series()))
-                .filter(data -> !isShared(data) || isReadable(data) && hasAllLinks(data))
+        shared.at(time).forEach(data -> found.put(data.part().series(), data));
+        newest.values().stream().filter(data -> isForGrids(data) && !chosen.containsKey(data.part().series()) && isReadable(data) && hasAllLinks(data))
                 .sorted(TimeSlots.best(time))
                 .forEach(data -> found.put(data.part().series(), data));
         found.values().forEach(data -> {
@@ -646,14 +752,25 @@ final class ContextResolution {
         completeRegister(entries);
         var current = new HashMap<Node, WorkingData>();
         chosen.values().forEach(item -> current.put(item.data().part().model(), item.data()));
+        // A reference to a different version of a boundary or of common data leads to the version in the context.
+        Stream.concat(chosen.values().stream().map(Chosen::data), leftOut.values().stream().map(LeftOut::data)).flatMap(data -> dependencies.links(data).stream()).filter(shared::contains)
+                .forEach(link -> Optional.ofNullable(chosen.get(link.part().series())).ifPresent(item -> current.put(link.graph(), item.data())));
         leftOut.replaceAll((graph, item) -> {
             var model = entry(entries, item.data(), current);
-            return new LeftOut(item.data(), item.reason(), item.isResult(), item.isNewer(), model, Context.Links.of(dependencies, item.data(), model, current));
+            return new LeftOut(item.data(), item.reason(), item.isResult(), item.isNewer(), model, links(item.data(), model, current));
         });
         return chosen.values().stream().map(item -> {
             var model = entry(entries, item.data(), current);
-            return new Chosen(item.data(), item.isNewest(), item.isResult(), item.reason(), model, Context.Links.of(dependencies, item.data(), model, current));
+            return new Chosen(item.data(), item.isNewest(), item.isResult(), item.reason(), model, links(item.data(), model, current));
         }).toList();
+    }
+
+    /** The exact links, and the data that the context uses in place of unknown models. */
+    private Context.Links links(WorkingData data, Register.Entry model, Map<Node, WorkingData> current) {
+        var links = Context.Links.of(dependencies, data, model, current);
+        var known = links.uses().stream().map(Dependencies.Use::graph).collect(Collectors.toSet());
+        var others = sharedBy(data).stream().filter(item -> isChosen(item) && !known.contains(item.part().model())).map(item -> new Dependencies.Use(item.part().model(), item.revision(), false)).toList();
+        return others.isEmpty() ? links : new Context.Links(Stream.concat(links.uses().stream(), others.stream()).toList(), links.isOutdated());
     }
 
     /**
@@ -677,7 +794,8 @@ final class ContextResolution {
         var known = entries.getOrDefault(new Link(data.part().model(), data.revision()), List.of());
         if (known.size() > 1) {
             return known.stream().filter(entry -> dependencies.models(entry.values(form -> form.dependency())).values().stream().allMatch(other -> {
-                var used = current.get(Dependencies.link(other).graph());
+                var link = Dependencies.link(other);
+                var used = shared.contains(link) ? null : current.get(link.graph());
                 return used == null || used.revision().equals(other.revision());
             })).findFirst().orElse(known.getFirst());
         }

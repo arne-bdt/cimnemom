@@ -324,6 +324,16 @@ docker stats --no-stream
 
 The store ends [a query that needs too much memory](design/sparql-access.md#memory-of-a-query). But loaded data and imports can also fill the memory. If Java has no more memory, the container stops, and Docker starts it again. This deletes unsaved work. The store then loads the same branches again. If it stops again, increase its memory first, and then unload data.
 
+## Import a new version of a boundary
+
+Import a new boundary or new common data with its own start of validity. From this time, all contexts use the new version, also if the authorities still name the old one. Before this time, the old version applies. You do not need new models of the authorities.
+
+- **Notes:** the page "Context" shows which headers name a different version.
+- **Missing objects:** a grid can use an object that the new version does not contain. The page "Context" and the quality gates then name the object and the grid. Import a boundary that contains the object, or ask the authority for a new model.
+- **Same start:** if the new file has the same start as the old one, it replaces the content of the old version for all times.
+- **Results:** a stored power flow stays in the context after a change of the boundary. Calculate it again if the change has an effect on it.
+- **Unknown boundaries:** a header can name a boundary that nobody imported. For the profiles in the setting [`nmm.boundary-users`](server-settings.md#nmm-service), the valid boundary takes its place.
+
 ## Prepare moves of objects between models
 
 A user can [move objects](design/moves.md) to a different authority, a boundary or the common data. The user needs the permissions for the two places, for each profile that contains the objects. An internal profile with data about the objects also needs a permission.
@@ -331,7 +341,6 @@ A user can [move objects](design/moves.md) to a different authority, a boundary 
 - **Own profiles:** some links do not tell which object is the owner. Then a move leaves parts behind, or it takes too many. Add the property to the setting `nmm.moves.owners`. The setting replaces the default, thus repeat the default names.
 - **Large substations:** if a move is too large, the message names the setting that you can increase.
 - **Objects with very many users:** for example, a region can have some thousand substations. Above the setting `nmm.moves.max-users`, the preview shows only the number of the users and some examples. The user can then only leave their links open.
-- **Data for different times:** the message can tell that data applies to times with different versions of a boundary or of common data. Then add a link to the correct version to this data, or load data for each time.
 - **Imports:** an import can bring moved objects back to the old authority. The service does not examine this. Change the source system before its next delivery, or revert the import.
 
 The page with the [settings](server-settings.md#moves-of-objects) contains all names and defaults.

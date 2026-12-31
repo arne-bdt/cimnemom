@@ -15,8 +15,16 @@ import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.sparql.core.Var;
 
-/** Reads some objects of one version. It does not read complete graphs, thus the time depends on the number of these objects. */
-public record ObjectReader(StoreClient store, String dataset, UUID commit) {
+/**
+ * Reads some objects of one version. It does not read complete graphs, thus the time depends on the number of these objects.
+ *
+ * @param view the names of the graphs in the queries of {@link #construct(Collection, String)}, or null for the stored names
+ */
+public record ObjectReader(StoreClient store, String dataset, UUID commit, String view) {
+
+    public ObjectReader(StoreClient store, String dataset, UUID commit) {
+        this(store, dataset, commit, null);
+    }
 
     private static final int OBJECTS_IN_QUERY = 1000;
     /** A query for more than one graph asks for this number of objects, together for all graphs. */
@@ -41,7 +49,7 @@ public record ObjectReader(StoreClient store, String dataset, UUID commit) {
         var found = new ArrayList<Triple>();
         var list = objects.stream().filter(ObjectReader::isSafe).distinct().toList();
         for (int i = 0; i < list.size(); i += OBJECTS_IN_QUERY) {
-            store.construct(dataset, commit, query.replace("%s", values(list.subList(i, Math.min(list.size(), i + OBJECTS_IN_QUERY))))).find().forEach(found::add);
+            store.construct(dataset, commit, view, query.replace("%s", values(list.subList(i, Math.min(list.size(), i + OBJECTS_IN_QUERY))))).find().forEach(found::add);
         }
         return found;
     }

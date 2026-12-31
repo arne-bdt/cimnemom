@@ -94,7 +94,7 @@ export const showAuthority = (authority) => (authority ?? '').replace(/^[a-z][a-
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
 const KINDS = ['grid', 'boundary', 'common']
 
-// [impl->dsn~ui-overview~1]
+// [impl->dsn~ui-overview~2]
 /** What a user must know about working data. The text is the explanation. */
 export function marks(entry) {
   const found = []
@@ -104,6 +104,7 @@ export function marks(entry) {
     found.push({ type: 'outdated', text: `made for an older version of ${outdated.join(', ') || 'data that it uses indirectly'}` })
   }
   if (entry.missing.length) found.push({ type: 'missing', text: `needs unknown models: ${entry.missing.join(', ')}` })
+  if (entry.notes?.length) found.push({ type: 'note', text: `names unknown models: ${entry.notes.map(({ named }) => named).join(', ')}. The valid boundary or common data takes their place.` })
   return found
 }
 
@@ -139,7 +140,7 @@ export function overview(entries, day = '', zone = undefined) {
   return { times, days, day: selectedDay, rows: sortedRows, periods }
 }
 
-// [impl->dsn~ui-context~3]
+// [impl->dsn~ui-context~4]
 /**
  * Make trees from the links. The first level contains the data that no other data uses.
  * The children of data that occurs more than one time are only at its first location.

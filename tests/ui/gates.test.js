@@ -95,6 +95,8 @@ describe('the status of a quality gate', () => {
     expect(gates.detailOf(scope('NOT_PASSED', { cause: 'ERROR' }))).toBe('the validation gave an error')
     expect(gates.detailOf(scope('NOT_PASSED', { cause: 'ERROR', message: 'too slow' }))).toBe('the validation gave an error: too slow')
     expect(gates.detailOf(scope('NOT_PASSED', { cause: 'NO_DATA', models: ['urn:x'] }))).toBe('the dataset does not contain 1 model that this data needs')
+    const objects = ['a', 'a', 'b'].map((object, i) => ({ object, neededBy: `eq${i}` }))
+    expect(gates.detailOf(scope('NOT_PASSED', { cause: 'NO_DATA', models: [], objects }))).toBe('the valid boundary does not contain 2 objects that this data uses, for example a')
     expect(gates.detailOf(scope('NOT_EXAMINED', { cause: 'NO_SHAPES', missing: ['SSH'] }))).toBe('no shapes examined the data of SSH')
     // The numbers are only from the old report.
     expect(gates.detailOf(scope('OUT_OF_DATE', numbers))).toBe('the data or the rules changed after the last validation')

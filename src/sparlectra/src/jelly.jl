@@ -1,7 +1,7 @@
 # Reads and writes graphs in the binary format Jelly-RDF 1.2 (https://w3id.org/jelly). There is no library for Julia.
 # The module needs only a part of the format: IRIs and literals, triples to read, and quads to write.
 # A document is a sequence of frames. A frame contains tables with the parts of the IRIs, and one column for each position of a statement.
-# [impl->dsn~sparlectra-data~2]
+# [impl->dsn~sparlectra-data~3]
 module Jelly
 
 export QuadWriter, finish!, quad!, read_triples

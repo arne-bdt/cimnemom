@@ -3,6 +3,8 @@ package io.github.arnebdt.cimnemom.nmm;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,7 +27,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Moves two substations of a public test grid to the authority of a different one, and back. */
+/** Moves two substations of a public test grid to the authority of a different one, and back. It also uses this grid with an unknown boundary. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm", "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SvedalaMoveTest extends GridTestBase {
@@ -107,7 +109,7 @@ class SvedalaMoveTest extends GridTestBase {
     }
 
     // [utest->dsn~move-content~1]
-    // [utest->dsn~move-commit~2]
+    // [utest->dsn~move-commit~3]
     // [utest->dsn~move-links~3]
     // [utest->dsn~move-old-border~1]
     @ParameterizedTest
@@ -157,5 +159,28 @@ class SvedalaMoveTest extends GridTestBase {
         assertThat(found).hasSize(7241);
         assertThat(new HashSet<>(found)).hasSize(7241);
         assertThat(List.of(stations.getFirst())).allMatch(found::contains);
+    }
+
+    /** The header of a real grid names a boundary that nobody imported. All its links to the known data must stay without a message. */
+    // [utest->dsn~missing-shared-objects~1]
+    @Test
+    void onlyTheObjectThatNoBoundaryContainsIsMissing() throws Exception {
+        String equipment;
+        try (var files = FileSystems.newFileSystem(Path.of("src/demo/grids.zip"))) {
+            equipment = Files.readString(files.getPath("/20220615T2230Z__Svedala_EQ_1.xml"));
+        }
+        var unknown = "urn:uuid:00000000-0000-4000-8000-000000000001";
+        var lost = "urn:uuid:00000000-0000-4000-8000-000000000002";
+        var changed = equipment.replace("urn:uuid:bea45848-a05d-496b-9ab2-f42c6714183e", "urn:uuid:00000000-0000-4000-8000-000000000003").replace("Model.version>1<", "Model.version>2<")
+                .replace("urn:uuid:329b3bf7-7c62-4cc0-8e05-c91eb571d1b5", unknown);
+        assertThat(load(changed.getBytes(StandardCharsets.UTF_8), "application/rdf+xml").statusCode()).isEqualTo(201);
+        var context = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/context" + TIME, null).body());
+        assertThat(context.get("missing")).as(context.toString()).isEmpty();
+        assertThat(context.get("notes").findValuesAsString("named")).contains(unknown);
+        assertThat(context.get("missingObjects")).as(context.get("missingObjects").toString()).isEmpty();
+        var line = "PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ:svedala.sd_CGMES:20220616T233000Z> { <urn:uuid:00000000-0000-4000-8000-000000000004> a cim:Terminal ; cim:Terminal.ConnectivityNode <" + lost + "> } }";
+        assertThat(send("POST", "/" + dataset + "/update", line, "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
+        context = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/context" + TIME, null).body());
+        assertThat(context.get("missingObjects").findValuesAsString("object")).containsOnly(lost);
     }
 }

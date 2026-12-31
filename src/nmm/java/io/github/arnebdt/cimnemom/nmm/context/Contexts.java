@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.context;
 import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.model.Part.Kind;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -30,7 +31,7 @@ import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Selects the working data for a request. */
-// [impl->dsn~context-resolution~4]
+// [impl->dsn~context-resolution~5]
 @Component
 public class Contexts {
 
@@ -41,10 +42,10 @@ public class Contexts {
     private final InternalProfiles internal;
     private final ContextResolution.Sources sources;
 
-    public Contexts(StoreClient store, WorkingDataCache cache, Register register, Roles roles, Users users, InternalProfiles internal) {
+    public Contexts(StoreClient store, WorkingDataCache cache, Register register, Roles roles, Users users, InternalProfiles internal, NmmSettings settings) {
         this.internal = internal;
         this.users = users;
-        this.sources = new ContextResolution.Sources(store, cache, register, roles);
+        this.sources = new ContextResolution.Sources(store, cache, register, roles, settings.boundaryUsers());
     }
 
     /** The context for the user of the request. It contains only data that the user can read. */
@@ -97,7 +98,7 @@ public class Contexts {
     }
 
     /** The scenario times of an authority, from old to new. They contain only data that the user can read. */
-    // [impl->dsn~gate-interface~1]
+    // [impl->dsn~gate-interface~2]
     public List<Instant> scenarioTimes(String dataset, UUID commit, String authority, Access access) {
         var selector = new Selector(null, commit, null, null);
         return new ContextResolution(sources, dataset, new ContextRequest(selector, List.of(authority), null, null, null, List.of()), commit, dependencies(dataset, selector), false,
@@ -207,7 +208,7 @@ public class Contexts {
     public Context period(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         var selection = between(dataset, selector, commit, authorities, start, end);
         return new Context(commit, null, selection.data().values().stream()
-                .map(data -> new Chosen(data, selection.isNewest(data), sources.roles().isResult(dataset, commit, data), "a part of the period", null, null)).toList(), List.of(), List.of(), false);
+                .map(data -> new Chosen(data, selection.isNewest(data), sources.roles().isResult(dataset, commit, data), "a part of the period", null, null)).toList(), List.of(), List.of(), List.of(), false);
     }
 
     private Dependencies dependencies(String dataset, Selector selector) {

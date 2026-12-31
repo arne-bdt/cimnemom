@@ -182,7 +182,7 @@
       {const values = $derived(edited[module.name] ?? calculations.valuesOf(module, setting.value))}
       {const hasProblem = $derived(form.parameters.some((item) => calculations.problemOfValue(item, values[item.name])))}
       {const owner = $derived(calculations.authorityOf(authority, owners, newest, models))}
-      {const isMissing = $derived(report.missing.length > 0)}
+      {const isMissing = $derived(report.missing.length > 0 || report.missingObjects?.length > 0)}
       {const reasons = $derived(calculations.reasonsAgainstStart({ hasProblem, needsOwner: isFlow && owners.length > 1 && !owner, needsPermission: isMissing && !isIncomplete }))}
       <h2>New calculation</h2>
       <div class="row top">
@@ -212,7 +212,7 @@
       {:else if !isFlow}<p>The module examines what happens if one element fails: each line, each transformer and each generator. The result is a report, and the data stays the same.</p>{/if}
       <p class="quiet">Module: {module.title}, {module.version}</p>
       <Parameters module={form} {values} onchange={(next) => { edited = { ...edited, [module.name]: next } }} />
-      {#if isMissing}<Checkbox labelText="Calculate without the missing models" bind:checked={isIncomplete} />{/if}
+      {#if isMissing}<Checkbox labelText="Calculate without the missing data" bind:checked={isIncomplete} />{/if}
       <div class="row">
         <Button size="small" disabled={Boolean(task.text || reasons)} on:click={() => start(module, name, values, isFlow ? owner : '', isMissing && isIncomplete)}>{isFlow ? 'Calculate the power flow' : name === 'CAPACITY' ? 'Calculate the capacity' : 'Calculate the outages'}</Button>
         <span role="status">{reasons}</span>

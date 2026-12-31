@@ -6,7 +6,9 @@ import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
+import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
+import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
@@ -39,7 +41,7 @@ import org.apache.jena.graph.Triple;
 import org.springframework.stereotype.Component;
 
 /** Gives identifiers and headers to the working data of a context. */
-// [impl->dsn~model-export~5]
+// [impl->dsn~model-export~6]
 @Component
 class Exporter {
 
@@ -105,16 +107,25 @@ class Exporter {
         var starts = new HashMap<String, Exported>();
         var models = new LinkedHashMap<Node, Exported>();
         var register = new Dependencies(ids -> this.register.models(dataset, ids), internal::contains);
+        // One request for all headers is much faster than one for each model.
+        register.models(history.values().stream().flatMap(List::stream).flatMap(entry -> entry.values(form -> form.dependency()).stream()).distinct().toList());
         for (var item : context.chosen()) {
             var data = item.data();
             var graph = data.part().model();
             var dependencies = new TreeSet<String>();
             var uses = new LinkedHashSet<Node>();
             // A model that was missing during the import is possibly a part of the context now.
-            register.links(data).stream().map(WorkingData.Link::graph).filter(models::containsKey).forEach(uses::add);
+            var links = register.links(data);
+            links.stream().map(WorkingData.Link::graph).filter(models::containsKey).forEach(uses::add);
+            var replaced = context.notes().stream().filter(note -> note.user() == data && note.revision() == null).collect(Collectors.toMap(Context.Note::named, Context.Note::used, (one, other) -> one));
+            // A new model names the version of a boundary and of common data that its context contains.
+            links.stream().filter(link -> !models.containsKey(link.graph())).map(link -> valid(link.part(), data, models)).filter(Objects::nonNull).forEach(uses::add);
+            replaced.values().stream().flatMap(List::stream).map(other -> other.part().model()).filter(models::containsKey).forEach(uses::add);
             uses.forEach(other -> dependencies.add(models.get(other).entry().model()));
-            data.missing().stream().filter(id -> !register.isHidden(data, id)).filter(id -> register.model(id) == null || !uses.contains(Dependencies.link(register.model(id)).graph()))
-                    .forEach(dependencies::add);
+            data.missing().stream().filter(id -> !register.isHidden(data, id) && !replaced.containsKey(id))
+                    .filter(id -> register.model(id) == null || !uses.contains(Dependencies.link(register.model(id)).graph())
+                            && valid(Dependencies.link(register.model(id)).part(), data, models) == null).forEach(dependencies::add);
+            var exact = exact(dependencies, register, replaced.keySet());
             var old = history.getOrDefault(graph.getURI(), List.of());
             boolean isFromFirst = differences == Differences.FROM_FIRST;
             // A difference cannot change the form of the header. Thus each form has its own first model.
@@ -124,7 +135,9 @@ class Exporter {
             var same = old.stream().filter(entry -> entry.revision().equals(data.revision()))
                     .filter(entry -> base == null ? !inSeries.contains(entry.model())
                             : entry.values(form -> form.previous()).equals(List.of(base.entry().model())))
-                    .filter(entry -> new HashSet<>(entry.values(form -> form.dependency())).equals(dependencies)).findFirst();
+                    .filter(entry -> exact(entry.values(form -> form.dependency()), register, replaced.keySet()).equals(exact)).findFirst();
+            // The receiver gets a new boundary only if the header names it.
+            same.map(entry -> entry.values(form -> form.dependency())).ifPresent(named -> uses.removeIf(other -> !isGrid(other) && !named.contains(models.get(other).entry().model())));
             models.put(graph, same.map(entry -> new Exported(item, entry, uses, false, base))
                     .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, inSeries, base, entry -> exists(dataset, entry), now), uses, true, base)));
             if (!isFromFirst || before == null) {
@@ -132,6 +145,28 @@ class Exporter {
             }
         }
         return models;
+    }
+
+    private static boolean isGrid(Node graph) {
+        return Part.of(graph).filter(part -> part.kind() == Part.Kind.GRID).isPresent();
+    }
+
+    /** The version of a boundary or of common data in an export. An export of a period can contain more than one. Then the start of the user decides. */
+    // [impl->dsn~shared-versions~1]
+    private static Node valid(Part named, WorkingData user, Map<Node, Exported> models) {
+        return named.kind() == Part.Kind.GRID ? null : models.values().stream().map(model -> model.item().data()).filter(data -> data.part().series().equals(named.series()))
+                .max(TimeSlots.best(user.start())).map(data -> data.part().model()).orElse(null);
+    }
+
+    /**
+     * The dependencies without boundaries and common data. A different version of them does not change a model. Thus each model keeps its
+     * identifier and its header after a new boundary.
+     *
+     * @param replaced the unknown models in whose place the context contains a boundary or common data
+     */
+    private static Set<String> exact(Collection<String> dependencies, Dependencies register, Set<String> replaced) {
+        var known = register.models(dependencies);
+        return dependencies.stream().filter(id -> !replaced.contains(id)).filter(id -> !known.containsKey(id) || isGrid(Dependencies.link(known.get(id)).graph())).collect(Collectors.toSet());
     }
 
     /** The exported models that supersede a model for a different time. Only a series of differences can use them again. */

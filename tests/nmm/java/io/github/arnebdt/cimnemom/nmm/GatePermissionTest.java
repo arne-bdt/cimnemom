@@ -257,7 +257,7 @@ class GatePermissionTest extends PermissionTestBase {
         return json(as(user, "GET", path("/gates?" + parameters), null)).get("gates").get(0);
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void aGateDoesNotTellAboutHiddenData() throws Exception {
         var south = LOGIN.token("sam", List.of("modeler"), "/south");
@@ -298,7 +298,7 @@ class GatePermissionTest extends PermissionTestBase {
         assertThat(gate(READER, "").get("scopes")).isEmpty();
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void anOldReportWithHiddenDataIsNotVisible() throws Exception {
         loadSecret();

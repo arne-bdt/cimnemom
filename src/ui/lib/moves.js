@@ -4,7 +4,7 @@ import { limits } from './limits.js'
 import { identifier, namesQuery, readObjects, readSearch, searchQuery } from './objects.js'
 import { openContext } from './view.js'
 import { isSamePlace, keyOfPlace, nameOfPlace, readPlace, readStored, writeStored } from './cut.svelte.js'
-import { showAuthority, showPeriod, versionParameters } from './model.js'
+import { showAuthority, versionParameters } from './model.js'
 import { PAGE, listOf, problemText } from './movetexts.js'
 import { readable } from './names.js'
 import { dataText, placeOf } from './places.js'
@@ -137,7 +137,7 @@ export async function findReplacement(data, selection, { to, range }, text) {
 /** The reasons why a move is not possible, each one time. Equal reasons for many times are one line. */
 export function problemsOf({ problems, objects }, entries) {
   const names = new Map(objects.map(({ object, name }) => [object, name || localName(object)]))
-  const nameFor = { SCHEMA: profileName, VERSIONS: (name) => { const place = placeOf(name, entries); return `${dataText(place)} ${showPeriod(place.applies ?? {})}` }, USED: (name) => names.get(name) ?? name, NO_DATA: (name) => name, PROFILE: readable }
+  const nameFor = { SCHEMA: profileName, USED: (name) => names.get(name) ?? name, NO_DATA: (name) => name, PROFILE: readable }
   return [...new Set(problems.map(({ kind, text, graph, operations, names: own }) => problemText(kind, { data: graph ? dataText(placeOf(graph, entries)) : '', operations: operations ?? [], names: (own ?? []).map(nameFor[kind] ?? String) }, text)))]
 }
 

@@ -106,17 +106,17 @@ Covers:
 Needs: impl, utest
 
 ### Resolution of a Context
-`dsn~context-resolution~4`
+`dsn~context-resolution~5`
 
 Status: approved
 
 The [time slots](studies.md#time-slots) tell at which times data is valid.
 
-Without a start, the service takes the newest inputs. It follows their links and takes the newest content of the linked data. The authority and the time do not limit linked data. Then it adds each result whose direct and indirect links agree with the selected commits. This also applies to a result that an input uses.
+Without a start, the service takes the newest inputs. It follows their links and takes the newest content of the linked data. The authority and the time do not limit linked data. For boundaries and common data, a [different rule](#versions-of-boundaries-and-common-data) selects the version. Then it adds each result whose direct and indirect links agree with the selected commits. This also applies to a result that an input uses.
 
 A link can replace an input at the scenario time with data for a different time. The dependencies of the replaced input are then not in the context. If a client deleted linked data, the data is missing. If this branch never contained it, the service uses the commit in the link.
 
-With `start`, the service takes the newest data of this profile. Each link then selects its exact commit. With `version` or `model`, the [register](model-exchange.md#register-of-the-exchanged-models) gives the commits, and each link also selects its exact commit.
+With `start`, the service takes the newest data of this profile. Each link to a grid then selects its exact commit. With `version` or `model`, the [register](model-exchange.md#register-of-the-exchanged-models) gives the commits, and each link to a grid also selects its exact commit.
 
 If an authority has only results and they do not agree with the newest data, the service returns an error. If the selected data needs two versions of the same other data, it also returns an error.
 
@@ -137,6 +137,52 @@ Covers:
 - `req~context-start~1`
 - `req~context-exchanged~1`
 - `req~context-as-of~1`
+
+Needs: impl, utest
+
+### Versions of Boundaries and Common Data
+`dsn~shared-versions~1`
+
+Status: approved
+
+A link to a boundary or to common data tells that this data is necessary. It does not select the version. The context contains the newest content of the version that is valid at the scenario time, also with `start` and `version`. This is the version with the last start before or at the scenario time. The first version also applies before its start. A version whose period ended is not valid.
+
+- **A different version in the header:** this is a note in the [report](#report). The version is not missing, no data is `outdated` because of it, and a gate can pass.
+- **No valid version:** the boundary is missing, as each other model.
+- **Results:** a link to a different version of a boundary does not cause the service to leave out a result.
+- **Explicit models:** with `model`, a boundary that the client selects has priority. If all selected models name the same known version, the context contains this version. If they name different ones, the scenario time decides.
+
+A header can also name a model that the server does not know. Nobody can then read its purpose. The service uses the valid boundaries and the valid common data in its place in these cases:
+
+- The header of a known boundary or of known common data names the unknown model as superseded.
+- A boundary needs the unknown model.
+- Grid data with a profile in the setting [`nmm.boundary-users`](../server-settings.md#nmm-service) needs the unknown model. In addition, there is a valid boundary that this data does not name. Headers of these profiles usually name only boundaries and common data.
+
+In all other cases, the unknown model is missing. For example, this applies to an unknown EQ of an SSH.
+
+[Common data for some grids](#common-data-for-some-grids) keeps its own rule. Its links to grids are exact.
+
+Covers:
+- `req~shared-versions~1`
+
+Needs: impl, utest
+
+### Missing Objects of a Boundary
+`dsn~missing-shared-objects~1`
+
+Status: approved
+
+Only data with a note can use an object that the selected version does not contain. For this data, the service compares the objects:
+
+- **The server knows the named version:** the service finds the objects of this version that the context does not contain. An object is missing if the data refers to it.
+- **The server does not know the named version, or its content is not available:** the service examines all links of the data. If the context does not contain the object of a link, this object is missing. The schemas tell which properties are links.
+
+An object counts as present if a boundary, common data or grid data with the same profile contains it. If the user cannot read all data, the service does not examine unknown versions, because the hidden data can contain the objects.
+
+The service examines the objects only for the report and for a [quality gate](validation.md#quality-gates), and not for each query. The answers stay in memory, because a version never changes. The settings [`nmm.missing-objects`](../server-settings.md#nmm-service) and [`nmm.cache.missing-objects`](../server-settings.md#caches-of-the-nmm-service) limit the answer and the memory.
+
+Covers:
+- `req~shared-versions~1`
 
 Needs: impl, utest
 
@@ -220,15 +266,17 @@ Covers:
 Needs: impl, utest
 
 ### Report
-`dsn~context-report~2`
+`dsn~context-report~3`
 
 Status: approved
 
-The report contains three lists: the selected data, the data that was left out, and the missing models. Each entry has the data, its commit, its exchanged model and the reason. An entry is marked as `edited` if the data changed after its last exchange. A link is marked as `outdated` if the context contains a different commit of the linked data. An entry is marked as `outdated` if this applies to one of its direct or indirect links. If the same content has more than one exchanged model, the report shows the model whose dependencies agree with the context.
+The report contains five lists: the selected data, the data that was left out, the missing models, the notes, and the missing objects. Each entry has the data, its commit, its exchanged model and the reason. An entry is marked as `edited` if the data changed after its last exchange. A link is marked as `outdated` if the context contains a different commit of the linked data. An entry is marked as `outdated` if this applies to one of its direct or indirect links. If the same content has more than one exchanged model, the report shows the model whose dependencies agree with the context.
 
 A link can hide newer data. For example, an ER refers to an EQ, and an EQ for a later time arrives without a new ER. The context then contains the older EQ, because somebody made the ER for it. The entry for the newer EQ is in the list of the data that was left out. It has the member `newer` with the value `true`. The reason names the data with the link, and tells the user to import a version of it that refers to the newer data.
 
-A query can read the same facts from the graph `cgmes:context`, but not the member `newer`. The names of its properties are in the namespace of the [working data](#working-data).
+The list `notes` contains each header that names a [different version of a boundary or of common data](#versions-of-boundaries-and-common-data). Its members are the data with the header (`neededBy`), the named version or the unknown model (`named`), the data in the context (`used`), and a text. The list `missingObjects` contains the [missing objects](#missing-objects-of-a-boundary) (`object`), the data that uses them (`neededBy`), its exchanged model (`model`), and the version in its header (`named`).
+
+A query can read the same facts from the graph `cgmes:context`, but not the member `newer` and not the missing objects. There, the property `names` contains the notes. The names of its properties are in the namespace of the [working data](#working-data).
 
 Covers:
 - `req~context-report~1`
@@ -248,11 +296,11 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Contexts
-`dsn~context-interface~3`
+`dsn~context-interface~4`
 
 Status: approved
 
-`GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The value `period` is true if the data is valid for a period.
+`GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The value `period` is true if the data is valid for a period. The list `missing` contains the unknown models. If a valid boundary or common data takes the place of an unknown model, it is in the list `notes` and not in `missing`.
 
 The member `applies` of each entry tells the times to which the data applies. It has the members `from` and `until` in UTC, from the period of the data or from its [time slot](studies.md#time-slots). The end is not a part of it. Without `from` there is no start, and without `until` there is no end. Boundaries and common data apply to all times after their start. If the two are equal, the data applies only to this time. A client cannot calculate the end itself, because the length of a day depends on the time zone of the dataset.
 

@@ -35,7 +35,7 @@ class ValidationLogTest {
                 List.of(new Rule("s", null, Severity.VIOLATION, Level.VIOLATION, 1)), null);
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     // [utest->dsn~validation-reports~2]
     @Test
     void findsTheNewestReport() {

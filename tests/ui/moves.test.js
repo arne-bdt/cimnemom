@@ -146,9 +146,6 @@ describe('The preview of a move', () => {
     expect(texts).toEqual(['You do not have the right to make or change objects in EQ of example.org_south. A model administrator can give it to you.', 'EQ of example.org_south cannot contain: Power transformer.',
       'A boundary or the common data uses Level, and it cannot refer to a grid.', 'EQ of example.org_south does not use the same versions of the profiles as the source. These are absent: CoreEquipment-EU 3.0.', 'The text of the service.'])
     expect(problemText('TIMES', {}, '')).toContain('more than one scenario time')
-    const [versions] = moves.problemsOf({ objects: [], problems: [{ kind: 'VERSIONS', graph, names: ['T003000Z', 'T013000Z'].map((time) => `cgmes:common:EQ:example.org_common:20260101${time}`) }] },
-      [['T003000Z', '2026-01-01T00:30:00Z'], ['T013000Z', '2026-01-01T01:30:00Z']].map(([name, from]) => ({ data: { data: `cgmes:common:EQ:example.org_common:20260101${name}`, profile: 'EQ', mas: COMMON.mas }, applies: { from } })))
-    expect(versions).toMatch(/^EQ of example.org_south applies to scenario times with different versions of other data: EQ \(common\) of example.org\/common from .+, EQ \(common\) of example.org\/common from .+\. It can use only one/)
     expect(listOf(['a', 'b', 'c', 'd'])).toBe('a, b, c, d')
     expect(listOf(['a', 'b', 'c', 'd', 'e'])).toBe('a, b, c and 2 more')
   })

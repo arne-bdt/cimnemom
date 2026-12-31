@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import io.github.arnebdt.cimnemom.nmm.context.MissingObjects;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.RuleSet;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Severity;
@@ -28,8 +29,10 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -37,7 +40,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>A user who cannot read all data of a context gets no information about its results.
  */
-// [impl->dsn~quality-gates~1]
+// [impl->dsn~quality-gates~2]
 @Component
 public class Gates {
 
@@ -53,6 +56,7 @@ public class Gates {
      *
      * @param missing  the necessary profiles without data, or without shapes for the cause NO_SHAPES
      * @param models   the models that the necessary data depends on and that the server does not know
+     * @param objects  the objects that the necessary data uses, and that the valid version of a boundary does not contain
      * @param report   the report with the results, or null
      * @param message  the reason of an error, or null
      * @param changed  the number of results whose own severity is different from the published one
@@ -60,7 +64,7 @@ public class Gates {
      * @param sets     the number of sets of shapes that operated
      * @param skipped  the number of sets of shapes that did not
      */
-    public record ScopeStatus(List<String> mas, Instant scenarioTime, Status status, Cause cause, List<String> missing, List<String> models, UUID report, Instant finished, String message,
+    public record ScopeStatus(List<String> mas, Instant scenarioTime, Status status, Cause cause, List<String> missing, List<String> models, List<MissingObjects.Item> objects, UUID report, Instant finished, String message,
                         Integer violations, Integer warnings, Integer infos, Integer changed, Integer off, Integer sets, Integer skipped) {
     }
 
@@ -98,8 +102,9 @@ public class Gates {
      * @param context   the complete context, or null if the service cannot make it
      * @param profiles  the profiles with data
      * @param isLimited true if the user cannot read all data
+     * @param objects   finds the objects that the valid version of a boundary does not contain
      */
-    private record Facts(Scope scope, Context context, Set<String> profiles, boolean isLimited, String error) {
+    private record Facts(Scope scope, Context context, Set<String> profiles, boolean isLimited, String error, Supplier<List<MissingObjects.Item>> objects) {
     }
 
     private final StoreClient store;
@@ -109,8 +114,9 @@ public class Gates {
     private final ValidationScopes scopes;
     private final Validations validations;
     private final ValidationLog log;
+    private final MissingObjects missingObjects;
 
-    Gates(StoreClient store, Contexts contexts, WorkingDataCache workingData, ProfileCache profiles, ValidationScopes scopes, Validations validations, ValidationLog log) {
+    Gates(StoreClient store, Contexts contexts, WorkingDataCache workingData, ProfileCache profiles, ValidationScopes scopes, Validations validations, ValidationLog log, MissingObjects missingObjects) {
         this.store = store;
         this.contexts = contexts;
         this.workingData = workingData;
@@ -118,6 +124,7 @@ public class Gates {
         this.scopes = scopes;
         this.validations = validations;
         this.log = log;
+        this.missingObjects = missingObjects;
     }
 
     /**
@@ -152,7 +159,7 @@ public class Gates {
     }
 
     /** The status for each authority at each of its times. An answer contains only complete times. */
-    // [impl->dsn~gate-interface~1]
+    // [impl->dsn~gate-interface~2]
     public Overview all(String dataset, Selector selector, Instant from, Reader reader) {
         var commit = store.resolve(dataset, selector);
         var byTime = new TreeMap<Instant, List<Scope>>(Comparator.nullsFirst(Comparator.naturalOrder()));
@@ -227,15 +234,15 @@ public class Gates {
         }).toList());
     }
 
-    // [impl->dsn~quality-gates~1]
+    // [impl->dsn~quality-gates~2]
     private Facts facts(String dataset, RemoteState state, Scope scope, Reader reader) {
         try {
             var context = contexts.resolveAll(dataset, scope.request(state.commit()));
-            return context.visible(reader.access()).isLimited() ? new Facts(scope, null, Set.of(), true, null)
-                    : new Facts(scope, context, scopes.graphs(context, state).byProfile().keySet(), false, null);
+            return context.visible(reader.access()).isLimited() ? new Facts(scope, null, Set.of(), true, null, List::of)
+                    : new Facts(scope, context, scopes.graphs(context, state).byProfile().keySet(), false, null, () -> missingObjects.find(dataset, context));
         } catch (VersionException e) {
             // The cause can be data that the user cannot read.
-            return new Facts(scope, null, Set.of(), !reader.canReadAll(), e.getMessage());
+            return new Facts(scope, null, Set.of(), !reader.canReadAll(), e.getMessage(), List::of);
         }
     }
 
@@ -278,8 +285,9 @@ public class Gates {
             var needs = gate.gate() ? gate.needs() : List.<String>of();
             var missing = needs.stream().filter(profile -> !facts.profiles().contains(profile)).toList();
             var models = facts.context().missing().stream().filter(item -> needs.contains(item.user().part().profile())).map(Context.Missing::model).distinct().sorted().toList();
-            if (!missing.isEmpty() || !models.isEmpty()) {
-                return new ScopeStatus(scope.mas(), scope.time(), Status.NOT_PASSED, Cause.NO_DATA, missing, models, null, null, null, null, null, null, null, null, null, null);
+            var objects = facts.objects().get().stream().filter(item -> needs.contains(Part.of(NodeFactory.createURI(item.neededBy())).orElseThrow().profile())).toList();
+            if (!missing.isEmpty() || !models.isEmpty() || !objects.isEmpty()) {
+                return new ScopeStatus(scope.mas(), scope.time(), Status.NOT_PASSED, Cause.NO_DATA, missing, models, objects, null, null, null, null, null, null, null, null, null, null);
             }
             var input = input(facts, version, gate);
             var running = validations.findOpen(dataset, open, commit, scope, gate, input);
@@ -319,13 +327,13 @@ public class Gates {
         }
 
         private ScopeStatus without(Scope scope, Status status, Cause cause, UUID report, String message) {
-            return new ScopeStatus(scope.mas(), scope.time(), status, cause, List.of(), List.of(), report, null, message, null, null, null, null, null, null, null);
+            return new ScopeStatus(scope.mas(), scope.time(), status, cause, List.of(), List.of(), List.of(), report, null, message, null, null, null, null, null, null, null);
         }
 
         private ScopeStatus with(Scope scope, Status status, Cause cause, List<String> missing, Report report) {
             int sets = (int) report.steps().stream().filter(step -> step.results() != null).count();
             // The message can contain the names of data that the user cannot read.
-            return new ScopeStatus(scope.mas(), scope.time(), status, cause, missing, List.of(), report.id(), report.finished(), cause == Cause.ERROR && reader.canReadAll() ? report.message() : null,
+            return new ScopeStatus(scope.mas(), scope.time(), status, cause, missing, List.of(), List.of(), report.id(), report.finished(), cause == Cause.ERROR && reader.canReadAll() ? report.message() : null,
                     report.violations(), report.warnings(), report.infos(), report.changed(), report.off(), sets, report.steps().size() - sets);
         }
     }

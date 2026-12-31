@@ -131,13 +131,13 @@ class NmmNetworksTest {
         assertThat(actual).hasSameSizeAs(expected);
     }
 
-    // [utest->dsn~powsybl-queries~4]
+    // [utest->dsn~powsybl-queries~5]
     @Test
     void theNetworkOfOneGridIsTheSame() throws Exception {
         assertSame(Cgmes3Catalog.svedala().dataSource());
     }
 
-    // [utest->dsn~powsybl-queries~4]
+    // [utest->dsn~powsybl-queries~5]
     @Test
     void theNetworkOfTwoGridsWithABoundaryIsTheSame() throws Exception {
         assertSame(Cgmes3Catalog.microGrid().dataSource());
@@ -169,7 +169,7 @@ class NmmNetworksTest {
                 .collect(Collectors.toSet());
     }
 
-    // [utest->dsn~powsybl-queries~4]
+    // [utest->dsn~powsybl-queries~5]
     @Test
     void theBoundaryConnectsTheGridsAlsoWithADifferentHeader() throws Exception {
         // The boundaries of the demo have a header with DCAT, and it does not contain the profile.
@@ -317,7 +317,7 @@ class NmmNetworksTest {
         assertThat(voltages(result, borderNodes(result, lines.getLast()).iterator().next())).as("no calculated voltage").isEmpty();
     }
 
-    // [utest->dsn~powsybl-queries~4]
+    // [utest->dsn~powsybl-queries~5]
     @Test
     void anIncompleteGridIsAnError() throws Exception {
         var dataset = "d" + UUID.randomUUID();

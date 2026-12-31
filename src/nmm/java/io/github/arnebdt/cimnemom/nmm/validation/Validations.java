@@ -632,7 +632,7 @@ public class Validations implements DisposableBean {
     // Quality gates
 
     /** Find the validations that did not end and that a rule set can use. */
-    // [impl->dsn~quality-gates~1]
+    // [impl->dsn~quality-gates~2]
     Optional<Report> findOpen(String dataset, List<ValidationLog.Open> open, UUID commit, Scope scope, RuleSet rules, String input) {
         return open.stream().filter(item -> item.input() != null ? item.input().equals(input)
                 // Before its start, a validation does not know its input. Then the commit must be the same.

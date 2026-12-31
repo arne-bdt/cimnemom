@@ -18,7 +18,9 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
@@ -37,10 +39,11 @@ import org.apache.jena.vocabulary.RDF;
  * @param chosen  the selected working data. The data that others use comes first.
  * @param leftOut working data for the same authorities and time that the context does not contain
  * @param missing models that the selected data needs and that the server does not know
+ * @param notes   the references to a different version of a boundary or of common data. They are not a problem.
  * @param isLimited true if there is more data that the user cannot read
  */
-// [impl->dsn~context-report~2]
-public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<LeftOut> leftOut, List<Missing> missing, boolean isLimited) {
+// [impl->dsn~context-report~3]
+public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<LeftOut> leftOut, List<Missing> missing, List<Note> notes, boolean isLimited) {
 
     /**
      * Selected working data.
@@ -81,6 +84,31 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
     public record Missing(WorkingData user, String model) {
     }
 
+    /**
+     * The header of some data names a different version of a boundary or of common data than the context contains.
+     *
+     * @param named    the name of the data, or the identifier of a model that the server does not know
+     * @param revision the commit of the named data, or null for an unknown model
+     * @param used     the data that is valid at the scenario time
+     */
+    // [impl->dsn~shared-versions~1]
+    public record Note(WorkingData user, String named, UUID revision, List<WorkingData> used) {
+
+        /** @return null if the user cannot read the data of the note */
+        Note visible(Access access) {
+            return !access.canRead(user.part().model()) || revision != null && !access.canRead(named) ? null
+                    : new Note(user, named, revision, used.stream().filter(data -> access.canRead(data.part().model())).toList());
+        }
+
+        String text() {
+            var names = used.stream().map(data -> data.part().model().getURI()).collect(Collectors.joining(", "));
+            boolean isSame = used.size() == 1 && names.equals(named);
+            return "The header names " + (revision == null ? "the unknown model " : "") + named + (isSame ? " with an earlier content" : "")
+                    + ". The scenario time selects the version of a boundary and of common data, thus the context contains "
+                    + (isSame ? "the newest content" : names.isEmpty() ? Users.HIDDEN : names) + ".";
+        }
+    }
+
     /** The context without the data that the user cannot read. */
     // [impl->dsn~permission-enforcement~1]
     public Context visible(Access access) {
@@ -95,6 +123,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
                 leftOut.stream().filter(item -> access.canRead(item.data().part().model()))
                         .map(item -> new LeftOut(item.data(), Users.visible(access, item.reason()), item.isResult(), item.isNewer(), item.model(), item.links().visible(access))).toList(),
                 known.stream().filter(item -> access.canRead(item.user().part().model())).toList(),
+                notes.stream().map(note -> note.visible(access)).filter(Objects::nonNull).toList(),
                 readable.size() < chosen.size() || known.size() < missing.size());
     }
 
@@ -104,7 +133,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
         return new Context(commit, scenarioTime, chosen.stream().map(item -> {
             var model = item.model() == null || !dependencies.hidesLinks(item.data()) ? item.model() : item.model().withoutLinks(id -> dependencies.isHidden(item.data(), id));
             return new Chosen(item.data(), item.isNewest(), item.isResult(), item.reason().replace(Users.HIDDEN, "(internal data)"), model, item.links());
-        }).toList(), leftOut, missing.stream().filter(item -> !dependencies.isHidden(item.user(), item.model())).toList(), isLimited);
+        }).toList(), leftOut, missing.stream().filter(item -> !dependencies.isHidden(item.user(), item.model())).toList(), notes, isLimited);
     }
 
     /** The short names of the profiles of all data that the context found. */
@@ -128,6 +157,12 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
         var more = information();
         others.find().forEachRemaining(more::add);
         return encode(graphs, more);
+    }
+
+    /** The names of the files without their headers. In contrast to all other names, each of them shows only one model. */
+    String modelView() {
+        return encode(chosen.stream().map(Chosen::data).collect(Collectors.toMap(data -> data.part().file().getURI(), data -> chosen.stream().filter(item -> item.data() == data)
+                .map(item -> new ViewHeader.Part(data.part().model().getURI(), item.isNewest() ? null : data.revision())).toList())), DatasetGraphFactory.empty());
     }
 
     /** The names of the files. */
@@ -200,6 +235,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
         }
         leftOut.forEach(item -> describe(target.getGraph(Part.CONTEXT), item.data(), "LeftOut", item.reason()));
         missing.forEach(item -> target.add(Part.CONTEXT, item.user().part().model(), WorkingData.MISSING, NodeFactory.createURI(item.model())));
+        notes.forEach(note -> target.add(Part.CONTEXT, note.user().part().model(), WorkingData.property("names"), NodeFactory.createURI(note.named())));
     }
 
     private static void describe(Graph target, WorkingData data, String type, String reason) {
@@ -241,9 +277,12 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
     /**
      * The report for a client.
      *
-     * @param limited true if the context has more data that the user cannot read
+     * @param notes          the references to a different version of a boundary or of common data
+     * @param missingObjects objects of a different version that a model uses, and that the context does not contain
+     * @param limited        true if the context has more data that the user cannot read
      */
-    public record Report(UUID commit, Instant scenarioTime, List<Item> models, List<Item> leftOut, List<MissingItem> missing, boolean limited) {
+    public record Report(UUID commit, Instant scenarioTime, List<Item> models, List<Item> leftOut, List<MissingItem> missing, List<NoteItem> notes,
+                         List<MissingObjects.Item> missingObjects, boolean limited) {
     }
 
     /**
@@ -270,11 +309,20 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
     record MissingItem(String model, String neededBy) {
     }
 
-    public Report report() {
+    /** @param used the names of the data that the context contains */
+    public record NoteItem(String neededBy, String named, List<String> used, String text) {
+
+        static NoteItem of(Note note) {
+            return new NoteItem(note.user().part().model().getURI(), note.named(), note.used().stream().map(data -> data.part().model().getURI()).toList(), note.text());
+        }
+    }
+
+    public Report report(List<MissingObjects.Item> missingObjects) {
         return new Report(commit, scenarioTime,
                 chosen.stream().map(item -> item(item.data(), item.isResult(), null, item.reason(), item.model(), item.links())).toList(),
                 leftOut.stream().map(item -> item(item.data(), null, item.isNewer() ? true : null, item.reason(), item.model(), item.links())).toList(),
-                missing.stream().map(item -> new MissingItem(item.model(), item.user().part().model().getURI())).toList(), isLimited);
+                missing.stream().map(item -> new MissingItem(item.model(), item.user().part().model().getURI())).toList(),
+                notes.stream().map(NoteItem::of).toList(), missingObjects, isLimited);
     }
 
     public static Item item(WorkingData data, String reason, Register.Entry model, Links links) {

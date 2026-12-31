@@ -414,7 +414,7 @@ class ExportTest extends GridTestBase {
         assertThat(hour(T2)).contains("a different source");
     }
 
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     @ParameterizedTest
     @ValueSource(strings = {CHAIN, FIRST})
     void aUsualDifferenceDoesNotStartFromAModelOfASeries(String form) throws Exception {
@@ -574,7 +574,7 @@ class ExportTest extends GridTestBase {
     }
 
     // [utest->dsn~time-copy~3]
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     // [utest->dsn~view-export~2]
     @Test
     void aContextWithoutGridDataGivesNoFileAndNoCopy() throws Exception {

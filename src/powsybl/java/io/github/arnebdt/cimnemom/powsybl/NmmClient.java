@@ -42,7 +42,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The HTTP interface of one dataset of the NMM service. */
-// [impl->dsn~powsybl-queries~4]
+// [impl->dsn~powsybl-queries~5]
 public final class NmmClient {
 
     static {
@@ -77,9 +77,10 @@ public final class NmmClient {
     /**
      * The selected data, from the report of the service.
      *
-     * @param commit all queries read this commit. Thus a change during the import has no effect.
+     * @param commit         all queries read this commit. Thus a change during the import has no effect.
+     * @param missingObjects objects that a model uses, and that the valid version of a boundary does not contain
      */
-    record Report(String commit, List<Item> models, List<Item> leftOut, List<Missing> missing) {
+    record Report(String commit, List<Item> models, List<Item> leftOut, List<Missing> missing, List<MissingObject> missingObjects) {
     }
 
     /** @param result true if a calculation makes this data, or null if the context does not contain it */
@@ -102,6 +103,9 @@ public final class NmmClient {
     }
 
     record Missing(String model, String neededBy) {
+    }
+
+    record MissingObject(String object, String neededBy) {
     }
 
     private record Problem(String detail) {

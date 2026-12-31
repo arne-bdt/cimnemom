@@ -25,7 +25,7 @@ Covers:
 Needs: impl, utest
 
 ### Page with the Models
-`dsn~ui-overview~1`
+`dsn~ui-overview~2`
 
 Status: approved
 
@@ -33,7 +33,7 @@ The page reads `/{dataset}/models`. A row is an authority and a profile, and a c
 
 If there are more than 48 scenario times, the page shows only one day in the time zone of the user. The user selects the day.
 
-The page marks data as `edited`, `outdated` or `missing`. The [service](contexts.md) calculates these properties. Each mark has a symbol and a word, because some users cannot see the colors.
+The page marks data as `edited`, `outdated`, `missing` or `note`. A note tells that a valid boundary takes the place of an unknown model. The [service](contexts.md) calculates these properties. Each mark has a symbol and a word, because some users cannot see the colors.
 
 Covers:
 - `req~ui-overview~1`
@@ -58,15 +58,17 @@ Covers:
 Needs: impl, utest
 
 ### Context Page
-`dsn~ui-context~3`
+`dsn~ui-context~4`
 
 Status: approved
 
 The page reads `/{dataset}/context`. The user selects the authorities and the scenario time in the [bar](web-interface.md#bar-with-the-selected-data), and the start and the exchanged version on the page. The page shows these parts:
 
 - The missing models, and the data that needs them.
+- The [missing objects of a boundary](contexts.md#missing-objects-of-a-boundary), and the data that uses them.
 - The data that was left out, the reason, and a link that starts from this data.
 - The selected data as a tree. The first level contains the data that no other data uses. The dependencies of data are only at its first location in the tree.
+- The [notes](contexts.md#versions-of-boundaries-and-common-data) about headers that name a different version of a boundary or of common data. They are not a problem, and no other page shows them.
 - The addresses for SPARQL and CIMXML with the same parameters.
 
 The pages with data of a context show a notice if the context is not complete. It has a link to this page. If a link hides [newer data](contexts.md#report), the notice names the profile and the authority of this data.

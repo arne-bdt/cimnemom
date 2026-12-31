@@ -123,8 +123,8 @@ class LaterDataTest extends GridTestBase {
         assertThat(select("EQ", "&scenarioTime=" + T2).body()).contains("next");
     }
 
-    // [utest->dsn~context-resolution~4]
-    // [utest->dsn~context-report~2]
+    // [utest->dsn~context-resolution~5]
+    // [utest->dsn~context-report~3]
     @Test
     void theReportTellsThatALinkHidesNewerEquipment() throws Exception {
         resolutions("\"EQ\":\"global\",\"DL\":\"global\"");

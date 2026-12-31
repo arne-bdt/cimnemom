@@ -262,6 +262,8 @@ A dataset can hold many grids, hours and versions. The **context** is the part t
 2. It follows their links to the other models that they need, such as the boundary.
 3. It adds a result, such as TP or SV, only if it was made from exactly these inputs.
 
+The boundary has [a rule of its own](./assembly#the-boundary-is-an-exception). The server takes the version that is valid at the scenario time, even if a header names an older one. The page "Context" then shows a note. It becomes a problem only if a grid uses an object that this version no longer contains.
+
 If you change a load, the old SV disappears from the context. That is not an error. It is a voltage for a [state that nobody assumes any more](./power-flow#a-result-has-an-expiry-date). The page then warns you: "The data is not complete." The link "Show the reasons" opens the page "Context". It shows the selected models, those that were left out, those that are missing, and why.
 
 Do you want to see the old result with its old inputs? Select "Start from the newest SV" there. The server then starts at the result and takes exactly the versions that it used.

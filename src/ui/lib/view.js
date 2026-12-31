@@ -2,6 +2,7 @@ import { available, explain, foundQuery, knownQuery, profileOf, rank, readFound,
 import { query, queryTable, read } from './api.js'
 import * as model from './model.js'
 import { nameFrom } from './names.js'
+import { dataText, placeOf } from './places.js'
 import { brokenLinksQuery } from './changes.js'
 import { namedQuery, namesQuery, readObjects, readTargets, targetsQuery } from './objects.js'
 import { inParallel } from './tasks.js'
@@ -112,11 +113,29 @@ export async function readAvailable({ classes, graphs, ask }, contracts) {
   const found = classes.size && graphs.length ? readFound(await ask(foundQuery(classes, graphs, all))) : new Set()
   return Object.fromEntries(Object.entries(contracts).map(([key, contract]) => [key, available(contract, known.get(names), found)]))
 }
-// [impl->dsn~ui-context~3]
+// [impl->dsn~ui-context~4]
 /** Name the newer data that the context does not contain, because other data refers to an older version. The text is empty if there is none. */
 export const newerOf = (report) => {
   const names = [...new Set(report.leftOut.filter(({ newer }) => newer).map(({ profile, mas }) => `${profile} of ${model.showAuthority(mas)}`))]
   return names.length ? `There is newer data, but other data refers to the older data: ${names.join(', ')}.` : ''
+}
+const MOST_OBJECTS = 10
+/** The objects of a boundary or of common data that the context does not contain, one entry for each data that uses them. */
+export function lostObjects(report, entries) {
+  return [...Map.groupBy(report.missingObjects ?? [], ({ neededBy }) => neededBy)].map(([neededBy, items]) => {
+    const objects = [...new Set(items.map(({ object }) => object))]
+    return { data: dataText(placeOf(neededBy, entries)), model: items[0].model, named: [...new Set(items.map(({ named }) => named))], objects: objects.slice(0, MOST_OBJECTS), more: Math.max(0, objects.length - MOST_OBJECTS) }
+  })
+}
+/** A header can name a different version of a boundary or of common data. This is no error. */
+export function notesOf(report, entries) {
+  const nameOf = (graph) => { const place = placeOf(graph, entries); return `${dataText(place)}${place.time ? ` from ${model.showTime(place.time)}` : ''}` }
+  return (report.notes ?? []).map(({ neededBy, named, used }) => {
+    const names = used.map(nameOf)
+    const isSame = used.length === 1 && used[0] === named
+    return { data: nameOf(neededBy), named: named.startsWith('cgmes:') ? nameOf(named) : `the unknown model ${named}`,
+      text: isSame ? 'with an earlier content. The context contains the newest content.' : names.length ? `The context contains ${names.join(', ')}.` : 'You cannot read the version in the context.' }
+  })
 }
 /** Why a function is not available. If the service left out data of the necessary profile, its reason is a part of the text. */
 export const reasonOf = (item, report) => [explain(item), ...report.leftOut.filter(({ data }) => item.gaps.some(({ type, profiles }) => type === 'data' && profiles.includes(data.split(':')[2]))).slice(0, 1).map(({ reason }) => reason)].join(' ')

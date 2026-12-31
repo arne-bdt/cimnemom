@@ -37,7 +37,7 @@ import org.apache.jena.vocabulary.DCTerms;
 import org.apache.jena.vocabulary.RDF;
 
 /** The changes of all graphs for a move. The statements go from the graph of the source into the graph of the target, and the identifiers stay the same. */
-// [impl->dsn~move-commit~2]
+// [impl->dsn~move-commit~3]
 final class MoveChanges {
 
     private static final List<Choice> SIDES = List.of(Choice.SOURCE, Choice.TARGET);
@@ -324,25 +324,21 @@ final class MoveChanges {
     }
 
     /**
-     * Add a link to other data. Data can use only one version of a boundary or of common data, because a context cannot contain two of them.
+     * Add a link to a boundary or to common data. The scenario time selects the version. The link only tells that the data is necessary.
      *
      * @param versions    the versions of the same data that apply at the times of the user
-     * @param isNecessary true if the scenario time alone does not select the correct version
+     * @param isNecessary true if the data must have a link
      */
-    // [impl->dsn~move-commit~2]
+    // [impl->dsn~move-commit~3]
     private void use(Part user, List<Node> versions, boolean isNecessary) {
         var known = links(user);
-        if (versions.isEmpty() || known.stream().anyMatch(graph -> Part.of(graph).orElseThrow().series().equals(Part.of(versions.getFirst()).orElseThrow().series()))) {
+        if (versions.isEmpty() || versions.size() > 1 && !isNecessary
+                || known.stream().anyMatch(graph -> Part.of(graph).orElseThrow().series().equals(Part.of(versions.getFirst()).orElseThrow().series()))) {
             return;
         }
-        if (versions.size() == 1) {
-            known.add(versions.getFirst());
-            changes.in(user.info()).add(Triple.create(user.model(), WorkingData.USES, versions.getFirst()));
-        } else if (isNecessary) {
-            var names = versions.stream().map(Node::toString).sorted().toList();
-            plan.problems().add(new Problem(ProblemKind.VERSIONS, "The data " + user.model() + " applies to times with different versions of other data: " + String.join(", ", names)
-                    + ". It can use only one of them. First add a link to the correct version to this data.", user.model().toString(), null, names));
-        }
+        var first = versions.stream().map(graph -> Part.of(graph).orElseThrow()).min(Comparator.comparing(Part::time)).orElseThrow().model();
+        known.add(first);
+        changes.in(user.info()).add(Triple.create(user.model(), WorkingData.USES, first));
     }
 
     /** The target gets only the profile and the time of the source. Other properties, for example a title, describe the source. */

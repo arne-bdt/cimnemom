@@ -66,7 +66,7 @@ class InternalExportTest extends GridTestBase {
 
     // [utest->dsn~internal-profiles~1]
     // [utest->dsn~cimxml-interface~15]
-    // [utest->dsn~model-export~5]
+    // [utest->dsn~model-export~6]
     @Test
     void anExportLeavesInternalDataOut() throws Exception {
         for (var path : new String[] {"/cimxml", "/cimxml?scenarioTime=" + T1, "/cimxml?scenarioTime=" + T1 + "&until=" + T2, "/cimxml?difference=true&receiver=other"}) {

@@ -136,9 +136,26 @@ public final class Dependencies {
         return new Link(link.graph(), exact.getOrDefault(link.graph(), link.revision()));
     }
 
+    /**
+     * Test if some data belongs to exactly the grids of its links, for example a diagram of more than one authority. All other boundaries and
+     * common data apply to each grid.
+     */
+    // [impl->dsn~shared-data~1]
+    public boolean isForGrids(WorkingData data) {
+        return data.part().kind() == Part.Kind.COMMON && links(data).stream().anyMatch(link -> link.part().kind() == Part.Kind.GRID);
+    }
+
+    /** Test if the scenario time selects the linked data, and not the link. */
+    // [impl->dsn~shared-versions~1]
+    private boolean isByTime(WorkingData linked) {
+        return linked.part().kind() != Part.Kind.GRID && !isForGrids(linked);
+    }
+
     // Reports
 
     /**
+     * The links of some data. For a boundary and for common data, the result contains the data that is current.
+     *
      * @param model   the exchanged model with this content, or null
      * @param current the data that is current, by the names of the graphs
      */
@@ -146,7 +163,8 @@ public final class Dependencies {
         var exact = exact(data, model == null ? Map.of() : exact(List.of(model)));
         return links(data).stream().map(link -> exact(link, exact)).map(link -> {
             var other = current.get(link.graph());
-            return new Use(link.graph(), link.revision(), other != null && !other.revision().equals(link.revision()));
+            return other != null && isByTime(other) ? new Use(other.part().model(), other.revision(), false)
+                    : new Use(link.graph(), link.revision(), other != null && !other.revision().equals(link.revision()));
         }).toList();
     }
 
@@ -162,7 +180,7 @@ public final class Dependencies {
         var exact = exact(data, fromUser);
         for (var link : links(data)) {
             var other = current.get(link.graph());
-            if (other != null && (!other.revision().equals(exact(link, exact).revision()) || isOutdated(other, exact, current, visited))) {
+            if (other != null && !isByTime(other) && (!other.revision().equals(exact(link, exact).revision()) || isOutdated(other, exact, current, visited))) {
                 return true;
             }
         }

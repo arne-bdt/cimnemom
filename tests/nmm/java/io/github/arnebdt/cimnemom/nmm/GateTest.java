@@ -90,8 +90,8 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~own-severities~1]
-    // [utest->dsn~quality-gates~1]
-    // [utest->dsn~gate-interface~1]
+    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~gate-interface~2]
     // [utest->dsn~validation-interface~2]
     // [utest->dsn~validation-reports~2]
     @Test
@@ -134,7 +134,7 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~own-severities~1]
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void aRuleWithOffNeedsANewValidation() throws Exception {
         putShapes("mixed", MIXED);
@@ -207,7 +207,7 @@ class GateTest extends ValidationTestBase {
         assertThat(status()).isEqualTo("OUT_OF_DATE");
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void onlyAChangeOfTheInputMakesAGateOutOfDate() throws Exception {
         putShapes("mixed", MIXED);
@@ -236,7 +236,7 @@ class GateTest extends ValidationTestBase {
         assertThat(status()).isEqualTo("OUT_OF_DATE");
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void showsAValidationThatDidNotEnd() throws Exception {
         putShapes("mixed", MIXED);
@@ -257,7 +257,7 @@ class GateTest extends ValidationTestBase {
         assertThat(gate().get("scopes").get(0).get("report").asString()).isNotEqualTo(id.toString());
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void aSetWithAnErrorDoesNotPass() throws Exception {
         putShapes("mixed", MIXED);
@@ -275,7 +275,7 @@ class GateTest extends ValidationTestBase {
         assertThat(status()).isEqualTo("NOT_PASSED ERROR");
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void aGateNeedsItsDataAndItsShapes() throws Exception {
         putSshShapes();
@@ -295,7 +295,7 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~validation-gate~2]
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void anActionUsesTheOwnSeverities() throws Exception {
         putShapes("mixed", MIXED);
@@ -401,7 +401,7 @@ class GateTest extends ValidationTestBase {
         assertProblem(save("one"), 409, "merge_conflict");
     }
 
-    // [utest->dsn~gate-interface~1]
+    // [utest->dsn~gate-interface~2]
     @Test
     void showsEachTime() throws Exception {
         putSshShapes();
@@ -428,7 +428,7 @@ class GateTest extends ValidationTestBase {
         return overview.get("gates").get(0).get("scopes").valueStream().map(item -> item.get("mas").get(0).asString() + " " + item.get("scenarioTime").asString() + " " + item.get("status").asString()).toList();
     }
 
-    // [utest->dsn~gate-interface~1]
+    // [utest->dsn~gate-interface~2]
     @Test
     void anAnswerHasALimit() throws Exception {
         putSshShapes();
@@ -445,7 +445,7 @@ class GateTest extends ValidationTestBase {
         assertThat(second.get("next").isNull()).isTrue();
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     // [utest->dsn~study-copy~5]
     @Test
     void aStudyHasItsOwnGates() throws Exception {
@@ -467,7 +467,7 @@ class GateTest extends ValidationTestBase {
         assertThat(gate().get("status").asString()).isEqualTo("NOT_PASSED");
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void aDatasetWithoutGatesOrData() throws Exception {
         assertThat(gates("").get("gates")).isEmpty();
@@ -522,7 +522,7 @@ class GateTest extends ValidationTestBase {
 
     // [utest->dsn~own-severities~1]
     // [utest->dsn~disabled-shapes~2]
-    // [utest->dsn~gate-interface~1]
+    // [utest->dsn~gate-interface~2]
     @Test
     void aGateCanStopManyRules() throws Exception {
         var iris = IntStream.range(0, 2000).mapToObj(i -> "http://example.org/" + "x".repeat(126) + "%05d".formatted(i)).toList();
@@ -541,7 +541,7 @@ class GateTest extends ValidationTestBase {
         assertThat(gate().get("scopes").get(0).get("off").asInt()).isEqualTo(2000);
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void theNecessaryDataMustBeComplete() throws Exception {
         putShapes("names", NAMES);
@@ -559,7 +559,7 @@ class GateTest extends ValidationTestBase {
         assertThat(scope.get("models").get(0).asString()).contains(unknown);
     }
 
-    // [utest->dsn~quality-gates~1]
+    // [utest->dsn~quality-gates~2]
     @Test
     void aSetOfShapesMustExamineTheNecessaryData() throws Exception {
         putShapes("names", NAMES);
@@ -587,7 +587,7 @@ class GateTest extends ValidationTestBase {
         assertThat(answer.body()).contains("The set of shapes wrong gave no report");
     }
 
-    // [utest->dsn~gate-interface~1]
+    // [utest->dsn~gate-interface~2]
     @Test
     void theAnswerCanContainAllRuleSets() throws Exception {
         putShapes("mixed", MIXED);

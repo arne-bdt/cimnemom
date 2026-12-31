@@ -166,7 +166,7 @@ public class Moves {
     }
 
     /** Move the objects in one commit. The client must give the commit of the preview, thus the user knows what happens. */
-    // [impl->dsn~move-commit~2]
+    // [impl->dsn~move-commit~3]
     public ModelChanges.Result move(String dataset, Version version, ContextRequest context, MoveRequest request) {
         var branch = version.branch();
         var head = store.head(dataset, branch);

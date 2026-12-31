@@ -1,5 +1,5 @@
 ---
-original: "54b145f422b5"
+original: "9a82d1cf4c47"
 ---
 
 # Travailler avec cimnemom
@@ -265,6 +265,8 @@ Un jeu de données peut contenir de nombreux réseaux, de nombreuses heures et d
 1. Il prend les données d’entrée les plus récentes pour cet instant, par exemple EQ et SSH.
 2. Il suit leurs liens vers les autres modèles dont elles ont besoin, comme le modèle de frontière.
 3. Il n’ajoute un résultat, comme TP ou SV, que s’il a été établi exactement à partir de ces données d’entrée.
+
+Le modèle de frontière suit [sa propre règle](./assembly#the-boundary-is-an-exception). Le serveur prend la version valable à l’instant du scénario, même si un en-tête cite encore une version plus ancienne. La page « Context » affiche alors une simple remarque. Il n’y a de problème que si un réseau utilise un objet qui ne figure plus dans cette version.
 
 Si vous modifiez une charge, l’ancien SV disparaît du contexte. Ce n’est pas une erreur : ses tensions correspondent à un [état qui n’a plus cours](./power-flow#a-result-has-an-expiry-date). La page vous avertit alors : « The data is not complete. » (Les données ne sont pas complètes.) Le lien « Show the reasons » ouvre la page « Context ». Vous y voyez les modèles retenus, ceux qui ont été écartés, ceux qui manquent, et pourquoi.
 

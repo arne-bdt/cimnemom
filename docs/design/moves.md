@@ -163,7 +163,7 @@ Covers:
 Needs: impl, utest
 
 ### Commit of a Move
-`dsn~move-commit~2`
+`dsn~move-commit~3`
 
 Status: approved
 
@@ -173,7 +173,7 @@ The service calculates the changes of all graphs and sends them as one commit. T
 - **To a boundary or common data:** only the statements of the profile that creates the object move. All others stay, for example the SSH.
 - **An object that the target already contains:** equal statements become one. Different values need an answer, and an object never gets two values for one property. For a property that can have many values, the service keeps all values.
 
-The new links follow the times. Data gets a link only to boundaries and common data that the context of one of its own times uses. Data never gets links to two versions of the same data, because a [context](contexts.md) cannot contain them. If its times use different versions, the scenario time selects the correct one, and no link is necessary. If the source has a link to such data, the time alone is not sufficient. Then the problem `VERSIONS` names the versions.
+The new links follow the times. Data gets a link only to boundaries and common data that the context of one of its own times uses. Data never gets links to two versions of the same data. If its times use different versions, [the scenario time selects the correct one](contexts.md#versions-of-boundaries-and-common-data), and usually no link is necessary. If the source has a link to such data, the new link names the first of these versions. This link only tells that the data is necessary.
 
 The move needs the header `If-Match` with the commit of the preview. If the branch has a newer commit, the answer has the status 412. Then the user must read the preview again. The service calculates the move again from the request, and it does not trust the numbers of a client. A problem or a question without an answer gives the status 409, and an absent permission gives 403.
 

@@ -1,8 +1,9 @@
 <script>
-  // [impl->dsn~ui-context~3]
+  // [impl->dsn~ui-context~4]
   import { read } from '../lib/api.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
+  import { lostObjects, notesOf } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Legend from '../parts/Legend.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -46,6 +47,15 @@
 <Loader {load} title="The context did not load">
   {#snippet children(report)}
     <p role="status">The context contains {counted(report.models.length, 'model')}. Left out: {report.leftOut.length}. Missing: {report.missing.length}.</p>
+    {@const lost = lostObjects(report, data.entries)}
+    {@const notes = notesOf(report, data.entries)}
+    {#if lost.length}
+      <section class="problem">
+        <h2>Missing objects of a boundary</h2>
+        <p>The version that is valid at the scenario time does not contain these objects. Import a boundary that contains them, or a grid model without them.</p>
+        <ul>{#each lost as { data: user, model: id, named, objects, more }}<li>{user}{#if id}{' '}(<code>{id}</code>){/if} uses {#each objects as object, i}{i ? ', ' : ''}<code>{object}</code>{/each}{more ? ` and ${more} more` : ''}. Its header names {#each named as name, i}{i ? ', ' : ''}<code>{name}</code>{/each}.</li>{/each}</ul>
+      </section>
+    {/if}
     {#if report.missing.length}
       <section class="problem">
         <h2>Missing models</h2>
@@ -65,6 +75,13 @@
     {/if}
     <h2>Selected data and its dependencies</h2>
     {@render tree(model.dependencyTrees(report.models))}
+    {#if notes.length}
+      <section>
+        <h2>Notes about boundaries and common data</h2>
+        <p>The scenario time selects the version of a boundary and of common data. These headers name a different version. This is no error.</p>
+        <ul>{#each notes as { data: user, named, text }}<li>{user} names {named}{text.startsWith('with') ? ' ' : '. '}{text}</li>{/each}</ul>
+      </section>
+    {/if}
     <h2>Use this context</h2>
     <p><a href={link({ view: 'objects' })}>Show its objects</a> or <a href={link({ view: 'files' })}>export its models</a>.</p>
     <dl>

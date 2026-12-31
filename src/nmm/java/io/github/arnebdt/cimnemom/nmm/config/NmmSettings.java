@@ -24,6 +24,7 @@ import org.springframework.util.unit.DataSize;
  * @param mapDirectory      the directory with the file map.pmtiles for the background of the map, or null
  * @param resultProfiles    the short names of the profiles whose data comes from a calculation
  * @param inputIf           for a profile of the results: the condition for data that is an input
+ * @param boundaryUsers     the short names of the profiles whose unknown models are usually boundaries or common data
  * @param internalProfiles  the short names of the profiles whose data must not leave the system without a decision of a user
  * @param solutionProfile   the short name of the profile that contains the result of a power flow
  * @param validationThreads the number of validations at the same time
@@ -36,6 +37,7 @@ import org.springframework.util.unit.DataSize;
  * @param maxValidations     the number of open validations that one user started
  * @param maxCheckSize       the size of a query for the vocabulary check
  * @param calculationEntries the number of entries in the reports of all calculations together
+ * @param missingObjects    the largest number of missing objects of a boundary that one answer names for each model
  * @param projectReferences the largest number of objects for which the service examines the links of a project
  * @param maxQueries        the number of queries and validations of one user at the same time
  * @param workflowThreads   the number of steps of workflows that this server does at the same time
@@ -69,6 +71,7 @@ public record NmmSettings(
         Path mapDirectory,
         @DefaultValue List<String> resultProfiles,
         @DefaultValue Map<String, InputIf> inputIf,
+        @DefaultValue List<String> boundaryUsers,
         @DefaultValue List<String> internalProfiles,
         @DefaultValue("SV") String solutionProfile,
         Integer validationThreads,
@@ -81,6 +84,7 @@ public record NmmSettings(
         @DefaultValue("50") int maxValidations,
         @DefaultValue("100KB") DataSize maxCheckSize,
         @DefaultValue("200000") int calculationEntries,
+        @DefaultValue("100") int missingObjects,
         @DefaultValue("20000") int projectReferences,
         @DefaultValue("16") int maxQueries,
         Integer workflowThreads,
@@ -126,6 +130,7 @@ public record NmmSettings(
         Range.number("nmm.max-validations", maxValidations, 1, Range.MANY);
         Range.size("nmm.max-check-size", maxCheckSize, Range.BYTE, DataSize.ofMegabytes(1));
         Range.number("nmm.calculation-entries", calculationEntries, 1000, 100_000_000);
+        Range.number("nmm.missing-objects", missingObjects, 1, 1_000_000);
         Range.number("nmm.project-references", projectReferences, 1, 10_000_000);
         Range.number("nmm.max-queries", maxQueries, 1, Range.MANY);
         workflowThreads = Range.number("nmm.workflow-threads", workflowThreads, Math.max(8, processors / 2), 1, Range.MANY);

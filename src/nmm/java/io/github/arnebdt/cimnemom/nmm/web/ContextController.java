@@ -6,11 +6,14 @@ import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
+import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.context.Differences;
+import io.github.arnebdt.cimnemom.nmm.context.MissingObjects;
 import io.github.arnebdt.cimnemom.nmm.context.Roles;
+import io.github.arnebdt.cimnemom.nmm.context.SharedVersions;
 import io.github.arnebdt.cimnemom.nmm.exchange.InternalData;
 import io.github.arnebdt.cimnemom.nmm.exchange.TimeCopy;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
@@ -42,7 +45,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The report of a context, and the list of all working data. */
-// [impl->dsn~context-interface~3]
+// [impl->dsn~context-interface~4]
 @RestController
 class ContextController {
 
@@ -57,10 +60,14 @@ class ContextController {
     private final TimeCopy copies;
     private final Differences differences;
     private final InternalProfiles internal;
+    private final MissingObjects missingObjects;
+    private final List<String> boundaryUsers;
 
-    ContextController(Contexts contexts, Roles roles, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences, InternalProfiles internal) {
+    ContextController(Contexts contexts, Roles roles, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences, InternalProfiles internal, MissingObjects missingObjects, NmmSettings settings) {
         this.internal = internal;
         this.differences = differences;
+        this.missingObjects = missingObjects;
+        this.boundaryUsers = settings.boundaryUsers();
         this.users = users;
         this.copies = copies;
         this.contexts = contexts;
@@ -74,7 +81,7 @@ class ContextController {
     @GetMapping("/{dataset}/context")
     ResponseEntity<Context.Report> context(@PathVariable String dataset, HttpServletRequest request) {
         var context = contexts.resolve(dataset, ContextRequest.of(ContextRequest.parameters(request.getQueryString())));
-        return ResponseEntity.ok().eTag("\"" + context.commit() + "\"").body(context.report());
+        return ResponseEntity.ok().eTag("\"" + context.commit() + "\"").body(context.report(missingObjects.find(dataset, context)));
     }
 
     /** @param items the objects of the selected group, or null without a selection */
@@ -125,6 +132,10 @@ class ContextController {
     record Exchanged(String model, String version, Instant time, ExchangeLog.Type type, UUID revision) {
     }
 
+    /** @param used the data that is valid in place of the unknown model */
+    record Unknown(String named, List<String> used) {
+    }
+
     /**
      * Working data in the list.
      *
@@ -133,9 +144,10 @@ class ContextController {
      * @param period    true if the data is valid for a period, and not only for one time slot
      * @param applies   the times to which the data applies
      * @param missing   the models that this data needs and that the server does not know
+     * @param notes     the unknown models in whose place a boundary or common data is valid
      * @param exchanged all exchanged models, from new to old
      */
-    record Entry(Context.Item data, String kind, boolean result, boolean period, Instant end, TimeSlots.Applies applies, List<String> missing, List<Exchanged> exchanged) {
+    record Entry(Context.Item data, String kind, boolean result, boolean period, Instant end, TimeSlots.Applies applies, List<String> missing, List<Unknown> notes, List<Exchanged> exchanged) {
     }
 
     @Needs(Right.READ)
@@ -158,6 +170,7 @@ class ContextController {
         dependencies.models(Stream.concat(all.values().stream().flatMap(data -> data.missing().stream()),
                 entries.values().stream().map(List::getFirst).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
                         .flatMap(entry -> entry.values(form -> form.dependency()).stream())).toList());
+        var shared = new SharedVersions(all.values(), dependencies, boundaryUsers);
         var result = new ArrayList<Entry>();
         var access = users.forReading(dataset);
         all.forEach((graph, data) -> {
@@ -166,8 +179,10 @@ class ContextController {
             }
             var exchanged = entries.getOrDefault(graph.toString(), List.of());
             var model = exchanged.stream().filter(entry -> entry.revision().equals(data.revision())).findFirst().orElse(null);
+            var notes = dependencies.unknown(data).stream().map(id -> new Unknown(id, shared.inPlaceOf(data, id, data.start()).stream().map(item -> item.part().model()).filter(access::canRead)
+                    .map(Node::getURI).toList())).filter(item -> !shared.missing(data, data.start()).contains(item.named())).toList();
             result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all).visible(access)), data.part().kind().name().toLowerCase(Locale.ROOT),
-                    roles.isResult(dataset, commit, data), data.hasPeriod() || slots.isGlobal(data), data.end(), slots.applies(data), data.missing(), exchanged.stream()
+                    roles.isResult(dataset, commit, data), data.hasPeriod() || slots.isGlobal(data), data.end(), slots.applies(data), shared.missing(data, data.start()), notes, exchanged.stream()
                             .map(entry -> new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision())).toList()));
         });
         return ResponseEntity.ok().eTag("\"" + commit + "\"").body(result);
