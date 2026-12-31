@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.apache.jena.graph.Node;
 import org.junit.jupiter.api.Test;
@@ -60,7 +61,7 @@ class ScopeTest {
         for (var times : Times.values()) {
             var request = new MoveRequest(REQUEST.from(), REQUEST.to(), REQUEST.objects(), null, times, null);
             assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
-                var scope = Scope.of(request, inputs, TimeSlots.of(null, Map.of("EQ", "global", "SSH", "hourly")), hour(TIMES - 1), time -> context(time, data.get(time)));
+                var scope = Scope.of(request, inputs, TimeSlots.of(null, Map.of("EQ", "global", "SSH", "hourly")), hour(TIMES - 1), Set.of(), time -> context(time, data.get(time)));
                 assertThat(scope.times()).hasSize(TIMES);
                 assertThat(scope.pairs()).hasSize(TIMES + 1).allSatisfy((from, targets) -> assertThat(targets).hasSize(1));
                 assertThat(scope.targets()).hasSize(TIMES + 1);

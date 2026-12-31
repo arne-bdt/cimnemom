@@ -344,6 +344,8 @@ A user can [move objects](design/moves.md) to a different authority, a boundary 
 - **Own profiles:** some links do not tell which object is the owner. Then a move leaves parts behind, or it takes too many. Add the property to the setting `nmm.moves.owners`. The setting replaces the default, thus repeat the default names.
 - **Large substations:** if a move is too large, the message names the setting that you can increase.
 - **Objects with very many users:** for example, a region can have some thousand substations. Above the setting `nmm.moves.max-users`, the preview shows only the number of the users and some examples. The user can then only leave their links open.
+- **Boundary points:** the service makes them with a template. To change the new objects, copy the directory `src/nmm/resources/border-templates`, change the SPARQL updates, and write its new path into the setting `nmm.moves.templates-directory`. The [design](design/moves.md#templates-for-boundary-points) describes the comments and the variables. If a template gives an incorrect result, the preview shows a problem with its name, and the move is not possible. An incorrect template stops the start of the service with a message.
+- **Boundaries:** a user also needs the permission for the boundary to make a point in it.
 - **Imports:** an import can bring moved objects back to the old authority. The service does not examine this. Change the source system before its next delivery, or revert the import.
 
 The page with the [settings](server-settings.md#moves-of-objects) contains all names and defaults.

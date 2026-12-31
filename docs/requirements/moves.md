@@ -54,6 +54,48 @@ Covers:
 
 Needs: dsn
 
+### Boundary Points of a New Border
+`req~move-border~1`
+
+Status: approved
+
+A line can connect a moved object with an object that stays. The server must be able to make a boundary point at one end of this line. The line must stay complete, and each side must get a replacement for the other side. The replacement must have the power of the last power flow. Without a result, the user must get a message.
+
+The user must see each new object before the move. The preview must show the cases in which a boundary point is not a good solution. An administrator must be able to change the new objects without a new version of the server.
+
+Rationale: A person needs many steps for each line, and a large substation has more than ten lines. Different versions of CGMES describe a boundary point with different classes.
+
+Covers:
+- `feat~moves~1`
+
+Needs: dsn
+
+### Copies for a Moved Object
+`req~move-copies~1`
+
+Status: approved
+
+If a moved object needs a container or a shared object of the source, the target must be able to get a copy. This must not be possible for equipment, because two copies change the result of a power flow.
+
+Covers:
+- `feat~moves~1`
+
+Needs: dsn
+
+### Old Border after a Move
+`req~move-internal-border~1`
+
+Status: approved
+
+After a move, only one authority can be on the two sides of an old boundary point. The preview must list these points, with all objects that only a border needs. The user must decide if they go away. The server must never join the two parts of a line.
+
+Rationale: Two injections at a point inside a grid are not necessary. But the change of the border can be temporary.
+
+Covers:
+- `feat~moves~1`
+
+Needs: dsn
+
 ### Open Links after a Move
 `req~move-open-links~1`
 

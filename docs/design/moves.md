@@ -3,7 +3,7 @@
 The requirements are in [moves.md](../requirements/moves.md). The [concept](../studies/move-between-models.md) contains the reasons, the tests and the later steps. The package `nmm.move` contains the calculation. The [pages](web-interface-moves.md) only show the result.
 
 ### Interface for Moves
-`dsn~move-interface~3`
+`dsn~move-interface~5`
 
 Status: approved
 
@@ -24,7 +24,7 @@ The preview and the move get the same body:
 | `objects` | The selected objects. Each one has the member `object`, and `parts` for the [content](#content-of-a-move). |
 | `without` | Objects that stay |
 | `times` | `LATER` or `ALL`, see [times](#times-of-a-move) |
-| `answers` | The answers to the [questions](#links-across-the-new-border). Each one has the members `question` and `answer`. With `object`, it applies to only one object of the question. With `use`, it names the object that replaces this object. |
+| `answers` | The answers to the [questions](#links-across-the-new-border). Each one has the members `question` and `answer`. With `object`, it applies to only one object of the question. With `use`, it names the object that replaces this object. With `boundary` and `option`, it selects the place of a [new boundary point](#new-boundary-points). |
 
 The preview contains these members:
 
@@ -36,9 +36,12 @@ The preview contains these members:
 | `times`, `earlierTimes` | The times of the move, and the times that stay |
 | `objects`, `statements` | The objects with their class and name. The number of statements for each pair of graphs |
 | `problems` | The reasons why the move is not possible. `names` contains the classes, properties, profiles, objects or data of a reason. |
-| `questions` | All questions, also the ones with an answer. `count` is the number of the objects of a question. |
+| `questions` | All questions, also the ones with an answer. `count` is the number of the objects of a question. `notes` tells what the user must know before the answer `REMOVE`. |
 | `openLinks`, `brokenLinks` | The links that the user leaves open, and the links that were already broken. `equipment` is the complete equipment of a part, for example of a terminal. |
 | `openLinkCount` | The number of the open links. It is larger than the list if an object has [very many users](#limits-for-moves). |
+| `boundaries` | The boundaries that can get a new point. `isUsual` marks the only one between the two authorities. `options` contains the possible containers of the point. |
+| `borderPoints` | The [new boundary points](#new-boundary-points) with all new objects and their values |
+| `copies` | The objects that the target gets as a [copy](#copies-of-objects), and their new identifiers |
 | `alsoIn`, `emptied` | More [effects](#effects-on-other-data) on the data of this move |
 | `notMoved`, `results`, `projects` | The [effects](#effects-on-other-data) |
 
@@ -52,7 +55,7 @@ Covers:
 Needs: impl, utest
 
 ### Content of a Move
-`dsn~move-content~1`
+`dsn~move-content~2`
 
 Status: approved
 
@@ -63,10 +66,12 @@ Each object has one or more owners. The first line that gives a result applies:
 3. The targets of all necessary links. If two profiles give different multiplicities, the link is not necessary.
 4. The targets of all optional links to one object
 
+The link from a part of the equipment to its node never tells an owner. The [templates for boundary points](#templates-for-boundary-points) name this property. In CGMES 2.4.15, this link is necessary, but a terminal is a part of its equipment and not of the node.
+
 Only the profile that creates an object tells its owners. Only objects in the inputs of the source can be owners. The service collects the objects in this sequence, until it finds no more:
 
 1. The objects whose owner is in the list
-2. An object that only objects in the list use, together with its own parts. If it needs an object that stays, it also stays.
+2. An object that only objects in the list use, together with its own parts. If it needs an object that stays, it also stays. An object that describes the complete grid, for example a control area, also stays. The comment `@reads` of a template names its class.
 3. The objects of other profiles whose owner is in the list. If they have a link to an object that stays, there is a question.
 
 Without the member `parts`, the parts move to an authority. With `false`, only the object itself moves. Into a boundary or the common data, always only the selected objects move.
@@ -79,7 +84,7 @@ Covers:
 Needs: impl, utest
 
 ### Links across the New Border
-`dsn~move-links~3`
+`dsn~move-links~5`
 
 Status: approved
 
@@ -87,16 +92,18 @@ Data of a grid can refer to its own authority, to boundaries and to common data.
 
 | Kind | Link | Answers |
 |---|---|---|
-| `TO_STAYING` | A moved object refers to an object that stays | `USE`, `MOVE`, `OPEN` |
-| `FROM_STAYING` | An object that stays refers to a moved object. The question shows the complete equipment, and not its terminal. | `MOVE`, `OPEN`, or only `OPEN` for [very many users](#limits-for-moves) |
+| `TO_STAYING` | A moved object refers to an object that stays | `USE`, `MOVE`, `COPY`, `BORDER`, `OPEN` |
+| `FROM_STAYING` | An object that stays refers to a moved object. The question shows the complete equipment, and not its terminal. | `MOVE`, `BORDER`, `OPEN`, or only `OPEN` for [very many users](#limits-for-moves) |
 | `OTHER_PROFILE` | An object of a different profile refers to a moved object, for example a contingency | `MOVE`, `STAY` |
 | `SHARED` | The data of a third place also contains the object, and the move makes a second grid with it or leaves a boundary with it | `MOVE`, `STAY` |
 | `VALUE` | The target contains the object with a different value. If the value is an object, its name is also there. | `SOURCE`, `TARGET` |
+| `OLD_BORDER` | After the move, only the target uses a [boundary point](#boundary-points-inside-the-target). | `REMOVE`, `KEEP` |
 | `FROM_OTHERS` | An object leaves a boundary or the common data, and a different authority uses it. `links` is the number of its links. | `OPEN` |
 
 - **Leave open:** `openLinks` contains each open link with the names of its two objects. For `FROM_OTHERS`, `graph` names the data with the link. For a boundary and for common data, `OPEN` is not possible, because they cannot refer to a grid.
 - **Move also:** the object moves with its parts. An owner of a moved object moves alone, because a region has very many parts.
-- **Usual answer:** only `OTHER_PROFILE` can have one. It is `STAY` if the rule for the content did not find the object. All other questions need an answer.
+- **Usual answer:** for `OTHER_PROFILE`, it is `STAY` if the rule for the content did not find the object. All other questions need an answer.
+- **Not always possible:** `COPY` applies only to [some objects](#copies-of-objects). `BORDER` needs a [template](#templates-for-boundary-points) for the property of the link.
 
 Links that a move does not change give no question. This also applies to a link that a value of the target replaces, because the user keeps this value. For example, a link to a different authority was already there. A link to an object that no data contains is in `brokenLinks`. If the user cannot read the data with this object, the member `isLimited` tells it.
 
@@ -129,16 +136,151 @@ Covers:
 Needs: impl, utest
 
 ### Lines to the Old Border
-`dsn~move-old-border~1`
+`dsn~move-old-border~2`
 
 Status: approved
 
-A line can connect a moved node with a boundary point that the target already uses. After the move, this line would be alone in the old authority. Its question thus has the member `border`. It names the boundary point and the other equipment of the source there, for example an equivalent injection. Objects of other profiles are no equipment, for example the drawing of the boundary point. The answer `MOVE` moves all of this equipment.
+A line can connect a moved node with a boundary point. After the move, this line would be alone in the old authority. Its question thus has the member `border`. With `isUsed`, the target already uses this point. Otherwise, a third grid is on the other side. The member also names the boundary point and the other equipment of the source there, for example an equivalent injection. Objects of other profiles are no equipment, for example the drawing of the boundary point. The answer `MOVE` moves all of this equipment.
 
 The member `isInside` tells that all connections of the equipment go to moved objects. Such equipment usually moves also. The member is absent if the equipment itself has the link, for example a load with its load group.
 
 Covers:
 - `req~move-preview~1`
+
+Needs: impl, utest
+
+### New Boundary Points
+`dsn~move-border-points~2`
+
+Status: approved
+
+The answer `BORDER` makes a boundary point from the node at one end of a line. For `FROM_STAYING`, this is the node in the moved substation, and the line stays. For `TO_STAYING`, it is the node that stays, and the line moves. The line itself does not change. The node keeps its identifier and goes into the boundary. A [template](#templates-for-boundary-points) makes all other objects.
+
+| Member of the answer | Meaning |
+|---|---|
+| `boundary` | The authority of the boundary. Without it, the only boundary between the two authorities applies. An unknown name makes a new boundary. It gets the profiles, the time and the common data of a boundary that is already there. In CGMES 2.4.15, a boundary has two files, thus the service makes both. The name must be an address without spaces. If a grid or the common data has the same name, the status is 400. |
+| `option` | The container of the node. The first option of the template is the usual one. |
+
+If the two authorities use more than one boundary, only the ones with equipment of both at the same node count. Without a usual boundary, the question stays without an answer until the user selects one.
+
+The question shows the nodes at the ends of the line in the member `ends`:
+
+| Member | Content |
+|---|---|
+| `station`, `isMoved`, `isBoundary` | The substation of the node, if it moves, and if the node is already in a boundary |
+| `isBusbar` | A busbar is directly at the node. As a boundary point, this busbar would be the border. |
+| `others` | The other lines at the node. All lines at a node share its boundary point. One answer is thus sufficient for them, and two boundaries for one node are an error. |
+| `question` | The question about the node if the line also moves. The user can thus select the node at the other end: the answers are `MOVE` for the line and `BORDER` for this node. |
+
+**Calculation:** the service reads the objects near each node and applies the move to them. It executes the template in memory, one time for each scenario time. The difference is the change. The preview thus shows exactly what the move writes. The new identifiers come from the commit and the node, thus the preview and the move have the same ones.
+
+**Power:** the service gives the template the flows at the node from the results of the two authorities. The results of the source have priority. If two times with different results use the same graph, the first time applies.
+
+The sum of all flows at the node is zero. Thus the flows of one side are sufficient for the power of the two injections. A result does not always contain each flow, for example the one of a switch. The template uses a side only if all its flows are there. If no side is complete, it writes 0 and a note. The member `notes` contains it.
+
+**Interchange:** each connection at the point gets a tie flow in the control area of its authority. Without them, the interchange of the control area would not contain the power across the new border. If an authority does not have exactly one control area for the interchange, the template makes no tie flow there, and a note tells it. The planned interchange does not change. A second note tells the user to examine it.
+
+**Codes:** the codes and the operators of the point come from the points where the two authorities already have equipment. If these points have different values, or if there are none, a note tells the user to write them. A boundary can also contain the points of other borders. Their codes never apply.
+
+**Boundaries:** a boundary applies to all later times. If it also applies to earlier times of the two places, these times become a part of the move. The profile of the boundary must permit each value of the node and of a copied container. Otherwise, the problem `PROFILE` occurs. All data with a link to a new boundary point gets a link to the boundary.
+
+Covers:
+- `req~move-border~1`
+
+Needs: impl, utest
+
+### Templates for Boundary Points
+`dsn~move-border-templates~2`
+
+Status: approved
+
+The code contains no name of a class. The names are in templates in the directory `src/nmm/resources/border-templates`. With the setting [`nmm.moves.templates-directory`](../server-settings.md#moves-of-objects), the service uses only the templates of a different directory. A template has two files with SPARQL updates:
+
+| File | Content |
+|---|---|
+| `NAME.make.ru` | Makes a boundary point |
+| `NAME.remove.ru` | Takes a [boundary point inside the target](#boundary-points-inside-the-target) out of the data. Without this file, the preview does not list these points. |
+
+The first file starts with comments that describe the template:
+
+| Comment | Meaning |
+|---|---|
+| `# @title TEXT` | The name for the user |
+| `# @link PROPERTY` | The property from a part of the equipment to its node |
+| `# @needs NAME NAME` | The classes and properties that the boundary must contain |
+| `# @busbar CLASS` | The equipment that is the center of a substation |
+| `# @injection CLASS` | The equipment that only a border needs. Such equipment alone does not keep an old boundary point. |
+| `# @reads CLASS` | A class of the two authorities whose objects the template needs, also if they are not near the node. They describe the complete grid, thus a move does not take them along. |
+| `# @option NAME "TEXT"` | A possible container of the node. There must be one or more. |
+
+The service replaces these variables:
+
+| Variable | Value |
+|---|---|
+| `?node`, `?option`, `?from`, `?to` | The node, the name of the option, and the two authorities |
+| `?from_EQ`, `?to_EQ`, `?boundary_EQ` | The graph of the source, the target or the boundary for a profile, here EQ |
+| `?result_SV` | The result of the source. If it has no value for the lines at the node, the result of the target. |
+| `?new_NAME` | A new identifier. The same name always gives the same identifier. |
+| `?shared` | A graph with the nodes of the boundary where the two authorities already have equipment |
+| `?work`, `?notes` | Two graphs that the service does not save. A value of `rdfs:comment` in `?notes` is a note for the user. |
+
+The text `CIM_NAMESPACE` stands for the namespace of the dataset, as in the [supplied profiles](schemas.md#supplied-profiles). A template can contain only `INSERT` and `DELETE` with `WHERE`. The service examines this at its start, and an error names the file. It also refuses an unknown graph, and a variable in `INSERT` or `DELETE` that has no value.
+
+If data does not exist at a time, the name of its graph starts with `urn:cimnemom:absent:`. A template can use this name to test it. The service ignores statements in such a graph.
+
+After each template, the service examines the result. The problem `TEMPLATE` stops the move in these cases:
+
+- The node is not at its new place.
+- An object got a second value for a property that can have only one.
+
+If the boundary already contains a container, a copy does not change its values. A note names a container with different values.
+
+For each boundary, the service uses the first template whose names from `@needs` are in the data of this boundary. If there is none, the profile of the boundary must contain them. If no template is suitable, the preview offers only the other answers. There are templates for the profiles of the network codes, for CGMES 3.0 and for CGMES 2.4.15.
+
+Covers:
+- `req~move-border~1`
+
+Needs: impl, utest
+
+### Copies of Objects
+`dsn~move-copies~1`
+
+Status: approved
+
+The answer `COPY` to `TO_STAYING` gives the target a copy of the object with all its values. An authority gets a copy with a new identifier, because two grids must not contain the same object. A boundary or the common data gets the same identifier, because ENTSO-E permits this for containers. A literal that contains the identifier, for example `mRID`, also changes.
+
+A copy is possible for these objects:
+
+- A container, for example a voltage level
+- An object outside of all containers and equipment, for example a region, a load group or the type of a limit
+
+The service finds this with the [owners](#content-of-a-move), and not with names of classes. A copy can also refer to objects that stay. These links give new questions.
+
+Covers:
+- `req~move-copies~1`
+
+Needs: impl, utest
+
+### Boundary Points inside the Target
+`dsn~move-internal-border~2`
+
+Status: approved
+
+A boundary point is inside the target if the source and the target used it, and if only the target uses it after the move. Such a point gives the question `OLD_BORDER`. Its member `removes` lists the objects that only a border needs. These are the injections of the two sides with their terminals, the tie flows, and the description of the boundary point.
+
+The user must select an answer, because the two answers have different results:
+
+- `KEEP` changes nothing. In a power flow of the complete grid, a program can then count the power of the injections two times.
+- `REMOVE` takes these objects and all their values out of the data, on the two sides. The node goes from the boundary to the target. It gets the voltage level or the bay of the equipment at the node. If this equipment is in more than one voltage level, a note tells it. A line container without other nodes goes to the target if equipment there needs it. Otherwise, it goes away. The two halves of the line stay two halves, and they stay connected.
+
+Thus a second move in the opposite direction, with `REMOVE`, gives the same grid as before the first move.
+
+An injection alone does not keep the point, because an earlier move can leave it at its old place. If a different object of the target refers to one of these objects, this link is in `openLinks`. If the boundary contains nothing after the move, `emptied` names it. The data of the two authorities then has no link to it any more.
+
+If a third authority uses the point, there is no question. If the user cannot read such data, `isLimited` tells it.
+
+Covers:
+- `req~move-internal-border~1`
 
 Needs: impl, utest
 
@@ -214,11 +356,11 @@ Covers:
 Needs: impl, utest
 
 ### Rights for Moves
-`dsn~move-rights~1`
+`dsn~move-rights~2`
 
 Status: approved
 
-The [permissions for graphs](login.md#permissions-for-graphs) apply to each profile. In the source, a move needs the operation to delete. In the target, it needs the operation to read, and the one to create or to change objects. The problem `RIGHTS` names the absent operations and the graph.
+The [permissions for graphs](login.md#permissions-for-graphs) apply to each profile. In the source, a move needs the operation to delete. In the target, it needs the operation to read, and the one to create or to change objects. A change of a boundary needs the same operations there. The problem `RIGHTS` names the absent operations and the graph.
 
 A graph of the source can have statements about the moved objects that the user cannot read. Then the problem `HIDDEN` stops a move to an authority. For a boundary and for common data, `isLimited` is sufficient, because this data stays. This also applies to [internal profiles](login.md#internal-profiles). The text does not contain these statements or the name of the graph. A user who can read the source thus learns only that such data exists.
 
@@ -228,7 +370,7 @@ Covers:
 Needs: impl, utest
 
 ### Profiles of the Target
-`dsn~move-schemas~2`
+`dsn~move-schemas~3`
 
 Status: approved
 

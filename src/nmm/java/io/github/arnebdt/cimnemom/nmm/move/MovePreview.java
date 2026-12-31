@@ -28,11 +28,15 @@ import java.util.UUID;
  * @param notMoved      data about the objects that this function does not move
  * @param results       the results that become out of date
  * @param projects      the open projects that change the objects
+ * @param boundaries    the boundaries that can get new points. Without one, no question has the answer BORDER.
+ * @param borderPoints  the nodes that become boundary points
+ * @param copies        the copies that the target gets
  */
-// [impl->dsn~move-interface~3]
+// [impl->dsn~move-interface~5]
 public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Place from, Place to, List<Instant> times, List<Instant> earlierTimes, List<Item> objects,
                           List<Amount> statements, List<Problem> problems, List<Question> questions, List<OpenLink> openLinks, int openLinkCount, List<OpenLink> brokenLinks,
-                          List<AlsoIn> alsoIn, List<String> emptied, List<NotMoved> notMoved, List<String> results, List<ProjectName> projects) {
+                          List<AlsoIn> alsoIn, List<String> emptied, List<NotMoved> notMoved, List<String> results, List<ProjectName> projects,
+                          List<Boundary> boundaries, List<BorderPoint> borderPoints, List<Copy> copies) {
 
     /** One object with its class and its name. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -64,7 +68,9 @@ public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Pl
         /** The target has the same data for two times, but the source has different values. */
         TIMES,
         /** A boundary or common data uses the object, and it cannot refer to a grid. */
-        USED
+        USED,
+        /** The template for a boundary point does not give a correct result. */
+        TEMPLATE
     }
 
     /**
@@ -87,7 +93,9 @@ public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Pl
         /** The source and the target have different values for the same object. */
         VALUE,
         /** A different authority refers to an object of a boundary or of the common data. */
-        FROM_OTHERS
+        FROM_OTHERS,
+        /** After the move, only the target uses this object of a boundary. */
+        OLD_BORDER
     }
 
     /**
@@ -122,10 +130,70 @@ public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Pl
      * @param source    the values of the source
      * @param target    the values of the target
      * @param places    the data of the third places that also contains the object
+     * @param ends      the ends of the connection, or null if no template can make a boundary point there
+     * @param boundary  the boundary that gets the new point, for the answer BORDER
+     * @param option    the option of the template, for the answer BORDER
+     * @param removes   the objects that go away with the answer REMOVE
+     * @param notes     what the user must know about the answer REMOVE, or null
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Subject(String object, String type, String name, int links, List<String> moved, Choice answer, String use, List<Item> joined, List<Proposal> proposals,
-                          Boolean isInside, Border border, List<Value> source, List<Value> target, List<String> places) {
+                          Boolean isInside, Border border, List<Value> source, List<Value> target, List<String> places, List<End> ends, String boundary, String option,
+                          List<Item> removes, List<String> notes) {
+    }
+
+    /**
+     * A node at one end of a connection.
+     *
+     * @param station    the substation of the node, or null
+     * @param isMoved    true if the substation moves
+     * @param isBoundary true if the node is already in a boundary
+     * @param isBusbar   true if a busbar is directly at the node. As a boundary point, it would divide the substation.
+     * @param others     the other connections of the same class at the node. All of them would share one boundary point.
+     * @param question   the question about this node if the connection also moves. With it, the client can select the node at the other end.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record End(String object, String name, Item station, boolean isMoved, boolean isBoundary, boolean isBusbar, List<Item> others, String question) {
+    }
+
+    /**
+     * A boundary that can get new points.
+     *
+     * @param isUsual  true if it is the only one between the two authorities
+     * @param template the name of the template
+     */
+    public record Boundary(String mas, boolean isUsual, String template, List<BorderOption> options) {
+    }
+
+    /** A possible container of a new boundary point. */
+    public record BorderOption(String id, String text) {
+    }
+
+    /**
+     * A node that becomes a boundary point.
+     *
+     * @param isNew   true if the move also makes the boundary
+     * @param created the new objects
+     * @param notes   what the user must know, for example that there is no result of a power flow
+     */
+    public record BorderPoint(Item node, String boundary, boolean isNew, String option, List<Created> created, List<String> notes) {
+    }
+
+    /**
+     * An object that the move makes.
+     *
+     * @param mas    the authority of the data that contains the object
+     * @param isCopy true if the object is already there at a different place
+     */
+    public record Created(String object, String type, String name, String mas, boolean isCopy, List<CreatedValue> values) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CreatedValue(String profile, String property, String value, String name) {
+    }
+
+    /** @param object the identifier of the copy */
+    public record Copy(Item original, String object) {
     }
 
     /** A value. If it is an object, the class and the name are also there. */
@@ -146,12 +214,13 @@ public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Pl
     }
 
     /**
-     * Equipment that connects a moved object with an object of a boundary that the target also uses. After the move, it is alone in the source.
+     * Equipment that connects a moved object with an object of a boundary. After the move, it is alone in the source.
      *
      * @param object the object of the boundary
+     * @param isUsed true if the target already uses this object. Otherwise, a third grid is on the other side.
      * @param with   other equipment of the source at this object, for example an equivalent injection. It moves together with the equipment.
      */
-    public record Border(String object, List<Item> with) {
+    public record Border(String object, boolean isUsed, List<Item> with) {
     }
 
     /**

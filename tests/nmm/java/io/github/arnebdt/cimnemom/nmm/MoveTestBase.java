@@ -112,11 +112,15 @@ abstract class MoveTestBase extends GridTestBase {
     }
 
     void loadAll(String... more) throws Exception {
+        loadAll(MoveTestGrid.north(), MoveTestGrid.south(), more);
+    }
+
+    void loadAll(String north, String south, String[] more) throws Exception {
         var border = MoveTestGrid.model("EquipmentBoundary", BORDER, T1, MoveTestGrid.border());
         var common = MoveTestGrid.model("CoreEquipment", COMMON, T1, MoveTestGrid.common());
         var response = load(zip(common), "application/zip", "kind=common");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
-        load(Stream.concat(Stream.of(border, eq(NORTH, T1, MoveTestGrid.north()), eq(SOUTH, T1, MoveTestGrid.south()),
+        load(Stream.concat(Stream.of(border, eq(NORTH, T1, north), eq(SOUTH, T1, south),
                 MoveTestGrid.model("SteadyStateHypothesis", NORTH, T1, MoveTestGrid.operation(), uuid("CoreEquipment" + NORTH + T1))), Stream.of(more)).toArray(String[]::new));
     }
 

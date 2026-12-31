@@ -8,13 +8,14 @@
   import { cut, isSamePlace, nameOfPlace, reasonAgainst } from '../lib/cut.svelte.js'
   import * as model from '../lib/model.js'
   import * as moves from '../lib/moves.js'
-  import { CUT, PAGE } from '../lib/movetexts.js'
+  import { BORDER, CUT, PAGE } from '../lib/movetexts.js'
   import { counted, readable } from '../lib/names.js'
   import { readPatch } from '../lib/patch.js'
   import { dataText, otherText, placeOf } from '../lib/places.js'
   import { branchOf, isEdit, startEdit } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { useTerms } from '../lib/terms.svelte.js'
+  import BorderPoints from '../parts/BorderPoints.svelte'
   import LinkTable from '../parts/LinkTable.svelte'
   import Loader from '../parts/Loader.svelte'
   import MoveQuestion from '../parts/MoveQuestion.svelte'
@@ -49,11 +50,21 @@
     const [address, at, scenarioTime, now, asked] = [base, selection.at, selection.scenarioTime, choices, data.commit]
     void asked
     return async (signal) => {
-      const preview = await moves.readPreview(address, { at, scenarioTime }, moves.requestOf(wanted, now), signal)
-      await terms.load([...new Set([...preview.questions.flatMap(({ type, property }) => [type, property]), ...preview.openLinks.map(({ property }) => property), ...preview.brokenLinks.map(({ property }) => property)])].filter(Boolean))
+      let preview
+      try {
+        preview = await moves.readPreview(address, { at, scenarioTime }, moves.requestOf(wanted, now), signal)
+        isRefused = false
+      } catch (error) {
+        if (!signal.aborted) isRefused = true
+        throw error
+      }
+      await terms.load([...new Set([...preview.questions.flatMap(({ type, property }) => [type, property]), ...preview.openLinks.map(({ property }) => property), ...preview.brokenLinks.map(({ property }) => property),
+        ...preview.borderPoints.flatMap(({ created }) => created.flatMap(({ values }) => values.map(({ property }) => property)))])].filter(Boolean))
       return { ...preview, questions: moves.inOrder(preview.questions, order), names: new Map(preview.objects.map(({ object, name, type }) => [object, name || (type ? readable(type) : localName(object))])) }
     }
   })
+  /** An answer that the service refuses must not block the page. */
+  let isRefused = $state(false)
   let targets = $state.raw(null)
   $effect(() => {
     if (isDone || !wanted.from) return
@@ -139,6 +150,7 @@
   <h1>{PAGE.title('objects', 0)}</h1>
   <p>{isComplete ? CUT.reasons.study : PAGE.nothing} <a href={link({ view: 'objects' })}>{PAGE.toData}</a></p>
 {:else}
+  {#if isRefused && moves.hasChoices(choices)}<p><button type="button" class="plain" onclick={() => change(moves.NO_CHOICES)}>{PAGE.startAgain}</button></p>{/if}
   <Loader {load} title="The preview of the move did not load">
     {#snippet children(preview, isLoading)}
       {const isBusy = $derived(isLoading || preview.commit === refused)}
@@ -146,7 +158,8 @@
       {const types = $derived(moves.typesOf(preview.objects))}
       {const problems = $derived(moves.problemsOf(preview, data.entries))}
       {const open = $derived(moves.openCount(preview))}
-      {const reason = $derived(against ? CUT.reasons[against] : problems.length ? PAGE.problems : open ? PAGE.openQuestions(open) : '')}
+      {const isNameless = $derived(moves.usesBorder(choices, preview) && moves.lacksName(choices))}
+      {const reason = $derived(against ? CUT.reasons[against] : problems.length ? PAGE.problems : isNameless ? BORDER.noName : open ? PAGE.openQuestions(open) : '')}
       <h1>{PAGE.title(selected[0].name || localName(selected[0].object), selected.length)}</h1>
       <div class="row move-places">
         <p><span class="bx--label">{PAGE.from}</span><strong>{nameOfPlace(wanted.from)}</strong></p>
@@ -162,15 +175,23 @@
           <ul>{#each problems as text (text)}<li>{text}</li>{/each}</ul></section>
       {/if}
 
-      <!-- [impl->dsn~ui-move-questions~2] -->
+      <!-- [impl->dsn~ui-move-questions~4] -->
       <h2>{PAGE.questions}</h2>
       <p>{preview.questions.length ? PAGE.questionsLead : PAGE.noQuestions}</p>
       {#each preview.questions as question (question.id)}
-        <MoveQuestion question={isBusy ? moves.withAnswers(question, choices.answers[question.id]) : question} from={wanted.from} to={wanted.to} names={preview.names} {selection} {data}
-          onall={(answer) => change(moves.answerAll(choices, question, answer))} onobject={(object, answer, use) => change(moves.answerOne(choices, question.id, object, answer, use))} />
+        {const needsBoundary = $derived(!isBusy && moves.needsBoundary(choices, question, preview))}
+        <MoveQuestion question={isBusy ? moves.withAnswers(question, choices.answers[question.id]) : needsBoundary ? { ...moves.withAnswers(question, choices.answers[question.id]), isAnswered: false } : question} from={wanted.from} to={wanted.to} names={preview.names} {selection} {data} {choices}
+          {needsBoundary} onall={(answer) => change(moves.answerAll(choices, question, answer))} onobject={(item, answer, use) => change(moves.answerOne(choices, question, item, answer, use))}
+          onfar={(item) => change(moves.answerFar(choices, question, item))} />
       {/each}
       {#if moves.needsContainer(preview, wanted.to)}<p class="quiet">{PAGE.containerHint}</p>{/if}
       {#if moves.hasChoices(choices)}<p><button type="button" class="plain" onclick={() => change(moves.NO_CHOICES)}>{PAGE.startAgain}</button></p>{/if}
+
+      {#if moves.usesBorder(choices, preview) && preview.boundaries.length}<BorderPoints {preview} choice={choices.border} {selection} {isBusy} taken={[wanted.from, wanted.to, ...(targets ?? []).map(({ place }) => place)].filter(({ kind }) => kind !== 'boundary').map(({ mas }) => mas)} onchange={(border) => change({ ...choices, border })} />{/if}
+      {#if preview.copies.length}
+        <h2>{BORDER.copies(nameOfPlace(wanted.to))} <span class="quiet">{preview.copies.length.toLocaleString('en')}</span></h2><p>{BORDER.copiesLead}</p>
+        <ul>{#each preview.copies as { original } (original.object)}<li><ObjectLink {selection} object={{ iri: original.object, name: original.name }} /> <span class="quiet">{original.type ? typeText(original.type) : ''}</span></li>{/each}</ul>
+      {/if}
 
       <h2>{PAGE.objects} <span class="quiet">{counted(preview.objects.length, 'object')}</span></h2>
       {#if wanted.to.kind === 'grid'}
@@ -205,7 +226,7 @@
       {#if preview.openLinkCount}<h2>{PAGE.open} <span class="quiet">{preview.openLinkCount.toLocaleString('en')}</span></h2><p>{PAGE.openLead}</p><LinkTable {selection} links={preview.openLinks} count={preview.openLinkCount} label={PAGE.open} entries={data.entries} />{/if}
       {#if preview.brokenLinks.length}<h2>{PAGE.broken} <span class="quiet">{preview.brokenLinks.length.toLocaleString('en')}</span></h2><p>{PAGE.brokenLead}</p><LinkTable {selection} links={preview.brokenLinks} label={PAGE.broken} entries={data.entries} />{/if}
 
-      <!-- [impl->dsn~ui-move-preview~2] -->
+      <!-- [impl->dsn~ui-move-preview~3] -->
       <h2>{PAGE.effects}</h2>
       <ul>
         {#each preview.emptied as graph (graph)}<li>{PAGE.emptied(dataOf(graph))}</li>{/each}
@@ -222,7 +243,7 @@
         {#if task.problem}<Problem error={task.problem} />{/if}
         <SaveWait dataset={data.dataset} branch={selection.into || branchOf(selection) || ''} isBusy={Boolean(task.text)} />
         <div class="row centered">
-          <Button size="small" disabled={Boolean(against) || !preview.isPossible || isBusy || Boolean(task.text)} on:click={() => apply(preview)}>{PAGE.apply}</Button>
+          <Button size="small" disabled={Boolean(against) || !preview.isPossible || isNameless || isBusy || Boolean(task.text)} on:click={() => apply(preview)}>{PAGE.apply}</Button>
           <Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={cancel}>{PAGE.cancel}</Button>
           <p class="reason" role="status">{task.text ? `${task.text} …` : isBusy ? PAGE.calculating : reason || PAGE.applyHint}</p>
         </div>

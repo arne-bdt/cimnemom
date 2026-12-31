@@ -156,6 +156,10 @@ section.move-question > .bx--form-item.explained { max-width: 52rem; margin-bott
 .scroll .decision .bx--select { max-width: none; }
 .move-question .table-frame { margin: .75rem 0 0; }
 .cell-hint { display: block; line-height: 1.35; font-size: .82rem; color: var(--cds-text-secondary); }
+.move-remarks { margin: .75rem 0; }
+.move-border { gap: 1rem 2rem; align-items: flex-start; margin-bottom: 1rem; }
+.move-border > .bx--form-item { flex: 0 1 28rem; }
+.move-border > .bx--form-item:has(.wide) { flex-basis: 44rem; }
 .move-type summary { padding: .2rem 0; }
 .move-actions { position: sticky; bottom: -1px; z-index: 4; margin-top: 1.5rem; padding: .75rem 0; border-top: 1px solid var(--cds-border-strong-01); background: var(--cds-background); }
 .move-actions .row { margin: 0; }

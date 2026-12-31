@@ -2,7 +2,7 @@
 
 Date: 2026-12-30
 
-This concept describes how a user moves objects or a complete substation between models. The target is a different authority, a boundary or the common data. An agent wrote it. It is not a specification. The service part of step F1a is built, and its [design](../design/moves.md) applies. All other content is a **proposal**, except the [statements of the project owner](#statements-of-the-project-owner). It gives the details of step F1 in the document about [frames](frames-and-conversion.md#steps-for-frames).
+This concept describes how a user moves objects or a complete substation between models. The target is a different authority, a boundary or the common data. An agent wrote it. It is not a specification. The steps F1a and F1c are built, and their [design](../design/moves.md) applies. All other content is a **proposal**, except the [statements of the project owner](#statements-of-the-project-owner). It gives the details of step F1 in the document about [frames](frames-and-conversion.md#steps-for-frames).
 
 ## Statements of the project owner
 
@@ -270,7 +270,7 @@ The page of the move and the help tell this. The second and the third case get a
 
 The sizes are rough estimates: S is small, M is medium, L is large.
 
-F1a is built: the [service](../design/moves.md) and the [pages](../design/web-interface-moves.md).
+F1a and F1c are built: the [service](../design/moves.md) and the [pages](../design/web-interface-moves.md).
 
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|

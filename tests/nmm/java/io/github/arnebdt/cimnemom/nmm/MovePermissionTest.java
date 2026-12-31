@@ -47,7 +47,7 @@ class MovePermissionTest extends PermissionTestBase {
         return as(user, "POST", "/" + dataset + "/moves?branch=work", BODY, "Content-Type", JSON, "If-Match", "\"" + preview(user).get("commit").asString() + "\"");
     }
 
-    // [utest->dsn~move-rights~1]
+    // [utest->dsn~move-rights~2]
     @Test
     void theTwoSidesNeedAPermission() throws Exception {
         for (var grants : new String[] {mas(NORTH, ALL) + "," + mas(SOUTH, "[\"READ\"]"), mas(NORTH, "[\"READ\",\"CREATE\",\"UPDATE\"]") + "," + mas(SOUTH, ALL)}) {
@@ -66,7 +66,7 @@ class MovePermissionTest extends PermissionTestBase {
         assertThat(move(ANNA).statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~move-rights~1]
+    // [utest->dsn~move-rights~2]
     @Test
     void aReaderSeesThePreviewButCannotMove() throws Exception {
         grant(entries(BASE, BOTH, entry("user:rita", "*", "EQ", "[\"READ\"]", false)));
@@ -75,7 +75,7 @@ class MovePermissionTest extends PermissionTestBase {
         assertThat(json(as(READER, "GET", "/" + dataset + "/moves/targets", null)).get(0).get("creating")).isEmpty();
     }
 
-    // [utest->dsn~move-rights~1]
+    // [utest->dsn~move-rights~2]
     @Test
     void hiddenDataStopsTheMoveWithoutItsContent() throws Exception {
         // The operating data of the other substation is not a problem.
@@ -103,7 +103,7 @@ class MovePermissionTest extends PermissionTestBase {
         assertThat(shared.get("isLimited").asBoolean()).isTrue();
     }
 
-    // [utest->dsn~move-rights~1]
+    // [utest->dsn~move-rights~2]
     @Test
     void anInternalProfileNeedsAnEntryWithItsName() throws Exception {
         token = BOSS;
@@ -115,5 +115,32 @@ class MovePermissionTest extends PermissionTestBase {
         assertThat(problems.toString()).contains("The profile OP is internal");
         assertDenied(move(ANNA));
         assertThat(move(BOSS).statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~move-rights~2]
+    @Test
+    void aNewBoundaryPointNeedsThePermissionForTheBoundary() throws Exception {
+        token = BOSS;
+        load(MoveTestGrid.model("EquipmentBoundary", MoveTestGrid.BORDER, T2, MoveTestGrid.border()), MoveTestGrid.model("CoreEquipment", NORTH, T2, MoveTestGrid.north()),
+                MoveTestGrid.model("CoreEquipment", SOUTH, T2, MoveTestGrid.south()));
+        // The grids do not name the boundary, thus the user must select it.
+        var base = MoveTest.request(MoveTest.FROM_NORTH, MoveTest.TO_SOUTH, MoveTest.selected("s1"), "");
+        var question = MoveTest.question(json(as(BOSS, "POST", "/" + dataset + "/moves/preview", base, "Content-Type", JSON)), "FROM_STAYING", "Terminal.ConnectivityNode");
+        assertThat(question.get("choices").toString()).contains("BORDER");
+        var body = base.replaceFirst("}$", ",\"answers\":[{\"question\":\"" + question.get("id").asString() + "\",\"object\":\"" + MoveTestGrid.iri("line") + "\",\"answer\":\"BORDER\",\"boundary\":\""
+                + MoveTestGrid.BORDER + "\"}]}");
+        var grids = mas(NORTH, ALL) + "," + mas(SOUTH, ALL);
+        grant(entries(BASE, grids, mas(MoveTestGrid.BORDER, "[\"READ\"]")));
+        var problems = json(as(ANNA, "POST", "/" + dataset + "/moves/preview", body, "Content-Type", JSON)).get("problems");
+        assertThat(problems.valueStream()).as(problems.toString()).allMatch(problem -> problem.has("graph"));
+        assertThat(problems.valueStream().filter(problem -> problem.get("graph").asString().startsWith("cgmes:boundary:"))).hasSize(1).allSatisfy(problem -> {
+            assertThat(problem.get("kind").asString()).isEqualTo("RIGHTS");
+            assertThat(problem.get("operations").toString()).isEqualTo("[\"CREATE\"]");
+        });
+        // A user who cannot read the boundary gets no such answer.
+        grant(entries(BASE, grids));
+        var hidden = json(as(ANNA, "POST", "/" + dataset + "/moves/preview", base, "Content-Type", JSON));
+        assertThat(hidden.get("boundaries")).isEmpty();
+        assertThat(MoveTest.question(hidden, "FROM_STAYING", "Terminal.ConnectivityNode").get("choices").toString()).doesNotContain("BORDER");
     }
 }

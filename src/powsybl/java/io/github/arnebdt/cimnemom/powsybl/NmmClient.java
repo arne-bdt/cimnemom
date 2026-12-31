@@ -41,7 +41,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The HTTP interface of one dataset of the NMM service. */
-// [impl->dsn~powsybl-queries~5]
+// [impl->dsn~powsybl-queries~6]
 public final class NmmClient {
 
     static {

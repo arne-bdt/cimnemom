@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class MoveTest extends MoveTestBase {
 
-    // [utest->dsn~move-interface~3]
+    // [utest->dsn~move-interface~5]
     @Test
     void theUserSeesThePlaces() throws Exception {
         loadAll();
@@ -25,9 +25,9 @@ class MoveTest extends MoveTestBase {
                 "grid " + NORTH + " [\"EQ\",\"SSH\"]", "grid " + SOUTH + " [\"EQ\"]", "boundary " + BORDER + " [\"EQ\"]", "common " + COMMON + " [\"EQ\"]");
     }
 
-    // [utest->dsn~move-content~1]
-    // [utest->dsn~move-links~3]
-    // [utest->dsn~move-old-border~1]
+    // [utest->dsn~move-content~2]
+    // [utest->dsn~move-links~5]
+    // [utest->dsn~move-old-border~2]
     // [utest->dsn~move-proposals~2]
     @Test
     void aSubstationMovesWithItsPartsAndAsksAboutItsLinks() throws Exception {
@@ -58,6 +58,10 @@ class MoveTest extends MoveTestBase {
         var answered = request(FROM_NORTH, TO_SOUTH, selected("s1"), answers(preview, "FROM_STAYING RegulatingControl.Terminal OPEN", "FROM_STAYING Terminal.ConnectivityNode OPEN",
                 "FROM_STAYING Terminal.ConnectivityNode MOVE half", "TO_STAYING ConformLoad.LoadGroup USE group south-group", "TO_STAYING OperationalLimit.OperationalLimitType USE",
                 "TO_STAYING Substation.Region OPEN"));
+        // Now the target is on the two sides of the old border.
+        var old = question(preview(answered), "OLD_BORDER", "Terminal.ConnectivityNode");
+        assertThat(old.get("isAnswered").asBoolean()).isFalse();
+        answered = answered.replaceFirst("]}$", ",{\"question\":\"" + old.get("id").asString() + "\",\"answer\":\"KEEP\"}]}");
         var complete = preview(answered);
         assertThat(complete.get("isPossible").asBoolean()).as(complete.toString()).isTrue();
         assertThat(complete.get("openLinks").valueStream().map(link -> NAMES.get(link.get("object").asString()) + " " + NAMES.get(link.get("target").asString()) + " " + link.get("targetName")))
@@ -112,7 +116,7 @@ class MoveTest extends MoveTestBase {
         assertThat(names(preview(body).get("objects"), "object")).contains(iri("new"));
     }
 
-    // [utest->dsn~move-content~1]
+    // [utest->dsn~move-content~2]
     @Test
     void theUserCanTakeObjectsOutAndMoveSingleObjects() throws Exception {
         loadAll();
@@ -149,7 +153,7 @@ class MoveTest extends MoveTestBase {
         assertThat(question(both, "TO_STAYING", "Substation.Region").get("objects").get(0).has("answer")).isFalse();
     }
 
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     @Test
     void theAnswersMustAgreeWithTheQuestions() throws Exception {
         loadAll();
@@ -169,8 +173,8 @@ class MoveTest extends MoveTestBase {
         assertProblem(post("/moves/preview", request(FROM_NORTH, place("grid", "http://example.org/none"), selected("s1"), "")), 404, "not_found");
     }
 
-    // [utest->dsn~move-schemas~2]
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-schemas~3]
+    // [utest->dsn~move-links~5]
     @Test
     void aBoundaryGetsOnlyObjectsOfItsProfile() throws Exception {
         loadAll();
@@ -182,7 +186,7 @@ class MoveTest extends MoveTestBase {
         var preview = preview(node);
         // The terminals can refer to a node of the boundary. The node cannot refer to a voltage level of the grid.
         assertThat(kinds(preview)).containsExactly("TO_STAYING ConnectivityNode.ConnectivityNodeContainer: v1");
-        assertThat(question(preview, "TO_STAYING", "ConnectivityNode.ConnectivityNodeContainer").get("choices").toString()).isEqualTo("[\"USE\",\"MOVE\"]");
+        assertThat(question(preview, "TO_STAYING", "ConnectivityNode.ConnectivityNodeContainer").get("choices").toString()).isEqualTo("[\"USE\",\"MOVE\",\"COPY\"]");
         assertThat(preview.get("problems")).isEmpty();
         assertProblem(move(preview, node), 409, "model_conflict");
         moved(request(FROM_NORTH, target, selected("n1"), answers(preview, "TO_STAYING ConnectivityNode.ConnectivityNodeContainer USE v1 border-line")));
@@ -194,7 +198,7 @@ class MoveTest extends MoveTestBase {
         assertThat(back.get("isPossible").asBoolean()).isTrue();
     }
 
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     // [utest->dsn~move-commit~3]
     @Test
     void commonDataMovesAloneAndComesBack() throws Exception {
@@ -222,7 +226,7 @@ class MoveTest extends MoveTestBase {
     }
 
     // [utest->dsn~move-times~2]
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     @Test
     void commonDataNeedsTheProfileOfTheObject() throws Exception {
         loadAll(MoveTestGrid.model("DiagramLayout", NORTH, T1, MoveTestGrid.diagram(), uuid("CoreEquipment" + NORTH + T1)));
@@ -256,7 +260,7 @@ class MoveTest extends MoveTestBase {
         }
     }
 
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     @Test
     void anObjectThatABoundaryAlsoContainsNeedsADecision() throws Exception {
         loadAll();
@@ -269,7 +273,7 @@ class MoveTest extends MoveTestBase {
         assertThat(names(preview(request(FROM_NORTH, TO_SOUTH, selected("s1"), answers(preview, "SHARED VoltageLevel MOVE"))).get("objects"), "object")).contains("v1", "b1");
     }
 
-    // [utest->dsn~move-content~1]
+    // [utest->dsn~move-content~2]
     // [utest->dsn~move-commit~3]
     @Test
     void objectsOfOtherProfilesAreInTheList() throws Exception {
@@ -380,7 +384,7 @@ class MoveTest extends MoveTestBase {
         assertThat(preview(request(FROM_NORTH, place("boundary", none), selected("l2"), "")).get("statements").get(0).get("to").asString()).startsWith("cgmes:boundary:EQ:example.org_unused");
     }
 
-    // [utest->dsn~move-schemas~2]
+    // [utest->dsn~move-schemas~3]
     @Test
     void theProfilesMustBeEqual() throws Exception {
         loadAll();
@@ -439,7 +443,7 @@ class MoveTest extends MoveTestBase {
         assertThat(names(preview.get("objects"), "object")).doesNotContain("status");
     }
 
-    // [utest->dsn~move-interface~3]
+    // [utest->dsn~move-interface~5]
     @Test
     void aStudyHasNoMoves() throws Exception {
         loadAll();

@@ -108,12 +108,12 @@ class SvedalaMoveTest extends GridTestBase {
         return preview.get("statements").valueStream().filter(item -> item.get("profile").asString().equals(profile)).mapToInt(item -> item.get(member).asInt()).sum();
     }
 
-    // [utest->dsn~move-content~1]
+    // [utest->dsn~move-content~2]
     // [utest->dsn~move-commit~3]
-    // [utest->dsn~move-links~3]
-    // [utest->dsn~move-old-border~1]
+    // [utest->dsn~move-links~5]
+    // [utest->dsn~move-old-border~2]
     @ParameterizedTest
-    @CsvSource({"NORRSELE AT241,140,818,1", "NORRÅS FT42,469,2789,0"})
+    @CsvSource({"NORRSELE AT241,140,818,1", "NORRÅS FT42,469,2789,1"})
     void aSubstationGoesToTheOtherAuthorityAndComesBack(String name, int objects, int statements, int lines) throws Exception {
         var before = graphs();
         var all = union(before);
@@ -122,7 +122,7 @@ class SvedalaMoveTest extends GridTestBase {
         assertThat(amount(first, "EQ", "objects")).isEqualTo(objects);
         assertThat(amount(first, "EQ", "statements")).isEqualTo(statements);
         assertThat(first.get("brokenLinks")).isEmpty();
-        // A line to the present border with the target is an own proposal, together with its injection there.
+        // A line to a present border is an own proposal, together with its injection there. The second one goes to a third grid.
         var borders = first.get("questions").valueStream().flatMap(question -> question.get("objects").valueStream()).filter(object -> object.has("border")).toList();
         assertThat(borders).hasSize(lines).allMatch(object -> object.get("type").asString().endsWith("#ACLineSegment")
                 && object.get("border").get("with").get(0).get("type").asString().endsWith("#EquivalentInjection"));
@@ -145,7 +145,7 @@ class SvedalaMoveTest extends GridTestBase {
         assertThat(end).isEqualTo(before);
     }
 
-    // [utest->dsn~move-content~1]
+    // [utest->dsn~move-content~2]
     @Test
     void noObjectBelongsToTwoSubstations() throws Exception {
         var found = new ArrayList<String>();

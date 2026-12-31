@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.move;
 
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.Border;
+import io.github.arnebdt.cimnemom.nmm.move.BorderOffer.Decision;
+import io.github.arnebdt.cimnemom.nmm.move.MovePreview.End;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.Item;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.Proposal;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.QuestionKind;
@@ -12,13 +14,14 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 
 /** The questions of one move, in groups, and the answers of the user. */
-// [impl->dsn~move-links~3]
+// [impl->dsn~move-links~5]
 final class Questions {
 
     /** Equal questions have the same key. */
@@ -45,6 +48,16 @@ final class Questions {
         Border border;
         List<Node> source;
         List<Node> target;
+        /** The ends of the connection, or null if no template operates with this link */
+        List<End> ends;
+        /** The nodes that the answer BORDER makes to boundary points, or null if this answer is not possible */
+        Set<Node> points;
+        /** The decision about a different line at the same node, or null */
+        Decision implied;
+        /** The objects that the answer REMOVE removes */
+        List<Item> removes;
+        /** What the user must know about the answer REMOVE */
+        List<String> notes;
         /** A different decision keeps the object at its place, thus the answer MOVE is not possible. */
         boolean isRefused;
 
@@ -84,11 +97,13 @@ final class Questions {
     }
 
     private final Map<String, Map<String, Answer>> answers = new HashMap<>();
+    private final BorderOffer offer;
     private final Map<Key, Group> groups = new LinkedHashMap<>();
     /** The questions whose answer changed the objects of the move. The new selection does not cause them again. */
     private final Map<Key, Group> decided = new LinkedHashMap<>();
 
-    Questions(Collection<Answer> answers) {
+    Questions(Collection<Answer> answers, BorderOffer offer) {
+        this.offer = offer;
         answers.forEach(answer -> this.answers.computeIfAbsent(answer.question(), id -> new HashMap<>()).put(answer.object(), answer));
     }
 
@@ -148,7 +163,20 @@ final class Questions {
             throw MoveRequest.invalid("The answer " + answer.answer() + " is not possible for the question \"" + key.id() + "\". Use one of " + group.choices() + ".");
         }
         var entry = group.entries().get(object);
-        return entry != null && entry.isRefused ? null : answer == null ? group.usual() : answer.answer();
+        if (entry != null && (entry.isRefused || answer != null && answer.answer() == Choice.BORDER && entry.points == null)) {
+            return null;
+        }
+        return answer != null ? answer.answer() : entry != null && entry.implied != null ? Choice.BORDER : group.usual();
+    }
+
+    /** The decision of the answer BORDER, or null if there is a different answer or no boundary. */
+    // [impl->dsn~move-border-points~2]
+    Decision border(Key key, Entry entry) {
+        if (choice(key, entry.object) != Choice.BORDER) {
+            return null;
+        }
+        var answer = answer(key, entry.object);
+        return answer == null ? entry.implied : offer.decide(answer);
     }
 
     /** The object of the target that the user selected, or null. */
@@ -174,7 +202,7 @@ final class Questions {
 
     boolean isAnswered(Key key, Entry entry) {
         var choice = choice(key, entry.object);
-        return choice != null && (choice != Choice.USE || replacement(key, entry) != null);
+        return choice != null && (choice != Choice.USE || replacement(key, entry) != null) && (choice != Choice.BORDER || border(key, entry) != null);
     }
 
     /** The questions without an answer. */

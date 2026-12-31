@@ -200,6 +200,14 @@ The preview shows the objects, the problems and the questions about links across
 { "question": "TO_STAYING EQ http://iec.ch/TC57/CIM100#SubGeographicalRegion http://iec.ch/TC57/CIM100#Substation.Region", "answer": "OPEN" }
 ```
 
+If a line crosses the new border, the answer `BORDER` makes a boundary point. The member `boundaries` of the preview lists the boundaries and the options. Without `boundary`, the usual one applies. The member `borderPoints` then shows each new object with its values:
+
+```json
+{ "question": "FROM_STAYING EQ http://iec.ch/TC57/CIM100#ACLineSegment http://iec.ch/TC57/CIM100#Terminal.ConnectivityNode", "answer": "BORDER", "option": "line" }
+```
+
+The answer `COPY` gives the target a copy, for example of a type of a limit. For each old boundary point that is now inside the target, the question `OLD_BORDER` needs the answer `REMOVE` or `KEEP`. With `KEEP`, a power flow of the complete grid can count the power of the injections two times. The member `notes` of an object tells what you must examine after `REMOVE`.
+
 Then send the same file to `/grid/moves`. The header `If-Match` must contain the commit from the preview:
 
 ```sh

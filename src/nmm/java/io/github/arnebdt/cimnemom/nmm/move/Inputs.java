@@ -182,7 +182,7 @@ final class Inputs {
     }
 
     /** Find the owners of some objects. This also loads the objects and the targets of their links. */
-    // [impl->dsn~move-content~1]
+    // [impl->dsn~move-content~2]
     private void prepare(Collection<Node> nodes) {
         load(nodes);
         var missing = nodes.stream().filter(node -> !owners.containsKey(node)).toList();
@@ -220,7 +220,7 @@ final class Inputs {
      * @param isOut   tells if an object must not be in the result
      * @param maximum the largest size of the result
      */
-    // [impl->dsn~move-content~1]
+    // [impl->dsn~move-content~2]
     void collect(Collection<Node> start, Map<Node, Node> roots, Predicate<Node> isOut, int maximum) {
         var next = new ArrayDeque<Collection<Node>>(List.of(List.copyOf(start)));
         while (!next.isEmpty()) {
@@ -257,7 +257,7 @@ final class Inputs {
      *
      * @param isEnd tells if the search must not continue to an object
      */
-    // [impl->dsn~move-links~3]
+    // [impl->dsn~move-links~5]
     Map<Node, Node> wholes(Collection<Node> parts, Predicate<Node> isEnd) {
         var result = new HashMap<Node, Node>();
         parts.forEach(part -> result.put(part, part));

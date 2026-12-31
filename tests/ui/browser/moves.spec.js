@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { NORTH, SOUTH, STATION, SECOND, moveGrids } from './moves.js'
+import { BORDER, EAST, NORTH, SOUTH, STATION, SECOND, WEST, borderGrids, moveGrids } from './moves.js'
 
 /** The move of objects to a different authority: select, cut, preview, move, undo. */
-const schema = readFileSync(new URL('../../nmm/resources/schemas/cgmes-3.0/61970-600-2_Equipment-AP-Voc-RDFS2020.rdf', import.meta.url))
+const schema = (profile) => readFileSync(new URL(`../../nmm/resources/schemas/cgmes-3.0/61970-600-2_${profile}-AP-Voc-RDFS2020.rdf`, import.meta.url))
 
-async function prepare(page, name) {
+async function prepare(page, name, files = moveGrids(), profiles = ['Equipment']) {
   const send = async (method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type }, timeout: 120_000 }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
   await send('PUT', `/datasets/${name}`, '', 'text/plain')
-  await send('POST', `/${name}/schemas`, schema, 'application/rdf+xml')
-  for (const file of moveGrids()) await send('POST', `/${name}/cimxml`, file, 'application/rdf+xml')
+  for (const profile of profiles) await send('POST', `/${name}/schemas`, schema(profile), 'application/rdf+xml')
+  for (const file of files) await send('POST', `/${name}/cimxml`, file, 'application/rdf+xml')
 }
 const isLocal = async (page) => !(await (await page.request.get('/session')).json()).login
 const statements = async (page, dataset, branch) => (await (await page.request.get(`/${dataset}/data?${new URLSearchParams({ branch })}`, { headers: { Accept: 'application/n-quads' } })).text())
@@ -29,8 +29,8 @@ function start(page) {
 
 // [utest->dsn~ui-move-select~1]
 // [utest->dsn~ui-move-cut~2]
-// [utest->dsn~ui-move-preview~2]
-// [utest->dsn~ui-move-questions~2]
+// [utest->dsn~ui-move-preview~3]
+// [utest->dsn~ui-move-questions~4]
 // [utest->dsn~ui-move-commit~2]
 // [utest->dsn~ui-move-changes~2]
 test('a user moves two substations with the keyboard, and undoes the move', async ({ page, browserName }) => {
@@ -169,7 +169,7 @@ test('a user moves two substations with the keyboard, and undoes the move', asyn
 
 // [utest->dsn~ui-move-select~1]
 // [utest->dsn~ui-move-cut~2]
-// [utest->dsn~ui-move-preview~2]
+// [utest->dsn~ui-move-preview~3]
 test('a user moves a substation with buttons on a small screen', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(120_000)
@@ -255,7 +255,7 @@ test('a preview tells if the data changed, and an address without objects has a 
 })
 
 // [utest->dsn~ui-move-cut~2]
-// [utest->dsn~ui-move-preview~2]
+// [utest->dsn~ui-move-preview~3]
 test('a fixed version shows the preview, but no move is possible there', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(120_000)
@@ -268,5 +268,133 @@ test('a fixed version shows the preview, but no move is possible there', async (
   await expect(page.getByRole('region', { name: 'Links that stay open' })).toBeVisible()
   await expect(page.getByText('You see a fixed version. Select a branch as the version to move the objects.')).toBeVisible()
   await expect(button('Add to your changes')).toBeDisabled()
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-move-border~2]
+// [utest->dsn~ui-move-questions~4]
+test('a user makes a new border with boundary points, and removes the old one', async ({ page, browserName }) => {
+  test.skip(!await isLocal(page), 'This test needs a system without a login.')
+  test.setTimeout(180_000)
+  const { problems, button, picture, question, branch } = start(page)
+  const dataset = `move-border-${browserName}-${Date.now()}`
+  await prepare(page, dataset, borderGrids(), ['EquipmentBoundary', 'Equipment', 'SteadyStateHypothesis'])
+  const all = async (at) => (await (await page.request.get(`/${dataset}/data?${new URLSearchParams({ branch: at })}`, { headers: { Accept: 'application/n-quads' } })).text()).split('\n').filter((line) => /<cgmes:(model|boundary):[^>]*> \.$/.test(line)).sort()
+  const before = await all('main')
+  await page.goto(`/?${new URLSearchParams({ dataset, view: 'move', from: `grid ${NORTH}`, to: `grid ${SOUTH}`, objects: WEST.id })}`)
+  await question('Sub geographical region').getByText('Leave the link open').first().click()
+  const lines = question('AC line segment')
+  const points = page.getByRole('region', { name: 'New boundary points' })
+
+  await test.step('the table explains the ends of each line', async () => {
+    const row = lines.getByRole('row', { name: /^Line One/ })
+    await expect(row).toContainText('West – East')
+    await expect(row).toContainText('At its end in West there is a busbar.')
+    await expect(row).toContainText('Line Two')
+    await expect(lines.getByRole('row', { name: /^Line South/ })).toContainText('It goes to the boundary with the target.')
+    await expect(points).toHaveCount(0)
+  })
+  await test.step('one answer applies to all lines, with the keyboard', async () => {
+    await lines.getByRole('radio', { name: /^Make a boundary point/ }).focus()
+    await page.keyboard.press('Space')
+    await expect(points.getByRole('row')).toHaveCount(2)
+    await expect(lines.getByRole('radio', { name: /^Make a boundary point/ })).toBeChecked()
+    await expect(lines.getByLabel('Decision for Line South')).toHaveValue('MOVE')
+    await expect(points).toContainText('example.org/border')
+  })
+  await test.step('the point can be at the other end of the line', async () => {
+    for (const name of ['Line One', 'Line Two']) {
+      await lines.getByLabel(`Decision for ${name}`).selectOption({ label: 'Boundary point in East (the line moves)' })
+      await expect(lines.getByLabel(`Decision for ${name}`)).toHaveValue('FAR')
+    }
+    await expect(points.getByRole('row').filter({ hasText: 'Node East' })).toHaveCount(1)
+    await expect(points.getByRole('row').filter({ hasText: 'Node West' })).toHaveCount(0)
+    await expect(page.getByRole('listitem').filter({ hasText: 'no result of a power flow' })).toHaveCount(1)
+  })
+  await test.step('the page shows each new object with its values', async () => {
+    const group = page.locator('details', { hasText: 'Equivalent injection' }).filter({ has: page.locator('summary', { hasText: 'Equivalent injection' }) }).filter({ hasText: 'example.org/south' }).last()
+    await group.locator('summary').click()
+    await expect(group.getByRole('row')).toHaveCount(3)
+    await expect(group.getByRole('row').filter({ hasText: 'example.org/north' })).toHaveCount(1)
+    await picture('border-points')
+  })
+  await test.step('the user selects a new boundary, and the page examines its name', async () => {
+    await page.getByLabel('Boundary for the new points').selectOption({ label: 'Make a new boundary' })
+    const name = page.getByLabel('Name of the new boundary')
+    // Without a correct name, the page does not show the points of the usual boundary, and it does not use them.
+    const isWaiting = async () => {
+      await expect(page.getByText('Write the name of the new boundary.')).toHaveCount(2)
+      await expect(points).toHaveCount(0)
+      await expect(lines.getByRole('heading')).toContainText('Not decided')
+      await expect(button('Add to your changes')).toBeDisabled()
+    }
+    await isWaiting()
+    await name.fill('new border')
+    await name.press('Tab')
+    await expect(page.getByText('Write an address without spaces')).toBeVisible()
+    await isWaiting()
+    await picture('border-name')
+    await name.fill('http://example.org/north-south')
+    await name.press('Tab')
+    await expect(page.getByText('The move also makes this boundary.')).toBeVisible()
+    // An incorrect change does not keep the name before it.
+    await name.fill('north south')
+    await name.press('Tab')
+    await isWaiting()
+    await expect(name).toHaveValue('north south')
+    await name.fill('http://example.org/north-south')
+    await name.press('Tab')
+    await expect(page.getByText('The move also makes this boundary.')).toBeVisible()
+    await page.getByLabel('Boundary for the new points').selectOption({ value: BORDER })
+    await expect(page.getByText('The move also makes this boundary.')).toHaveCount(0)
+  })
+  await test.step('the user removes the old boundary point', async () => {
+    const old = question('Old boundary points')
+    await expect(old.getByRole('row').filter({ hasText: 'Old border point' })).toContainText('Injection 60')
+    // The two answers have consequences for a calculation, thus no answer is usual.
+    await expect(old.getByRole('radio', { checked: true })).toHaveCount(0)
+    await expect(old).toContainText('can then count the power of an injection two times')
+    await expect(button('Add to your changes')).toBeDisabled()
+    await old.getByText('Remove it').first().click()
+    await expect(old.getByRole('radio', { name: /^Remove it/ })).toBeChecked()
+    await picture('old-border')
+  })
+  await test.step('the move is one change with one undo', async () => {
+    await expect(button('Add to your changes')).toBeEnabled()
+    await button('Add to your changes').click()
+    await expect(page.getByRole('heading', { name: 'Moved', exact: true })).toBeVisible()
+    const work = branch()
+    const moved = await all(work)
+    const places = (id) => [...new Set(moved.filter((line) => line.startsWith(`<urn:uuid:${id}>`)).map((line) => /<cgmes:(\w+):\w+:([^:]*)/.exec(line).slice(1).join(' ')))]
+    expect(places(EAST.node)).toEqual(['boundary example.org_border'])
+    expect(places(WEST.node)).toEqual(['model example.org_south'])
+    expect(moved.join('\n')).not.toContain('"Injection 60"')
+    await page.getByRole('button', { name: 'Undo the move' }).or(page.getByRole('link', { name: 'Undo the move' })).click()
+    if (await page.getByLabel('Your name').isEditable()) await page.getByLabel('Your name').fill('Mona')
+    await button('Save the undo').click()
+    await expect.poll(() => all(work)).toEqual(before)
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-move-border~2]
+test('without a common boundary, the user selects one on a small screen', async ({ page, browserName }) => {
+  test.skip(!await isLocal(page), 'This test needs a system without a login.')
+  test.setTimeout(120_000)
+  const { problems, picture, question } = start(page)
+  const dataset = `move-select-${browserName}-${Date.now()}`
+  await prepare(page, dataset, borderGrids(false), ['EquipmentBoundary', 'Equipment', 'SteadyStateHypothesis'])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/?${new URLSearchParams({ dataset, view: 'move', from: `grid ${NORTH}`, to: `grid ${SOUTH}`, objects: WEST.id })}`)
+  const lines = question('AC line segment')
+  await lines.getByText('Make a boundary point', { exact: false }).first().click()
+  await expect(lines.getByRole('status')).toHaveText('Select a boundary below the questions.')
+  await expect(lines.getByRole('radio', { name: /^Make a boundary point/ })).toBeChecked()
+  await expect(lines.getByRole('heading')).toContainText('Not decided')
+  await page.getByLabel('Boundary for the new points').selectOption({ value: BORDER })
+  await expect(page.getByRole('region', { name: 'New boundary points' }).getByRole('row')).toHaveCount(2)
+  await expect(lines.getByRole('heading')).toContainText('Decided')
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await picture('border-small')
   expect(problems).toEqual([])
 })

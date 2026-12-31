@@ -20,7 +20,7 @@ import org.apache.jena.vocabulary.RDF;
 import org.apache.jena.vocabulary.RDFS;
 
 /** Finds the owners of an object with the descriptions of the profiles and one setting. The program contains no list of classes. */
-// [impl->dsn~move-content~1]
+// [impl->dsn~move-content~2]
 final class Ownership {
 
     private static final String CIMS = "http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#";
@@ -65,7 +65,11 @@ final class Ownership {
     private final Set<Node> containers = new HashSet<>();
     private final Set<Node> names = new HashSet<>();
 
-    Ownership(Schemas schemas, List<String> setting) {
+    /**
+     * @param setting     the names of the properties whose target is the owner
+     * @param connections the properties from a part of the equipment to its node. In CGMES 2.4.15, such a link is necessary. But a terminal is a part of its equipment, and not of the node.
+     */
+    Ownership(Schemas schemas, List<String> setting, Set<Node> connections) {
         schemas.list().forEach(info -> {
             var graph = schemas.profile(info.name());
             classes.put(info.name(), classes(graph));
@@ -83,6 +87,7 @@ final class Ownership {
                 names.add(property);
             }
         });
+        necessary.removeAll(connections);
         owners.forEach(property -> containers.addAll(targets(property)));
     }
 
@@ -151,6 +156,11 @@ final class Ownership {
 
     boolean hasManyValues(Node property) {
         return many.contains(property);
+    }
+
+    /** Test if a profile describes the property, and if it can have only one value. */
+    boolean hasOneValue(Node property) {
+        return !many.contains(property) && properties.values().stream().anyMatch(all -> all.contains(property));
     }
 
     /** The most general class that the target of a link can have, or null if no profile describes the link. */

@@ -36,7 +36,7 @@ import org.apache.jena.sparql.exec.RowSet;
  *
  * <p>PowSyBl expects the literals of CIMXML without datatypes, identifiers with a "#", and the profile in the name of a graph.
  */
-// [impl->dsn~powsybl-queries~5]
+// [impl->dsn~powsybl-queries~6]
 final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoCloseable {
 
     private static final String BASE = "http://cimnemom/#_";
@@ -48,6 +48,20 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
     /** The profiles for network codes have their own class for a boundary point. */
     private static final Pattern BOUNDARY_POINT = Pattern.compile("\\?BoundaryPoint\\s+a eu:BoundaryPoint ;\\s+eu:BoundaryPoint\\.ConnectivityNode ");
     private static final String BOUNDARY_NODE = "?BoundaryPoint eu:BoundaryPoint.ConnectivityNode|<https://cim4.eu/ns/nc#CommonResponsibilityPoint.ConnectivityNode> ";
+    /**
+     * A switch at a node, and other equipment that is no injection. With them, the boundary point is in a substation, for example between a line and its disconnectors.
+     * PowSyBl can only join two lines at a boundary, thus it gets a usual node.
+     */
+    private static final String IN_STATION = "GRAPH ?switchGraph { ?switchTerminal cim:Terminal.ConnectivityNode ?%1$s ; cim:Terminal.ConductingEquipment ?switch . "
+            + "?switch cim:Switch.normalOpen ?normalOpen } GRAPH ?otherGraph { ?otherTerminal cim:Terminal.ConnectivityNode ?%1$s ; cim:Terminal.ConductingEquipment ?otherEquipment . "
+            + "MINUS { ?otherEquipment a cim:EquivalentInjection } } FILTER(?otherTerminal != ?switchTerminal) ";
+    private static final String WITHOUT_STATIONS = "MINUS { " + IN_STATION.formatted("ConnectivityNode") + "}\n";
+    private static final String INJECTIONS = "?EquivalentInjection cim:EquivalentInjection.regulationCapability ?regulationCapability";
+    /** An injection replaces the grid of the other side. At a usual node, PowSyBl would use both of them. */
+    private static final String WITHOUT_OTHER_SIDE = "MINUS { GRAPH ?graph { ?Terminal cim:Terminal.ConductingEquipment ?EquivalentInjection ; cim:Terminal.ConnectivityNode ?borderNode } "
+            + "GRAPH ?borderGraph { ?borderNode cim:ConnectivityNode.ConnectivityNodeContainer ?borderContainer } FILTER(STRSTARTS(STR(?borderGraph), \"cgmes:boundary-file:\")) "
+            + IN_STATION.formatted("borderNode") + "GRAPH ?sideGraph { ?sideTerminal cim:Terminal.ConnectivityNode ?borderNode ; cim:Terminal.ConductingEquipment ?sideEquipment . "
+            + "MINUS { ?sideEquipment a cim:EquivalentInjection } } FILTER(?sideGraph != ?graph) }\n";
     /** Comparisons with a text that is a number or a boolean in the NMM service. */
     private static final Pattern NUMBER = Pattern.compile("(\\?(?:dc)?[sS]eq[12]) = \"");
     private static final Pattern REGEX = Pattern.compile("regex\\s*\\((\\?\\w+)\\s*,");
@@ -130,9 +144,18 @@ final class NmmTripleStore extends AbstractPowsyblTripleStore implements AutoClo
             }
             text = BOUNDARY.matcher(text).replaceAll("FILTER(STRSTARTS(STR(?$1), \"cgmes:boundary-file:\"))\nGRAPH ?$1 {");
             text = BOUNDARY_POINT.matcher(text).replaceAll(Matcher.quoteReplacement(BOUNDARY_NODE));
+            text = atTheEnd(text, WITHOUT_STATIONS);
+        }
+        if (query.contains(INJECTIONS)) {
+            text = atTheEnd(text, WITHOUT_OTHER_SIDE);
         }
         text = REGEX.matcher(text).replaceAll("regex(str($1),");
         return BOOLEAN.matcher(text).replaceAll("$1$2");
+    }
+
+    private static String atTheEnd(String query, String part) {
+        int end = query.lastIndexOf('}');
+        return query.substring(0, end) + part + query.substring(end);
     }
 
     private String text(String name, Node node) {

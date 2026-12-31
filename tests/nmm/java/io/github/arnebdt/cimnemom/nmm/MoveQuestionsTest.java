@@ -78,7 +78,7 @@ class MoveQuestionsTest extends MoveTestBase {
         assertThat(answered.get("openLinks").size()).isEqualTo(13);
     }
 
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     // [utest->dsn~move-limits~2]
     @Test
     void theObjectsThatStayDoNotCountAsMovedObjects() throws Exception {
@@ -163,7 +163,7 @@ class MoveQuestionsTest extends MoveTestBase {
                 400, "invalid");
     }
 
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     @Test
     void theUserSeesTheLinksOfOtherAuthorities() throws Exception {
         loadAll();
@@ -184,7 +184,7 @@ class MoveQuestionsTest extends MoveTestBase {
         assertThat(link.get("targetName").asString()).isEqualTo("n9");
     }
 
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     @Test
     void anObjectOfAThirdPlaceGivesAMessageOrAQuestion() throws Exception {
         loadAll(MoveTestGrid.model("CoreEquipment", WEST, T1, named("GeographicalRegion", "country") + named("Breaker", "b1") + named("BaseVoltage", "base")));
@@ -202,7 +202,7 @@ class MoveQuestionsTest extends MoveTestBase {
         assertThat(preview(request(FROM_NORTH, place("common", COMMON), selected("country"), "")).get("alsoIn").size()).isEqualTo(1);
     }
 
-    // [utest->dsn~move-schemas~2]
+    // [utest->dsn~move-schemas~3]
     @Test
     void anAuthorityGetsOnlyObjectsOfItsProfiles() throws Exception {
         loadAll();
@@ -213,7 +213,7 @@ class MoveQuestionsTest extends MoveTestBase {
         assertThat(problems(preview(request(place("common", COMMON), FROM_NORTH, selected("base"), "")))).isEmpty();
     }
 
-    // [utest->dsn~move-schemas~2]
+    // [utest->dsn~move-schemas~3]
     @Test
     void aGridNeedsDataForTheObjectsOfABoundary() throws Exception {
         loadAll(MoveTestGrid.model("SteadyStateHypothesis", WEST, T1, MoveTestGrid.about("Breaker", "b1", "Switch.open=true")));
@@ -231,7 +231,7 @@ class MoveQuestionsTest extends MoveTestBase {
         assertProblem(post("/moves/preview", request(FROM_NORTH, place("common", COMMON), selected("base"), "")), 404, "not_found");
     }
 
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     @Test
     void theValuesHaveNamesAndTheLinksOfTheTargetStay() throws Exception {
         loadAll();
@@ -249,7 +249,7 @@ class MoveQuestionsTest extends MoveTestBase {
         assertThat(kinds(source)).contains("TO_STAYING Substation.Region: region");
     }
 
-    // [utest->dsn~move-links~3]
+    // [utest->dsn~move-links~5]
     @Test
     void anOpenLinkShowsTheEquipmentOfATerminal() throws Exception {
         loadAll();

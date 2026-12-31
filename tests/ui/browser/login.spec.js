@@ -634,8 +634,8 @@ test('the pages for deliveries show only what the user can do', async ({ browser
 })
 
 // [utest->dsn~ui-move-cut~2]
-// [utest->dsn~ui-move-preview~2]
-// [utest->dsn~move-rights~1]
+// [utest->dsn~ui-move-preview~3]
+// [utest->dsn~move-rights~2]
 test('a user can move objects only with the permissions for the two authorities', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(120_000)
   const id = `${browserName}-${Date.now()}`

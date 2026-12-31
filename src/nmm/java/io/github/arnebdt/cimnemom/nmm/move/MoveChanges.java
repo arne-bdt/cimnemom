@@ -48,6 +48,7 @@ final class MoveChanges {
     private final MovePlan.Data data;
     /** What the user can read and change */
     private final Access access;
+    private final BorderChanges borders;
     private final Changes changes = new Changes();
     private final List<Amount> amounts = new ArrayList<>();
     private final Map<Node, Set<Operation>> needed = new HashMap<>();
@@ -62,6 +63,8 @@ final class MoveChanges {
     private final Map<Part, Set<Node>> links = new HashMap<>();
     /** The objects that move, for each profile */
     private final Map<String, List<Node>> objects = new HashMap<>();
+    /** The statements about the objects that the target gets as a copy, for each profile */
+    private final Map<String, Statements> copied = new HashMap<>();
     private final Map<String, Statements> sourceStatements = new HashMap<>();
     private final Map<String, Statements> targetStatements = new HashMap<>();
 
@@ -97,6 +100,10 @@ final class MoveChanges {
         pairs.forEach((profile, all) -> {
             var wanted = plan.objects().stream().filter(node -> plan.moves(node, profile)).toList();
             objects.put(profile, wanted);
+            var copies = plan.copies().keySet().stream().filter(node -> plan.moves(node, profile)).toList();
+            if (!copies.isEmpty()) {
+                copied.put(profile, new Statements(all.stream().map(pair -> pair.getKey().part().model()).toList(), copies));
+            }
             sourceStatements.put(profile, new Statements(all.stream().map(pair -> pair.getKey().part().model()).toList(), wanted));
             targetStatements.put(profile, new Statements(all.stream().flatMap(pair -> pair.getValue().stream()).map(Part::model).filter(this::isPresent).distinct().toList(), wanted));
         });
@@ -106,8 +113,22 @@ final class MoveChanges {
             }
         });
         differentTimes.values().forEach(text -> plan.problems().add(new Problem(ProblemKind.TIMES, text, null, null, null)));
-        examineRights();
         describe();
+        borders = new BorderChanges(request, plan, scope, data, access, this);
+        examineRights();
+    }
+
+    MovePlan plan() {
+        return plan;
+    }
+
+    BorderChanges borders() {
+        return borders;
+    }
+
+    /** The rights that the changes of a graph need. */
+    void need(Node graph, Operation operation) {
+        needed.computeIfAbsent(graph, g -> new HashSet<>()).add(operation);
     }
 
     Changes changes() {
@@ -132,10 +153,11 @@ final class MoveChanges {
         int replaced = 0;
         var moved = new ArrayList<Triple>();
         for (var t : statements) {
-            var other = replacements.getOrDefault(t.getPredicate(), Map.of()).get(t.getObject());
+            var other = plan.copies().getOrDefault(t.getObject(), replacements.getOrDefault(t.getPredicate(), Map.of()).get(t.getObject()));
             moved.add(other == null ? t : Triple.create(t.getSubject(), t.getPredicate(), other));
-            replaced += other == null ? 0 : 1;
+            replaced += other == null || other.equals(t.getObject()) ? 0 : 1;
         }
+        var copies = copied.containsKey(profile) ? copied.get(profile).of(from.part().model()).stream().map(t -> copy(t, replacements)).toList() : List.<Triple>of();
         for (var to : targets) {
             var known = scope.inputs().get(to.model());
             // The information of a boundary and of common data is not sufficient for a new grid.
@@ -146,16 +168,33 @@ final class MoveChanges {
             if (known == null) {
                 created.add(to);
             }
-            write(from, to, moved, wanted, replaced);
+            write(from, to, moved, copies, wanted, replaced);
         }
     }
 
-    private void write(WorkingData from, Part to, List<Triple> moved, List<Node> objects, int replaced) {
+    /** The same statement about the copy. A literal with the identifier of the object gets the new one. */
+    // [impl->dsn~move-copies~1]
+    private Triple copy(Triple t, Map<Node, Map<Node, Node>> replacements) {
+        var subject = plan.copies().getOrDefault(t.getSubject(), t.getSubject());
+        var object = plan.copies().getOrDefault(t.getObject(), replacements.getOrDefault(t.getPredicate(), Map.of()).getOrDefault(t.getObject(), t.getObject()));
+        if (object.isLiteral() && !subject.equals(t.getSubject())) {
+            var old = t.getSubject().toString();
+            var text = object.getLiteralLexicalForm();
+            var name = old.substring(old.lastIndexOf(':') + 1);
+            if (text.equals(old) || text.equals(name) || text.equals("_" + name)) {
+                var next = subject.toString();
+                object = NodeFactory.createLiteralDT(text.replace(name, next.substring(next.lastIndexOf(':') + 1)), object.getLiteralDatatype());
+            }
+        }
+        return Triple.create(subject, t.getPredicate(), object);
+    }
+
+    private void write(WorkingData from, Part to, List<Triple> moved, List<Triple> copies, List<Node> objects, int replaced) {
         var graph = to.model();
         boolean canRead = isPresent(graph);
         var present = canRead ? targetStatements.get(from.part().profile()).of(graph) : List.<Triple>of();
         var old = index(present);
-        var next = index(moved);
+        var next = index(copies.isEmpty() ? moved : Stream.concat(moved.stream(), copies.stream()).toList());
         var known = compare(graph, next, objects);
         int equal = 0;
         for (var item : next.entrySet()) {
@@ -186,7 +225,7 @@ final class MoveChanges {
             }
             needed.computeIfAbsent(graph, g -> EnumSet.of(Operation.READ)).add(old.containsKey(node) ? Operation.UPDATE : Operation.CREATE);
         }
-        amounts.add(new Amount(from.part().model().toString(), graph.toString(), to.profile(), (int) next.keySet().stream().filter(Node::isURI).count(), moved.size(), equal, replaced,
+        amounts.add(new Amount(from.part().model().toString(), graph.toString(), to.profile(), (int) moved.stream().map(Triple::getSubject).filter(Node::isURI).distinct().count(), moved.size(), equal, replaced,
                 !canRead));
     }
 
@@ -277,7 +316,7 @@ final class MoveChanges {
         return result;
     }
 
-    // [impl->dsn~move-rights~1]
+    // [impl->dsn~move-rights~2]
     private void examineRights() {
         needed.forEach((graph, operations) -> {
             var missing = operations.stream().filter(operation -> !access.operations(graph.toString()).contains(operation)).sorted().toList();
@@ -314,6 +353,11 @@ final class MoveChanges {
                 }
             }
         });
+    }
+
+    /** Data that uses a boundary point needs a link to its boundary. */
+    void useBoundary(Part user, Part boundary) {
+        use(user, List.of(boundary.model()), true);
     }
 
     private Set<Node> links(Part user) {

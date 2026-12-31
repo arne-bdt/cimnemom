@@ -15,7 +15,7 @@ import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 
 /** The objects of a move: the selected objects, their parts, and the objects that only these objects use. */
-// [impl->dsn~move-content~1]
+// [impl->dsn~move-content~2]
 final class MoveSelection {
 
     private final Inputs source;
@@ -26,17 +26,20 @@ final class MoveSelection {
     /** The other objects, and the selected object to which each of them belongs. */
     private final Map<Node, Node> complete = new LinkedHashMap<>();
     private final Set<Node> without;
+    private final Set<Node> central;
     /** The objects of other profiles that belong to a moved object, but that also refer to an object that stays. */
     private final Set<Node> undecided = new HashSet<>();
 
     /**
      * @param selected the selected objects, and if their parts move also
      * @param without  the objects that stay
+     * @param central  the classes of objects that describe the complete grid, for example its control area. They only move if the user selects them.
      */
-    MoveSelection(Inputs source, Ownership ownership, Map<Node, Boolean> selected, Set<Node> without, int maximum) {
+    MoveSelection(Inputs source, Ownership ownership, Map<Node, Boolean> selected, Set<Node> without, Set<Node> central, int maximum) {
         this.source = source;
         this.ownership = ownership;
         this.without = without;
+        this.central = central;
         this.maximum = maximum;
         selected.forEach((node, hasParts) -> {
             if (without.contains(node)) {
@@ -94,7 +97,7 @@ final class MoveSelection {
         var owners = owners();
         var known = new HashMap<Node, Integer>();
         complete.keySet().stream().flatMap(node -> source.own(node).stream()).map(Triple::getObject)
-                .filter(node -> source.contains(node) && !contains(node) && !without.contains(node)).forEach(node -> known.merge(node, 1, Integer::sum));
+                .filter(node -> source.contains(node) && !contains(node) && !without.contains(node) && !central.contains(source.type(node))).forEach(node -> known.merge(node, 1, Integer::sum));
         known.replaceAll((node, number) -> number + 1);
         var foreign = source.firstUses(known).stream().filter(t -> !complete.containsKey(t.getSubject())).collect(Collectors.groupingBy(Triple::getObject,
                 Collectors.mapping(Triple::getSubject, Collectors.toSet())));

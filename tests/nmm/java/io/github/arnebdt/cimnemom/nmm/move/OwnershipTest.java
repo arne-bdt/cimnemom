@@ -44,19 +44,19 @@ class OwnershipTest {
                 target -> !target.equals(node("absent")));
     }
 
-    // [utest->dsn~move-content~1]
+    // [utest->dsn~move-content~2]
     @Test
     void theFirstLineOfTheRuleApplies() {
-        var ownership = new Ownership(all, SETTING);
+        var ownership = new Ownership(all, SETTING, Set.of());
         // A load has a necessary link to its group. Only the setting tells that it belongs to its container.
         assertThat(owners(ownership, "Equipment.EquipmentContainer level", "ConformLoad.LoadGroup group")).isEqualTo(new Ownership.Owners(Rule.SETTING, Set.of(node("level"))));
-        assertThat(owners(new Ownership(all, List.of()), "Equipment.EquipmentContainer level", "ConformLoad.LoadGroup group"))
+        assertThat(owners(new Ownership(all, List.of(), Set.of()), "Equipment.EquipmentContainer level", "ConformLoad.LoadGroup group"))
                 .isEqualTo(new Ownership.Owners(Rule.NECESSARY, Set.of(node("group"))));
         // The mark of the opposite direction is only in the profile ER, and this version of ER uses a different namespace.
         var limit = List.of("OperationalLimitSet", "OperationalLimitType").stream().map(name -> Triple.create(OBJECT, NodeFactory.createURI("https://cim.ucaiug.io/ns#OperationalLimit." + name), node(name)))
                 .toList();
         assertThat(ownership.owners(limit, Set.of(), target -> true)).isEqualTo(new Ownership.Owners(Rule.AGGREGATE, Set.of(node("OperationalLimitSet"))));
-        assertThat(owners(new Ownership(cgmes, SETTING), "OperationalLimit.OperationalLimitSet set", "OperationalLimit.OperationalLimitType type"))
+        assertThat(owners(new Ownership(cgmes, SETTING, Set.of()), "OperationalLimit.OperationalLimitSet set", "OperationalLimit.OperationalLimitType type"))
                 .isEqualTo(new Ownership.Owners(Rule.NECESSARY, Set.of(node("set"), node("type"))));
         assertThat(owners(ownership, "Terminal.ConductingEquipment line", "Terminal.ConnectivityNode node")).isEqualTo(new Ownership.Owners(Rule.NECESSARY, Set.of(node("line"))));
         assertThat(owners(ownership, "Equipment.EquipmentContainer absent", "RatioTapChanger.RatioTapChangerTable table")).isEqualTo(new Ownership.Owners(Rule.OPTIONAL, Set.of(node("table"))));
@@ -64,10 +64,20 @@ class OwnershipTest {
         assertThat(owners(ownership, "Equipment.EquipmentContainer absent", "Equipment.EquipmentContainer object").objects()).isEmpty();
     }
 
-    // [utest->dsn~move-content~1]
+    // [utest->dsn~move-content~2]
+    @Test
+    void aTerminalOfTheOldVersionIsNoPartOfItsNode() throws Exception {
+        var schemas = Schemas.read(FILES.resolve("cgmes-2.4.15"));
+        var cim = "http://iec.ch/TC57/2013/CIM-schema-cim16#";
+        var links = List.of(Triple.create(OBJECT, NodeFactory.createURI(cim + "Terminal.ConductingEquipment"), node("line")), Triple.create(OBJECT, NodeFactory.createURI(cim + "Terminal.ConnectivityNode"), node("node")));
+        var ownership = new Ownership(schemas, SETTING, Set.of(NodeFactory.createURI(cim + "Terminal.ConnectivityNode")));
+        assertThat(ownership.owners(links, Set.of(), target -> true)).isEqualTo(new Ownership.Owners(Rule.NECESSARY, Set.of(node("line"))));
+    }
+
+    // [utest->dsn~move-content~2]
     @Test
     void anOwnerCanAlsoHaveTheProperty() {
-        var ownership = new Ownership(cgmes, SETTING);
+        var ownership = new Ownership(cgmes, SETTING, Set.of());
         assertThat(ownership.opposite()).containsExactly(cim("RegulatingCondEq.RegulatingControl"));
         var terminal = List.of(Triple.create(OBJECT, cim("RegulatingControl.Terminal"), node("terminal")));
         assertThat(ownership.owners(terminal, Set.of(node("machine")), target -> true)).isEqualTo(new Ownership.Owners(Rule.SETTING, Set.of(node("machine"))));
@@ -76,10 +86,10 @@ class OwnershipTest {
         assertThat(owners(ownership, "RegulatingCondEq.RegulatingControl control").objects()).isEmpty();
     }
 
-    // [utest->dsn~move-schemas~2]
+    // [utest->dsn~move-schemas~3]
     @Test
     void onlySomeProfilesCreateAnObject() {
-        var ownership = new Ownership(cgmes, SETTING);
+        var ownership = new Ownership(cgmes, SETTING, Set.of());
         assertThat(ownership.role(List.of("EQ"), cim("Breaker"))).isEqualTo(Role.CREATES);
         assertThat(ownership.role(List.of("SSH"), cim("Breaker"))).isEqualTo(Role.DESCRIBES);
         assertThat(ownership.role(List.of("SSH", "EQ"), cim("Breaker"))).isEqualTo(Role.CREATES);

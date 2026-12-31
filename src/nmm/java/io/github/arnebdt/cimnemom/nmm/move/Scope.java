@@ -31,14 +31,26 @@ import org.apache.jena.graph.Node;
  * @param inputs all inputs of the dataset, by the names of their graphs
  * @param pairs  the data of the source, and the data of the target for the same times
  * @param others the data of all other places at these times, by the names of the graphs
+ * @param at     the data for each time
  * @param near   for each data of the target, the boundaries, the common data and the data of the source that apply at its times
  */
 // [impl->dsn~move-times~2]
-record Scope(Set<Instant> times, Map<Node, WorkingData> inputs, Map<WorkingData, Set<Part>> pairs, Map<Node, WorkingData> others, Map<Part, Set<Node>> near) {
+record Scope(Set<Instant> times, Map<Node, WorkingData> inputs, Map<WorkingData, Set<Part>> pairs, Map<Node, WorkingData> others, Map<Part, Set<Node>> near, List<At> at) {
+
+    /**
+     * The data at one time.
+     *
+     * @param sources the data of the source
+     * @param targets the existing data of the target
+     * @param borders the data of the boundaries that the move changes
+     * @param results the results of power flows
+     */
+    record At(List<WorkingData> sources, List<WorkingData> targets, List<WorkingData> borders, List<WorkingData> results) {
+    }
 
     /** What the search needs for each time. It prepares this one time, because a dataset can have some thousand times. */
     private record Search(MoveRequest request, TimeSlots slots, Map<Instant, List<WorkingData>> sourceAt, List<WorkingData> sources, List<WorkingData> targets,
-                          Map<Node, Set<Instant>> users) {
+                          Map<Node, Set<Instant>> users, Map<Place, List<WorkingData>> borders) {
     }
 
     /**
@@ -46,17 +58,19 @@ record Scope(Set<Instant> times, Map<Node, WorkingData> inputs, Map<WorkingData,
      *
      * @param inputs   all data without results and without independent profiles
      * @param start    the selected scenario time, or null if the data has no times
+     * @param borders  the boundaries that the move also changes
      * @param contexts finds the context of all authorities at a time
      */
-    static Scope of(MoveRequest request, Map<Node, WorkingData> inputs, TimeSlots slots, Instant start, Function<Instant, Context> contexts) {
-        var scope = new Scope(new TreeSet<>(), inputs, new LinkedHashMap<>(), new LinkedHashMap<>(), new HashMap<>());
+    static Scope of(MoveRequest request, Map<Node, WorkingData> inputs, TimeSlots slots, Instant start, Set<Place> borders, Function<Instant, Context> contexts) {
+        var scope = new Scope(new TreeSet<>(), inputs, new LinkedHashMap<>(), new LinkedHashMap<>(), new HashMap<>(), new ArrayList<>());
         var sources = inputs.values().stream().filter(data -> request.from().contains(data.part())).toList();
         var targets = inputs.values().stream().filter(data -> request.to().contains(data.part())).toList();
-        var all = Stream.concat(sources.stream(), targets.stream()).toList();
+        var changed = borders.stream().collect(Collectors.toMap(Function.identity(), place -> inputs.values().stream().filter(data -> place.contains(data.part())).toList()));
+        var all = Stream.of(sources.stream(), targets.stream(), changed.values().stream().flatMap(List::stream)).flatMap(Function.identity()).toList();
         var users = new HashMap<Node, Set<Instant>>();
         all.stream().filter(data -> data.start() != null).forEach(data -> data.links().forEach(link -> users.computeIfAbsent(link.graph(), graph -> new HashSet<>()).add(data.start())));
         var search = new Search(request, slots, request.from().isGrid() ? sources.stream().filter(data -> data.start() != null).collect(Collectors.groupingBy(WorkingData::start)) : Map.of(),
-                sources, targets, users);
+                sources, targets, users, changed);
         if (start == null) {
             scope.add(search, null, contexts.apply(null));
             return scope;
@@ -114,6 +128,9 @@ record Scope(Set<Instant> times, Map<Node, WorkingData> inputs, Map<WorkingData,
         if (time != null && !sources.isEmpty()) {
             times.add(time);
         }
+        var borders = search.borders().entrySet().stream().flatMap(item -> at(item.getKey(), chosen, item.getValue(), time).stream()).toList();
+        borders.stream().filter(data -> near.putIfAbsent(data.part(), new HashSet<>()) == null).forEach(added::add);
+        at.add(new At(List.copyOf(sources), found, borders, context.chosen().stream().filter(item -> item.isNewest() && item.isResult()).map(Context.Chosen::data).toList()));
         var targets = new LinkedHashSet<Part>();
         for (var source : sources) {
             var parts = found.stream().map(WorkingData::part).filter(part -> part.profile().equals(source.part().profile())).toList();
@@ -127,7 +144,7 @@ record Scope(Set<Instant> times, Map<Node, WorkingData> inputs, Map<WorkingData,
             targets.addAll(parts);
         }
         var graphs = Stream.of(chosen.stream().map(WorkingData::part).filter(part -> part.kind() != Part.Kind.GRID), sources.stream().map(WorkingData::part), found.stream().map(WorkingData::part),
-                targets.stream()).flatMap(Function.identity()).map(Part::model).collect(Collectors.toSet());
+                targets.stream(), borders.stream().map(WorkingData::part)).flatMap(Function.identity()).map(Part::model).collect(Collectors.toSet());
         for (var target : targets) {
             if (!near.containsKey(target) && inputs.containsKey(target.model())) {
                 added.add(inputs.get(target.model()));

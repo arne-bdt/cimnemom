@@ -36,6 +36,23 @@ Covers:
 
 Needs: dsn
 
+### New and Old Borders on a Page
+`req~ui-move-border~1`
+
+Status: approved
+
+The page with the preview must offer a [boundary point](moves.md) as an answer for a line that a move cuts. It must show each new object with its values before the move. It must tell if the end of a line is a busbar, or if more than one line has the same node. The user must then be able to select the other end of the line.
+
+If only one authority still uses a boundary point after the move, the page must ask if the point goes away. It must show which objects go away with it.
+
+Rationale: The user is responsible for the new border. A wrong place of it gives the two grids a different model.
+
+Covers:
+- `feat~moves~1`
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### Result of a Move on a Page
 `req~ui-move-result~1`
 

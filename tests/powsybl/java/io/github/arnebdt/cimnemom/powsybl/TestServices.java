@@ -32,6 +32,9 @@ final class TestServices implements AutoCloseable {
             "actuate.web.servlet.ManagementWebSecurityAutoConfiguration", "web.servlet.SecurityFilterAutoConfiguration",
             "web.servlet.ServletWebSecurityAutoConfiguration").map(name -> "org.springframework.boot.security.autoconfigure." + name).collect(Collectors.joining(","));
 
+    /** The services of all test classes use the same log. Two starts at the same time damage its configuration. */
+    private static final Object LOG = new Object();
+
     private final HttpClient http = new ServiceClient();
     private ConfigurableApplicationContext store;
     private ConfigurableApplicationContext nmm;
@@ -41,10 +44,12 @@ final class TestServices implements AutoCloseable {
         // The serializer of PowSyBl closes a file two times. The other library on the class path does not permit it.
         System.setProperty("javax.xml.stream.XMLOutputFactory", "com.ctc.wstx.stax.WstxOutputFactory");
         int port = freePort();
-        store = StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", WITHOUT_LOGIN);
-        nmm = NmmApplication.application().run("--server.port=0", "--nmm.store-url=http://localhost:" + port(store), "--nmm.database.url=memory:",
-                "--nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "--nmm.modules.powsybl=http://localhost:" + port);
-        module = PowsyblApplication.application().run("--server.port=" + port, "--powsybl.nmm-url=" + address(), WITHOUT_LOGIN);
+        synchronized (LOG) {
+            store = StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", WITHOUT_LOGIN);
+            nmm = NmmApplication.application().run("--server.port=0", "--nmm.store-url=http://localhost:" + port(store), "--nmm.database.url=memory:",
+                    "--nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "--nmm.modules.powsybl=http://localhost:" + port);
+            module = PowsyblApplication.application().run("--server.port=" + port, "--powsybl.nmm-url=" + address(), WITHOUT_LOGIN);
+        }
     }
 
     /** A port that the operating system does not give to other programs. Otherwise a test in a different process can get it before the module uses it. */
@@ -61,9 +66,11 @@ final class TestServices implements AutoCloseable {
 
     @Override
     public void close() {
-        module.close();
-        nmm.close();
-        store.close();
+        synchronized (LOG) {
+            module.close();
+            nmm.close();
+            store.close();
+        }
     }
 
     private static int port(ConfigurableApplicationContext context) {

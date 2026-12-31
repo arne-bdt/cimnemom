@@ -25,6 +25,7 @@ old    src/converter/java/**/EquipmentTo3.java            TransformerControlMode
 old    src/converter/java/**/VariablesTo2.java            VsConverter.uf                   the converter reads and writes this name of CGMES 2.4.15
 old    docs/conversion-rules.md                           *  the rules of the converter
 old    docs/studies/frames-and-conversion.md              *  the study about the converter
+old    src/nmm/resources/border-templates/cgmes-2.4.15.make.ru ConnectivityNode.boundaryPoint  the template for a boundary of CGMES 2.4.15
 old    src/ui/packages/drawing/{contract.json,*.js}       OperationalLimitType.limitType  the web interface also shows the limits of CGMES 2.4.15
 old    src/sparlectra/src/limits.jl                       limitType                       the module also calculates with CGMES 2.4.15
 old    docs/entsoe-findings.md                            AccumulatorValue.value          an error in a published file

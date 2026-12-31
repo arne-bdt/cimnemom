@@ -78,7 +78,7 @@ Covers:
 Needs: impl, utest
 
 ### PowSyBl Reads from the Service
-`dsn~powsybl-queries~5`
+`dsn~powsybl-queries~6`
 
 Status: approved
 
@@ -100,6 +100,10 @@ The class compensates these differences:
 PowSyBl selects some data by the sequence of the rows, but SPARQL does not define it. The class sorts the rows. Thus the same data always gives the same network.
 
 PowSyBl finds the nodes of a boundary with the profile in an `md:FullModel` header. A header with DCAT does not always contain this profile, and the boundary points then have a different class. Without these nodes, PowSyBl does not connect the grids, but the power flow can have a solution all the same. Thus the class finds a boundary with the name of its graph, and it reads the two classes. If a new version of PowSyBl uses a different query, an error occurs.
+
+A move can make a [boundary point inside a substation](moves.md#new-boundary-points). Such a node connects a line with a switch. PowSyBl can join only two lines at a boundary point. The class thus gives PowSyBl a usual node if the selected grids contain a switch and other equipment at the node, without the injections. It also leaves out the injections there if the two sides are in the network, because they replace the other side. If the network contains only one side, the node stays a boundary point, and the injection applies.
+
+PowSyBl does not use a tie flow at a switch if the network contains the two sides. The calculated interchange of a control area then does not contain this switch. The tie flow at the line on the other side is correct.
 
 An error occurs if a model or an [object of a boundary](contexts.md#missing-objects-of-a-boundary) is missing. An error also occurs if there is no EQ or SSH, or if the header of a grid is not an `md:FullModel`. A client can permit missing models and objects. An error also occurs if terminals have neither a connectivity node nor a topological node.
 

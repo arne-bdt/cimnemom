@@ -6,7 +6,7 @@ const storage = (values = new Map()) => ({ getItem: (name) => values.get(name) ?
 globalThis.sessionStorage = storage()
 const { cut, findPlace, isKey, isTextAction, keyOfPlace, mayMove, nameOfPlace, readPlace, readStored, reasonAgainst, writeStored } = await import('../../src/ui/lib/cut.svelte.js')
 const moves = await import('../../src/ui/lib/moves.js')
-const { CUT, DECIDE, PAGE, answerText, listOf, problemText } = await import('../../src/ui/lib/movetexts.js')
+const { BORDER: BORDER_TEXTS, CUT, DECIDE, PAGE, answerText, listOf, problemText } = await import('../../src/ui/lib/movetexts.js')
 const { setSession } = await import('../../src/ui/lib/access.js')
 const { joinMoves, linesOf, rowsOf, stateText } = await import('../../src/ui/lib/changetable.js')
 const { readSelection, writeSelection } = await import('../../src/ui/lib/model.js')
@@ -100,7 +100,7 @@ describe('The selection', () => {
   })
 })
 
-// [utest->dsn~ui-move-preview~2]
+// [utest->dsn~ui-move-preview~3]
 describe('The preview of a move', () => {
   const id = '7c56f1c0-7323-45ec-afad-3a9bb3476270'
   it('has an address with the places and the objects', () => {
@@ -151,12 +151,12 @@ describe('The preview of a move', () => {
   })
 })
 
-// [utest->dsn~ui-move-questions~2]
+// [utest->dsn~ui-move-questions~4]
 describe('The questions of a move', () => {
   const question = { id: 'q', count: 2, objects: [{ object: A, proposals: [{ object: 'p1', isSure: true }, { object: 'p2' }] }, { object: B, answer: 'OPEN', proposals: [{ object: 'p1' }] }] }
   it('get one answer for all objects or for a single object', () => {
     const all = moves.answerAll(moves.NO_CHOICES, question, 'OPEN')
-    const one = moves.answerOne(all, 'q', A, 'USE', 'p2')
+    const one = moves.answerOne(all, question, question.objects[0], 'USE', 'p2')
     expect(moves.requestOf({ from: NORTH, to: SOUTH, objects: [A, B] }, { ...one, alone: [B], without: [{ object: 'x', name: 'X' }] })).toEqual({ from: NORTH, to: SOUTH, times: 'LATER', without: ['x'], objects: [{ object: A }, { object: B, parts: false }],
       answers: [{ question: 'q', answer: 'OPEN' }, { question: 'q', object: A, answer: 'USE', use: 'p2' }] })
     expect(moves.requestOf({ from: NORTH, to: COMMON, objects: [A] }, { ...all, alone: [A] }).objects).toEqual([{ object: A }])
@@ -164,7 +164,7 @@ describe('The questions of a move', () => {
   })
   it('replace the decision to keep an object', () => {
     const kept = { ...moves.NO_CHOICES, without: [{ object: A, name: 'A' }, { object: 'x', name: 'X' }] }
-    expect(moves.answerOne(kept, 'q', A, 'MOVE').without).toEqual([{ object: 'x', name: 'X' }])
+    expect(moves.answerOne(kept, question, question.objects[0], 'MOVE').without).toEqual([{ object: 'x', name: 'X' }])
     expect(moves.answerAll(kept, question, 'MOVE').without).toEqual([{ object: 'x', name: 'X' }])
     expect(moves.answerAll(kept, question, 'OPEN').without).toHaveLength(2)
   })
@@ -239,6 +239,96 @@ describe('The questions of a move', () => {
     // Into a boundary, only the object itself moves. A container also moves without its other parts.
     expect(answerText('MOVE', { ...facts, hasParts: true })[1]).toBe('Its parts also move. This can bring new questions.')
     expect([facts, { ...facts, kind: 'TO_STAYING', hasParts: true }].map((item) => answerText('MOVE', item)[1])).toEqual(['This can bring new questions.', 'This can bring new questions.'])
+  })
+})
+
+// [utest->dsn~ui-move-border~2]
+describe('The new boundary points of a move', () => {
+  const station = (name) => ({ object: name, name })
+  const near = { object: 'n1', station: station('North'), isMoved: true, isBoundary: false, isBusbar: true, others: [] }
+  const far = { object: 'n2', station: station('South'), isMoved: false, isBoundary: false, isBusbar: false, others: [], question: 'far' }
+  const line = { object: A, ends: [near, far] }
+  const old = { object: B, border: { object: 'b', isUsed: true, with: [] } }
+  const question = { id: 'q', count: 3, choices: ['BORDER', 'MOVE', 'OPEN'], objects: [line, old, { object: 'c', isInside: true }] }
+  const answersOf = (choices) => moves.requestOf({ from: NORTH, to: SOUTH, objects: ['s'] }, choices).answers
+
+  it('do not apply to a line that already goes to a boundary', () => {
+    const all = moves.answerAll(moves.NO_CHOICES, question, 'BORDER')
+    expect(answersOf(all)).toEqual([{ question: 'q', answer: 'BORDER' }, { question: 'q', object: B, answer: 'MOVE' }, { question: 'q', object: 'c', answer: 'MOVE' }])
+    const shown = moves.withAnswers(question, all.answers.q)
+    expect(shown.objects.map(({ answer }) => answer)).toEqual(['BORDER', 'MOVE', 'MOVE'])
+    expect(moves.commonAnswer(shown)).toBe('BORDER')
+    expect(moves.commonAnswer({ objects: [{ ...line, answer: 'MOVE' }, { ...old, answer: 'MOVE' }] })).toBe('MOVE')
+    expect(moves.commonAnswer({ objects: [{ ...line, answer: 'BORDER' }, { ...line, answer: 'MOVE' }] })).toBe('')
+  })
+  it('can be at the other end of a line', () => {
+    const choices = moves.answerFar(moves.NO_CHOICES, question, line)
+    expect(answersOf(choices)).toEqual([{ question: 'q', object: A, answer: 'MOVE' }, { question: 'far', object: 'n2', answer: 'BORDER' }])
+    expect(moves.isFar(choices, { ...line, answer: 'MOVE' }, question)).toBe(true)
+    expect(moves.isFar(moves.NO_CHOICES, { ...line, answer: 'MOVE' }, question)).toBe(false)
+    // A new decision about the line ends the decision about its other end.
+    expect(answersOf(moves.answerOne(choices, question, line, 'BORDER'))).toEqual([{ question: 'q', object: A, answer: 'BORDER' }])
+    expect(answersOf(moves.answerAll(choices, question, 'OPEN'))).toEqual([{ question: 'q', answer: 'OPEN' }])
+  })
+  it('have one boundary and one container for the complete move', () => {
+    const border = { boundary: 'http://example.org/new', option: 'copy' }
+    const choices = { ...moves.answerOne(moves.answerAll(moves.NO_CHOICES, question, 'OPEN'), question, line, 'BORDER'), border }
+    expect(answersOf(choices)).toEqual([{ question: 'q', answer: 'OPEN' }, { question: 'q', object: A, answer: 'BORDER', ...border }])
+    expect(moves.hasChoices({ ...moves.NO_CHOICES, border })).toBe(true)
+    const preview = { borderPoints: [], boundaries: [{ mas: 'x', isUsual: false }] }
+    expect([choices, moves.NO_CHOICES].map((item) => moves.usesBorder(item, preview))).toEqual([true, false])
+    const open = { ...question, isAnswered: false }
+    expect(moves.needsBoundary({ ...choices, border: moves.NO_CHOICES.border }, open, preview)).toBe(true)
+    expect(moves.needsBoundary(choices, open, preview)).toBe(false)
+    expect(moves.needsBoundary({ ...choices, border: moves.NO_CHOICES.border }, open, { ...preview, boundaries: [{ mas: 'x', isUsual: true }] })).toBe(false)
+  })
+  it('need a correct name for a new boundary', () => {
+    const wanted = moves.answerOne(moves.NO_CHOICES, question, line, 'BORDER')
+    const at = (border) => ({ ...wanted, border })
+    const named = moves.withName({ boundary: '', option: 'copy', isNew: true }, ' http://example.org/new ', [NORTH.mas])
+    expect(named).toEqual({ boundary: 'http://example.org/new', option: 'copy', isNew: true, name: 'http://example.org/new' })
+    expect(moves.lacksName(at(named))).toBe(false)
+    expect(answersOf(at(named))[0].boundary).toBe('http://example.org/new')
+    // An incorrect name or an empty one must not keep the name before it. The usual boundary is also no answer.
+    const usual = { boundaries: [{ mas: 'x', isUsual: true }] }
+    for (const text of ['new border', '', NORTH.mas]) {
+      const border = moves.withName(named, text, [NORTH.mas])
+      expect(border).toMatchObject({ boundary: '', name: text, isNew: true })
+      expect(moves.lacksName(at(border))).toBe(true)
+      expect(moves.needsBoundary(at(border), { ...question, isAnswered: true }, usual)).toBe(true)
+    }
+    expect(moves.needsBoundary(at(named), { ...question, isAnswered: true }, usual)).toBe(false)
+    expect(moves.lacksName(moves.NO_CHOICES)).toBe(false)
+    expect(moves.hasChoices({ ...moves.NO_CHOICES, border: { boundary: '', option: '', isNew: true } })).toBe(true)
+  })
+  it('refuse a name that the service would refuse', () => {
+    const problem = (name) => moves.boundaryProblem(name, [NORTH.mas])
+    expect(['', 'http://example.org/new', 'urn:x:y'].map(problem)).toEqual(['', '', ''])
+    expect(['new border', 'http://a b', 'north'].map(problem)).toEqual([BORDER_TEXTS.noAddress, BORDER_TEXTS.noAddress, BORDER_TEXTS.noAddress])
+    expect(problem(NORTH.mas)).toBe(BORDER_TEXTS.isTaken)
+  })
+  it('show their new objects in groups, with one column for each value', () => {
+    const value = (property, text, profile = 'EQ') => ({ profile, property: CIM + property, value: text })
+    const item = (object, type, name, mas, values, isCopy = false) => ({ object: `urn:uuid:${object}`, type: CIM + type, name, mas, isCopy, values })
+    const point = { node: { object: 'urn:uuid:n1', name: 'N 1' }, boundary: BORDER.mas, isNew: false, notes: [], created: [item('v', 'VoltageLevel', 'Level', BORDER.mas, [], true), item('l', 'Line', 'Line 1', BORDER.mas, [value('name', 'Line 1'), value('id', 'l')]),
+      item('i', 'Injection', 'Line 1', NORTH.mas, [value('v', '1'), value('p', '-7', 'SSH')]), item('j', 'Injection', 'Line 1', SOUTH.mas, [value('v', '1'), value('p', '7', 'SSH')])] }
+    expect(moves.nameOfPoint(point)).toBe('Line 1')
+    const second = { ...point, created: [], isNew: true, notes: ['b'] }
+    expect(moves.remarksOf([{ ...point, notes: ['a'] }, { ...second, notes: ['a', 'b'] }])).toEqual(['a', `${BORDER_TEXTS.isNew} (N 1)`, 'b (N 1)'])
+    expect(moves.nameOfPoint({ ...point, created: [] })).toBe('N 1')
+    const groups = moves.createdOf([point])
+    expect(groups.map(({ type, objects, columns }) => [type.slice(CIM.length), objects.length, columns.map(({ property, profile }) => `${profile} ${property.slice(CIM.length)}`)]))
+      .toEqual([['Injection', 2, ['SSH p', 'EQ v']], ['Line', 1, []], ['VoltageLevel', 1, []]])
+  })
+  it('have texts for the old border and for each answer', () => {
+    const facts = { kind: 'FROM_STAYING', count: 2, from: 'North', to: 'South' }
+    expect(['BORDER', 'COPY', 'REMOVE', 'KEEP'].map((choice) => answerText(choice, facts)[0])).toEqual(['Make a boundary point', 'Make copies for South', 'Remove them', 'Keep them'])
+    expect(answerText('KEEP', facts)[1]).toContain('two times')
+    expect(answerText('BORDER', { ...facts, kind: 'TO_STAYING' })[1]).toBe('This node becomes the border between North and South.')
+    expect(answerText('COPY', { ...facts, hasParts: true })[1]).toBe('A copy has a new identifier.')
+    expect([DECIDE.near('A'), DECIDE.near(''), DECIDE.far('B'), DECIDE.far('')]).toEqual(['Boundary point in A', 'Make a boundary point', 'Boundary point in B (the line moves)', 'Boundary point at the other end (the line moves)'])
+    expect([DECIDE.shared('A'), DECIDE.shared('A, B')].map((text) => text.split('.')[0])).toEqual(['A has the same node', 'A, B have the same node'])
+    expect([true, false].map((isUsed) => DECIDE.border(['X'], isUsed))[1]).toContain('a boundary with a different authority')
   })
 })
 

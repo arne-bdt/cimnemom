@@ -55,7 +55,7 @@ Covers:
 Needs: impl, utest
 
 ### Page with the Preview of a Move
-`dsn~ui-move-preview~2`
+`dsn~ui-move-preview~3`
 
 Status: approved
 
@@ -68,12 +68,13 @@ The page has these parts:
 1. The source, the target, the numbers and the scenario times. The user can select a different target, or also move the data of earlier times.
 2. The reasons why a move is not possible, each one time. If the service names more than one scenario time for the same reason, the page shows one line.
 3. The [questions](#questions-of-a-move)
-4. The objects in groups by type. The user can keep an object at its place, or move a selected object without its parts.
-5. The number of values and links for each profile
-6. The links that stay open, and the links that were already incorrect. For a part, for example a terminal, the table names its equipment.
-7. The effects on projects, results and other data. The page also tells if a third place contains the objects, and if the source has no data after the move.
+4. The [new boundary points](#new-boundary-points-on-the-page) and the copies
+5. The objects in groups by type. The user can keep an object at its place, or move a selected object without its parts.
+6. The number of values and links for each profile
+7. The links that stay open, and the links that were already incorrect. For a part, for example a terminal, the table names its equipment.
+8. The effects on projects, results and other data. The page also tells if a third place contains the objects, and if the source has no data after the move.
 
-The line with the button "Add to your changes" stays visible at the bottom. It tells how many decisions are missing. Each answer needs a new preview. The page then stops the old request, shows the answer immediately, and stays readable.
+The line with the button "Add to your changes" stays visible at the bottom. It tells how many decisions are missing. Each answer needs a new preview. The page then stops the old request, shows the answer immediately, and stays readable. If the service refuses an answer, the user can remove all answers.
 
 Covers:
 - `req~ui-move-preview~1`
@@ -81,7 +82,7 @@ Covers:
 Needs: impl, utest
 
 ### Questions of a Move
-`dsn~ui-move-questions~2`
+`dsn~ui-move-questions~4`
 
 Status: approved
 
@@ -94,7 +95,9 @@ Each question of the [service](moves.md#links-across-the-new-border) is one bloc
 - Different values that are objects are links with their names.
 - If the table shows only some of the objects, one answer for all objects is necessary.
 - For the container of a node that goes into a boundary, a hint explains how to make a line for it. Other questions do not have this hint.
-- A line to the old border shows the other equipment that moves with it.
+- A line to a boundary shows the other equipment that moves with it. The text tells if the target uses this boundary point.
+- A line inside the source shows the substations at its two ends.
+- For an old boundary point, the table shows the objects that the answer "Remove" removes, and the notes of the service. No answer is selected at first. The answer "Keep" tells that a power flow can count the power of an injection two times.
 - If all connections of the equipment move, the table tells this.
 
 A question keeps its position after an answer. New questions come below the old ones. An answer that this version of the page does not know shows its name. Thus the service can get more answers later.
@@ -103,6 +106,30 @@ If the user moves an object with an answer, the decision to keep this object end
 
 Covers:
 - `req~ui-move-preview~1`
+
+Needs: impl, utest
+
+### New Boundary Points on the Page
+`dsn~ui-move-border~2`
+
+Status: approved
+
+The answer "Make a boundary point" is one of the answers of a [question](#questions-of-a-move). The service offers it only if it has a [suitable template](moves.md).
+
+- **For all lines:** a line that already goes to a boundary, or whose two ends move, gets the answer "Move it also". A boundary point is not useful for it.
+- **For one line:** the table tells the substation where the point would be. The user can also select the other end. The page then sends two answers: the line moves, and the node at the other end becomes the point. A different decision about the line removes the two answers.
+- **Busbar:** if the end of the line is a busbar, a hint proposes the other end.
+- **Shared node:** if more than one line has the same node, a hint names the other lines. The point applies to all of them.
+
+Below the questions, the section "New boundary points" has these parts:
+
+1. The boundary for all new points of the move. The usual one is already selected. If there is no usual one, the question tells that the user must select it. The user can also write the name of a new boundary. The page examines the name before it asks the service. Without a permitted name, the questions stay without a decision. The page then does not list the new points, and the user cannot do the move. If the user replaces a permitted name with an incorrect one, the first name does not apply any more.
+2. The container of the points, if the template has more than one option
+3. One row for each point with its node, its boundary and the number of its new objects. The remarks of the service are below the table, each one time. An absent result of a power flow is one of these remarks.
+4. All new objects in groups by type, with their place and their values. The columns have the names, units and profiles from the schemas. Different numbers come first, and equal values come last. Thus the page contains no list of classes.
+
+Covers:
+- `req~ui-move-border~1`
 
 Needs: impl, utest
 

@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.config;
 
 import io.github.arnebdt.cimnemom.settings.Range;
+import java.nio.file.Path;
 import java.util.List;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -14,6 +15,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxUsers      the largest number of users of one object that the preview contains one by one. For more users, it contains their number and some examples.
  * @param maxCandidates the largest number of objects of the target with one type that the service compares with an object that stays
  * @param maxProposals  the largest number of these objects in an answer
+ * @param templatesDirectory the directory with the templates for boundary points, or null for the ones of the program
  */
 // [impl->dsn~move-limits~2]
 public record MoveLimits(
@@ -22,7 +24,8 @@ public record MoveLimits(
         @DefaultValue("1000000") int maxStatements,
         @DefaultValue("1000") int maxUsers,
         @DefaultValue("1000") int maxCandidates,
-        @DefaultValue("10") int maxProposals) {
+        @DefaultValue("10") int maxProposals,
+        Path templatesDirectory) {
 
     public MoveLimits {
         owners = owners.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().toList();

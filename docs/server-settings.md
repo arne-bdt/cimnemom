@@ -189,6 +189,7 @@ The service keeps data from the store in memory. If an entry is not there any mo
 | `nmm.moves.max-users` | NMM | The number of users of one object that a move examines one by one, for example the substations of a region. For more users, the preview shows only their number and some examples. It is also the number of open links in one list. | `1000` | 1 to 1000000 |
 | `nmm.moves.max-candidates` | NMM | The number of objects of the target that the service compares with an object that stays | `1000` | 1 to 1000000 |
 | `nmm.moves.max-proposals` | NMM | The number of objects that the service proposes in place of an object that stays. It is also the number of the examples for an object with very many users. | `10` | 1 to 1000 |
+| `nmm.moves.templates-directory` | NMM | A directory with own [templates for boundary points](design/moves.md#templates-for-boundary-points). They replace all supplied templates. | None | A directory that the service can read |
 
 ### Calculations in the NMM service
 

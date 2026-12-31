@@ -15,6 +15,7 @@ import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
+import io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.Item;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.NotMoved;
@@ -49,6 +50,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
@@ -57,7 +59,7 @@ import org.apache.jena.vocabulary.DCTerms;
 import org.springframework.stereotype.Component;
 
 /** Moves objects with their parts to a different authority, to a boundary or to the common data. */
-// [impl->dsn~move-interface~3]
+// [impl->dsn~move-interface~5]
 @Component
 public class Moves {
 
@@ -86,6 +88,7 @@ public class Moves {
     private final ModelChanges changes;
     private final Projects projects;
     private final MoveLimits limits;
+    private final List<BorderTemplate.Source> templates;
 
     Moves(StoreClient store, Users users, WorkingDataCache workingData, SchemaCache schemas, Contexts contexts, Roles roles, ModelChanges changes, Projects projects, NmmSettings settings) {
         this.store = store;
@@ -97,6 +100,7 @@ public class Moves {
         this.changes = changes;
         this.projects = projects;
         this.limits = settings.moves();
+        this.templates = BorderTemplate.read(limits.templatesDirectory());
     }
 
     /** The authorities, the boundaries and the common data that the user can read. */
@@ -154,7 +158,7 @@ public class Moves {
         var request = new ContextRequest(new Selector(null, commit, null, null), List.of(), context.scenarioTime(), null, null, List.of());
         var found = contexts.resolve(dataset, contexts.atNewestTime(dataset, request, commit, access), commit, access);
         var data = found.chosen().stream().map(Context.Chosen::data).filter(item -> inputs.containsKey(item.part().model())).toList();
-        var ownership = new Ownership(profiles, limits.owners());
+        var ownership = ownership(profiles);
         var budget = new Budget(new ObjectReader(store, dataset, commit), limits.maxStatements());
         return new CrossingLinks(budget, ownership, data, list -> inputs(budget, ownership, profiles, list)).find(commit, objects, limits.maxUsers(), found.isLimited());
     }
@@ -205,10 +209,37 @@ public class Moves {
                 throw new VersionException(Code.NOT_FOUND, "The dataset contains no data of the kind " + place.kind() + " for " + place.mas() + ".");
             }
         }
+        var ownership = ownership(profiles);
+        var start = context.scenarioTime() != null ? context.scenarioTime() : newestTime(dataset, commit, request, access);
+        var offer = BorderOffer.of(request, inputs.values(), inputs.keySet().stream().filter(access::canRead).collect(Collectors.toSet()), templates(profiles), ownership, profiles,
+                new Budget(new ObjectReader(store, dataset, commit), limits.maxStatements()), data -> profilesOf(data, profiles));
+        // A changed boundary can apply to more times. The move then also needs these times.
+        var borders = new HashSet<Place>();
+        while (true) {
+            var calculated = calculate(state, inputs, request, start, access, profiles, ownership, offer, borders);
+            if (!borders.addAll(calculated.changes().plan().changedBoundaries())) {
+                return calculated;
+            }
+        }
+    }
+
+    private Ownership ownership(Schemas profiles) {
+        return new Ownership(profiles, limits.owners(), templates(profiles).stream().map(BorderTemplate::link).collect(Collectors.toSet()));
+    }
+
+    /** The templates for the version of CIM in the dataset. */
+    private List<BorderTemplate> templates(Schemas profiles) {
+        var namespaces = SuppliedProfile.namespaces(profiles, "");
+        return namespaces.stream().flatMap(cim -> templates.stream().map(template -> BorderTemplate.of(template, cim))).toList();
+    }
+
+    private Calculated calculate(RemoteState state, Map<Node, WorkingData> inputs, MoveRequest request, Instant start, Access access, Schemas profiles, Ownership ownership, BorderOffer offer,
+                                 Set<Place> borders) {
+        var dataset = state.dataset();
+        var commit = state.commit();
         var selector = new Selector(null, commit, null, null);
-        var scope = Scope.of(request, inputs, workingData.slots(dataset, commit), context.scenarioTime() != null ? context.scenarioTime() : newestTime(dataset, commit, request, access),
+        var scope = Scope.of(request, inputs, workingData.slots(dataset, commit), start, borders,
                 time -> contexts.resolve(dataset, new ContextRequest(selector, List.of(), time, null, null, List.of()), commit));
-        var ownership = new Ownership(profiles, limits.owners());
         var budget = new Budget(new ObjectReader(store, dataset, commit), limits.maxStatements());
         var source = scope.pairs().keySet().stream().collect(Collectors.partitioningBy(data -> access.canRead(data.part().model())));
         var target = scope.targets().stream().filter(data -> access.canRead(data.part().model())).toList();
@@ -216,9 +247,11 @@ public class Moves {
         var graphs = new TreeMap<String, Set<Node>>();
         scope.pairs().forEach((from, parts) -> parts.forEach(part -> graphs.computeIfAbsent(from.part().profile(), profile -> new HashSet<>()).add(part.model())));
         var data = new MovePlan.Data(budget, ownership, inputs(budget, ownership, profiles, source.get(true)), inputs(budget, ownership, profiles, target),
-                inputs(budget, ownership, profiles, others.get(true)), Scope.graphs(source.get(false)), Scope.graphs(others.get(false)), graphs);
-        var plan = new MovePlan(request, data, limits);
+                inputs(budget, ownership, profiles, others.get(true)), Scope.graphs(source.get(false)), Scope.graphs(others.get(false)), graphs, commit, item -> permitted(item.part(), profiles, () -> profilesOf(item, profiles)));
+        // An object in two grids needs two identifiers. A boundary and a grid can contain the same container.
+        var plan = new MovePlan(request, data, limits, offer, node -> request.to().isGrid() ? BorderChanges.newObject(commit, node, request.to().owner()) : node);
         var result = new MoveChanges(request, plan, scope, data, access);
+        removeLinks(state, scope, result);
         examineSchemas(request, plan, scope, data, profiles);
         var open = plan.questions().open();
         return new Calculated(preview(state, request, scope, plan, result, data, access, open), result, open);
@@ -255,12 +288,12 @@ public class Moves {
         return result;
     }
 
-    // [impl->dsn~move-schemas~2]
+    // [impl->dsn~move-schemas~3]
     private static void examineSchemas(MoveRequest request, MovePlan plan, Scope scope, MovePlan.Data data, Schemas schemas) {
         for (var pair : scope.pairs().entrySet()) {
             var from = pair.getKey();
             var profile = from.part().profile();
-            var objects = plan.objects().stream().filter(node -> plan.moves(node, profile)).map(node -> data.source().statements(node).get(profile)).filter(Objects::nonNull).toList();
+            var objects = Stream.concat(plan.objects().stream(), plan.copies().keySet().stream()).filter(node -> plan.moves(node, profile)).map(node -> data.source().statements(node).get(profile)).filter(Objects::nonNull).toList();
             if (objects.isEmpty()) {
                 continue;
             }
@@ -275,7 +308,7 @@ public class Moves {
                     continue;
                 }
                 // The header of a boundary often names only a vocabulary. Thus the service compares the objects with the profile, and not the headers.
-                var permitted = request.to().type() == Part.Kind.BOUNDARY && schemas.contains(profile + ONLY_BOUNDARY) ? Set.of(profile + ONLY_BOUNDARY) : profilesOf(to, schemas);
+                var permitted = permitted(to.part(), schemas, () -> profilesOf(to, schemas));
                 var absent = objects.stream().flatMap(List::stream).map(t -> name(t, permitted, data.ownership())).filter(Objects::nonNull).distinct().sorted().toList();
                 if (!absent.isEmpty()) {
                     plan.problems().add(new Problem(ProblemKind.PROFILE, "The profile " + String.join(", ", permitted) + " of the target does not contain " + String.join(", ", absent) + ".",
@@ -285,8 +318,13 @@ public class Moves {
         }
     }
 
+    /** The profiles whose classes some data can contain. A boundary has an own profile, for example EQBD. */
+    static Set<String> permitted(Part part, Schemas schemas, Supplier<Set<String>> own) {
+        return part.kind() == Part.Kind.BOUNDARY && schemas.contains(part.profile() + ONLY_BOUNDARY) ? Set.of(part.profile() + ONLY_BOUNDARY) : own.get();
+    }
+
     /** The class or the property of a statement if the profiles do not permit it, or null. */
-    private static String name(Triple t, Set<String> profiles, Ownership ownership) {
+    static String name(Triple t, Set<String> profiles, Ownership ownership) {
         boolean isType = t.getPredicate().equals(Inputs.TYPE);
         boolean isPermitted = isType ? ownership.role(profiles, t.getObject()) == Ownership.Role.CREATES : ownership.contains(profiles, t.getPredicate());
         return isPermitted ? null : (isType ? t.getObject() : t.getPredicate()).toString();
@@ -298,14 +336,31 @@ public class Moves {
         var earlier = scope.inputs().values().stream().filter(item -> request.from().contains(item.part()) && request.from().isGrid() && access.canRead(item.part().model()))
                 .map(WorkingData::start).filter(time -> time != null && !scope.times().contains(time)).distinct().sorted().toList();
         var openLinks = plan.openLinks();
+        // An object that goes away has no open links.
+        var remaining = openLinks.links().stream().filter(link -> !result.borders().gone().contains(link.object())).toList();
+        var links = Stream.concat(remaining.stream(), result.borders().links().stream()).distinct().toList();
         // The service then also deletes the information about this data. Thus nobody can move objects to this place later, only an undo brings them back.
-        var emptied = scope.pairs().keySet().stream().map(item -> item.part().model()).filter(access::canRead).filter(graph -> isEmpty(state, result, graph)).map(Node::toString).sorted().toList();
+        var emptied = Stream.concat(scope.pairs().keySet().stream(), scope.inputs().values().stream().filter(item -> item.part().kind() == Part.Kind.BOUNDARY && !request.from().contains(item.part())))
+                .map(item -> item.part().model()).filter(access::canRead).filter(graph -> isEmpty(state, result, graph)).map(Node::toString).sorted().toList();
         var problems = plan.problems().stream().distinct().map(problem -> new Problem(problem.kind(), users.withReason(problem.text()), problem.graph(), problem.operations(), problem.names())).toList();
         var names = plan.objects().stream().map(Node::toString).collect(Collectors.toSet());
         var changing = projects.changing(state.dataset(), names).stream().map(project -> new ProjectName(project.id(), project.title())).toList();
         return new MovePreview(state.commit(), problems.isEmpty() && open.isEmpty(), plan.isLimited(), request.from(), request.to(), List.copyOf(scope.times()), earlier, objects,
-                result.amounts(), problems, questions(plan, data, open), openLinks.links(), openLinks.count(), plan.broken(), plan.alsoIn(), emptied, notMoved(state, request, plan, data, access),
-                results(state, request, scope, access), changing);
+                result.amounts(), problems, questions(plan, data, open), links, openLinks.count() + links.size() - openLinks.links().size(), plan.broken(), plan.alsoIn(), emptied, notMoved(state, request, plan, data, access),
+                results(state, request, scope, access), changing,
+                plan.offer().boundaries().stream().map(item -> new MovePreview.Boundary(item.mas(), item.equals(plan.offer().usual()), item.template().title(), item.template().options())).toList(),
+                result.borders().points(), plan.copies().entrySet().stream().map(item -> new MovePreview.Copy(source.item(item.getKey()), item.getValue().toString())).toList());
+    }
+
+    /** A boundary without its last point does not exist any more. Thus the two authorities do not need it. */
+    // [impl->dsn~move-internal-border~2]
+    private static void removeLinks(RemoteState state, Scope scope, MoveChanges result) {
+        var versions = result.plan().changedBoundaries().stream().map(place -> scope.inputs().values().stream().map(WorkingData::part).filter(place::contains).map(Part::model).toList());
+        var emptied = versions.filter(graphs -> graphs.stream().allMatch(graph -> isEmpty(state, result, graph))).flatMap(List::stream).collect(Collectors.toSet());
+        if (!emptied.isEmpty()) {
+            Stream.concat(scope.pairs().keySet().stream(), scope.targets().stream()).distinct().forEach(user -> user.links().stream().filter(link -> emptied.contains(link.graph()))
+                    .forEach(link -> result.changes().in(user.part().info()).delete(Triple.create(user.part().model(), WorkingData.USES, link.node()))));
+        }
     }
 
     private static boolean isEmpty(RemoteState state, MoveChanges result, Node graph) {
@@ -325,9 +380,11 @@ public class Moves {
             var range = key.kind() == MovePreview.QuestionKind.TO_STAYING ? data.ownership().range(key.property()) : null;
             return new Question(key.id(), key.kind(), key.profile(), MovePlan.text(key.type()), MovePlan.text(key.property()), group.choices(), group.usual(), !open.contains(key.id()),
                     MovePlan.text(range), group.entries().size() + group.more, group.entries().values().stream().map(entry -> {
-                        var object = data.source().item(entry.object);
+                        var object = key.kind() == MovePreview.QuestionKind.OLD_BORDER ? data.item(entry.object) : data.source().item(entry.object);
+                        var border = questions.border(key, entry);
                         return new Subject(object.object(), object.type(), object.name(), entry.count(), moved.get(entry), questions.shown(key, entry), questions.replacement(key, entry), entry.joined,
-                                entry.proposals, entry.isInside, entry.border, values(entry.source, data), values(entry.target, data), isShared ? places(entry) : null);
+                                entry.proposals, entry.isInside, entry.border, values(entry.source, data), values(entry.target, data), isShared ? places(entry) : null,
+                                entry.ends, border == null ? null : border.boundary().mas(), border == null ? null : border.option(), entry.removes, entry.notes == null || entry.notes.isEmpty() ? null : entry.notes);
                     }).toList());
         }).toList();
     }

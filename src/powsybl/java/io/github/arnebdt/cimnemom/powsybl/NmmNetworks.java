@@ -93,7 +93,7 @@ public final class NmmNetworks {
     }
 
     /** Read the network. The other parameters are the same as for the import of files in PowSyBl. */
-    // [impl->dsn~powsybl-queries~5]
+    // [impl->dsn~powsybl-queries~6]
     public LoadedNetwork load(NmmClient.Selection selection, Conversion.Config config, List<CgmesImportPreProcessor> before, List<CgmesImportPostProcessor> after,
                               NetworkFactory factory, ReportNode messages) {
         var report = client.context(selection);

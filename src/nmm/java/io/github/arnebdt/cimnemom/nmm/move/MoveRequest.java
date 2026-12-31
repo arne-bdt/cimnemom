@@ -24,7 +24,7 @@ import org.apache.jena.graph.NodeFactory;
  * @param times   the scenario times of the move, or null for the selected time and all later ones
  * @param answers the answers to the questions of the preview, or null
  */
-// [impl->dsn~move-interface~3]
+// [impl->dsn~move-interface~5]
 public record MoveRequest(Place from, Place to, List<Selected> objects, List<String> without, Times times, List<Answer> answers) {
 
     public MoveRequest {
@@ -62,7 +62,15 @@ public record MoveRequest(Place from, Place to, List<Selected> objects, List<Str
         /** Use the value of the source. */
         SOURCE,
         /** Use the value of the target. */
-        TARGET
+        TARGET,
+        /** Make a copy of the object at the target. */
+        COPY,
+        /** Make the node between the two objects to a boundary point. */
+        BORDER,
+        /** Remove the objects that only a border needs. */
+        REMOVE,
+        /** Keep them. */
+        KEEP
     }
 
     /**
@@ -116,11 +124,19 @@ public record MoveRequest(Place from, Place to, List<Selected> objects, List<Str
      * @param question the identifier of the question
      * @param object   the object of the question, or null if the answer is for all of its objects
      * @param use      the object of the target that replaces the object. Without a value, the sure proposal applies. If there is none, the question stays open.
+     * @param boundary the authority of the boundary for the answer BORDER. Without a value, the boundary that the two authorities already use applies.
+     * @param option   the option of the template for the answer BORDER, or null for the first one
      */
-    public record Answer(String question, String object, Choice answer, String use) {
+    public record Answer(String question, String object, Choice answer, String use, String boundary, String option) {
         public Answer {
             if (question == null || answer == null || use != null && (answer != Choice.USE || object == null)) {
                 throw invalid("An answer needs the members question and answer. The member use is only for the answer USE for one object.");
+            }
+            if ((boundary != null || option != null) && answer != Choice.BORDER) {
+                throw invalid("The members boundary and option are only for the answer BORDER.");
+            }
+            if (boundary != null) {
+                Part.owner(boundary);
             }
         }
     }

@@ -90,8 +90,8 @@ export const PAGE = {
   notMoved: (data, count) => `${data}: ${counted(count, 'entry', 'entries')} about these objects ${them(count, 'stays', 'stay')} at the old place.`,
   limited: 'There is more data about these objects that you cannot see. Ask a user who can see all of it.',
   importHint: 'If a later import contains the objects at the old place, they come back. Tell the owner of the source system about the move.',
-  boundaryHint: 'If a line now connects two authorities, they need a boundary point. The move does not make one.',
-  containerHint: 'A node of a boundary belongs to a line of the boundary, and not to a voltage level of a grid. If the table offers no line, first make one in the boundary. Then select it as the replacement.',
+  boundaryHint: 'If you leave a line between two authorities open, nobody can calculate the two grids together. A boundary point closes it.',
+  containerHint: 'A node of a boundary belongs to a line of the boundary, and not to a voltage level of a grid. If the table offers no line, first make one in the boundary. Then select it as the replacement. You can also move the substation to the neighbor: the page then makes a boundary point for each of its lines.',
   alsoIn: (data, count, name) => `${data} also contains ${count === 1 ? `the object ${name}` : `${count.toLocaleString('en')} of the objects, for example ${name}`}. The move does not change this.`,
   emptied: (data) => `After the move, ${data} contains nothing, and the place does not have this data any more. You then cannot move the objects back there. Only "Undo the move" brings the data back.`,
   apply: 'Add to your changes',
@@ -115,6 +115,37 @@ export const PAGE = {
   newPlace: 'The objects at their new place',
 }
 
+/** The new boundary points of a move */
+export const BORDER = {
+  title: 'New boundary points',
+  lead: 'Each line stays complete. The node at its end goes into the boundary. Each side gets an injection with the power of the last power flow.',
+  boundary: 'Boundary for the new points',
+  usual: (name) => `${name} (between the two authorities)`,
+  select: 'Select a boundary',
+  isMissing: 'Select a boundary for the new points. The two authorities have no common one, or they have more than one.',
+  missingHint: 'Select a boundary below the questions.',
+  nameHint: 'Write the name of the new boundary below the questions.',
+  noName: 'Write the name of the new boundary.',
+  other: 'Make a new boundary',
+  name: 'Name of the new boundary',
+  nameHelp: 'The name must be different from all other boundaries, for example https://example.org/north-south.',
+  noAddress: 'Write an address without spaces, for example https://example.org/north-south.',
+  isTaken: 'A grid or the common data already has this name.',
+  container: 'Container of the new points',
+  containerHelp: 'A new line is the usual choice. With a copy, the boundary also contains the substation and its voltage level.',
+  columns: ['Boundary point', 'Node', 'Boundary', 'New objects'],
+  isNew: 'The move also makes this boundary.',
+  /** One remark with the points that it is about */
+  remark: (note, names) => names.length ? `${note} (${listOf(names)})` : note,
+  objects: 'New objects',
+  object: 'Object',
+  at: 'Boundary point',
+  place: 'Place',
+  isCopy: 'copy',
+  copies: (place) => `Copies for ${place}`,
+  copiesLead: 'The target gets these objects with all of their values. The present ones stay at their place.',
+}
+
 /** What each kind of a question means. An unknown answer of the service shows its name. */
 export const QUESTIONS = {
   TO_STAYING: { title: ({ type }) => type, text: ({ count, from }) => `${them(count, 'This object stays', 'These objects stay')} in ${from}, but objects that move use ${them(count, 'it', 'them')}.`, used: 'Used by' },
@@ -122,6 +153,7 @@ export const QUESTIONS = {
   OTHER_PROFILE: { title: ({ type }) => type, text: ({ count, from }) => `${them(count, 'This object belongs', 'These objects belong')} to other data of ${from}, for example to a diagram, and ${them(count, 'describes', 'describe')} objects that move.`, used: 'Describes' },
   SHARED: { title: ({ type }) => type, text: ({ count }) => `The data of a third place also contains ${them(count, 'this object', 'these objects')}. If you move ${them(count, 'it', 'them')}, two places contain ${them(count, 'it', 'them')}.`, used: 'Also in' },
   VALUE: { title: ({ type, property }) => `${type}: ${property}`, text: ({ count, to }) => `${to} already contains ${them(count, 'this object', 'these objects')} with a different value.`, used: '' },
+  OLD_BORDER: { title: () => 'Old boundary points', text: ({ count, to }) => `After the move, ${to} is on the two sides of ${them(count, 'this boundary point', 'these boundary points')}. A border is not necessary there.`, used: 'Only necessary for a border' },
   FROM_OTHERS: { title: ({ type }) => type, text: () => 'Other authorities use these objects. After the move, they cannot refer to them any more.', used: 'Uses' },
 }
 const ANSWERS = {
@@ -129,6 +161,10 @@ const ANSWERS = {
   // Into a boundary or the common data, only the object itself moves. A container also moves without its other parts.
   MOVE: ({ count, kind, hasParts }) => [`Move ${them(count, 'it', 'them')} also`, `${hasParts && kind !== 'TO_STAYING' ? `${them(count, 'Its', 'Their')} parts also move. ` : ''}This can bring new questions.`],
   OPEN: ({ kind }) => kind === 'FROM_OTHERS' ? ['Move all the same', 'The links of the other authorities stay open.'] : ['Leave the link open', 'You must correct it later.'],
+  BORDER: ({ kind, from, to }) => ['Make a boundary point', kind === 'TO_STAYING' ? `This node becomes the border between ${from} and ${to}.` : 'The end of the line at the objects that move becomes the border. A line that already goes to a boundary moves.'],
+  COPY: ({ count, to, hasParts }) => [`Make ${them(count, 'a copy', 'copies')} for ${to}`, hasParts ? 'A copy has a new identifier.' : 'A copy has the same identifier.'],
+  REMOVE: ({ count }) => [`Remove ${them(count, 'it', 'them')}`, 'The objects in the table go away. The two halves of the line stay, and they stay connected.'],
+  KEEP: ({ count }) => [`Keep ${them(count, 'it', 'them')}`, 'Nothing changes at the old border. A power flow of the complete grid can then count the power of an injection two times.'],
   STAY: ({ count, from }) => [`Leave ${them(count, 'it', 'them')} in ${from}`, ''],
   SOURCE: ({ from }) => [`Use the value of ${from}`, ''],
   TARGET: ({ to }) => [`Keep the value of ${to}`, ''],
@@ -151,7 +187,14 @@ export const DECIDE = {
   searchLabel: (name) => `Find a different object for ${name}`,
   joined: (names) => `The same object also replaces ${names}. After the move, they are one object.`,
   isInside: 'All of its connections move. Usually, it moves also.',
-  border: (names) => `It goes to the boundary. ${names.length ? `With it also moves: ${names.join(', ')}.` : ''}`,
+  border: (names, isUsed) => `It goes to ${isUsed ? 'the boundary with the target' : 'a boundary with a different authority'}. ${names.length ? `With it also moves: ${names.join(', ')}.` : ''}`,
+  noPoint: 'These lines already go to a boundary, or their two ends move.',
+  /** The two ends of a line, for example "North Station – South Station" */
+  ends: (names) => names.join(' – '),
+  near: (name) => name ? `Boundary point in ${name}` : 'Make a boundary point',
+  far: (name) => `Boundary point ${name ? `in ${name}` : 'at the other end'} (the line moves)`,
+  busbar: (name) => `At its end${name ? ` in ${name}` : ''} there is a busbar. A boundary point there makes the busbar the border. The other end of the line is possibly better.`,
+  shared: (names) => `${names} ${names.includes(',') ? 'have' : 'has'} the same node. The boundary point applies to all of them.`,
   valueOf: (name) => `Value of ${name}`,
 }
 

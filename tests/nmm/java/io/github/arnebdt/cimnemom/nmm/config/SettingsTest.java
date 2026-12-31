@@ -57,7 +57,7 @@ class SettingsTest {
     @Test
     void theSettingsForMovesHaveACheck() {
         assertThat(bind("nmm", NmmSettings.class, Map.of()).moves()).isEqualTo(new MoveLimits(java.util.List.of("Equipment.EquipmentContainer", "^RegulatingCondEq.RegulatingControl",
-                "^TapChanger.TapChangerControl"), 10_000, 1_000_000, 1000, 1000, 10));
+                "^TapChanger.TapChangerControl"), 10_000, 1_000_000, 1000, 1000, 10, null));
         assertThat(bind("nmm", NmmSettings.class, Map.of("nmm.moves.owners", " Own.Container, ,Own.Container")).moves().owners()).containsExactly("Own.Container");
         for (var name : new String[] {"max-objects", "max-statements", "max-users", "max-candidates", "max-proposals"}) {
             assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of("nmm.moves." + name, "0"))).rootCause()
