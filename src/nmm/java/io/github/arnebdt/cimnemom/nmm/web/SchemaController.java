@@ -11,12 +11,10 @@ import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile;
 import io.github.arnebdt.cimnemom.nmm.study.Datasets;
-import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.text.RequestTexts;
-import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -27,7 +25,6 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.Function;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -140,7 +137,7 @@ class SchemaController {
     ResponseEntity<Commit> addSupplied(@PathVariable String dataset, @PathVariable String id, @RequestParam(required = false) String cim, HttpServletRequest request) {
         var profile = SuppliedProfile.of(id);
         var version = Version.of(request);
-        return Requests.response(dataset, change(dataset, version, "Add the profile " + id, state -> {
+        return Requests.response(dataset, changes.edit(dataset, version, "Add the profile " + id, state -> {
             var before = cache.of(state).schemas();
             var name = Schemas.EMPTY.with(List.of(profile.schema(Schemas.USUAL_NAMESPACE))).list().getFirst().name();
             var namespaces = SuppliedProfile.namespaces(before, name);
@@ -161,19 +158,11 @@ class SchemaController {
 
     // [impl->dsn~schema-versions~1]
     private Result add(String dataset, Version version, Collection<CimProfile> added) {
-        return change(dataset, version, MESSAGE, state -> {
+        return changes.edit(dataset, version, MESSAGE, state -> {
             var before = cache.of(state).schemas();
             var after = before.with(added);
             CimXml.requireProfiles(state, before, after);
             return after.changes(state);
-        });
-    }
-
-    private Result change(String dataset, Version version, String message, Function<RemoteState, Changes> content) {
-        return ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
-            var state = version.start(store, dataset);
-            var result = content.apply(state);
-            return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), version.info(message), result, CommitOptions.NONE);
         });
     }
 }

@@ -8,7 +8,6 @@ import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
-import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
@@ -107,14 +106,11 @@ class NamesController {
 
     /** @param content the new list, or null to delete the list */
     private ResponseEntity<Commit> replace(String dataset, Version version, Node graph, Graph content, String message) {
-        return Requests.response(dataset, ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
-            var state = version.start(store, dataset);
+        return Requests.response(dataset, changes.edit(dataset, version, message, state -> {
             if (content == null) {
                 requireList(state, graph);
             }
-            var result = Changes.replace(state, graph, content == null ? GraphMemFactory.empty() : content);
-            return result.isEmpty() ? new ModelChanges.Result(state.commit(), null)
-                    : changes.commit(dataset, version.branch(), state.commit(), version.info(message), result, CommitOptions.NONE);
+            return Changes.replace(state, graph, content == null ? GraphMemFactory.empty() : content);
         }));
     }
 }

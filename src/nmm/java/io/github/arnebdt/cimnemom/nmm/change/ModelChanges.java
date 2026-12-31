@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.change;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
@@ -10,7 +11,6 @@ import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
-import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
@@ -19,6 +19,7 @@ import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Answer;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.SavingState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
@@ -41,6 +42,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -258,6 +260,20 @@ public class ModelChanges {
     private static List<Trigger> triggers(String branch, boolean isMerge) {
         return new Selector(branch, null, null, null).isTemporary() ? List.of(Trigger.EDIT)
                 : isMerge ? List.of(Trigger.MERGE, Trigger.COMMIT) : List.of(Trigger.COMMIT);
+    }
+
+    /**
+     * Change settings of a dataset, for example its schemas or its rules. If nothing is different, there is no commit.
+     *
+     * @param message the message of the commit, if the client sent none
+     * @param content calculates the changes from the newest state. It can occur many times.
+     */
+    public Result edit(String dataset, Version version, String message, Function<RemoteState, Changes> content) {
+        return repeat(dataset, version.branch(), version.expected() != null, () -> {
+            var state = version.start(store, dataset);
+            var result = content.apply(state);
+            return result.isEmpty() ? new Result(state.commit(), null) : commit(dataset, version.branch(), state.commit(), version.info(message), result, CommitOptions.NONE);
+        });
     }
 
     /** Make a commit with the permissions of the user. */
@@ -608,8 +624,7 @@ public class ModelChanges {
         var infos = ModelHeaders.revert(graphs, new RemoteState(store, dataset, request.commit()), head,
                 new RemoteState(store, dataset, UUID.fromString(trial.header(VersionHeaders.FROM))), changes, RevertChoice.of(request.choices()));
         changes.graphs().computeIfPresent(WorkflowTexts.GRAPH, (name, change) -> WorkflowTexts.withNewVersions(change));
-        var study = changes.graphs().get(Study.GRAPH);
-        if (study != null && head.size(Study.GRAPH) > 0 && head.size(Study.GRAPH) + study.additions().size() == study.deletions().size()) {
+        if (DatasetTypes.deletesOrigin(head, changes)) {
             throw new VersionException(Code.INVALID, "This commit is the start of the study. You cannot revert it, but you can delete the study.");
         }
         // The service writes the revisions, but a person wrote the header.

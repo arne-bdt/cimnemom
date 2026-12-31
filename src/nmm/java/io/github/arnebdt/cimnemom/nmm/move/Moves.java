@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.move;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
@@ -14,7 +16,6 @@ import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
-import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.Item;
@@ -81,6 +82,7 @@ public class Moves {
 
     private final StoreClient store;
     private final Users users;
+    private final DatasetTypes types;
     private final WorkingDataCache workingData;
     private final SchemaCache schemas;
     private final Contexts contexts;
@@ -90,7 +92,9 @@ public class Moves {
     private final MoveLimits limits;
     private final List<BorderTemplate.Source> templates;
 
-    Moves(StoreClient store, Users users, WorkingDataCache workingData, SchemaCache schemas, Contexts contexts, Roles roles, ModelChanges changes, Projects projects, NmmSettings settings) {
+    Moves(StoreClient store, Users users, WorkingDataCache workingData, SchemaCache schemas, Contexts contexts, Roles roles, ModelChanges changes, Projects projects, NmmSettings settings,
+          DatasetTypes types) {
+        this.types = types;
         this.store = store;
         this.users = users;
         this.workingData = workingData;
@@ -106,7 +110,7 @@ public class Moves {
     /** The authorities, the boundaries and the common data that the user can read. */
     public List<Target> targets(String dataset, UUID commit) {
         var state = new RemoteState(store, dataset, commit);
-        requireNoStudy(state);
+        requireNoStudy(dataset);
         var access = users.forPreview(dataset);
         var places = new TreeMap<String, List<WorkingData>>();
         inputs(state, schemas.of(state).schemas()).values().stream().filter(data -> data.authority() != null && access.canRead(data.part().model()))
@@ -119,8 +123,8 @@ public class Moves {
         return data.map(item -> item.part().profile()).distinct().sorted().toList();
     }
 
-    private static void requireNoStudy(RemoteState state) {
-        if (state.graphNames().contains(Study.GRAPH)) {
+    private void requireNoStudy(String dataset) {
+        if (types.of(dataset) == DatasetType.STUDY) {
             throw new VersionException(Code.INVALID, "A move is possible only in the master data, and not in a study.");
         }
     }
@@ -200,7 +204,7 @@ public class Moves {
     private Calculated calculate(String dataset, UUID commit, ContextRequest context, MoveRequest request) {
         requireOnlyTime(context);
         var state = new RemoteState(store, dataset, commit);
-        requireNoStudy(state);
+        requireNoStudy(dataset);
         var access = users.forPreview(dataset);
         var profiles = schemas.of(state).schemas();
         var inputs = inputs(state, profiles);

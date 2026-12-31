@@ -52,7 +52,7 @@ public class RunLog {
      * @param isReasonOpen true if each user of the run can read the reason
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Run(UUID id, String workflow, String title, DatasetType appliesTo, String dataset, String branch, String source, String status, String reason, String person, Instant created,
+    public record Run(UUID id, String workflow, String title, String appliesTo, String dataset, String branch, String source, String status, String reason, String person, Instant created,
                       Instant started, Instant ended, Instant deadline, int done, int total, List<String> current, JsonNode inputs, JsonNode study, List<Step> steps, List<Entry> history,
                       Map<String, String> inputTitles, Other waitsFor, String starter, @JsonIgnore boolean isReasonOpen) {
 
@@ -339,7 +339,7 @@ public class RunLog {
 
         private Run run(List<Step> steps, List<Entry> history) {
             var titles = definition == null ? null : definition.inputs().stream().collect(Collectors.toMap(Definition.Input::name, Definition.Input::title, (one, two) -> one, LinkedHashMap::new));
-            return new Run(id, name, definition == null ? name : definition.title(), definition == null ? null : definition.appliesTo(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
+            return new Run(id, name, definition == null ? name : definition.title(), definition == null ? null : definition.appliesTo().name(), dataset, branch, source, status, reason, person, created, started, ended, deadline,
                     (int) steps.stream().filter(step -> Status.valueOf(step.status()).isEnd()).count(), steps.size(),
                     steps.stream().filter(step -> step.status().equals("RUNNING") || step.status().equals("READY")).map(Step::title).toList(), inputs, study, steps, history, titles, null, starter, isReasonOpen);
         }

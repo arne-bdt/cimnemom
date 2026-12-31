@@ -72,7 +72,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
     }
 
     // [utest->dsn~workflow-start~2]
-    // [utest->dsn~workflow-types~2]
+    // [utest->dsn~workflow-types~3]
     @Test
     void anIncorrectStartMakesNoRun() throws Exception {
         hours();
@@ -342,7 +342,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
     }
 
     /** A project of the master data is a branch. */
-    // [utest->dsn~workflow-types~2]
+    // [utest->dsn~workflow-types~3]
     // [utest->dsn~workflow-tasks~3]
     @Test
     void examinesABranchOfTheMasterData() throws Exception {

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -629,7 +630,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             return type != null ? type.members().contains(member) : !task.startsWith("service/") || member.equals("authorities");
         }
 
-        // [impl->dsn~workflow-types~2]
+        // [impl->dsn~workflow-types~3]
         private void checkTask(String task, DatasetType type) {
             if (task.equals(VALIDATE)) {
                 return;

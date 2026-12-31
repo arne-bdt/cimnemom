@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
@@ -57,6 +59,7 @@ public class Workflows {
     private final WorkflowRights rights;
     private final ValidationScopes scopes;
     private final Users users;
+    private final DatasetTypes types;
     private final StoreClient store;
     private final Datasets datasets;
     private final StudyCopy copy;
@@ -65,7 +68,8 @@ public class Workflows {
     private final int eventBatch;
 
     Workflows(Runs runs, RunLog log, Definitions definitions, WorkflowRights rights, ValidationScopes scopes, Users users, StoreClient store, Datasets datasets,
-              StudyCopy copy, NmmSettings settings) {
+              StudyCopy copy, NmmSettings settings, DatasetTypes types) {
+        this.types = types;
         this.limits = settings.engine();
         this.eventBatch = settings.events().batch();
         this.rights = rights;
@@ -115,7 +119,7 @@ public class Workflows {
         var commit = store.head(dataset, Selector.MAIN);
         var found = definition(dataset, commit, request.workflow(), Trigger.MANUAL);
         var definition = found.definition();
-        var type = DatasetType.of(store, dataset);
+        var type = types.of(dataset);
         if (definition.appliesTo() != type) {
             throw new VersionException(Code.INVALID, "The workflow " + definition.name() + " applies to " + definition.appliesTo().text() + ", but the dataset " + dataset + " is "
                     + type.text() + "." + (type == DatasetType.MASTER_DATA ? " Make a study first." : ""));

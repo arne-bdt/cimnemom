@@ -21,6 +21,30 @@ Covers:
 
 Needs: impl, utest
 
+### Type of a Dataset
+`dsn~dataset-types~1`
+
+Status: approved
+
+A dataset is master data or a study. Only the class `DatasetTypes` in the package `nmm.access` decides this, and all other parts of the service ask it. The first rule that applies gives the type:
+
+1. The table [`dataset_source`](login.md#permissions-for-datasets) contains a different dataset as the source: study.
+2. The branch `main` contains the graph `cgmes:study`: study. This applies to a dataset that an old version of the service made. It also applies to a study that has the name of its deleted source.
+3. In all other cases: master data.
+
+The service writes the source into the table before it copies the data. Thus a dataset is also a study if its copy failed. It then has no protected branch, no move of objects is possible, and nobody can mark it as official.
+
+If the table contains the dataset itself as the source and the store cannot give the graph, the dataset is master data. An example is a branch `main` that is not loaded. Without an entry in the table, the store gives an error.
+
+Without a database, a restart of the service deletes the table. An empty dataset after a failed copy is then master data for all parts of the service.
+
+Covers:
+- `req~workflow-types~1`
+- `req~official-data~1`
+- `req~change-approval~2`
+
+Needs: impl, utest
+
 ### Time Slots
 `dsn~time-slots~4`
 
@@ -91,7 +115,7 @@ The graph `cgmes:study` contains the origin, and `GET /{dataset}/study` returns 
 
 The service sends only the names of the graphs and the new information about the models. The store then [copies the graphs](versions.md#graph-copies) without a transfer of the triples.
 
-The service calculates the full selection before it makes the dataset. If the store then rejects the data, an empty dataset stays.
+The service calculates the full selection before it makes the dataset. If the store then rejects the data, an empty dataset stays. It is a [study](#type-of-a-dataset), but `GET /{dataset}/study` gives the status 404, because its period is absent.
 
 Covers:
 - `req~study~1`

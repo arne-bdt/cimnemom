@@ -82,7 +82,7 @@ Covers:
 Needs: impl, utest
 
 ### Types of Datasets for Workflows
-`dsn~workflow-types~2`
+`dsn~workflow-types~3`
 
 Status: approved
 
@@ -96,7 +96,7 @@ The member `appliesTo` is `MASTER_DATA` or `STUDY`. Each task tells the types in
 
 A definition with a task of the wrong type is an error when somebody saves it. The message for a calculation names a study as the solution.
 
-Only the class `DatasetType` knows the type of a dataset. At this time, a dataset with the graph `cgmes:study` is a study, and all others are master data. A later change can read a stored type there, without a change of the engine.
+The [type of a dataset](studies.md#type-of-a-dataset) has the same rules as in all other parts of the service. The engine does not know them.
 
 The trigger `NEW_STUDY` is an error in a definition for master data. Master data has only the trigger `MANUAL`. The concept tells the [reasons and the next steps](../studies/workflows-and-modules.md#sequence-of-wf6).
 

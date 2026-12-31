@@ -1,10 +1,10 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.change.ChangeSets;
-import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.study.Datasets;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
@@ -37,6 +37,7 @@ class DatasetController {
     }
 
     private final Users users;
+    private final DatasetTypes types;
     private final StoreClient store;
     private final Register register;
     private final Validations queue;
@@ -45,7 +46,9 @@ class DatasetController {
     private final Workflows workflows;
     private final SavingImports imports;
 
-    DatasetController(StoreClient store, Register register, Users users, ChangeSets sets, Validations queue, Datasets datasets, Workflows workflows, SavingImports imports) {
+    DatasetController(StoreClient store, Register register, Users users, ChangeSets sets, Validations queue, Datasets datasets, Workflows workflows, SavingImports imports,
+                      DatasetTypes types) {
+        this.types = types;
         this.imports = imports;
         this.workflows = workflows;
         this.datasets = datasets;
@@ -71,7 +74,7 @@ class DatasetController {
 
     private void requireDeletion(String name) {
         var user = users.current();
-        if (!user.has(Right.CONFIGURE) && !Study.isCreator(store.graphOrEmpty(name, store.head(name, Selector.MAIN), Study.GRAPH), user.name()) && !workflows.madeEmpty(name)) {
+        if (!user.has(Right.CONFIGURE) && !types.isMadeBy(name, user.name()) && !workflows.madeEmpty(name)) {
             throw new VersionException(Code.FORBIDDEN, "You can delete only the studies that you made. A model administrator can delete each dataset.");
         }
     }

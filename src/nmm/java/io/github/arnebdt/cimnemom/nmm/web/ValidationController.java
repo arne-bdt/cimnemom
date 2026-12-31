@@ -5,7 +5,6 @@ import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.ProfileCache;
-import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Result;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
@@ -14,7 +13,6 @@ import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
-import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
@@ -137,11 +135,11 @@ class ValidationController {
         if (found.isEmpty()) {
             throw new VersionException(Code.INVALID, "The request contains no description of a profile (prof:Profile).");
         }
-        return commit(dataset, version, "Load the descriptions of the profiles", state -> {
+        return Requests.response(dataset, changes.edit(dataset, version, "Load the descriptions of the profiles", state -> {
             var result = new Changes();
             found.forEach((name, item) -> result.graphs().putAll(Changes.replace(state, NodeFactory.createURI(ProfileDescription.START + name), item.graph()).graphs()));
             return result;
-        });
+        }));
     }
 
     private static void read(InputStream in, Lang lang, String name, RequestTexts texts, TreeMap<String, ProfProfile> found) {
@@ -156,18 +154,6 @@ class ValidationController {
                 throw new VersionException(Code.INVALID, "Two files describe the profile " + item.token() + ".");
             }
         }
-    }
-
-    private interface Edit {
-        Changes of(RemoteState state);
-    }
-
-    private ResponseEntity<Commit> commit(String dataset, Version version, String message, Edit edit) {
-        return Requests.response(dataset, ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
-            var state = version.start(store, dataset);
-            var result = edit.of(state);
-            return result.isEmpty() ? new Result(state.commit(), null) : changes.commit(dataset, version.branch(), state.commit(), version.info(message), result, CommitOptions.NONE);
-        }));
     }
 
     // Rule sets
@@ -187,7 +173,7 @@ class ValidationController {
     ResponseEntity<Commit> rules(@PathVariable String dataset, @RequestBody RuleSets rules, HttpServletRequest request) {
         var version = Version.of(request).checkSaved();
         var time = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        return commit(dataset, version, "Set the rule sets", state -> {
+        return Requests.response(dataset, changes.edit(dataset, version, "Set the rule sets", state -> {
             var old = present(state);
             // Somebody can delete a set of shapes that a rule set names. Then the other rule sets must not stop the change.
             var known = old.rules().stream().flatMap(rule -> rule.shapes().stream()).collect(Collectors.toSet());
@@ -200,7 +186,7 @@ class ValidationController {
             }
             var signed = rules.signed(old, version.info().author(), time);
             return Changes.replace(state, RuleSets.GRAPH, signed.graph());
-        });
+        }));
     }
 
     /** The rule sets that the request replaces. If their graph has an error, the request repairs it, and all entries are new. */

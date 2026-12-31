@@ -3,7 +3,6 @@ package io.github.arnebdt.cimnemom.nmm.access;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
-import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Selector;
@@ -45,14 +44,14 @@ public class Users {
     private final LoginSettings settings;
     private final GrantLog grants;
     private final StoreClient store;
-    private final DatasetSources sources;
+    private final DatasetTypes types;
     private final AutomaticMerges merges;
     private final InternalProfiles internal;
 
-    public Users(LoginSettings settings, GrantLog grants, StoreClient store, DatasetSources sources, AutomaticMerges merges, InternalProfiles internal) {
+    public Users(LoginSettings settings, GrantLog grants, StoreClient store, DatasetTypes types, AutomaticMerges merges, InternalProfiles internal) {
         this.internal = internal;
         this.merges = merges;
-        this.sources = sources;
+        this.types = types;
         this.settings = settings;
         this.grants = grants;
         this.store = store;
@@ -167,28 +166,7 @@ public class Users {
      */
     // [impl->dsn~dataset-permissions~1]
     public String source(String dataset) {
-        if (dataset == null) {
-            return null;
-        }
-        var known = sources.get(dataset);
-        if (known.isPresent()) {
-            return known.get();
-        }
-        // An earlier version of this service made the dataset.
-        try {
-            var next = Study.source(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), Study.GRAPH));
-            var source = next == null ? dataset : next.equalsIgnoreCase(dataset) ? null : source(next);
-            if (source != null) {
-                sources.add(dataset, source);
-            }
-            return source;
-        } catch (StoreClient.StoreException e) {
-            // The dataset does not exist, or it is not in memory.
-            if (e.status() == 404 || e.status() == 409) {
-                return null;
-            }
-            throw e;
-        }
+        return dataset == null ? null : types.source(dataset);
     }
 
     /** Test if the user can see that a dataset exists. */
@@ -286,7 +264,7 @@ public class Users {
 
     /** A study is independent of the official data. Thus its branches need no approval. */
     private boolean isProtected(String dataset, String branch) {
-        return isProtected(branch) && store.graphOrEmpty(dataset, store.head(dataset, branch), Study.GRAPH).isEmpty();
+        return isProtected(branch) && types.of(dataset) == DatasetType.MASTER_DATA;
     }
 
     /** A merge can also hide a change that somebody approves later. Thus the changes in the commit are not important here. */

@@ -58,6 +58,21 @@ class PackagesTest {
         assertThat(problems).isEmpty();
     }
 
+    /** Only one class decides the type of a dataset. The other classes read or write the period of a study. */
+    // [utest->dsn~dataset-types~1]
+    @Test
+    void onlyOneClassDecidesTheTypeOfADataset() throws IOException {
+        try (var files = Files.walk(SOURCES)) {
+            var users = new ArrayList<String>();
+            for (var file : files.filter(Files::isRegularFile).toList()) {
+                if (Files.readString(file).contains("Study.GRAPH")) {
+                    users.add(file.getFileName().toString());
+                }
+            }
+            assertThat(users).containsExactlyInAnyOrder("DatasetTypes.java", "StudyCopy.java", "ModelExport.java", "StepData.java", "Studies.java");
+        }
+    }
+
     /** The engine must stay replaceable. Thus its parts with the state know no task, no store and no module. */
     @Test
     void theWorkflowEngineKnowsNoTask() throws IOException {

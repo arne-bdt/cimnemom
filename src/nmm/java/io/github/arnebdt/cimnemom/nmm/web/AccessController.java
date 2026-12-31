@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;
 import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
@@ -55,6 +56,7 @@ class AccessController {
     private static final int MAX_NOTICE = 5_000;
 
     private final Users users;
+    private final DatasetTypes types;
     private final GrantLog log;
     private final SettingsStore settings;
     private final OfficialDatasets official;
@@ -63,7 +65,8 @@ class AccessController {
     private final int parallelImports;
 
     AccessController(Users users, GrantLog log, SettingsStore settings, OfficialDatasets official, InternalProfiles internal, StoreClient store,
-                     NmmSettings nmm) {
+                     NmmSettings nmm, DatasetTypes types) {
+        this.types = types;
         this.parallelImports = nmm.pageImports();
         this.store = store;
         this.internal = internal;
@@ -91,19 +94,14 @@ class AccessController {
 
     // [impl->dsn~official-data~2]
     private Content content(String dataset) {
-        return official.contains(dataset) ? Content.OFFICIAL : isStudy(dataset) ? Content.STUDY : Content.TEST;
-    }
-
-    private boolean isStudy(String dataset) {
-        var source = users.source(dataset);
-        return source != null && !source.equalsIgnoreCase(dataset);
+        return official.contains(dataset) ? Content.OFFICIAL : types.isKnownStudy(dataset) ? Content.STUDY : Content.TEST;
     }
 
     // [impl->dsn~official-data~2]
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}/content")
     ResponseEntity<Void> putContent(@PathVariable String name, @RequestBody Content content) {
-        if (content == Content.STUDY || isStudy(name)) {
+        if (content == Content.STUDY || types.isKnownStudy(name)) {
             throw new VersionException(Code.INVALID, "Only the service makes studies, and a study cannot contain official data.");
         }
         // An error of the store tells that the dataset does not exist. The dataset can also be unloaded.

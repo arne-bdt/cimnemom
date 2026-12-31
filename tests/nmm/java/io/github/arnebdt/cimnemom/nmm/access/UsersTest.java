@@ -39,7 +39,7 @@ class UsersTest {
     }
 
     private static Users users(LoginSettings login, GrantLog grants, String address) {
-        return new Users(login, grants, new StoreClient(settings(address), RestClient.builder()), new DatasetSources.Memory(), new AutomaticMerges.Memory(), new InternalProfiles(settings(address)));
+        return new Users(login, grants, new StoreClient(settings(address), RestClient.builder()), new DatasetTypes(new DatasetSources.Memory(), new StoreClient(settings(address), RestClient.builder())), new AutomaticMerges.Memory(), new InternalProfiles(settings(address)));
     }
 
     private static User user(String name, Object roles, String... groups) {

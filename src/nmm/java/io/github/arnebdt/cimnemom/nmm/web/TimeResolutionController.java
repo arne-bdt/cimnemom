@@ -5,7 +5,6 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
-import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -63,15 +62,12 @@ class TimeResolutionController {
         }
         var slots = TimeSlots.of("UTC".equals(settings.timeZone()) ? null : settings.timeZone(), settings.profiles());
         var version = Version.of(request);
-        return Requests.response(dataset, ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
-            var state = version.start(store, dataset);
+        return Requests.response(dataset, changes.edit(dataset, version, "Set the time resolutions", state -> {
             var known = schemas.of(state).schemas();
             slots.profiles().keySet().stream().filter(profile -> !known.contains(profile)).findFirst().ifPresent(profile -> {
                 throw known.missing("the profile " + profile);
             });
-            var result = Changes.replace(state, TimeSlots.GRAPH, slots.graph());
-            return result.isEmpty() ? new ModelChanges.Result(state.commit(), null)
-                    : changes.commit(dataset, version.branch(), state.commit(), version.info("Set the time resolutions"), result, CommitOptions.NONE);
+            return Changes.replace(state, TimeSlots.GRAPH, slots.graph());
         }));
     }
 }

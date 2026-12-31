@@ -1,14 +1,14 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
-import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
-import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Problem;
@@ -60,6 +60,7 @@ public class Definitions {
     private static final Logger LOG = LoggerFactory.getLogger(Definitions.class);
 
     private final StoreClient store;
+    private final DatasetTypes types;
     private final ModelChanges changes;
     private final Set<String> modules;
     private final EngineLimits limits;
@@ -68,7 +69,9 @@ public class Definitions {
     private final SuppliedWorkflows supplied;
     private final Runs runs;
 
-    Definitions(StoreClient store, ModelChanges changes, NmmSettings settings, Users users, WorkflowRights rights, SuppliedWorkflows supplied, Runs runs) {
+    Definitions(StoreClient store, ModelChanges changes, NmmSettings settings, Users users, WorkflowRights rights, SuppliedWorkflows supplied, Runs runs,
+                DatasetTypes types) {
+        this.types = types;
         this.supplied = supplied;
         this.runs = runs;
         this.users = users;
@@ -90,7 +93,7 @@ public class Definitions {
         var own = texts(dataset, commit).texts();
         var all = new TreeMap<>(supplied.texts());
         all.putAll(own);
-        return new Overview(commit, DatasetType.of(store, dataset), all.entrySet().stream().map(entry -> item(dataset, entry.getKey(), entry.getValue(), !own.containsKey(entry.getKey()))).toList());
+        return new Overview(commit, types.of(dataset), all.entrySet().stream().map(entry -> item(dataset, entry.getKey(), entry.getValue(), !own.containsKey(entry.getKey()))).toList());
     }
 
     private Item item(String dataset, String name, WorkflowTexts.Text text, boolean isSupplied) {
@@ -220,8 +223,7 @@ public class Definitions {
         if (json != null) {
             read(name, json);
         }
-        return ModelChanges.repeat(dataset, version.branch(), version.expected() != null, () -> {
-            var state = version.start(store, dataset);
+        return changes.edit(dataset, version, (json == null ? "Delete" : "Save") + " the workflow " + name, state -> {
             var texts = new TreeMap<>(WorkflowTexts.of(state.graph(WorkflowTexts.GRAPH)).texts());
             if (json == null) {
                 if (texts.remove(name) == null) {
@@ -239,9 +241,7 @@ public class Definitions {
             if (texts.size() > limits.maxWorkflows()) {
                 throw new VersionException(Code.INVALID, "A dataset can have a maximum of " + limits.maxWorkflows() + " workflows. An administrator can increase the setting nmm.engine.max-workflows.");
             }
-            var result = change(state, texts);
-            return result.isEmpty() ? new ModelChanges.Result(state.commit(), null) : changes.commit(dataset, Selector.MAIN, state.commit(),
-                    version.info((json == null ? "Delete" : "Save") + " the workflow " + name), result, CommitOptions.NONE);
+            return Changes.replace(state, WorkflowTexts.GRAPH, new WorkflowTexts(texts).graph());
         });
     }
 
@@ -253,9 +253,5 @@ public class Definitions {
         } catch (JacksonException e) {
             return false;
         }
-    }
-
-    private static Changes change(RemoteState state, TreeMap<String, WorkflowTexts.Text> texts) {
-        return Changes.replace(state, WorkflowTexts.GRAPH, new WorkflowTexts(texts).graph());
     }
 }

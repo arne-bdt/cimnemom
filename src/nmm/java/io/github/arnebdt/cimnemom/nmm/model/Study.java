@@ -36,7 +36,7 @@ public record Study(String name, String source, UUID sourceCommit, Instant start
 
     public static Study of(String name, Graph graph) {
         if (List.of(SOURCE, SOURCE_COMMIT, START, END).stream().anyMatch(property -> WorkingData.value(graph, GRAPH, property) == null)) {
-            throw new VersionException(Code.NOT_FOUND, "The dataset " + name + " is not a study.");
+            throw new VersionException(Code.NOT_FOUND, "The dataset " + name + " does not contain the period of a study.");
         }
         return new Study(name, WorkingData.value(graph, GRAPH, SOURCE),
                 Selector.parseId(WorkingData.value(graph, GRAPH, SOURCE_COMMIT).replaceFirst("^urn:uuid:", "")),

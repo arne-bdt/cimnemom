@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import com.sun.net.httpserver.HttpServer;
 import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
 import io.github.arnebdt.cimnemom.nmm.access.LoginSettings;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
@@ -30,7 +31,7 @@ class StoreFailureTest {
     private static MockHttpServletResponse study(int port) throws Exception {
         var settings = new Binder(new MapConfigurationPropertySource(Map.of("nmm.store-url", "http://localhost:" + port))).bind("nmm", NmmSettings.class).get();
         var store = new StoreClient(settings, RestClient.builder());
-        var users = new Users(new LoginSettings("", "", "cimnemom", "", List.of("main")), new GrantLog.Memory(), store, new DatasetSources.Memory(), new AutomaticMerges.Memory(), null);
+        var users = new Users(new LoginSettings("", "", "cimnemom", "", List.of("main")), new GrantLog.Memory(), store, new DatasetTypes(new DatasetSources.Memory(), store), new AutomaticMerges.Memory(), null);
         return MockMvcBuilders.standaloneSetup(new Studies(store, null, null)).setControllerAdvice(new NmmErrors(users)).build()
                 .perform(get("/grid/study")).andReturn().getResponse();
     }
