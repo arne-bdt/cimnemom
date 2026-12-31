@@ -47,7 +47,7 @@ The project owner decided this order on 2026-12-30 and changed it on 2026-12-31.
 |---|---|---|
 | 1 | Basic workflow for studies with two small modules | Part of WF1 and WF4 |
 | 2 | Move objects and substations. At the same time, the names test after the quicker test suite, and the versions of boundaries | F1a, F1c, SD1, BV1 |
-| 3 | Diagram of a workflow and of its progress (complete), then the editor for workflows | WF2, WF5 |
+| 3 | Diagram of a workflow and of its progress and the editor for workflows. Complete. | WF2, WF5 |
 | 4 | Master data without times | TY1, TY2, TY3 |
 | 5 | Archive: get deliveries automatically and delete old files | D2 |
 | 6 | Converter in the import and export, prepared deliveries, studies from deliveries | C2, D8, D3 |
@@ -108,7 +108,7 @@ The project owner decided this order on 2026-12-30 and changed it on 2026-12-31.
 | WF3 | Hours, series and SPARQL update as tasks | S | WF1, TS6, TS10 | 24 hours with schedules, without work by hand |
 | WF4 | Modules that ask for tasks, with accounts, a tutorial and a test kit | L | WF1, LR | Connect own systems, for example the planned outages |
 | TP | Generate TP from EQ and SSH | M | – | The last missing task of the example |
-| WF5 | Editor for workflows | M | WF2 | Configure a workflow as a diagram |
+| WF5 | Editor for workflows. [Complete](workflows-and-modules.md#steps) | M | WF2 | Configure a workflow as a diagram |
 
 **First usable result:** TS6 with TS10. They operate by hand, before the engine exists. After WF1 to WF4 and TP, the first example is complete.
 

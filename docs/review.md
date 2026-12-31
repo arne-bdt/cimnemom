@@ -884,6 +884,15 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1307 | 2026-12-31 | A message about a stopped or interrupted step contains no commit. Only `STEP_DONE` contains one. | A program must be able to use each commit in a message as a complete result. The history of the run still names the other commits. | `dsn~workflow-events~1` |
 | R1308 | 2026-12-31 | The service ends a subscription in a separate thread. This also corrects the messages about changes. | The end waits for the last message to a client that does not read. This stopped the messages for all other clients. | `dsn~workflow-events~1`, `dsn~context-events~3` |
 | R1309 | 2026-12-31 | The restore does not count the automatic cleaning of PostgreSQL as a service. | It stopped a restore although all services were off. PostgreSQL ends the cleaning itself before the database gets a different name. | `dsn~restore~1` |
+| R1350 | 2026-12-31 | The editor for workflows has an approved requirement and an approved design. | The project owner agreed to step WF5 and to its draft. | `req~ui-workflow-editor~1`, `dsn~ui-workflow-editor~1`, `dsn~workflow-examination~1` |
+| R1351 | 2026-12-31 | The service examines a draft and tells which values each task uses. The web interface contains no copy of these rules. | A second list of rules would become different from the first one. | `dsn~workflow-examination~1` |
+| R1352 | 2026-12-31 | The examination needs the right "Configure". | Only a person with this right can save the definition. | `dsn~workflow-examination~1` |
+| R1353 | 2026-12-31 | "With a new study" adds the trigger and the copy at the same time. There is no button for the copy. | The service permits the one only with the other. A user does not know this rule. | `dsn~ui-workflow-editor~1` |
+| R1354 | 2026-12-31 | A new step `MODULE/CHECK` gets the answers of a workflow with the same task. Without one, the user enters them. | The description of a module does not contain its answers. A change of the module interface is a different task. | `dsn~ui-workflow-editor~1` |
+| R1355 | 2026-12-31 | A new calculation asks for the authority of the result at the start. All steps share this question. | Data with more than one authority needs it. The supplied workflow does the same. | `dsn~ui-workflow-editor~1` |
+| R1356 | 2026-12-31 | A save compares only the definition that the user changed. A commit with different content does not stop it. | Each commit of the dataset changes the version. The user would see a question about a change that has no effect on the draft. | `dsn~ui-workflow-editor~1` |
+| R1357 | 2026-12-31 | The short name of a stored workflow does not change. A copy gets a new one. | The runs, the permissions and the approval use the name. | `dsn~ui-workflow-editor~1` |
+| R1358 | 2026-12-31 | After the deletion of a step, the steps after it wait for the steps before it. | Without this, the last steps would start at the beginning of the run. | `dsn~ui-workflow-editor~1` |
 
 ## Questions
 

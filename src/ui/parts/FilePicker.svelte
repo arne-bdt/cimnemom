@@ -1,6 +1,6 @@
 <script>
-  /** A button that opens the file dialog. onchoose gets the files. */
-  let { id, label, accept, isActive = true, onchoose } = $props()
+  /** A button that opens the file dialog. onchoose gets the files. A page with a different main action uses the kind "tertiary". */
+  let { id, label, accept, isActive = true, kind = 'primary', onchoose } = $props()
   function choose(event) {
     const files = [...event.target.files]
     event.target.value = ''
@@ -8,5 +8,5 @@
   }
 </script>
 
-<p><label class="bx--btn bx--btn--primary bx--btn--sm picker" for={id} aria-disabled={!isActive}>{label}</label>
+<p><label class={`bx--btn bx--btn--${kind} bx--btn--sm picker`} for={id} aria-disabled={!isActive}>{label}</label>
   <input class="hidden" {id} type="file" multiple {accept} disabled={!isActive} onchange={choose} /></p>

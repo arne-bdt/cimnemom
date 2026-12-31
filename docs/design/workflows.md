@@ -59,6 +59,28 @@ Covers:
 
 Needs: impl, utest
 
+### Examination of a Draft
+`dsn~workflow-examination~1`
+
+Status: approved
+
+An [editor](web-interface-workflows.md#editor-for-workflows) needs the problems of a definition before the save, and the facts about the tasks. The service supplies both, thus the rules have only one location. The two requests need the right "Configure" and change nothing.
+
+| Request | Answer |
+|---|---|
+| `POST /{dataset}/workflows/{name}/examination` | The body is a definition. The answer has the status 200 and the list `problems`, with the same entries as the answer to a save. An empty list means that the definition is correct. A body that is not a JSON object gets the status 400. |
+| `GET /{dataset}/workflows/options` | `tasks` contains each task with its `types` of datasets, and with the `members` of a step that not all tasks use. The word `MODULE` replaces the name of a module. `attempts`, `pause`, `timeLimit` and `runTimeLimit` are the usual values. |
+
+The examination of a definition uses the same table of tasks. The names of the modules and their functions come from [`GET /modules`](power-flow.md#interface-of-a-module).
+
+The examination does not need the newest version of the dataset. Thus only the save can find a change by a different person: with the header `If-Match`, it saves nothing if the branch has a newer commit.
+
+Covers:
+- `req~ui-workflow-editor~1`
+- `req~workflow-definition~3`
+
+Needs: impl, utest
+
 ### Types of Datasets for Workflows
 `dsn~workflow-types~2`
 
@@ -488,6 +510,8 @@ Status: approved
 | `GET /runs/events` | Read | [Messages](#messages-about-all-runs) about the status of all visible runs |
 | `POST /runs/{id}/stop` | Edit or Configure | [Cancel](#cancel-and-continue) |
 | `POST /runs/{id}/continue` | Edit | Continue, with the optional member `from` |
+
+The requests for an editor are in [Examination of a Draft](#examination-of-a-draft).
 
 A step of a run contains its `conditions`, from the copy of the definition in this run. Each one has the step before it, `on` with `done` or `failed`, and the titles of the answers. For a check, `answers` contains the titles of all possible answers. During a validation or a calculation, `count` tells how much is complete, for example `{"done":14,"total":24}`. The service updates it approximately each second. The [rules for the progress](#visible-details-of-a-run) apply to it.
 

@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -44,6 +45,36 @@ class DefinitionTest {
         } catch (ProblemsException e) {
             return e.problems();
         }
+    }
+
+    /** The form of a client shows only what a task uses. The examination must agree for each task, type and member. */
+    // [utest->dsn~workflow-examination~1]
+    @Test
+    void theOptionsAgreeWithTheExamination() {
+        var values = Map.of("authorities", "[\"x\"]", "resultAuthority", "\"x\"", "require", "\"ONE\"", "parameters", "{\"ruleSet\":\"x\"}", "status", "{\"done\":\"D\"}",
+                "answers", "[{\"name\":\"yes\",\"title\":\"Yes\"}]");
+        var options = Definition.options(LIMITS);
+        assertThat(options.tasks()).extracting(Definition.TaskType::name)
+                .containsExactly("service/COPY", "service/VALIDATE", "MODULE/POWER_FLOW", "MODULE/OUTAGES", "MODULE/CAPACITY", "MODULE/CHECK");
+        for (var task : options.tasks()) {
+            var name = task.name().replace("MODULE", "powsybl");
+            // The members that the examination needs for a correct step
+            var needed = name.equals("service/VALIDATE") ? List.of("parameters") : name.endsWith("/CHECK") ? List.of("answers") : List.<String>of();
+            var triggers = name.equals("service/COPY") ? "[{\"type\":\"NEW_STUDY\"}]" : "[{\"type\":\"MANUAL\"}]";
+            for (var type : DatasetType.values()) {
+                for (var member : values.keySet()) {
+                    var members = Stream.concat(needed.stream(), Stream.of(member)).distinct().map(item -> ",\"" + item + "\":" + values.get(item)).collect(Collectors.joining());
+                    var text = "{\"format\":1,\"name\":\"w\",\"title\":\"T\",\"appliesTo\":\"" + type + "\",\"triggers\":" + triggers + ",\"steps\":[{\"id\":\"a\",\"title\":\"A\",\"task\":\"" + name + "\""
+                            + members + "}]}";
+                    assertThat(problems(text).isEmpty()).as(text).isEqualTo(task.types().contains(type) && task.members().contains(member));
+                }
+            }
+        }
+        assertThat(List.of(options.attempts(), options.pause(), options.timeLimit(), options.runTimeLimit()))
+                .isEqualTo(List.of(1, Duration.ofSeconds(10), Duration.ofHours(1), Duration.ofHours(24)));
+        // The operator can permit less than the usual time.
+        var small = TestSettings.with(Map.of("nmm.engine.longest-time", "30m")).engine();
+        assertThat(Definition.options(small).timeLimit()).isEqualTo(Duration.ofMinutes(30));
     }
 
     /** Error 6 of the prototype: a new rule rejected all definitions. */

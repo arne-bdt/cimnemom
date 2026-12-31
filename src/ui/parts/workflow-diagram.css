@@ -40,3 +40,22 @@
 .way-label { max-width: 4.6rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); line-clamp: var(--lines); overflow: hidden; overflow-wrap: anywhere; background: var(--cds-background); color: var(--cds-text-secondary); font-size: .72rem; font-weight: 600; line-height: 1.2; text-align: center; }
 .way-label.taken { color: var(--edited); }
 .way-label.is-above { align-self: end; }
+/* The editor. The calculation of the places uses the sizes in DOWN in workflowgraph.js. */
+button.step-box { font-family: inherit; cursor: pointer; }
+.step-box.is-short { grid-template-rows: 1fr auto; align-content: center; padding: .35rem .6rem; }
+.step-box.is-short .title { align-self: center; -webkit-line-clamp: 2; line-clamp: 2; }
+.step-box.is-selected { border: 2px solid var(--cds-interactive); border-left-width: 5px; background: var(--cds-layer-selected-01); }
+.step-box.is-selected.missing { border-left-color: var(--missing); }
+.workflow-diagram .way-end { width: .7rem; height: .7rem; border: 2px solid var(--cds-background); border-radius: 50%; background: var(--cds-border-strong-01); }
+/* A larger area for the pointer */
+.workflow-diagram .way-end::after { content: ''; position: absolute; inset: -.5rem; border-radius: 50%; }
+.workflow-diagram .way-end:is(:hover, .connectingto, .connectingfrom) { background: var(--cds-interactive); }
+.workflow-diagram .svelte-flow__connection-path { stroke: var(--cds-interactive); stroke-width: 2; }
+.end-line.is-beside { top: 50%; left: 100%; width: 1.75rem; height: 0; border-left: 0; border-top: 1px dashed var(--cds-border-strong-01); }
+.end-box.is-beside { top: 0; left: calc(100% + 1.75rem); width: 8rem; height: 100%; }
+.end-box.is-beside > span { -webkit-line-clamp: 3; line-clamp: 3; }
+.way-insert { display: flex; align-items: center; justify-content: center; gap: .25rem; width: 100%; }
+.way-insert.is-straight { justify-content: start; }
+.way-insert .way-label { max-width: none; text-align: left; }
+.way-plus { flex: none; width: 1.35rem; height: 1.35rem; padding: 0; border: 1px solid var(--cds-border-strong-01); border-radius: 50%; background: var(--cds-background); color: var(--cds-link-primary); font-family: inherit; font-size: 1rem; font-weight: 600; line-height: 1; cursor: pointer; }
+.way-plus:is(:hover, .chosen) { border-color: var(--cds-interactive); background: var(--cds-interactive); color: var(--cds-background); }

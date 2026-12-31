@@ -3,7 +3,9 @@
  * The method is the usual one for graphs with a direction: columns, few crossings, then heights near the neighbors.
  */
 // [impl->dsn~ui-workflow-diagram~1]
-export const SIZE = { width: 11, height: 6.75, end: 2.75, endGap: 1.5, gap: 4.75, row: 1.5, line: 1, label: { width: 4.6, line: .87, above: .4, gap: .15 } }
+export const SIZE = { width: 11, height: 6.75, end: 2.75, endGap: 1.5, gap: 4.75, row: 1.5, line: 1, label: { width: 4.6, line: .87, above: .4, gap: .15, side: -1, most: [4, 3] } }
+/** The same for the direction from top to bottom. The box "End" is then at the right of its step, and the space for a label is its width. */
+export const DOWN = { width: 14, height: 4.25, end: 8, endGap: 1.75, gap: 3.25, row: 1.5, line: 1.5, label: { height: 2.7, letter: .44, button: 1.6, longest: 10.5, line: 1, above: .15, gap: .4, side: 1, most: [Infinity, Infinity] } }
 /** How often the calculation improves the picture. More than "items" places in the columns get fewer turns, thus also the largest permitted definition is ready quickly. */
 const TURNS = { crossings: 12, exchange: 20, heights: 24, items: 1500 }
 const turnsOf = (name, columns) => Math.max(2, Math.round(TURNS[name] * Math.min(1, TURNS.items / columns.reduce((sum, { length }) => sum + length, 0))))
@@ -128,6 +130,7 @@ function setHeights(columns, size) {
 
 /**
  * The places of the labels in the space after each column. A label starts in the middle of its arrow, or above a horizontal one.
+ * With the direction to the bottom, "above" means at the right.
  * If labels overlap there, they move apart as little as necessary. The label of an arrow that starts higher stays higher, thus each one stays on its own arrow.
  */
 function placeLabels(lines, links, { label }) {
@@ -137,9 +140,9 @@ function placeLabels(lines, links, { label }) {
     if (!links[index].lines) return
     const isAbove = from.y === to.y
     // On a curve, a high label would hide too much of it.
-    const lineCount = Math.min(links[index].lines, isAbove ? 4 : 3)
+    const lineCount = Math.min(links[index].lines, label.most[isAbove ? 0 : 1])
     const half = lineCount * label.line / 2
-    const wanted = isAbove ? from.y - label.above - half : (from.y + to.y) / 2
+    const wanted = isAbove ? from.y + label.side * (label.above + half) : (from.y + to.y) / 2
     if (!spaces.has(from.column)) spaces.set(from.column, [])
     spaces.get(from.column).push({ index, half, wanted, start: from.y, end: to.y, isAbove, lineCount })
   })
@@ -179,5 +182,25 @@ export function placeSteps(steps, links, size = SIZE) {
     labels: labels.map((label, index) => label && { x: x(lines[index][0].column) + size.width + size.gap / 2, y: round(label.middle - top), height: round(2 * label.half), lines: label.lines, isAbove: label.isAbove }),
     width: x(columns.length - 1) + size.width,
     height: round(Math.max(...all.map(({ y, down }) => y + down), ...seen.map(({ middle, half }) => middle + half)) - top),
+  }
+}
+
+/** The width for a label. A longer text gets a second and a third line. */
+function widthOf(text, { letter, button, longest }) {
+  const word = Math.max(0, ...text.split(' ').map(({ length }) => length))
+  return Math.min(longest, button + letter * (text.length <= 16 ? text.length : Math.max(word, 16, text.length / 2 + 2)))
+}
+/**
+ * The same calculation for the direction from top to bottom. The two axes change their roles.
+ * @param links [{ from, to, label }]. Each arrow has a label, because the editor shows its button there.
+ */
+export function placeStepsDown(steps, links, size = DOWN) {
+  const plan = placeSteps(steps, links.map((link) => ({ ...link, lines: widthOf(link.label, size.label) })), { ...size, width: size.height, height: size.width })
+  return {
+    crossings: plan.crossings,
+    places: new Map([...plan.places].map(([id, { x, y }]) => [id, { x: y, y: x }])),
+    ways: plan.ways.map((way) => way.map(([x, y]) => [y, x])),
+    labels: plan.labels.map((label) => ({ x: label.y, y: label.x, width: label.height, height: size.label.height, lines: 3, isAbove: label.isAbove })),
+    width: plan.height, height: plan.width,
   }
 }

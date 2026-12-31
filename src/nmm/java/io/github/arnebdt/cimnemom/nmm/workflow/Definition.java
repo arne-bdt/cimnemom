@@ -33,15 +33,61 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
 
     /** The time limit of a run without its own one */
     static final Duration USUAL_TIME = Duration.ofHours(24);
+    private static final Duration USUAL_STEP_TIME = Duration.ofHours(1);
+    private static final Duration USUAL_PAUSE = Duration.ofSeconds(10);
     static final String COPY = "service/COPY";
     static final String VALIDATE = "service/VALIDATE";
     /** The names of modules that belong to the engine. */
     static final Set<String> RESERVED = Set.of("service", "person");
     private static final String CHECK = "CHECK";
-    private static final Set<String> FUNCTIONS = Set.of("POWER_FLOW", "OUTAGES", "CAPACITY", CHECK);
+    private static final String MODULE = "MODULE/";
     private static final Pattern NAME = Pattern.compile("[a-z][a-z0-9-]{0,39}");
     private static final Pattern ANSWER = Pattern.compile("[a-z][a-z0-9.-]{0,39}");
     private static final Pattern INPUT = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,39}");
+
+    /**
+     * What a step can do. The examination and the form of a client use the same facts.
+     *
+     * @param name    the name of the task. The word MODULE replaces the name of each module that has this function.
+     * @param types   the types of datasets in which the task can operate
+     * @param members the members of a step that not all tasks use
+     */
+    // [impl->dsn~workflow-examination~1]
+    public record TaskType(String name, List<DatasetType> types, List<String> members) {
+
+        private static final List<TaskType> ALL = List.of(
+                new TaskType(COPY, List.of(DatasetType.STUDY), List.of("status")),
+                new TaskType(VALIDATE, List.of(DatasetType.MASTER_DATA, DatasetType.STUDY), List.of("authorities", "parameters", "status")),
+                calculation("POWER_FLOW"), calculation("OUTAGES"), calculation("CAPACITY"),
+                new TaskType(MODULE + CHECK, List.of(DatasetType.STUDY), List.of("authorities", "parameters", "answers")));
+
+        private static TaskType calculation(String function) {
+            return new TaskType(MODULE + function, List.of(DatasetType.STUDY), List.of("authorities", "resultAuthority", "require", "parameters", "status"));
+        }
+
+        /** The type of a task with the name of a module, or null. */
+        private static TaskType of(String task) {
+            var name = task.startsWith("service/") ? task : MODULE + task.substring(task.indexOf('/') + 1);
+            return ALL.stream().filter(type -> type.name().equals(name)).findFirst().orElse(null);
+        }
+    }
+
+    /**
+     * What a definition can contain, for the form of a client.
+     *
+     * @param attempts     the usual number of attempts of a step
+     * @param pause        the usual pause between two attempts
+     * @param timeLimit    the usual time limit of a step
+     * @param runTimeLimit the usual time limit of a run
+     */
+    public record Options(List<TaskType> tasks, int attempts, Duration pause, Duration timeLimit, Duration runTimeLimit) {
+    }
+
+    // [impl->dsn~workflow-examination~1]
+    static Options options(EngineLimits limits) {
+        var reader = new Reader(null, limits);
+        return new Options(TaskType.ALL, 1, reader.usual(USUAL_PAUSE), reader.usual(USUAL_STEP_TIME), reader.usual(USUAL_TIME));
+    }
 
     enum Trigger { MANUAL, NEW_STUDY }
 
@@ -488,11 +534,11 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
                 problem("The parameter ruleSet must be a text.");
             }
             boolean isModule = !task.startsWith("service/");
-            var authorities = authority(item, "authorities", InputType.AUTHORITIES, inputs, !task.equals(COPY));
+            var authorities = authority(item, "authorities", InputType.AUTHORITIES, inputs, uses(task, "authorities"));
             boolean isCheck = isModule && task.endsWith("/" + CHECK);
-            var result = authority(item, "resultAuthority", InputType.TEXT, inputs, isModule && !isCheck);
+            var result = authority(item, "resultAuthority", InputType.TEXT, inputs, uses(task, "resultAuthority"));
             var require = item.get("require");
-            if (require != null && (!isModule || isCheck || !require.isString() || !List.of("ALL", "ONE").contains(require.asString()))) {
+            if (require != null && (!uses(task, "require") || !require.isString() || !List.of("ALL", "ONE").contains(require.asString()))) {
                 problem("The member require is ALL or ONE. Only a calculation can have it.");
             }
             int attempts = 1;
@@ -504,8 +550,8 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
                     problem("The member attempts must be a number from 1" + (limits == null ? "." : " to " + limits.maxAttempts() + "." + advice("max-attempts")));
                 }
             }
-            var pause = duration(item, "pause", Duration.ofSeconds(10), 0);
-            var limit = duration(item, "timeLimit", Duration.ofHours(1), 1);
+            var pause = duration(item, "pause", USUAL_PAUSE, 0);
+            var limit = duration(item, "timeLimit", USUAL_STEP_TIME, 1);
             return new Step(id, text(item, "title", true), task, after, parameters, authorities, result, require == null || !require.asString("").equals("ONE"), attempts, pause, limit,
                     names(item, "status", Outcome.DONE, Outcome.FAILED), answers(item, isCheck));
         }
@@ -542,16 +588,23 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
             return result;
         }
 
+        /** Test if the task uses this member of a step. An unknown task makes no second problem. */
+        private static boolean uses(String task, String member) {
+            var type = TaskType.of(task);
+            return type != null ? type.members().contains(member) : !task.startsWith("service/") || member.equals("authorities");
+        }
+
         // [impl->dsn~workflow-types~2]
         private void checkTask(String task, DatasetType type) {
             if (task.equals(VALIDATE)) {
                 return;
             }
             var parts = task.split("/", -1);
-            boolean isModule = parts.length == 2 && !RESERVED.contains(parts[0]) && FUNCTIONS.contains(parts[1]) && (modules == null || modules.contains(parts[0]));
+            var found = TaskType.of(task);
+            boolean isModule = found != null && parts.length == 2 && !RESERVED.contains(parts[0]) && (modules == null || modules.contains(parts[0]));
             if (!isModule && !task.equals(COPY)) {
                 problem("The task \"" + task + "\" does not exist, or its module is not in the configuration.");
-            } else if (type == DatasetType.MASTER_DATA) {
+            } else if (type != null && !found.types().contains(type)) {
                 problem(isModule && parts[1].equals(CHECK) ? "A check with a module is only for a study." : isModule ? "A calculation needs data with times, and master data has none. Make a study, and calculate there."
                         : "The task " + COPY + " is only for a study.");
             }

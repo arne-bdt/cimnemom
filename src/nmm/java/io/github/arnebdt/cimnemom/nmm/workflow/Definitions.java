@@ -133,6 +133,28 @@ public class Definitions {
         return definition;
     }
 
+    /** What a definition can contain. The names of the modules and their functions come from the modules. */
+    // [impl->dsn~workflow-examination~1]
+    public Definition.Options options(String dataset) {
+        store.head(dataset, Selector.MAIN);
+        return Definition.options(limits);
+    }
+
+    /** All problems of a definition that nobody saved. The rules are the same as for {@link #save}. */
+    // [impl->dsn~workflow-examination~1]
+    public List<Problem> examine(String dataset, String name, JsonNode json) {
+        store.head(dataset, Selector.MAIN);
+        if (json == null || !json.isObject()) {
+            throw new VersionException(Code.INVALID, "The definition must be a JSON object.");
+        }
+        try {
+            withoutErrors(name, () -> read(name, Definition.withPresentNames(json)));
+            return List.of();
+        } catch (ProblemsException e) {
+            return e.problems();
+        }
+    }
+
     /** One workflow for a start. The own one of the dataset comes first. */
     // [impl->dsn~supplied-workflows~1]
     Found get(String dataset, UUID commit, String name) {

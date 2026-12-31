@@ -64,6 +64,29 @@ Covers:
 
 Needs: dsn
 
+### Editor for Workflows
+`req~ui-workflow-editor~1`
+
+Status: approved
+
+An administrator must be able to make, copy and change a workflow in the web interface without knowledge of JSON. This also applies to a supplied workflow. The editor must show the steps as a diagram from top to bottom, as a list, and as the JSON text. All three must show the same draft. A form must show the values of one step, and only those that its task uses.
+
+A user must be able to add a step at the end, after a step, and between two steps. The user must be able to connect steps and to undo each change. The editor must offer all tasks of the service and of the modules.
+
+The editor must show each problem before the save, at its step and in a list. The rules must be those of the service. A part of a definition that the editor does not know must stay unchanged.
+
+An error in the text or a change by a different person must not destroy the draft. Before the user leaves the page with changes, the application must ask.
+
+All functions must operate with only the keyboard and with a screen reader, also on a small screen.
+
+Rationale: A grid engineer knows the steps of the work, but not the format of the file.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~workflows~1`
+
+Needs: dsn
+
 ### Workflow for a New Study
 `req~ui-study-workflow~2`
 

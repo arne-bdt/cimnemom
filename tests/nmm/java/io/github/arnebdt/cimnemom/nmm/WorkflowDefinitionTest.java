@@ -46,6 +46,37 @@ class WorkflowDefinitionTest extends PermissionTestBase {
         assertProblem(as(ADMIN, "DELETE", "/" + dataset + "/workflows/check-master-data", null), 404, "not_found");
     }
 
+    /** The editor shows the problems before the save. The rules and the texts are the same, and the examination changes nothing. */
+    // [utest->dsn~workflow-examination~1]
+    @Test
+    void anExaminationSavesNothing() throws Exception {
+        var path = "/" + dataset + "/workflows/check-master-data";
+        assertThat(json(as(ADMIN, "POST", path + "/examination", example("check-master-data"), "Content-Type", JSON)).toString()).isEqualTo("{\"problems\":[]}");
+        for (var wrong : new String[] {example("check-master-data").replace("service/VALIDATE", "none/CHECK"), example("prepare-study"), "{\"steps\":[null]}"}) {
+            var saved = as(ADMIN, "PUT", path, wrong, "Content-Type", JSON);
+            assertProblem(saved, 400, "invalid");
+            var found = json(as(ADMIN, "POST", path + "/examination", wrong, "Content-Type", JSON));
+            assertThat(found.get("problems")).isNotEmpty().isEqualTo(json2(saved.body()).get("problems"));
+        }
+        assertProblem(as(ADMIN, "POST", path + "/examination", "[]", "Content-Type", JSON), 400, "invalid");
+        assertDenied(as(ANNA, "POST", path + "/examination", example("check-master-data"), "Content-Type", JSON));
+        assertThat(json(as(READER, "GET", "/" + dataset + "/workflows", null)).get("workflows")).isEmpty();
+    }
+
+    /** A change that somebody else made after the user read the definitions must not disappear. */
+    // [utest->dsn~workflow-examination~1]
+    @Test
+    void aSaveWithAnOldCommitChangesNothing() throws Exception {
+        var path = "/" + dataset + "/workflows/check-master-data";
+        var old = json(as(ADMIN, "GET", "/" + dataset + "/workflows", null)).get("commit").asString();
+        assertThat(save(ADMIN, "check-master-data", example("check-master-data")).statusCode()).isEqualTo(201);
+        var mine = example("check-master-data").replace("Examine the master data", "Mine");
+        assertProblem(as(ADMIN, "PUT", path, mine, "Content-Type", JSON, "If-Match", "\"" + old + "\""), 412, "precondition_failed");
+        var now = json(as(ADMIN, "GET", "/" + dataset + "/workflows", null));
+        assertThat(now.get("workflows").get(0).get("definition").get("title").asString()).isEqualTo("Examine the master data");
+        assertThat(as(ADMIN, "PUT", path, mine, "Content-Type", JSON, "If-Match", "\"" + now.get("commit").asString() + "\"").statusCode()).isEqualTo(201);
+    }
+
     private static tools.jackson.databind.JsonNode json2(String text) {
         return tools.jackson.databind.json.JsonMapper.shared().readTree(text);
     }

@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
+import io.github.arnebdt.cimnemom.nmm.workflow.Definition;
 import io.github.arnebdt.cimnemom.nmm.workflow.Definitions;
 import io.github.arnebdt.cimnemom.nmm.workflow.RunLog.Run;
 import io.github.arnebdt.cimnemom.nmm.workflow.Workflows;
@@ -56,6 +57,25 @@ class WorkflowController {
     @DeleteMapping("/{dataset}/workflows/{name}")
     ResponseEntity<Commit> delete(@PathVariable String dataset, @PathVariable String name, HttpServletRequest request) {
         return Requests.response(dataset, definitions.save(dataset, name, null, Version.of(request)));
+    }
+
+    // [impl->dsn~workflow-examination~1]
+    @Needs(Right.CONFIGURE)
+    @GetMapping("/{dataset}/workflows/options")
+    Definition.Options options(@PathVariable String dataset) {
+        return definitions.options(dataset);
+    }
+
+    /** @param problems the list is empty if the service would save the definition */
+    record Examination(List<Definition.Problem> problems) {
+    }
+
+    /** The examination changes nothing. Thus an incorrect definition is not an error of the request. */
+    // [impl->dsn~workflow-examination~1]
+    @Needs(Right.CONFIGURE)
+    @PostMapping("/{dataset}/workflows/{name}/examination")
+    Examination examine(@PathVariable String dataset, @PathVariable String name, @RequestBody JsonNode body) {
+        return new Examination(definitions.examine(dataset, name, body));
     }
 
     /** @param definition the hash of the definition that the administrator read */

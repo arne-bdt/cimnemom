@@ -131,10 +131,13 @@ export function readDefinition(text) {
     return { definition: null, name: '', problems: [{ step: null, text: `The file does not contain JSON. The browser reports: ${error.message}` }] }
   }
 }
-/** @returns the problems that the service found. The list is empty if the dataset contains the definition now. */
-export async function saveWorkflow(base, { name, definition }, author) {
+/**
+ * @param expected the commit that the user saw. If the dataset has a newer one, the service saves nothing.
+ * @returns the problems that the service found. The list is empty if the dataset contains the definition now.
+ */
+export async function saveWorkflow(base, { name, definition }, author, expected) {
   try {
-    await change(`${base}/workflows/${name}`, { method: 'PUT', type: 'application/json', body: JSON.stringify(definition), author })
+    await change(`${base}/workflows/${encodeURIComponent(name)}`, { method: 'PUT', type: 'application/json', body: JSON.stringify(definition), author, expected })
     return []
   } catch (error) {
     if (error.problems?.length) return error.problems

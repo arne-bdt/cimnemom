@@ -17,7 +17,7 @@ A user with the right "Configure" can add or replace definitions from JSON files
 
 A [supplied workflow](supplied-workflows.md#workflows-from-files) has the mark "Supplied". It has no button "Delete". "Replace" saves an own definition in the dataset. After its deletion, the supplied one shows again. If the configuration does not permit a start, the page shows the problems in the place of the start form.
 
-An editor [follows later](../studies/workflows-and-modules.md#steps).
+The [editor](#editor-for-workflows) makes, copies and changes definitions.
 
 Covers:
 - `req~ui-workflows~1`
@@ -83,6 +83,47 @@ The [library for the drawing](../adr/0034-draw-workflows-with-svelte-flow.md) is
 
 Covers:
 - `req~ui-workflow-diagram~1`
+
+Needs: impl, utest
+
+### Editor for Workflows
+`dsn~ui-workflow-editor~1`
+
+Status: approved
+
+The page of a workflow has the buttons "Edit the workflow" and "Make a copy", and the list has "New workflow". All three need the right "Configure". The address contains the name, thus a reload opens the same workflow.
+
+**Draft:** the draft is the JSON object of the definition. Each action changes only its own members. Thus a member that the form does not know, an unknown task and a module without an answer stay unchanged and visible. The functions are in `src/ui/lib/workflowdraft.js` and do not use the document. The browser keeps the draft only on this page.
+
+**Views:** the tabs "Diagram", "List" and "JSON" show the same draft. On a small screen, "List" is the first tab.
+
+- The diagram is the [component of the run](#diagram-of-the-steps) with the direction from top to bottom. The same calculation gives the positions, with the two axes exchanged. The box "End" is at the right of its step. A box is a button that selects its step. A loop has no place in the picture, thus its last arrow is absent, and the service tells the problem.
+- The JSON text can have an error. The draft then keeps its last correct version, and the other tabs show it without a form. The user corrects the text or discards it.
+
+**Form:** at the right of the diagram or of the list is the form of the selected step. Without a selected step, it contains the settings of the workflow. It shows a value if the task uses it, or if the definition contains it. The [service](workflows.md#examination-of-a-draft) tells which values a task uses, and the usual ones. Texts for persons, authorities and the short name are in the closed part "More". The parameters use the same form as a [calculation](web-interface.md#calculation-page). A time has a form such as "2 h 30 min". An input that the form cannot read goes into the draft without a change, and the service tells the problem.
+
+| Action | With the mouse | With the keyboard |
+|---|---|---|
+| Add a step | A button for each function, above the diagram. The sign "+" at an arrow selects the place between two steps. | The same buttons, and the field "Place" |
+| Connect two steps | A line from the lower point of a box to a different box | "After the step" and "Wait for one more step" in the form |
+| Go to the form of a step | A click on the box | "Enter" on the box. "Escape" goes back. |
+| Undo and redo | Buttons | Ctrl+Z and Ctrl+Y outside of a field |
+
+These actions change more than one member, because the user has one intention:
+
+- A step between two others takes the condition of their arrow. After the deletion of a step, the steps after it wait for the steps before it.
+- "With a new study" adds the trigger and the copy as the first step. Without this choice, both disappear.
+- A new step for a calculation asks for the authority of the result at the start. If no step uses a question any more, the question disappears.
+- A new check gets its answers from a workflow of the dataset with the same check, because a module does not describe them. Without such a workflow, the user enters them.
+
+**Problems:** 0.3 seconds after each change, the page sends the draft to the [examination of the service](workflows.md#examination-of-a-draft). The box, the row of the list, the form and the line at the bottom show the problems. A click on a problem selects its step. In these texts, the page replaces the names of the members by the labels of the form, and `PT30M` by "30 min". The tab "JSON" shows the original text. "Save" is not possible while there is a problem. If the examination gets no answer, a text tells this, and "Save" stays possible, because the service examines the definition again. The page itself knows only one rule: a new workflow needs a short name that is not in use.
+
+**Save:** the request contains the newest commit of the dataset. If a different commit came first, the page compares the stored definition with the one that the user opened. If it is the same, the page saves again. If not, it asks: the user goes back to the draft, or replaces the other version, which the history keeps. After the save, the page of the workflow opens, because it contains the permissions, the approval and the start. A change of a supplied workflow makes an own definition with the same name. A stored workflow keeps its short name, because its runs and its permissions use it.
+
+If the user leaves the page with changes, the application [asks before](web-interface.md#input-that-is-not-saved).
+
+Covers:
+- `req~ui-workflow-editor~1`
 
 Needs: impl, utest
 

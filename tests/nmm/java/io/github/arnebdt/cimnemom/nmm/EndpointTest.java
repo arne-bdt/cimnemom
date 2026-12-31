@@ -109,6 +109,8 @@ class EndpointTest extends PermissionTestBase {
             umMa GET    /{d}/workflows
             a    PUT    /{d}/workflows/check                application/json {"format":1,"name":"check","title":"x","appliesTo":"MASTER_DATA","triggers":[{"type":"MANUAL"}],"steps":[{"id":"a","title":"x","task":"service/VALIDATE","parameters":{"ruleSet":"x"}}]}
             a    DELETE /{d}/workflows/check
+            a    GET    /{d}/workflows/options
+            a    POST   /{d}/workflows/check/examination    application/json {}
             a    PUT    /{d}/workflows/check/approval       application/json {"definition":"x"}
             mM   POST   /{d}/runs                           application/json {"workflow":"check"}
             umMa GET    /runs

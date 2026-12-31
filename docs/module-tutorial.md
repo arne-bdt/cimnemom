@@ -136,11 +136,11 @@ curl -fsS -X PUT -H "Content-Type: application/json" --data-binary @loads.json h
 curl -fsS -H "Content-Type: application/json" -d '{"workflow":"loads","inputs":{"authority":"http://svedala.sd/CGMES"}}' http://localhost:8080/tomorrow/runs
 ```
 
-The page "Workflows" of the web interface does the same. The page of the run shows the title of the answer, and why it did not need a step.
+The page "Workflows" of the web interface does the same. There, "New workflow" makes the definition with a form and a diagram. Add a check, select your module, and enter the two short names of its answers. The page of the run shows the title of the answer, and why it did not need a step.
 
 ## Exchange or delete a step
 
-A workflow is only a list of steps. Thus you can change the [supplied workflow](design/supplied-workflows.md#basic-study) without a program. Copy its file:
+A workflow is only a list of steps. Thus you can change the [supplied workflow](design/supplied-workflows.md#basic-study) without a program. In the web interface, open it on the page "Workflows" and select "Edit the workflow". Select a different task for the step "Power flow", or delete the step "Rules of the profiles". With the files, first copy the definition:
 
 ```sh
 cp src/nmm/resources/workflows/basic-study.json basic-study.json

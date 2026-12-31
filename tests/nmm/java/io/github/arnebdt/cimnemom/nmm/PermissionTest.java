@@ -164,6 +164,8 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/gates", List.of("gates", "gates?times=all", "gates?mas=" + encode(NORTH), "gates?branch=work"));
         paths.put("/{dataset}/time-resolutions", List.of("time-resolutions"));
         paths.put("/{dataset}/workflows", List.of("workflows"));
+        // This answer contains only facts about the service, and no data. It needs the right "Configure".
+        paths.put("/{dataset}/workflows/options", List.of());
         // Other tests examine these paths.
         paths.put("/{dataset}/names/{system}", List.of());
         paths.put("/{dataset}/context/events", List.of());

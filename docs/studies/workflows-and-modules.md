@@ -522,7 +522,7 @@ Each step is a release. The size is a rough estimate: S, M or L. Each step first
 | WF2 | Diagram of a definition and of a run. Subscription for the events of all runs. Complete: [diagram](../design/web-interface-workflows.md#diagram-of-the-steps), [messages](../design/workflows.md#messages-about-all-runs) | See the progress, and let other systems react | M | WF1 |
 | WF3 | Tasks: hours, import of series, SPARQL update | Get a scenario of 24 hours with schedules | S | WF1, TS6 and TS10 of the [time series](time-series.md#steps) |
 | WF4 | Version 2 of the module interface, accounts, page for modules, limits for each role and module, tutorial, test kit | Connect an own system, for example for outages. Complete the first example, except for TP | L | WF1 |
-| WF5 | Editor with a diagram and a list. Parameter forms. Templates | Configure workflows without a file | M | WF2 |
+| WF5 | Editor with a diagram and a list. Parameter forms. Each workflow can be the start of a new one. [Complete](../design/web-interface-workflows.md#editor-for-workflows) | Configure workflows without a file | M | WF2 |
 | WF6 | Four [parts](#sequence-of-wf6): proposal for a review with a decision, and triggers for submitted projects, commits and times | Automate the work in the master data | M | WF1 |
 | WF7 | Webhooks | Connect systems that cannot keep a connection open | S | WF2 |
 | WF8 | `forEach` | Follow the work for 35 authorities | S | WF2 |
@@ -568,7 +568,6 @@ This is complete. The design tells the [rights of a run](../design/workflows.md#
 ## Risks and assumptions
 
 - The results of 24 hours can be large. Nobody measured the memory for the temporary branches of parallel steps.
-- Nobody examined if a user can make each connection of the editor with only the keyboard.
 
 ## Open questions
 
