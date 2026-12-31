@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.model;
 
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.apache.jena.graph.Graph;
@@ -33,6 +34,29 @@ class ExternalNamesTest {
                 + ";z;\"a, b\"\r\n"))).isEqualTo(expected);
         assertThat(write(read(expected))).isEqualTo(expected);
         assertThat(read("Identifier\tExternal name\n" + ID + "\t1\n" + ID + "\t2\n" + ID + "\t2\n").size()).isEqualTo(2);
+    }
+
+    /** The network divides a file at any place. */
+    // [utest->dsn~external-names~1]
+    @Test
+    void theSeparatorIsIndependentOfTheParts() throws IOException {
+        for (var separator : new String[] {",", ";", "\t"}) {
+            var bytes = ("Identifier" + separator + "External name\n" + ID + separator + "4711\n").getBytes(StandardCharsets.UTF_8);
+            for (int size : new int[] {1, 5, 12}) {
+                var in = new FilterInputStream(new ByteArrayInputStream(bytes)) {
+                    @Override
+                    public int read(byte[] buffer, int offset, int length) throws IOException {
+                        return super.read(buffer, offset, Math.min(length, size));
+                    }
+
+                    @Override
+                    public int available() {
+                        return 0;
+                    }
+                };
+                assertThat(write(ExternalNames.read(in))).endsWith("\r\n" + ID + ",4711\r\n");
+            }
+        }
     }
 
     // [utest->dsn~external-names~1]

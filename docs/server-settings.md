@@ -119,6 +119,10 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.max-import-size` | NMM | The [size limit](design/operation.md#limits-for-requests) for one import, one graph or one patch | `4GB` | 1B to 1TB |
 | `nmm.import-memory` | NMM | The memory for the files that the service [reads at the same time](design/model-exchange.md#read-files-at-the-same-time), for all imports together | a quarter of the Java memory | 1B to the Java memory |
 | `nmm.parallel-imports` | NMM | The number of imports that read their files at the same time | an eighth of the processors, but not less than 4 | 1 to 10000 |
+| `nmm.max-imports` | NMM | The number of imports of [one user](design/operation.md#places-for-imports) that read their files at the same time. It has no effect without a login. | half of `nmm.parallel-imports`, but not less than `nmm.page-imports` | 1 to 10000 |
+| `nmm.max-import-files` | NMM | The number of [files and folders](design/operation.md#files-of-an-archive) in the archives of one import, and the number of models in its Jelly files | `10000` | 1 to 10000000 |
+| `nmm.min-import-speed` | NMM | The bytes that a client must send in each second. An import with a lower speed stops with the status 503. | `16KB` | 1B to 1GB |
+| `nmm.import-speed-time` | NMM | The time for which the service calculates this speed. The service counts only the time in which it waits for data. | `1m` | 1ms to 1d |
 | `nmm.import-threads` | NMM | The number of threads that read the files of all imports | the number of processors | 1 to 10000 |
 | `nmm.import-wait` | NMM | The time that an import waits for the end of other imports. Then the client gets the message that the server is busy. | `5m` | 1ms to 1d |
 | `nmm.import-largest-file` | NMM | A larger file does not wait in the memory for a thread. One thread reads it as a stream. | an eighth of `nmm.import-memory`, but not more than 2047MB | 1B to 2047MB |
@@ -285,8 +289,14 @@ The [design](design/delivery-archive.md) describes the archives for delivered gr
 |---|---|---|---|---|
 | `access.max-body-size` | store, NMM | The size limit for a query, for shapes and for JSON. Use the same value for the two services. | `1MB` | 1B to 2147483647B |
 | `access.max-name-growth` | store, NMM | How many times longer than their text the [names](design/operation.md#growth-of-names) of a query or a file can be | `32` | 1 to 10000 |
-| `access.max-warnings` | store, NMM | The number of [warnings about one text](design/operation.md#warnings-in-the-log) in the log | `100` | 1 to 10000 |
-| `access.max-update-size` | store, NMM | The size limit for an update, a revert, and the update of a project. Use the same value for the two services. | `64MB` | 1B to 2147483647B |
+| `access.max-warnings` | store, NMM | The number of [warnings about all texts of one request](design/operation.md#warnings-in-the-log) in the log | `100` | 1 to 10000 |
+| `access.max-value-size` | store, NMM | The size of [one value in a file](design/operation.md#limits-for-the-content-of-a-file) | `16MB` | 256KB to 1GB |
+| `access.max-xml-element-size` | store, NMM | The size of one start element of a CIMXML file, with its attributes | `64KB` | 16KB to 16MB |
+| `access.max-xml-depth` | store, NMM | The number of levels of the elements in a CIMXML file | `500` | 10 to 1000 |
+| `access.max-xml-names` | store, NMM | The number of different names of elements, attributes and prefixes in a CIMXML file | `20000` | 100 to 1000000 |
+| `access.max-read-time` | store, NMM | The processor time to read and compare [all files of one request](design/operation.md#limits-for-the-content-of-a-file) | `30s` | 1ms to 1d |
+| `access.min-read-speed` | store, NMM | For this number of bytes, the request gets one second more | `1MB` | 1KB to 1GB |
+| `access.max-update-size` | store, NMM | The size limit for an update, a revert, the update of a project, schemas, descriptions of profiles and lists of names. The service keeps a graph or a patch up to this size in memory. Use the same value for the two services. | `64MB` | 1B to 2147483647B |
 | `access.query-origins` | store, NMM | The web sites that can send queries from a browser | the book |  |
 | `access.allowed-hosts` | store, NMM, PowSyBl | More host names for the service | none |  |
 | `security-log.syslog` | store, NMM | The host and the port of a syslog server for the [security log](operator-guide.md#read-the-security-log). In `compose.yaml`, only the NMM service gets the variable. | only the standard output |  |
@@ -423,6 +433,6 @@ All numbers of threads stay at their defaults. The services then calculate these
 - **Checks of a workflow:** `CHECKS_TIMEOUT` is for one query. The module `solution` sends one query for each scenario time, and `nmm.calculations.check-timeout` is for all of them together.
 - **Events:** `nmm.events.max-clients` is smaller than `server.tomcat.max-connections`, which has the default 8192. If not, open pages can use all connections.
 - **Workflows:** `nmm.engine.steps-for-person` is not larger than `nmm.workflow-threads`. The service warns about this.
-- **Imports:** `nmm.page-imports` is not larger than `nmm.parallel-imports`. The service warns about this. For many users who import at the same time, increase `nmm.parallel-imports`.
+- **Imports:** `nmm.page-imports` is not larger than `nmm.parallel-imports` and `nmm.max-imports`. The service warns about this. For many users who import at the same time, increase `nmm.parallel-imports`.
 - **Stop:** `STORE_STOP_TIMEOUT` is shorter than `STORE_STOP_TIME`. The store warns about this.
 - **Sizes of requests:** use the same `access.*` values for the store and the NMM service, thus write them into `config/common.properties`. `server.tomcat.max-swallow-size` must not be smaller than `access.max-update-size`. The service warns about this.

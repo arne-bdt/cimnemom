@@ -23,7 +23,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Limits the bodies that a service keeps in memory. A request that the service does not know as large always has the small limit. Thus a new
  * function cannot forget the limit.
  */
-// [impl->dsn~request-limits~2]
+// [impl->dsn~request-limits~4]
 public final class BodyLimits extends OncePerRequestFilter {
 
     /** The decoded path is not important: a different form of the same address only gets the small limit. */
@@ -60,7 +60,7 @@ public final class BodyLimits extends OncePerRequestFilter {
             send(response, HttpStatus.LENGTH_REQUIRED, "invalid", "A form needs the header Content-Length.");
         } else {
             try {
-                chain.doFilter(new Limited(request, limit), response);
+                chain.doFilter(new Limited(request, limit, message(limit)), response);
             } catch (VersionException e) {
                 // A different filter read the body.
                 if (e.code() != Code.TOO_LARGE || response.isCommitted()) {
@@ -75,8 +75,8 @@ public final class BodyLimits extends OncePerRequestFilter {
         return type != null && type.strip().toLowerCase(java.util.Locale.ROOT).startsWith(MediaType.APPLICATION_FORM_URLENCODED_VALUE);
     }
 
-    private static String message(long limit) {
-        return "The body of this request is larger than the limit of the server, which is " + limit + " bytes.";
+    private String message(long limit) {
+        return "The body of this request is larger than the limit of the server, which is " + limit + " bytes (setting " + (limit == maxUpdate ? "access.max-update-size" : "access.max-body-size") + ").";
     }
 
     private static void send(HttpServletResponse response, HttpStatus status, String code, String detail) throws IOException {
@@ -89,17 +89,19 @@ public final class BodyLimits extends OncePerRequestFilter {
     /** Without the header Content-Length, only the reader of the body finds out that it is too large. */
     private static final class Limited extends HttpServletRequestWrapper {
         private final long limit;
+        private final String message;
         private ServletInputStream in;
 
-        Limited(HttpServletRequest request, long limit) {
+        Limited(HttpServletRequest request, long limit, String message) {
             super(request);
             this.limit = limit;
+            this.message = message;
         }
 
         @Override
         public ServletInputStream getInputStream() throws IOException {
             if (in == null) {
-                in = new LimitedBody(super.getInputStream(), limit);
+                in = new LimitedBody(super.getInputStream(), limit, message);
             }
             return in;
         }
@@ -114,17 +116,19 @@ public final class BodyLimits extends OncePerRequestFilter {
     private static final class LimitedBody extends ServletInputStream {
         private final ServletInputStream in;
         private final long limit;
+        private final String message;
         private long read;
 
-        LimitedBody(ServletInputStream in, long limit) {
+        LimitedBody(ServletInputStream in, long limit, String message) {
             this.in = in;
             this.limit = limit;
+            this.message = message;
         }
 
         private int count(int bytes, int result) {
             read += Math.max(bytes, 0);
             if (read > limit) {
-                throw new VersionException(Code.TOO_LARGE, message(limit));
+                throw new VersionException(Code.TOO_LARGE, message);
             }
             return result;
         }

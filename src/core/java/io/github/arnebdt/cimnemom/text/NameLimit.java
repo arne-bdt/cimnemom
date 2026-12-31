@@ -8,8 +8,11 @@ import java.util.function.LongSupplier;
  * Counts the characters of the names in one text. A prefix or a base makes each name longer than its form in the text. The memory for the names must stay in
  * a relation to the size of the text.
  */
-// [impl->dsn~name-growth~1]
+// [impl->dsn~name-growth~2]
 public final class NameLimit {
+
+    /** For each base, a reader makes a table for the names that it already completed. This table needs approximately the same memory as this number of characters. */
+    private static final int TABLE = 1 << 16;
 
     private final LongSupplier size;
     private final TextLimits limits = TextLimits.current();
@@ -29,8 +32,13 @@ public final class NameLimit {
             permitted = Math.multiplyExact(limits.nameGrowth(), Math.max(limits.smallText(), size.getAsLong()));
             if (names > permitted) {
                 throw new VersionException(Code.INVALID, "The names in this text are more than " + limits.nameGrowth() + " times longer than the text itself, because a prefix or "
-                        + "the base is very long. Use a shorter one. The operator can change this limit (access.max-name-growth).");
+                        + "a base is very long, or because there are too many bases. Use a shorter one. The operator can change this limit (access.max-name-growth).");
             }
         }
+    }
+
+    /** Count a base that the text did not use before. */
+    public void addBase() {
+        add(TABLE);
     }
 }

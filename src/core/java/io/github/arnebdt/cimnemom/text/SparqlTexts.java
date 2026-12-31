@@ -15,7 +15,7 @@ import org.apache.jena.update.UpdateFactory;
 import org.apache.jena.update.UpdateRequest;
 
 /** Reads queries and updates with the limit for their names. */
-// [impl->dsn~name-growth~1]
+// [impl->dsn~name-growth~2]
 public final class SparqlTexts {
 
     private SparqlTexts() {

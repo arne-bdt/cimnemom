@@ -20,6 +20,7 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
+import io.github.arnebdt.cimnemom.web.SizeLimit;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -53,13 +54,11 @@ class DeliveryController {
     private final DeliveryArchives archives;
     private final Users users;
     private final ArchiveLimits limits;
-    private final long maxBytes;
 
     DeliveryController(DeliveryArchives archives, Users users, NmmSettings settings) {
         this.archives = archives;
         this.users = users;
         this.limits = settings.archive();
-        this.maxBytes = settings.archive().maxUploadSize().toBytes();
     }
 
     /** @param longestSet a period in the form of ISO 8601, for example PT1H */
@@ -221,7 +220,7 @@ class DeliveryController {
     private List<FileResult> upload(DeliveryArchive target, UUID run, String mas, String name, HttpServletRequest request) throws IOException {
         var file = text(name, "name");
         return archives.upload(target, run, text(mas, "mas"), reading(target), writing(target, Operation.CREATE), files -> {
-            var in = new LimitedInputStream(new SteadyInputStream(request.getInputStream(), limits.minUploadSpeed().toBytes(), limits.uploadSpeedTime()), maxBytes);
+            var in = new LimitedInputStream(new SteadyInputStream(request.getInputStream(), limits.minUploadSpeed().toBytes(), limits.uploadSpeedTime(), "nmm.archive.min-upload-speed"), size());
             if (Archives.isArchive(request.getContentType())) {
                 readArchive(in, files);
             } else {
@@ -230,9 +229,13 @@ class DeliveryController {
         });
     }
 
+    private SizeLimit size() {
+        return new SizeLimit(limits.maxUploadSize().toBytes(), "nmm.archive.max-upload-size");
+    }
+
     private void readArchive(InputStream in, DeliveredFiles files) throws IOException {
         var hasFiles = new AtomicBoolean();
-        Archives.readComplete(in, maxBytes, new Archives.CompleteReader() {
+        Archives.readComplete(in, new Archives.Limits(size(), limits.maxFiles(), "nmm.archive.max-files"), new Archives.CompleteReader() {
             @Override
             public void read(String path, InputStream content) throws IOException {
                 if (Archives.hasEnding(path, ".xml")) {

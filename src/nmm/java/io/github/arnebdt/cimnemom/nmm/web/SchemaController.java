@@ -15,12 +15,12 @@ import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
+import io.github.arnebdt.cimnemom.text.RequestTexts;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
-import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.net.URI;
@@ -48,19 +48,19 @@ class SchemaController {
     private final ModelChanges changes;
     private final SchemaCache cache;
     private final Schemas newSchemas;
-    private final long maxBytes;
+    private final ImportBodies bodies;
     private final String solution;
     private final Datasets datasets;
 
     SchemaController(StoreClient store, ModelChanges changes, SchemaCache cache, Schemas newSchemas, NmmSettings settings,
-                     Datasets datasets) {
+                     Datasets datasets, ImportBodies bodies) {
         this.datasets = datasets;
         this.store = store;
         this.changes = changes;
         this.cache = cache;
         this.newSchemas = newSchemas;
         this.solution = settings.solutionProfile();
-        this.maxBytes = settings.maxImportSize().toBytes();
+        this.bodies = bodies;
     }
 
     /** Make a dataset. It contains the schemas from the directory of the operator, if there is one. */
@@ -88,16 +88,18 @@ class SchemaController {
     @PostMapping(path = "/{dataset}/schemas", consumes = {"application/rdf+xml", "application/xml", "text/xml", Archives.ZIP})
     ResponseEntity<Commit> add(@PathVariable String dataset, HttpServletRequest request) throws IOException {
         var version = Version.of(request);
-        var in = new LimitedInputStream(request.getInputStream(), maxBytes);
+        var in = bodies.small(request);
         var found = new ArrayList<CimProfile>();
-        if (Archives.isArchive(request.getContentType())) {
-            Archives.read(in, maxBytes, (name, content) -> {
-                if (name.endsWith(".rdf")) {
-                    Schemas.read(content, name).ifPresent(found::add);
-                }
-            });
-        } else {
-            Schemas.read(in, "the request").ifPresent(found::add);
+        try (var texts = new RequestTexts("The schemas for " + dataset)) {
+            if (Archives.isArchive(request.getContentType())) {
+                Archives.read(in, bodies.smallArchive(), (name, content) -> {
+                    if (name.endsWith(".rdf")) {
+                        Schemas.read(content, name, texts).ifPresent(found::add);
+                    }
+                });
+            } else {
+                Schemas.read(in, "the request", texts).ifPresent(found::add);
+            }
         }
         if (found.isEmpty()) {
             throw new VersionException(Code.INVALID, "The request contains no RDFS file with classes.");

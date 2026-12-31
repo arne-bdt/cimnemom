@@ -11,6 +11,7 @@ import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Views;
+import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
@@ -18,7 +19,6 @@ import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Errors;
-import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import io.github.arnebdt.cimnemom.web.Slots;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,10 +26,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -65,17 +68,20 @@ class StoreController {
     private final ChangeSets sets;
     private final Validations validations;
     private final Views views;
-    private final long maxBytes;
+    private final ImportBodies bodies;
+    private final FileReading reading;
     private final Slots slots;
 
-    StoreController(StoreClient store, ModelChanges changes, ChangeSets sets, Validations validations, Views views, NmmSettings settings, Users users) {
+    StoreController(StoreClient store, ModelChanges changes, ChangeSets sets, Validations validations, Views views, NmmSettings settings, Users users,
+                    ImportBodies bodies, FileReading reading) {
         this.sets = sets;
         this.users = users;
         this.store = store;
         this.changes = changes;
         this.validations = validations;
         this.views = views;
-        this.maxBytes = settings.maxImportSize().toBytes();
+        this.bodies = bodies;
+        this.reading = reading;
         this.slots = new Slots(settings.maxQueries(), WAIT_FOR_SLOT);
     }
 
@@ -89,7 +95,7 @@ class StoreController {
 
     /** The body as a stream. Most requests have a smaller limit already. */
     private InputStream stream(HttpServletRequest request) throws IOException {
-        return new LimitedInputStream(request.getInputStream(), maxBytes);
+        return bodies.stream(request);
     }
 
     private byte[] body(HttpServletRequest request) throws IOException {
@@ -226,14 +232,44 @@ class StoreController {
         var isPatch = request.getRequestURI().endsWith("/version/commits");
         var expected = request.getHeader(HttpHeaders.IF_MATCH);
         // With the expected commit, there is no second attempt. Then a large body does not need memory.
-        // [impl->dsn~request-limits~2]
+        // [impl->dsn~request-limits~4]
         boolean isStream = (isGraph || isPatch) && expected != null && !expected.strip().equals("*");
-        var in = isStream ? stream(request) : null;
-        var body = isStream ? null : body(request);
+        var in = stream(request);
+        if (isStream) {
+            return change(dataset, request, null, () -> in);
+        }
+        try (var kept = reading.keep()) {
+            // The filter already limits an update.
+            var start = kept.read(in, bodies.largestInMemory(), isGraph || isPatch ? bodies.small() : Long.MAX_VALUE);
+            // The filter permits no larger update. A larger graph or patch goes to the store as a stream, but only one time. If the imports use the memory,
+            // this also applies to a smaller one, because it must not wait for them.
+            boolean isComplete = kept.isComplete();
+            var isSent = new AtomicBoolean();
+            return change(dataset, request, start, () -> {
+                if (isComplete) {
+                    return new ByteArrayInputStream(start);
+                }
+                if (isSent.getAndSet(true)) {
+                    throw new VersionException(Code.BUSY, "A different client changed the branch at the same time. The server does not keep this data for a second attempt, because "
+                            + (start.length >= bodies.largestInMemory() ? "it is larger than " + bodies.largestInMemory() + " bytes (setting access.max-update-size)"
+                            : "the imports use the memory (setting nmm.import-memory)") + ". Nothing changed. Send it again.");
+                }
+                return new SequenceInputStream(new ByteArrayInputStream(start), in);
+            });
+        }
+    }
+
+    /**
+     * @param start the start of the body, or null. For an update, this is the complete body.
+     * @param body  opens the body for each attempt
+     */
+    private ResponseEntity<Commit> change(String dataset, HttpServletRequest request, byte[] start, Supplier<InputStream> body) throws IOException {
+        var isGraph = request.getRequestURI().endsWith("/data");
+        var isPatch = request.getRequestURI().endsWith("/version/commits");
         var result = new AtomicReference<ResponseEntity<Commit>>();
         inSlot(isGraph || isPatch, () -> result.set(Requests.response(dataset, changes.change(dataset, HttpMethod.valueOf(request.getMethod()), request.getRequestURI(),
-                request.getQueryString(), merged(request), userHeaders(request), () -> isStream ? in : new ByteArrayInputStream(body),
-                () -> isPatch ? Views.View.NONE : isGraph ? views.ofGraphs(dataset, request, "graph") : views.ofQuery(dataset, request, body)))));
+                request.getQueryString(), merged(request), userHeaders(request), body,
+                () -> isPatch ? Views.View.NONE : isGraph ? views.ofGraphs(dataset, request, "graph") : views.ofQuery(dataset, request, start)))));
         return result.get();
     }
 

@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.access;
 
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -335,8 +336,8 @@ public class Users {
     public void requireNewProtected(String dataset, String branch, UUID from) {
         require(Right.APPROVE, "make the protected branch " + branch);
         requireAllApproval(dataset, "make the protected branch " + branch);
-        if (!has(Right.RULES) && !store.graphOrEmpty(dataset, from, RuleSets.GRAPH)
-                .isIsomorphicWith(store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), RuleSets.GRAPH))) {
+        if (!has(Right.RULES) && !CimXml.isEqual(store.graphOrEmpty(dataset, from, RuleSets.GRAPH),
+                store.graphOrEmpty(dataset, store.head(dataset, Selector.MAIN), RuleSets.GRAPH))) {
             // An old commit can contain rule sets that somebody replaced.
             require(Right.RULES, "make a protected branch with rule sets that are different from those of the branch " + Selector.MAIN);
         }

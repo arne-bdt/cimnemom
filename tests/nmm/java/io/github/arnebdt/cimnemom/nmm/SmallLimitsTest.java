@@ -51,7 +51,7 @@ class SmallLimitsTest extends GridTestBase {
         assertThat(rejected.body()).contains("more than 3 different statements", "nmm.comparisons.max-statements");
     }
 
-    // [utest->dsn~name-growth~1]
+    // [utest->dsn~name-growth~2]
     @Test
     void doesNotReadAFileWhoseNamesGrow() throws Exception {
         // The reader of XML has its own limit for one name. Thus the file needs many of them.
@@ -62,7 +62,7 @@ class SmallLimitsTest extends GridTestBase {
         assertThat(rejected.body()).contains("access.max-name-growth");
     }
 
-    // [utest->dsn~log-warnings~1]
+    // [utest->dsn~log-warnings~2]
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void writesOnlyTheFirstWarningsAboutAFile(CapturedOutput output) throws Exception {

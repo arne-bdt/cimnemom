@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.exchange;
 
+import io.github.arnebdt.cimnemom.text.TextLimitException;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.FileProblem;
 import java.util.HashMap;
 import java.util.Map;
@@ -23,7 +25,7 @@ final class FileProblems {
     /** For each model without an examination: the incorrect model that it needs. */
     private final Map<Integer, Integer> skipped = new HashMap<>();
 
-    /** Do some work for one model. If it has a problem before, this does nothing. */
+    /** Do some work for one model. If it has a problem before, this does nothing. A problem of the complete request stops the work. */
     void attempt(int position, Runnable work) {
         if (!isCorrect(position)) {
             return;
@@ -31,6 +33,9 @@ final class FileProblems {
         try {
             work.run();
         } catch (VersionException e) {
+            if (e.code() == Code.TOO_LARGE && !(e instanceof TextLimitException)) {
+                throw e;
+            }
             add(position, e);
         }
     }

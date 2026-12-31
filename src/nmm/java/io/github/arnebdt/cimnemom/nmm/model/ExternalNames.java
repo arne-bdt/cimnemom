@@ -2,10 +2,11 @@ package io.github.arnebdt.cimnemom.nmm.model;
 
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -37,6 +38,8 @@ public final class ExternalNames {
     static final String NAME = "External name";
     private static final int MAX_LENGTH = 500;
     private static final int MAX_PROBLEMS = 20;
+    /** The service finds the separator in this part of the first line. */
+    private static final int LONGEST_LINE = 1 << 13;
     private static final Pattern SYSTEM = Pattern.compile("[A-Za-z0-9._-]{1,50}");
     private static final Pattern UUID = Pattern.compile("(?i)(?:urn:uuid:|#?_)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})");
     private static final Pattern IRI = Pattern.compile("(?:https?|urn):[^\\s<>\"{}|\\\\^`]+");
@@ -58,8 +61,33 @@ public final class ExternalNames {
      * effect. Thus a user can complete a table that contains more data.
      */
     public static Graph read(InputStream in) throws IOException {
-        var text = decode(in.readAllBytes());
-        var first = text.lines().findFirst().orElse("").replaceAll("\"[^\"]*\"", "");
+        try {
+            // The decoder of a reader with a name replaces incorrect characters. This one gives an error.
+            return read(new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8.newDecoder()), LONGEST_LINE));
+        } catch (CharacterCodingException e) {
+            throw noText();
+        }
+    }
+
+    private static VersionException noText() {
+        return new VersionException(Code.INVALID, "The file does not use the encoding UTF-8. In Excel, select the file type \"CSV UTF-8\" to save it.");
+    }
+
+    /** The service does not keep the text, because the graph also needs memory. */
+    private static Graph read(BufferedReader text) throws IOException {
+        text.mark(1);
+        if (text.read() != '\ufeff') {
+            text.reset();
+        }
+        text.mark(LONGEST_LINE);
+        var start = new char[LONGEST_LINE];
+        int length = 0;
+        // One reading can supply only the first bytes that come from the network.
+        for (int more = 0; more >= 0 && length < start.length && !hasLineEnd(start, length); length += Math.max(more, 0)) {
+            more = text.read(start, length, start.length - length);
+        }
+        text.reset();
+        var first = new String(start, 0, length).lines().findFirst().orElse("").replaceAll("\"[^\"]*\"", "");
         var separator = List.of(',', ';', '\t').stream().max(Comparator.comparingLong(mark -> first.chars().filter(c -> c == mark).count())).orElseThrow();
         var graph = GraphMemFactory.createDefaultGraphSameTerm();
         var problems = new ArrayList<String>();
@@ -89,6 +117,9 @@ public final class ExternalNames {
                 }
             }
         } catch (UncheckedIOException | IOException e) {
+            if (e instanceof CharacterCodingException || e.getCause() instanceof CharacterCodingException) {
+                throw noText();
+            }
             throw new VersionException(Code.INVALID, "This is not a correct CSV file: " + e.getMessage());
         }
         if (!problems.isEmpty()) {
@@ -100,13 +131,13 @@ public final class ExternalNames {
         return graph;
     }
 
-    private static String decode(byte[] bytes) {
-        try {
-            var text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-            return text.startsWith("\ufeff") ? text.substring(1) : text;
-        } catch (CharacterCodingException e) {
-            throw new VersionException(Code.INVALID, "The file does not use the encoding UTF-8. In Excel, select the file type \"CSV UTF-8\" to save it.");
+    private static boolean hasLineEnd(char[] text, int length) {
+        for (int i = 0; i < length; i++) {
+            if (text[i] == '\n' || text[i] == '\r') {
+                return true;
+            }
         }
+        return false;
     }
 
     private static int column(CSVRecord line, String name) {

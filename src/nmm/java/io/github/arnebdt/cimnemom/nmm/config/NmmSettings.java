@@ -47,6 +47,10 @@ import org.springframework.util.unit.DataSize;
  * @param storeSecret       the secret that the store knows also, or null
  * @param importMemory      the size limit for the files of all imports together after decompression, or null for one quarter of the Java memory
  * @param parallelImports   the number of imports at the same time
+ * @param maxImports        the number of imports of one user at the same time, or null for at least half of the parallel imports
+ * @param maxImportFiles    the number of files and folders in the archives of one import, and the number of models in its Jelly files
+ * @param minImportSpeed    the bytes that a client must send in each second
+ * @param importSpeedTime   the time without this speed after which the import stops
  * @param importThreads     the number of threads that read the files of all imports
  * @param importWait        the time that an import waits for the end of other imports
  * @param importLargestFile a larger file does not wait in the memory for a thread
@@ -94,6 +98,10 @@ public record NmmSettings(
         String storeSecret,
         DataSize importMemory,
         Integer parallelImports,
+        Integer maxImports,
+        @DefaultValue("10000") int maxImportFiles,
+        @DefaultValue("16KB") DataSize minImportSpeed,
+        @DefaultValue("1m") Duration importSpeedTime,
         Integer importThreads,
         @DefaultValue("5m") Duration importWait,
         DataSize importLargestFile,
@@ -147,6 +155,11 @@ public record NmmSettings(
         Range.time("nmm.import-sequence-wait", importSequenceWait, Range.SHORT, Range.DAY);
         Range.time("nmm.import-sequence-kept", importSequenceKept, Range.SHORT, Range.DAY);
         pageImports = Range.number("nmm.page-imports", pageImports, Math.min(PAGE_IMPORTS, parallelImports), 1, Range.MANY);
+        // One user can always send the files of one page at the same time.
+        maxImports = Range.number("nmm.max-imports", maxImports, Math.max(pageImports, parallelImports / 2), 1, Range.MANY);
+        Range.number("nmm.max-import-files", maxImportFiles, 1, 10_000_000);
+        Range.size("nmm.min-import-speed", minImportSpeed, Range.BYTE, DataSize.ofGigabytes(1));
+        Range.time("nmm.import-speed-time", importSpeedTime, Range.SHORT, Range.DAY);
         engine = engine.withThreads(workflowThreads);
         internalProfiles = internalProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().sorted().toList();
         for (var name : internalProfiles) {
@@ -166,6 +179,9 @@ public record NmmSettings(
         }
         if (pageImports > parallelImports) {
             result.add("The setting nmm.page-imports is larger than nmm.parallel-imports. Then the files of one user wait for each other, and can fail after nmm.import-wait.");
+        }
+        if (pageImports > maxImports) {
+            result.add("The setting nmm.page-imports is larger than nmm.max-imports. Then the files of one user wait for each other, and can fail after nmm.import-wait.");
         }
         if (engine.stepsForPerson() > workflowThreads) {
             result.add("The setting nmm.engine.steps-for-person is larger than nmm.workflow-threads. Then the runs of one person can stop the runs of all others.");

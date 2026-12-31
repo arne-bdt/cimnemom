@@ -135,8 +135,10 @@ The server protects itself against requests that need too much. Each answer has 
 | 503 `timeout` | A query, an update or a validation needed too much time | Select less data, or make the pattern more exact |
 | 503 `memory` | The free memory of the server was too small for the work | Sort, group or join fewer rows, and make fewer long texts. Do not repeat the same request immediately |
 | 503 `busy` | You have too many queries, updates and validations at the same time | Try again later, with fewer requests at the same time |
-| 429 `too_many` | You have too many [open validations](design/validation.md#open-validations-of-a-user) or calculations | Wait for the end of one |
+| 503 `busy` for an import | The server does too many imports, your connection is [too slow](design/operation.md#places-for-imports), or a different client changed the branch while you sent a large graph | Send the data again. For a large graph, use the header `If-Match` |
+| 429 `too_many` | You have too many [open validations](design/validation.md#open-validations-of-a-user), calculations or imports | Wait for the end of one |
 | 413 `too_large` | The request is larger than a limit, for example of the [examination of a query](design/validation.md#vocabulary-of-a-query) | Divide the request |
+| 413 `too_large` for an import | The archive has [too many files](design/operation.md#files-of-an-archive) or the content of a file is above a [limit](design/operation.md#limits-for-the-content-of-a-file). The time for all files together also has a limit | Read the text. It names the setting. Examine the program that made the file |
 | 400 `invalid` | For example, a function makes a [very long text](design/sparql-access.md#limits-for-the-functions-of-a-query) or reads a very long number, or a prefix makes [very long names](design/operation.md#growth-of-names) | Read the text. It names the setting |
 
 If an update gets one of these answers, it changed nothing. The server sends the first part of a large result before the end of the calculation. If it then ends the query, it breaks the connection.

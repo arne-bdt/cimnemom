@@ -3,11 +3,14 @@ package io.github.arnebdt.cimnemom.nmm.project;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Roles;
+import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.store.ObjectReader;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Since;
+import io.github.arnebdt.cimnemom.text.RequestTexts;
+import io.github.arnebdt.cimnemom.text.WorkTime;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import java.time.Instant;
@@ -132,14 +135,17 @@ class CompleteModels {
             project.changes().graphs().get(now).additions().forEach(newGraph::add);
         }
         var change = new GraphChange();
-        after.forEach((key, values) -> values.stream().filter(value -> !hasEqual(oldGraph, before.getOrDefault(key, Set.of()), newGraph, value)).forEach(value -> {
-            change.add(Triple.create(key.get(0), key.get(1), value));
-            content(newGraph, value).find().forEach(change::add);
-        }));
-        before.forEach((key, values) -> values.stream().filter(value -> !hasEqual(newGraph, after.getOrDefault(key, Set.of()), oldGraph, value)).forEach(value -> {
-            change.delete(Triple.create(key.get(0), key.get(1), value));
-            content(oldGraph, value).find().forEach(change::delete);
-        }));
+        try (var request = new RequestTexts("The comparison of two complete models")) {
+            var work = new WorkTime(request);
+            after.forEach((key, values) -> values.stream().filter(value -> !hasEqual(oldGraph, before.getOrDefault(key, Set.of()), newGraph, value, work)).forEach(value -> {
+                change.add(Triple.create(key.get(0), key.get(1), value));
+                content(newGraph, value).find().forEach(change::add);
+            }));
+            before.forEach((key, values) -> values.stream().filter(value -> !hasEqual(newGraph, after.getOrDefault(key, Set.of()), oldGraph, value, work)).forEach(value -> {
+                change.delete(Triple.create(key.get(0), key.get(1), value));
+                content(oldGraph, value).find().forEach(change::delete);
+            }));
+        }
         return change;
     }
 
@@ -165,10 +171,10 @@ class CompleteModels {
     }
 
     /** Many programs write a number in a different form, for example 10.0 and not 10. Blank nodes are equal if their content is equal. */
-    private static boolean hasEqual(Graph other, Set<Node> values, Graph own, Node value) {
+    private static boolean hasEqual(Graph other, Set<Node> values, Graph own, Node value, WorkTime work) {
         if (value.isBlank()) {
             var content = content(own, value);
-            return values.stream().filter(Node::isBlank).anyMatch(node -> content.isIsomorphicWith(content(other, node)));
+            return values.stream().filter(Node::isBlank).anyMatch(node -> CimXml.isEqual(content, content(other, node), work));
         }
         return values.contains(value) || value.isLiteral() && values.stream().anyMatch(value::sameValueAs);
     }

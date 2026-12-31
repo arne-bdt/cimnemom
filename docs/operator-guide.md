@@ -66,6 +66,7 @@ In this example, the store has 6 GB for its data and its work. The page with the
 
 - **Processors:** the calculations need the most. The settings `POWSYBL_CALCULATIONS` and `SPARLECTRA_CALCULATIONS` limit the power flows, and `POWSYBL_REPORT_THREADS` and `SPARLECTRA_REPORT_THREADS` limit the threads for outages and capacities. The two groups operate at the same time. Each thread needs its own model of the grid, thus more threads also need more memory.
 - **Time of a calculation:** the analysis of the use cases contains [measurements](studies/tso-dso-use-cases.md#experiments) with a small and a large grid.
+- **Imports into a dataset:** the server stops slow connections, and it limits the imports of each user. Files with unusual content also have [limits](design/operation.md#limits-for-the-content-of-a-file). The defaults permit usual deliveries. If the server rejects a correct file, the message names the setting that you can increase.
 - **Imports into a delivery archive:** the compression uses `nmm.archive.threads`. One request reads its files one after the other. Thus tell the client to divide a large import into several ZIP archives.
 - **Speed of the disk:** it is important for the database at the start, and for the SV files.
 
@@ -318,7 +319,7 @@ docker stats --no-stream
 | Growth of the delivery archives | `cimnemom_archive_stored_bytes_total` and `cimnemom_archive_received_bytes_total` | If the stored size is more than a tenth of the received size for a long time, the files are not similar. Then calculate the space again |
 | Files with a problem in the delivery archives | `cimnemom_archive_files_total` with the results `unreadable`, `damaged` and `conflict` | Look at the import, and ask the sender |
 | Queries that need too much memory | The log of the store, with the words "The server ends a query" | The user got a message. If this occurs frequently with normal queries, give the store more memory. See the [design](design/sparql-access.md#memory-of-a-query) |
-| Slow or rejected requests | `http_server_requests_seconds`, with the status 503 | Look for large queries. Then compare the number of users with [the limits](#settings) |
+| Slow or rejected requests | `http_server_requests_seconds`, with the status 503, 413 or 429 | Look for large queries and slow imports. Then compare the number of users with [the limits](#settings) |
 | Free space on the disk | Your tool for the computer | The volumes `database` and `graphs`, and the directory `backups` grow |
 | Age of the last backup | The names in the directory `backups` | Examine the task that starts the backup |
 

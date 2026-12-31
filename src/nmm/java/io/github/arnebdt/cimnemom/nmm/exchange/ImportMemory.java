@@ -45,6 +45,20 @@ final class ImportMemory {
         notifyAll();
     }
 
+    /** Add bytes of something that is not an import. This never waits. The other object must release the bytes. */
+    synchronized boolean addIfFree(long bytes) {
+        if (used + bytes > limit) {
+            return false;
+        }
+        used += bytes;
+        return true;
+    }
+
+    synchronized void release(long bytes) {
+        used -= bytes;
+        notifyAll();
+    }
+
     synchronized long used() {
         return used;
     }

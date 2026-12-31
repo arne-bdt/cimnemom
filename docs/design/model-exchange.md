@@ -329,7 +329,7 @@ The thread of the request unzips the archive, one file after the other. It reads
 
 These limits protect the memory:
 
-- The unzipped files of all imports together have a maximum size (`nmm.import-memory`). A file counts until the end of its import, because its graph needs more memory than the file.
+- The unzipped files of all imports together have a maximum size (`nmm.import-memory`). A file counts until the end of its import, because its graph needs more memory than the file. A large graph or patch also [counts](operation.md#limits-for-requests), but it does not wait.
 - If this limit is full, only the oldest import continues to unzip. It can also be larger than the limit. Thus two imports cannot stop each other.
 - A file that is larger than `nmm.import-largest-file` does not wait in the memory. The thread of the request reads it as a stream.
 - The setting `nmm.parallel-imports` limits the imports at the same time, from the start of the reading until their commit. The others wait before the service reads their bodies. After the time in `nmm.import-wait`, they get the status 503 with the code `busy`.

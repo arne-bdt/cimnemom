@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.exchange;
 
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
+import io.github.arnebdt.cimnemom.nmm.access.User;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
@@ -75,6 +76,12 @@ public class ModelImport {
         this.exchanges = exchanges;
     }
 
+    /** A workflow has its own places. Thus it does not stop the imports of the person who started it. Without a login, all clients are the same user. */
+    // [impl->dsn~import-places~1]
+    private static String placeOf(User user) {
+        return user.isLocal() ? null : user.workflow() == null ? user.name() : "workflow " + user.workflow() + " " + user.name();
+    }
+
     /**
      * Import all models of some files with one commit on the branch.
      *
@@ -94,7 +101,7 @@ public class ModelImport {
             // The import has no place while it waits. Otherwise, the import before it could get none.
             turn.awaitStart();
             ModelChanges.Result result;
-            try (var place = reading.enter()) {
+            try (var place = reading.enter(placeOf(user), "The import into " + dataset)) {
                 turn.start();
                 result = load(dataset, version, files, place, turn, mas, kind, shapes, disable, isLater);
             }

@@ -11,6 +11,8 @@ import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
+import io.github.arnebdt.cimnemom.text.RequestTexts;
+import io.github.arnebdt.cimnemom.text.WorkTime;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphSeries;
@@ -140,6 +142,8 @@ public final class Importer {
     private final Map<String, Model> models = new LinkedHashMap<>();
     private final Map<String, Candidate> candidates = new LinkedHashMap<>();
     private List<CimDatasetGraph> documents = List.of();
+    /** The limits for the work. The threads count their time separately. */
+    private RequestTexts texts;
     /** The model that each difference model of the request changes. */
     private final Map<String, String> bases = new HashMap<>();
     /** The difference models whose base is other working data, for example the data of an earlier hour. */
@@ -192,12 +196,15 @@ public final class Importer {
     }
 
     public Plan plan(List<CimDatasetGraph> documents) {
-        return plan(new FileReading.Received(documents, Collections.nCopies(documents.size(), null), documents.size()));
+        try (var request = new RequestTexts("An import")) {
+            return plan(new FileReading.Received(documents, Collections.nCopies(documents.size(), null), documents.size(), request));
+        }
     }
 
     /** @throws VersionException with the problems of all files, if there are some */
     Plan plan(FileReading.Received received) {
         this.documents = received.models();
+        this.texts = received.texts();
         register.models(identifiers(documents));
         // The commit contains the received header. It is sufficient if the register does not have the entry.
         for (var data : newest.values()) {
@@ -273,7 +280,8 @@ public final class Importer {
             var made = new ConcurrentHashMap<Integer, Model>();
             GraphTasks.forEach(inputs.keySet(), i -> problems.attempt(i, () -> {
                 var input = inputs.get(i);
-                made.put(i, input.base() == null ? cimXml.full(documents.get(i), input.target()) : cimXml.difference(documents.get(i), input.base(), input.target()));
+                var work = new WorkTime(texts);
+                made.put(i, input.base() == null ? cimXml.full(documents.get(i), input.target(), work) : cimXml.difference(documents.get(i), input.base(), input.target(), work));
             }));
             for (int i : level) {
                 problems.attempt(i, () -> {
@@ -312,9 +320,15 @@ public final class Importer {
             throw Access.denied(model.part().model());
         }
         var other = models.putIfAbsent(model.model().toString(), model);
-        if (other != null && !(CimXml.isEqualHeader(other.header(), model.header()) && CimXml.isEqual(other.content(), model.content()))) {
+        if (other != null && !isEqual(other, model.header(), model.content())) {
             throw differentContent(model.model());
         }
+    }
+
+    // [impl->dsn~file-limits~2]
+    private boolean isEqual(Model model, Graph header, Graph content) {
+        var work = new WorkTime(texts);
+        return CimXml.isEqualHeader(model.header(), header, work) && CimXml.isEqual(model.content(), content, work);
     }
 
     private static VersionException differentContent(Node model) {
@@ -385,7 +399,7 @@ public final class Importer {
 
     // [impl->dsn~model-register~3]
     private void requireSame(Model model, Register.Entry entry) {
-        if (!reader.access().canRead(entry.graph()) || !CimXml.isEqualHeader(model.header(), entry.headerGraph()) || !CimXml.isEqual(model.content(), content(entry))) {
+        if (!reader.access().canRead(entry.graph()) || !isEqual(model, entry.headerGraph(), content(entry))) {
             throw differentContent(model.model());
         }
     }
@@ -452,10 +466,12 @@ public final class Importer {
         group.forEach(candidate -> before.put(candidate, directlyBefore(candidate, inGroup)));
         var waiting = new LinkedHashSet<>(group);
         var sorted = new ArrayList<Candidate>();
+        var work = new WorkTime(texts);
         while (!waiting.isEmpty()) {
             Candidate oldest = null;
             boolean isFree = false;
             for (var candidate : waiting) {
+                work.step();
                 boolean hasNoneBefore = Collections.disjoint(before.get(candidate), waiting);
                 // Full models can supersede each other in a circle. Then no model is free, and the links have no effect.
                 if (oldest == null || hasNoneBefore && !isFree || hasNoneBefore == isFree && !isNewer(candidate.model, oldest.model)) {
@@ -473,8 +489,10 @@ public final class Importer {
     private Set<Candidate> directlyBefore(Candidate candidate, Map<String, Candidate> group) {
         var found = new HashSet<Candidate>();
         var done = new HashSet<String>();
+        var work = new WorkTime(texts);
         var next = new ArrayDeque<>(candidate.model.values(candidate.model.form().previous()));
         while (!next.isEmpty()) {
+            work.step();
             var id = next.pop();
             if (!done.add(id)) {
                 continue;
@@ -633,7 +651,9 @@ public final class Importer {
     private Set<String> previousVersions(String id) {
         var result = new LinkedHashSet<String>();
         var next = new ArrayDeque<>(List.of(id));
+        var work = new WorkTime(texts);
         while (!next.isEmpty()) {
+            work.step();
             var version = next.pop();
             if (result.add(version)) {
                 Optional.ofNullable(bases.get(version)).ifPresent(next::add);

@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.delivery.Contents.Content;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
+import io.github.arnebdt.cimnemom.web.SizeLimit;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -115,7 +116,7 @@ final class Upload implements DeliveredFiles {
     @Override
     public void xml(String name, InputStream content) throws IOException {
         count();
-        var in = new BlockStream(new LimitedInputStream(content, shared.limits.maxFileSize().toBytes()), (int) shared.limits.maxHeaderSize().toBytes());
+        var in = new BlockStream(new LimitedInputStream(content, new SizeLimit(shared.limits.maxFileSize().toBytes(), "nmm.archive.max-file-size")), (int) shared.limits.maxHeaderSize().toBytes());
         var reader = new HeaderReader(in, shared.names, shared.limits);
         DeliveryHeader header = null;
         String problem = null;

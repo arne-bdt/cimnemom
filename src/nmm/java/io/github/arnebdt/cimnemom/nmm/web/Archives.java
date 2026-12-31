@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.LimitedInputStream;
+import io.github.arnebdt.cimnemom.web.SizeLimit;
 import java.io.EOFException;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -10,7 +11,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 import org.springframework.http.MediaType;
@@ -21,6 +21,32 @@ final class Archives {
     static final String ZIP = "application/zip";
 
     private Archives() {
+    }
+
+    /** The limits for one archive, together with the archives in it. An object is for only one request. */
+    // [impl->dsn~import-files~1]
+    static final class Limits {
+        private final SizeLimit size;
+        private final int maximum;
+        private final String setting;
+        private int entries;
+
+        /**
+         * @param size    the limit for the bytes of all files, also of the files that nobody uses
+         * @param maximum the number of files and folders
+         * @param setting the name of the setting with this number
+         */
+        Limits(SizeLimit size, int maximum, String setting) {
+            this.size = size;
+            this.maximum = maximum;
+            this.setting = setting;
+        }
+
+        private void count() {
+            if (++entries > maximum) {
+                throw new VersionException(Code.TOO_LARGE, "The archive contains more than " + maximum + " files and folders (setting " + setting + ").");
+            }
+        }
     }
 
     /** Reads one file of an archive. The name has only lower-case letters. */
@@ -60,39 +86,34 @@ final class Archives {
 
     /**
      * Read an archive. It can contain one archive for each document.
-     *
-     * @param maxBytes the limit for all files together
      */
-    static void read(InputStream in, long maxBytes, Reader reader) throws IOException {
-        readEntries(in, maxBytes, (archive, name, content) -> reader.read(name.toLowerCase(Locale.ROOT), content));
+    static void read(InputStream in, Limits limits, Reader reader) throws IOException {
+        readEntries(in, limits, (archive, name, content) -> reader.read(name.toLowerCase(Locale.ROOT), content));
     }
 
     /** The same with the original names, and with the name of an archive in the archive. */
-    static void readNamed(InputStream in, long maxBytes, NamedReader reader) throws IOException {
-        readEntries(in, maxBytes, (archive, name, content) -> reader.read(archive + shortened(name), content));
+    static void readNamed(InputStream in, Limits limits, NamedReader reader) throws IOException {
+        readEntries(in, limits, (archive, name, content) -> reader.read(archive + shortened(name), content));
     }
 
     /** The same, but a damaged archive in the archive does not stop the others. */
     // [impl->dsn~archive-upload~1]
-    static void readComplete(InputStream in, long maxBytes, CompleteReader reader) throws IOException {
-        var remaining = new AtomicLong(maxBytes);
+    static void readComplete(InputStream in, Limits limits, CompleteReader reader) throws IOException {
         try {
             var tail = new TailStream(in);
-            long entries = read(tail, "", remaining, (archive, name, content) -> {
+            long entries = read(tail, "", limits, (archive, name, content) -> {
                 var path = archive + shortened(name);
                 if (!hasEnding(name, ".zip")) {
                     reader.read(path, content);
-                    drain(content);
                     return;
                 }
                 var part = new TailStream(content);
                 try {
-                    long files = read(part, path + "/", remaining, (inner, entry, file) -> {
+                    long files = read(part, path + "/", limits, (inner, entry, file) -> {
                         if (hasEnding(entry, ".zip")) {
                             throw new ZipException("The archive has too many levels.");
                         }
                         reader.read(inner + shortened(entry), file);
-                        drain(file);
                     });
                     part.requireEnd(files);
                 } catch (ZipException | EOFException e) {
@@ -101,7 +122,6 @@ final class Archives {
                     }
                     reader.damaged(path, "This is not a complete ZIP archive: " + e.getMessage());
                 }
-                drain(content);
             });
             tail.requireEnd(entries);
         } catch (ZipException | EOFException e) {
@@ -211,17 +231,16 @@ final class Archives {
         return name.substring(Math.max(0, name.length() - MAX_PATH));
     }
 
-    private static void readEntries(InputStream in, long maxBytes, EntryReader reader) throws IOException {
+    private static void readEntries(InputStream in, Limits limits, EntryReader reader) throws IOException {
         try {
-            var remaining = new AtomicLong(maxBytes);
             var tail = new TailStream(in);
-            long entries = read(tail, "", remaining, (archive, name, content) -> {
+            long entries = read(tail, "", limits, (archive, name, content) -> {
                 if (!hasEnding(name, ".zip")) {
                     reader.read(archive, name, content);
                     return;
                 }
                 var part = new TailStream(content);
-                long files = read(part, shortened(name) + "/", remaining, (inner, entry, file) -> {
+                long files = read(part, shortened(name) + "/", limits, (inner, entry, file) -> {
                     if (hasEnding(entry, ".zip")) {
                         throw new VersionException(Code.INVALID, "The archive has too many levels.");
                     }
@@ -236,14 +255,16 @@ final class Archives {
     }
 
     /** @return the number of entries */
-    private static long read(InputStream in, String archive, AtomicLong remaining, EntryReader reader) throws IOException {
+    private static long read(InputStream in, String archive, Limits limits, EntryReader reader) throws IOException {
         // The names of the entries can use an old character set. They are only for messages.
         var zip = new ZipInputStream(in, StandardCharsets.ISO_8859_1);
-        var content = new LimitedInputStream(zip, remaining);
+        var content = new LimitedInputStream(zip, limits.size);
         long entries = 0;
         for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+            limits.count();
             var name = entry.getName().replaceAll("\\p{Cntrl}", "?");
             reader.read(archive, name, content);
+            drain(content);
             entries++;
         }
         return entries;

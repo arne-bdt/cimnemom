@@ -23,12 +23,12 @@ import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationScopes;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
 import io.github.arnebdt.cimnemom.text.RdfTexts;
+import io.github.arnebdt.cimnemom.text.RequestTexts;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
-import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -45,6 +45,7 @@ import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RiotException;
+import org.apache.jena.riot.system.StreamRDFLib;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -73,10 +74,10 @@ class ValidationController {
     private final ProfileCache profiles;
     private final Validations validations;
     private final ValidationLog log;
-    private final long maxBytes;
+    private final ImportBodies bodies;
 
-    ValidationController(StoreClient store, ModelChanges changes, ProfileCache profiles, Validations validations, ValidationLog log, NmmSettings settings, Users users,
-                         Contexts contexts, SavingImports imports) {
+    ValidationController(StoreClient store, ModelChanges changes, ProfileCache profiles, Validations validations, ValidationLog log, Users users,
+                         Contexts contexts, SavingImports imports, ImportBodies bodies) {
         this.imports = imports;
         this.users = users;
         this.contexts = contexts;
@@ -85,7 +86,7 @@ class ValidationController {
         this.profiles = profiles;
         this.validations = validations;
         this.log = log;
-        this.maxBytes = settings.maxImportSize().toBytes();
+        this.bodies = bodies;
     }
 
     private RemoteState state(String dataset, HttpServletRequest request) {
@@ -121,15 +122,17 @@ class ValidationController {
         var version = Version.of(request);
         var found = new TreeMap<String, ProfProfile>();
         var type = MediaType.parseMediaType(request.getContentType());
-        var in = new LimitedInputStream(request.getInputStream(), maxBytes);
-        if (Archives.isArchive(request.getContentType())) {
-            Archives.read(in, maxBytes, (name, content) -> {
-                if (name.endsWith(".rdf") || name.endsWith(".ttl")) {
-                    read(content, name.endsWith(".ttl") ? Lang.TURTLE : Lang.RDFXML, name, found);
-                }
-            });
-        } else {
-            read(in, type.getSubtype().equals("turtle") ? Lang.TURTLE : Lang.RDFXML, "the request", found);
+        var in = bodies.small(request);
+        try (var texts = new RequestTexts("The descriptions of profiles for " + dataset)) {
+            if (Archives.isArchive(request.getContentType())) {
+                Archives.read(in, bodies.smallArchive(), (name, content) -> {
+                    if (name.endsWith(".rdf") || name.endsWith(".ttl")) {
+                        read(content, name.endsWith(".ttl") ? Lang.TURTLE : Lang.RDFXML, name, texts, found);
+                    }
+                });
+            } else {
+                read(in, type.getSubtype().equals("turtle") ? Lang.TURTLE : Lang.RDFXML, "the request", texts, found);
+            }
         }
         if (found.isEmpty()) {
             throw new VersionException(Code.INVALID, "The request contains no description of a profile (prof:Profile).");
@@ -141,10 +144,10 @@ class ValidationController {
         });
     }
 
-    private static void read(InputStream in, Lang lang, String name, TreeMap<String, ProfProfile> found) {
+    private static void read(InputStream in, Lang lang, String name, RequestTexts texts, TreeMap<String, ProfProfile> found) {
         var graph = GraphMemFactory.createDefaultGraph();
         try {
-            RdfTexts.read(in, name, graph, options -> options.lang(lang).base("urn:cimnemom:profile/"));
+            RdfTexts.read(in, texts, name, StreamRDFLib.graph(graph), lang, "urn:cimnemom:profile/");
         } catch (RiotException e) {
             throw new VersionException(Code.INVALID, "This file is not correct: " + name + ": " + e.getMessage());
         }

@@ -3,7 +3,6 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
-import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.exchange.Differences;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges;
@@ -24,7 +23,6 @@ import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.ContentOutputStream;
-import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayOutputStream;
@@ -60,10 +58,10 @@ class CimXmlController {
     private final Exchanges exchanges;
     private final ExchangeLog exchangeLog;
     private final Register register;
-    private final long maxImportBytes;
+    private final ImportBodies bodies;
 
     CimXmlController(StoreClient store, ModelImport imports, ModelExport exports, Exchanges exchanges, ExchangeLog exchangeLog, Register register,
-                     NmmSettings settings, Users users) {
+                     ImportBodies bodies, Users users) {
         this.users = users;
         this.store = store;
         this.imports = imports;
@@ -71,7 +69,7 @@ class CimXmlController {
         this.exchanges = exchanges;
         this.exchangeLog = exchangeLog;
         this.register = register;
-        this.maxImportBytes = settings.maxImportSize().toBytes();
+        this.bodies = bodies;
     }
 
     /**
@@ -98,7 +96,7 @@ class CimXmlController {
         var version = Version.of(request);
         var position = ImportSequence.Position.of(id, after);
         return Requests.response(dataset, imports.load(dataset, version, files -> {
-            var in = new LimitedInputStream(request.getInputStream(), maxImportBytes);
+            var in = bodies.stream(request);
             var type = request.getContentType();
             if (Archives.isArchive(type)) {
                 readArchive(in, files);
@@ -112,7 +110,7 @@ class CimXmlController {
 
     private void readArchive(InputStream in, FileReading.Target files) throws IOException {
         var hasFiles = new AtomicBoolean();
-        Archives.readNamed(in, maxImportBytes, (path, content) -> {
+        Archives.readNamed(in, bodies.archive(), (path, content) -> {
             if (Archives.hasEnding(path, ".xml")) {
                 files.xml(path, content);
                 hasFiles.set(true);

@@ -233,7 +233,7 @@ public class StoreClient {
     }
 
     /** Send a request, and do not keep its body in memory. */
-    // [impl->dsn~request-limits~2]
+    // [impl->dsn~request-limits~4]
     public Answer stream(HttpMethod method, String path, HttpHeaders headers, InputStream body) {
         var problem = new AtomicReference<VersionException>();
         try {

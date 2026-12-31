@@ -5,7 +5,6 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
-import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -17,7 +16,6 @@ import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
-import io.github.arnebdt.cimnemom.web.LimitedInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.Objects;
@@ -47,14 +45,14 @@ class NamesController {
     private final ModelChanges changes;
     private final Users users;
     private final WorkingDataCache workingData;
-    private final long maxBytes;
+    private final ImportBodies bodies;
 
-    NamesController(StoreClient store, ModelChanges changes, Users users, WorkingDataCache workingData, NmmSettings settings) {
+    NamesController(StoreClient store, ModelChanges changes, Users users, WorkingDataCache workingData, ImportBodies bodies) {
         this.workingData = workingData;
         this.store = store;
         this.changes = changes;
         this.users = users;
-        this.maxBytes = settings.maxImportSize().toBytes();
+        this.bodies = bodies;
     }
 
     @Needs(Right.READ)
@@ -73,7 +71,7 @@ class NamesController {
     @PutMapping(path = "/{dataset}/names/{system}", consumes = CSV)
     ResponseEntity<Commit> put(@PathVariable String dataset, @PathVariable String system, @RequestParam String mas, HttpServletRequest request) throws IOException {
         var graph = graph(dataset, system, mas);
-        var content = ExternalNames.read(new LimitedInputStream(request.getInputStream(), maxBytes));
+        var content = ExternalNames.read(bodies.small(request));
         var version = Version.of(request);
         requireSameAuthority(dataset, version, mas);
         return replace(dataset, version, graph, content, "Load the names of " + system);

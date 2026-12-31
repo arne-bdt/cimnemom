@@ -240,14 +240,28 @@ Covers:
 
 Needs: dsn
 
-### Size of the Log
-`req~log-size~1`
+### Limits for Files
+`req~file-limits~1`
 
 Status: approved
 
-The server must limit the number of lines that one text of a user adds to the log. The log must tell how many warnings it does not contain.
+The server must reject a file or an archive that needs much more memory or time than usual data of the same size. An incorrect or slow import of one user must not stop the imports of the others. The answer must name the limit, and a rejected import must change nothing. The operator can change the limits.
 
-Rationale: A file with many warnings must not fill the disk.
+Rationale: Files come from other companies and from programs with errors. A small file can fill the memory, or use the processors for a long time.
+
+Covers:
+- `feat~operation~1`
+
+Needs: dsn
+
+### Size of the Log
+`req~log-size~2`
+
+Status: approved
+
+The server must limit the number of lines that the texts of one request add to the log. The log must tell how many warnings it does not contain.
+
+Rationale: A file with many warnings, or an archive with many files, must not fill the disk.
 
 Covers:
 - `feat~operation~1`

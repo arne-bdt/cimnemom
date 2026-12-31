@@ -318,7 +318,7 @@ Covers:
 Needs: impl, utest
 
 ### Limits for Requests
-`dsn~request-limits~2`
+`dsn~request-limits~4`
 
 Status: approved
 
@@ -327,20 +327,24 @@ A filter examines the size before the login and before all other code. There are
 | Requests | Setting | Default |
 |---|---|---|
 | Queries, shapes, branches, tags, merges, settings and all other JSON | `access.max-body-size` | 1 MB |
-| `/{dataset}/update`, `/{dataset}/version/revert`, `/{dataset}/projects/{id}/update` and `/{dataset}/rule-sets` | `access.max-update-size` | 64 MB |
+| `/{dataset}/update`, `/{dataset}/version/revert`, `/{dataset}/projects/{id}/update`, `/{dataset}/rule-sets`, `/{dataset}/names/{system}`, `/{dataset}/schemas` and `/{dataset}/profiles` | `access.max-update-size` | 64 MB |
 | Imports, graphs and patches | `nmm.max-import-size` | 4 GB |
+
+The service keeps schemas, descriptions of profiles and lists of names completely in memory, thus they have the limit of an update. In an archive, this limit applies to the unzipped files.
 
 The limits for [several imports at the same time](model-exchange.md#read-files-at-the-same-time) are `nmm.import-memory` and `nmm.parallel-imports`. The [sequence](model-exchange.md#sequence-of-several-imports) has its own times.
 
 A path that the filter does not know has the smallest limit. Thus a new function cannot forget it. All requests with a larger limit need the right "Edit", "Configure" or "Rules".
 
-- The answer has the status 413 and the code `too_large`. The filter counts the bytes if the request does not tell its size.
+- The answer has the status 413 and the code `too_large`. It names the setting. The filter counts the bytes if the request does not tell its size.
 - A form without the header `Content-Length` gets the status 411, except for an update. The web server reads a form completely before the service sees it.
 - The two services use the same filter. In the store, graphs and patches have no limit, because the store reads them as a stream.
 
 An update from a table or a CSV file in the web interface needs 9 MB for one changed column of 50,000 objects. The design of the [CSV files](web-interface-editing.md#csv-files) contains more measurements.
 
-The NMM service sends a graph or a patch to the store as a stream in two cases. The request is a trial, or the header `If-Match` names the expected commit. In the other cases, the service can need a second attempt, thus it keeps the body in memory.
+The NMM service sends a graph or a patch to the store as a stream in two cases. The request is a trial, or the header `If-Match` names the expected commit. In the other cases, the service can need a second attempt. Thus it keeps a body up to `access.max-update-size` in memory. A larger body goes to the store as a stream, with only one attempt. If a different client changes the branch at the same time, the answer is the status 503 with the code `busy`, and nothing changed. A body in memory of more than `access.max-body-size` counts in `nmm.import-memory`.
+
+A graph or a patch never waits for this memory, because an import can use it for many minutes. If the memory is full, the service does not keep the body. It sends the body to the store as a stream, with only one attempt. A smaller body does not count, thus it always gets a second attempt.
 
 Covers:
 - `req~request-limits~1`
@@ -364,14 +368,17 @@ Covers:
 Needs: impl, utest
 
 ### Growth of Names
-`dsn~name-growth~1`
+`dsn~name-growth~2`
 
 Status: approved
 
 A prefix or a base can make a short name very long. While a service reads a text, it adds the lengths of all names. If the sum is more than 32 times the size of the text (`access.max-name-growth`), the answer has the status 400 and the code `invalid`. A text of less than one megabyte counts as one megabyte, thus a small query can have a few long names.
 
-- **Texts:** queries, updates, RDF files, CIMXML files, Jelly files, and the queries in shapes. The vocabulary check also examines this.
+- **Texts:** queries, updates, RDF files, CIMXML files with their headers, Jelly files, and the queries in shapes. The vocabulary check also examines this.
 - **Statements:** a format such as Turtle does not repeat a subject or a predicate. Then the service counts it one time.
+- **Bases in XML:** each different `xml:base` counts as 65,536 characters, because a reader makes a table for each one.
+- **Values with XML in them:** a reader repeats the namespaces in such a value. The service counts each repetition.
+- **Patches:** a reader of patches does not replace a prefix, thus the names cannot grow.
 - **Datatypes:** Jena keeps the name of each unknown datatype until the end of the process. The services replace this list with one that forgets the unused names.
 
 Covers:
@@ -379,17 +386,82 @@ Covers:
 
 Needs: impl, utest
 
-### Warnings in the Log
-`dsn~log-warnings~1`
+### Limits for the Content of a File
+`dsn~file-limits~2`
 
 Status: approved
 
-The readers of RDF and CIMXML report unusual parts of a text as warnings, for example an incorrect character in an IRI. For each text, a service writes the first 100 warnings (`access.max-warnings`) into the log. One more line contains the number of the other ones. A line has a maximum of 500 characters.
+While a service reads and compares files, it examines these limits. It stops at the first one that a file does not obey.
+
+| Limit | Setting | Applies to |
+|---|---|---|
+| The size of one value, for example a name, a comment or a part with XML | `access.max-value-size` | CIMXML, RDF/XML, Turtle, N-Triples |
+| The size of one start element with its attributes | `access.max-xml-element-size` | CIMXML |
+| The levels of the elements | `access.max-xml-depth` | CIMXML |
+| The number of different names of elements, attributes and prefixes | `access.max-xml-names` | CIMXML |
+| The processor time | `access.max-read-time`, `access.min-read-speed` | all formats |
+
+- **Answer:** the status is 413 with the code `too_large`, and the text names the limit and its setting. In an archive, the limit of one file is a [problem of this file](model-exchange.md#problems-in-the-files).
+- **Bytes:** the reader requests more bytes only after it used the earlier ones. Thus the service counts the bytes between two parts of the file. The encoding has no effect.
+- **Time:** all files of a request share the time. It is `access.max-read-time`, and one more second for each `access.min-read-speed` bytes. The time in which the service waits for the client does not count. If the time is over, the complete request stops.
+- **Work after the reading:** the same time also includes the calculations of an import that can become slow with unusual data. These are the making of the models, the comparison of two models with the same identifier, and the sorting of their versions. For a request, Java does not know the processor time. There, the usual time of the calculation counts.
+- **Blank nodes:** the names of blank nodes are no difference between two models. The service finds the pairs of equal nodes from their statements. It compares separate groups of nodes one after the other, thus many equal groups are quick. All comparisons of graphs in the NMM service use this method and its limit, also those outside an import.
+- **RDF/XML in Java:** the library for schemas and shapes has its own limits for the levels, the attributes and the length of a name. They are smaller than the ones in the table, and no setting changes them.
+- **Header:** the early reading of the header has the same limits.
+
+The store uses the same limits for a graph that it gets.
+
+Covers:
+- `req~text-growth~1`
+- `req~file-limits~1`
+
+Needs: impl, utest
+
+### Files of an Archive
+`dsn~import-files~1`
+
+Status: approved
+
+An import can contain `nmm.max-import-files` files. This applies to `/{dataset}/cimxml`, `/{dataset}/schemas` and `/{dataset}/profiles`. The number includes the folders, the archives in the archive, their files, and the files that the service does not use. The bytes of an unused file also count in the limit for the size. The models of all Jelly files of an import have the same limit for their number.
+
+The answer has the status 413 and the code `too_large`. The [delivery archives](delivery-archive.md) have their own settings for this.
+
+Covers:
+- `req~file-limits~1`
+
+Needs: impl, utest
+
+### Places for Imports
+`dsn~import-places~1`
+
+Status: approved
+
+An import into a dataset needs a [place](model-exchange.md#read-files-at-the-same-time) while the service reads it. These rules keep places free for other users:
+
+- **Each user:** one user can have `nmm.max-imports` places. The next import waits for the time in `nmm.import-wait`. Then it gets the status 429 and the code `too_many`.
+- **Sequence:** an import that waits for the import before it has no place. It first gets the place of the user, and then one of all users.
+- **Workflows and modules:** each workflow has its own places for each person who started it. A module for calculations uses the places of its user or of its workflow.
+- **Without a login:** all clients are the same user, thus only `nmm.parallel-imports` applies.
+- **Slow clients:** a client must send `nmm.min-import-speed` bytes in each second. The service calculates this for each period of `nmm.import-speed-time` in which it waits for data. A lower speed gets the status 503 and the code `busy`. This also applies to schemas, descriptions of profiles, names, graphs and patches.
+
+After an error, the service releases the place and the memory. It makes no commit and no temporary branch.
+
+Covers:
+- `req~file-limits~1`
+
+Needs: impl, utest
+
+### Warnings in the Log
+`dsn~log-warnings~2`
+
+Status: approved
+
+The readers of RDF and CIMXML report unusual parts of a text as warnings, for example an incorrect character in an IRI. For each request, a service writes the first 100 warnings (`access.max-warnings`) into the log. This includes all files of an archive. One more line contains the number of the other ones. A line has a maximum of 500 characters.
 
 The reader of SPARQL has no name for a text, and its warnings do not help an operator. Thus the log contains only its errors.
 
 Covers:
-- `req~log-size~1`
+- `req~log-size~2`
 
 Needs: impl, utest
 

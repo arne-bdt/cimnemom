@@ -92,7 +92,8 @@ public class NmmApplication {
     /** Spring closes it at the end of the process. */
     @Bean
     FileReading fileReading(NmmSettings settings) {
-        return new FileReading(settings.parallelImports(), settings.importMemory().toBytes(), settings.importLargestFile().toBytes(), settings.importThreads(), settings.importWait());
+        return new FileReading(settings.parallelImports(), settings.maxImports(), settings.importMemory().toBytes(), settings.importLargestFile().toBytes(), settings.importThreads(),
+                settings.maxImportFiles(), settings.importWait());
     }
 
     @Bean
@@ -172,8 +173,8 @@ public class NmmApplication {
     @Bean
     FilterRegistrationBean<BodyLimits> bodyLimits(AccessSettings settings) {
         // Each of the large requests needs the right EDIT, CONFIGURE or RULES. The import limit applies to them.
-        var filter = new FilterRegistrationBean<>(new BodyLimits(settings, "/[^/]+/(update|version/revert|projects/[^/]+/update|rule-sets)",
-                "/[^/]+/(cimxml|data|names/[^/]+|profiles|schemas|version/commits)|/delivery-archives/[^/]+/runs(/[^/]+/files)?"));
+        var filter = new FilterRegistrationBean<>(new BodyLimits(settings, "/[^/]+/(update|version/revert|projects/[^/]+/update|rule-sets|names/[^/]+|profiles|schemas)",
+                "/[^/]+/(cimxml|data|version/commits)|/delivery-archives/[^/]+/runs(/[^/]+/files)?"));
         filter.setOrder(Ordered.HIGHEST_PRECEDENCE + 15);
         return filter;
     }

@@ -7,6 +7,7 @@ import de.soptim.opencgmes.cimxml.graph.CimProfile;
 import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
 import de.soptim.opencgmes.cimxml.rdfs.CimProfileRegistry;
 import io.github.arnebdt.cimnemom.text.RdfTexts;
+import io.github.arnebdt.cimnemom.text.RequestTexts;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -39,6 +40,7 @@ import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
 import org.apache.jena.riot.system.ErrorHandlerFactory;
+import org.apache.jena.riot.system.StreamRDFLib;
 import org.apache.jena.vocabulary.RDF;
 import org.apache.jena.vocabulary.RDFS;
 
@@ -135,9 +137,16 @@ public final class Schemas {
      * @return the schema, or empty if the RDF file is not a schema. The publications contain such files also.
      */
     public static Optional<CimProfile> read(InputStream in, String name) {
+        try (var request = new RequestTexts(name)) {
+            return read(in, name, request);
+        }
+    }
+
+    /** @param request the limits for all files of the request */
+    public static Optional<CimProfile> read(InputStream in, String name, RequestTexts request) {
         var graph = GraphMemFactory.createDefaultGraph();
         try {
-            RdfTexts.read(in, name, graph, options -> options.lang(Lang.RDFXML).base("urn:cimnemom:schema"));
+            RdfTexts.read(in, request, name, StreamRDFLib.graph(graph), Lang.RDFXML, "urn:cimnemom:schema");
         } catch (RiotException e) {
             throw new VersionException(Code.INVALID, "This is not correct RDF/XML: " + name + ": " + e.getMessage());
         }

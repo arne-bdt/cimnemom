@@ -136,7 +136,7 @@ class DataController {
         var format = Formats.input(type == null ? null : MediaType.parseMediaType(type));
         var graph = GraphMemFactory.createDefaultGraphSameTerm();
         // Without a base, a relative IRI would contain the path of a directory of the server.
-        RdfTexts.read(request.getInputStream(), request.getRequestURI(), graph, options -> options.forceLang(format).base(request.getRequestURL().toString()));
+        RdfTexts.read(request.getInputStream(), request.getRequestURI(), graph, format, request.getRequestURL().toString());
         return graph;
     }
 }

@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import jakarta.servlet.FilterChain;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -14,12 +15,13 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.util.unit.DataSize;
 
-// [utest->dsn~request-limits~2]
+// [utest->dsn~request-limits~4]
 class BodyLimitsTest {
 
     private static final String FORM = "application/x-www-form-urlencoded";
 
-    private final BodyLimits filter = new BodyLimits(new AccessSettings(List.of(), List.of(), DataSize.ofBytes(10), DataSize.ofBytes(100), 32, 100), "/update", "/import");
+    private final BodyLimits filter = new BodyLimits(new AccessSettings(List.of(), List.of(), DataSize.ofBytes(10), DataSize.ofBytes(100), 32, 100, DataSize.ofMegabytes(1), DataSize.ofKilobytes(64), 100, 1000,
+            Duration.ofSeconds(1), DataSize.ofMegabytes(1)), "/update", "/import");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 
     /** @param isChunked if true, the request does not tell its size */
@@ -78,6 +80,10 @@ class BodyLimitsTest {
             response.reset();
             filter.doFilter(request("/query", "text/plain", 12, true), response, reader);
             assertAnswer(413, "too_large");
+            assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("10 bytes", "access.max-body-size");
+            response.reset();
+            filter.doFilter(request("/update", "text/plain", 102, true), response, reader);
+            assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("100 bytes", "access.max-update-size");
             response.reset();
             filter.doFilter(request("/query", "text/plain", 10, true), response, reader);
             assertThat(response.getStatus()).isEqualTo(200);

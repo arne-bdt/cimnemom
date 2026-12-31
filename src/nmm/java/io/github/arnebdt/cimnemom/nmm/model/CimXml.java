@@ -5,7 +5,6 @@ import de.soptim.opencgmes.cimxml.CimXmlDocumentContext;
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import de.soptim.opencgmes.cimxml.graph.CimModelHeader;
 import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
-import de.soptim.opencgmes.cimxml.parser.ReaderCIMXML_StAX_SR;
 import de.soptim.opencgmes.cimxml.parser.system.StreamCimXmlToDatasetGraph;
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import de.soptim.opencgmes.cimxml.sparql.core.LinkedCimDatasetGraph;
@@ -13,7 +12,9 @@ import de.soptim.opencgmes.cimxml.writer.CimXmlWriter;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.version.ChangedGraph;
 import io.github.arnebdt.cimnemom.text.RdfTexts;
-import io.github.arnebdt.cimnemom.text.Warnings;
+import io.github.arnebdt.cimnemom.text.TextInput;
+import io.github.arnebdt.cimnemom.text.RequestTexts;
+import io.github.arnebdt.cimnemom.text.WorkTime;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.State;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -72,6 +73,8 @@ public final class CimXml {
     public static final String JELLY = "application/x-jelly-rdf";
     private static final Set<CimXmlDocumentContext> CONTENT = EnumSet.of(CimXmlDocumentContext.body, CimXmlDocumentContext.forwardDifferences,
             CimXmlDocumentContext.reverseDifferences, CimXmlDocumentContext.preconditions);
+    /** The name of a text without a name in the log. */
+    public static final String MODEL = "A model";
     /** An error becomes an exception, and nobody sees a warning. */
     private static final ErrorHandler SILENT = ErrorHandlerFactory.errorHandlerIgnoreWarnings(ErrorHandlerFactory.noLogger);
     private final Schemas schemas;
@@ -115,11 +118,20 @@ public final class CimXml {
      * Read only the start of a document, up to its content. The header of a difference model can continue after the differences. Thus the
      * complete document can tell more.
      *
+     * @param request the limits for all files of the request
      * @return empty if the start is not correct. Then the reader of the complete document tells the problem.
      */
     // [impl->dsn~import-reading~2]
-    public Optional<Header> header(InputStream in) {
+    public Optional<Header> header(InputStream in, RequestTexts request) {
+        var text = new TextInput(in, request);
+        var names = new RdfTexts.Names(text, true);
         var target = new StreamCimXmlToDatasetGraph() {
+            @Override
+            public void triple(Triple triple) {
+                names.add(triple);
+                super.triple(triple);
+            }
+
             @Override
             public void setCurrentContext(CimXmlDocumentContext context) {
                 if (CONTENT.contains(context)) {
@@ -129,7 +141,7 @@ public final class CimXml {
             }
         };
         try {
-            new ReaderCIMXML_StAX_SR(SILENT).read(in, parser.getCimProfileRegistry(), target);
+            LimitedXmlReader.read(text, names, parser.getCimProfileRegistry(), target, SILENT);
         } catch (HeaderEnd e) {
             // This is the usual end.
         } catch (Exception e) {
@@ -143,22 +155,25 @@ public final class CimXml {
     }
 
     public CimDatasetGraph read(InputStream in) {
-        return read(in, null);
+        try (var request = new RequestTexts(MODEL)) {
+            return read(in, request, MODEL);
+        }
     }
 
     /**
      * Read one CIMXML document. Many threads can do this at the same time.
      *
-     * @param file the name for messages in the log, or null
+     * @param request the limits for all files of the request
+     * @param file    the name for messages in the log
      */
-    public CimDatasetGraph read(InputStream in, String file) {
+    public CimDatasetGraph read(InputStream in, RequestTexts request, String file) {
         if (schemas.isEmpty()) {
             throw schemas.missing("this model");
         }
         CimDatasetGraph model;
-        var text = new RdfTexts.CountedInput(in);
+        var text = new TextInput(in, request);
         var names = new RdfTexts.Names(text, true);
-        try (var warnings = new Warnings(file == null ? "A model" : file)) {
+        try {
             var target = new StreamCimXmlToDatasetGraph() {
                 @Override
                 public void triple(Triple triple) {
@@ -166,7 +181,7 @@ public final class CimXml {
                     super.triple(triple);
                 }
             };
-            new ReaderCIMXML_StAX_SR(warnings).read(text, parser.getCimProfileRegistry(), target);
+            LimitedXmlReader.read(text, names, parser.getCimProfileRegistry(), target, request.warnings(file));
             model = target.getCimDatasetGraph();
         } catch (RiotException | IllegalArgumentException | IllegalStateException e) {
             throw new VersionException(Code.INVALID, "This is not a CIMXML document: " + e.getMessage());
@@ -187,15 +202,18 @@ public final class CimXml {
     /**
      * Read full models from Jelly. A document with triples is one model, and it contains the same statements as a CIMXML document. In a
      * document with quads, each graph is one model. A program can write it without XML, for example the result of a power flow.
+     *
+     * @param request the limits for all files of the request
+     * @param isNew   an action for each model of the document. It can stop the reading.
      */
     // [impl->dsn~jelly-import~2]
-    public List<CimDatasetGraph> readJelly(InputStream in) {
+    public List<CimDatasetGraph> readJelly(InputStream in, RequestTexts request, String file, Runnable isNew) {
         if (schemas.isEmpty()) {
             throw schemas.missing("this model");
         }
         var graphs = new LinkedHashMap<Node, Graph>();
         try {
-            RdfTexts.read(in, "A model", new StreamRDFBase() {
+            RdfTexts.read(in, request, file, new StreamRDFBase() {
                 @Override
                 public void triple(Triple triple) {
                     add(Quad.defaultGraphIRI, triple);
@@ -207,9 +225,12 @@ public final class CimXml {
                 }
 
                 private void add(Node graph, Triple triple) {
-                    graphs.computeIfAbsent(graph, name -> GraphMemFactory.createDefaultGraphSameTerm()).add(withDatatype(triple));
+                    graphs.computeIfAbsent(graph, name -> {
+                        isNew.run();
+                        return GraphMemFactory.createDefaultGraphSameTerm();
+                    }).add(withDatatype(triple));
                 }
-            }, options -> options.forceLang(JellyLanguage.JELLY));
+            }, JellyLanguage.JELLY, null);
         } catch (VersionException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -285,15 +306,16 @@ public final class CimXml {
      * Get the header and the objects of a full model.
      *
      * @param target the data about the model that the client gives
+     * @param work   counts the time
      */
     // [impl->dsn~full-model-import~5]
-    public Model full(CimDatasetGraph document, Part.Target target) {
+    public Model full(CimDatasetGraph document, Part.Target target, WorkTime work) {
         var iri = model(document);
         var header = GraphMemFactory.createDefaultGraphSameTerm();
         var content = GraphMemFactory.createDefaultGraphSameTerm();
         document.getModelHeader().find().mapWith(CimXml::correctIris).mapWith(CimXml::headerStatement)
                 .forEach(t -> (t.getSubject().equals(iri) || t.getSubject().isBlank() ? header : content).add(t));
-        stream(document.getBody(), document).forEach(t -> (t.getSubject().equals(iri) ? header : content).add(t));
+        stream(document.getBody(), document, work).forEach(t -> (t.getSubject().equals(iri) ? header : content).add(t));
         return model(iri, header, content, target);
     }
 
@@ -328,17 +350,28 @@ public final class CimXml {
         }
     }
 
-    /** Test if two graphs are equal. Blank nodes are different after each import. This is not a difference of the content. */
+    /** The same as {@link #isEqual(Graph, Graph, WorkTime)} for a request that reads no files. */
     public static boolean isEqual(Graph one, Graph other) {
-        return one.size() == other.size() && (one.stream().allMatch(other::contains) || hasBlankNode(one) && one.isIsomorphicWith(other));
+        try (var request = new RequestTexts("A comparison")) {
+            return isEqual(one, other, new WorkTime(request));
+        }
+    }
+
+    /**
+     * Test if two graphs are equal. Blank nodes are different after each import. This is not a difference of the content.
+     *
+     * @throws VersionException if the comparison needs too much time
+     */
+    public static boolean isEqual(Graph one, Graph other, WorkTime work) {
+        return GraphComparison.isEqual(one, other, work);
     }
 
     /**
      * Test if two headers describe the same model. The schemas supply the datatypes. After a change of the schemas, a datatype can be different.
      * The previous version can also be different, because a difference model can start from any earlier version.
      */
-    public static boolean isEqualHeader(Graph one, Graph other) {
-        return isEqual(withoutDatatypes(one), withoutDatatypes(other));
+    public static boolean isEqualHeader(Graph one, Graph other, WorkTime work) {
+        return isEqual(withoutDatatypes(one), withoutDatatypes(other), work);
     }
 
     private static Graph withoutDatatypes(Graph graph) {
@@ -348,23 +381,19 @@ public final class CimXml {
         return result;
     }
 
-    private static boolean hasBlankNode(Graph graph) {
-        return graph.stream().anyMatch(t -> t.getSubject().isBlank());
-    }
-
     /** Apply a difference model to the model that it supersedes. */
     // [impl->dsn~difference-model-import~10]
-    public Model difference(CimDatasetGraph document, Model base, Part.Target target) {
+    public Model difference(CimDatasetGraph document, Model base, Part.Target target, WorkTime work) {
         var iri = model(document);
         if (base.model().equals(iri)) {
             throw new VersionException(Code.MODEL_CONFLICT, "The difference model has the same IRI as the model that it changes: " + iri);
         }
         // The base can be the last model of a long chain. A search in it needs no complete graph.
         var step = new GraphChange();
-        stream(document.getReverseDifferences(), document).forEach(step.deletions()::add);
+        stream(document.getReverseDifferences(), document, work).forEach(step.deletions()::add);
         requireAll(base.content(), step.deletions().stream(), "reverse differences");
-        requireAll(base.content(), stream(document.getPreconditions(), document), "preconditions");
-        stream(document.getForwardDifferences(), document).forEach(triple -> {
+        requireAll(base.content(), stream(document.getPreconditions(), document, work), "preconditions");
+        stream(document.getForwardDifferences(), document, work).forEach(triple -> {
             boolean isDeleted = step.deletions().contains(triple);
             if (!isDeleted && base.content().contains(triple) || !step.additions().add(triple)) {
                 throw new VersionException(Code.MODEL_CONFLICT, "The model contains a statement of the forward differences: " + triple);
@@ -392,11 +421,11 @@ public final class CimXml {
      * <p>OpenCGMES finds the datatypes with the profile in the header. A dcat:Dataset can refer only to vocabularies, or
      * use a different IRI than the publication of the profile. A difference model can omit the profile. Then the property alone gives the datatype.
      */
-    private Stream<Triple> stream(Graph graph, CimDatasetGraph model) {
+    private Stream<Triple> stream(Graph graph, CimDatasetGraph model, WorkTime work) {
         if (graph == null) {
             return Stream.empty();
         }
-        var triples = graph.stream().map(CimXml::correctIris);
+        var triples = graph.stream().peek(t -> work.step()).map(CimXml::correctIris);
         return model.getModelHeader().isDcatHeader() || model.getModelHeader().getProfiles().isEmpty()
                 ? triples.map(t -> CimHeaderForm.withDatatype(t, schemas.datatype(t.getPredicate()))) : triples;
     }

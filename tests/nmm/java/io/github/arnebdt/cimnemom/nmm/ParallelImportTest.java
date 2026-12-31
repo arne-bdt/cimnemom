@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // [utest->dsn~import-sequence~1]
 @Timeout(120)
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm", "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0",
-        "nmm.parallel-imports=2", "nmm.import-memory=3KB", "nmm.import-largest-file=2KB", "nmm.import-sequence-wait=5s"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        "nmm.parallel-imports=2", "nmm.page-imports=1", "nmm.max-imports=1", "nmm.import-memory=3KB", "nmm.import-largest-file=2KB", "nmm.import-sequence-wait=5s"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ContextConfiguration(initializers = HeldStore.class)
 class ParallelImportTest extends GridTestBase {
 
@@ -160,7 +160,11 @@ class ParallelImportTest extends GridTestBase {
         assertThat(select("EQ", "").body()).doesNotContain("west", "south");
     }
 
-    /** The save can take a long time. An import without a change waits for it, but the imports of other users must continue. */
+    /**
+     * The save can take a long time. An import without a change waits for it, but the imports of other users must continue. Without a login, all clients are
+     * the same user, thus the limit for each user has no effect.
+     */
+    // [utest->dsn~import-places~1]
     @Test
     void anImportWithoutAChangeDoesNotStopOthers() throws Exception {
         HeldStore.hold(dataset);
@@ -231,7 +235,6 @@ class ParallelImportTest extends GridTestBase {
 
     @Test
     void theSessionTellsHowManyFilesAPageSends() throws Exception {
-        // The default is not larger than the number of the places.
-        assertThat(JsonMapper.shared().readTree(send("GET", "/session", null).body()).get("parallelImports").asInt()).isEqualTo(2);
+        assertThat(JsonMapper.shared().readTree(send("GET", "/session", null).body()).get("parallelImports").asInt()).isEqualTo(1);
     }
 }

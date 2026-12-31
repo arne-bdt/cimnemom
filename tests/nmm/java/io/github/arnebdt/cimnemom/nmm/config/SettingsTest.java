@@ -45,6 +45,7 @@ class SettingsTest {
         var wrong = Map.ofEntries(Map.entry("nmm.max-import-size", "-1"), Map.entry("nmm.import-memory", "1000TB"), Map.entry("nmm.parallel-imports", "0"), Map.entry("nmm.max-queries", "0"), Map.entry("nmm.import-threads", "0"), Map.entry("nmm.import-largest-file", "3GB"),
                 Map.entry("nmm.store-timeout", "0s"), Map.entry("nmm.workflow-retention", "331d"), Map.entry("nmm.workflow-lease", "10ms"), Map.entry("nmm.max-calculations", "20000"), Map.entry("nmm.max-validations", "0"), Map.entry("nmm.max-check-size", "2MB"),
                 Map.entry("nmm.import-sequence-wait", "0s"), Map.entry("nmm.import-sequence-kept", "2d"), Map.entry("nmm.page-imports", "0"),
+                Map.entry("nmm.max-imports", "0"), Map.entry("nmm.max-import-files", "0"), Map.entry("nmm.min-import-speed", "0B"), Map.entry("nmm.import-speed-time", "0s"),
                 Map.entry("nmm.calculation-entries", "999"), Map.entry("nmm.project-references", "0"), Map.entry("nmm.missing-objects", "0"));
         wrong.forEach((name, value) -> assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of(name, value))).rootCause()
                 .hasMessageStartingWith("The setting " + name + " has the value ").hasMessageContaining("It must be from "));
@@ -96,6 +97,7 @@ class SettingsTest {
 
     // [utest->dsn~import-sequence~1]
     // [utest->dsn~ui-parallel-imports~1]
+    // [utest->dsn~import-places~1]
     @Test
     void aPageSendsNotMoreFilesThanTheServiceReads() {
         assertThat(bind("nmm", NmmSettings.class, Map.of()).pageImports()).isEqualTo(3);
@@ -103,6 +105,11 @@ class SettingsTest {
         var many = bind("nmm", NmmSettings.class, Map.of("nmm.parallel-imports", "5", "nmm.page-imports", "6"));
         assertThat(many.pageImports()).isEqualTo(6);
         assertThat(many.disagreements()).singleElement().asString().contains("nmm.page-imports", "nmm.parallel-imports");
+        // The files of one page always have a place.
+        assertThat(many.maxImports()).isEqualTo(6);
+        assertThat(bind("nmm", NmmSettings.class, Map.of("nmm.parallel-imports", "20")).maxImports()).isEqualTo(10);
+        var few = bind("nmm", NmmSettings.class, Map.of("nmm.max-imports", "2"));
+        assertThat(few.disagreements()).singleElement().asString().contains("nmm.page-imports", "nmm.max-imports");
         assertThat(many.importSequenceWait()).isEqualTo(java.time.Duration.ofMinutes(1));
         assertThat(many.importSequenceKept()).isEqualTo(java.time.Duration.ofHours(1));
     }

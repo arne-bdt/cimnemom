@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.web.SizeLimit;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
 /** Archives from other systems. They can be damaged, or somebody made them to stop the service. */
@@ -32,9 +34,13 @@ class ArchivesTest {
         return out.toByteArray();
     }
 
+    private static Archives.Limits limits(long bytes, int files) {
+        return new Archives.Limits(new SizeLimit(bytes, "the.size"), files, "the.number");
+    }
+
     private static List<String> read(byte[] archive, long limit) throws IOException {
         var files = new ArrayList<String>();
-        Archives.read(new ByteArrayInputStream(archive), limit, (name, content) -> files.add(name + " " + new String(content.readAllBytes(), StandardCharsets.UTF_8)));
+        Archives.read(new ByteArrayInputStream(archive), limits(limit, 1000), (name, content) -> files.add(name + " " + new String(content.readAllBytes(), StandardCharsets.UTF_8)));
         return files;
     }
 
@@ -61,12 +67,12 @@ class ArchivesTest {
         assertError(damaged, 10_000, Code.INVALID, "not a complete ZIP archive");
     }
 
-    // [utest->dsn~request-limits~2]
+    // [utest->dsn~request-limits~4]
     @Test
     void theLimitAppliesToAllFilesAfterTheDecompression() throws Exception {
         var bomb = zip("model.xml", new byte[1_000_000]);
         assertThat(bomb.length).isLessThan(2_000);
-        assertError(bomb, 999_999, Code.TOO_LARGE, "");
+        assertError(bomb, 999_999, Code.TOO_LARGE, "the.size");
         assertError(zip("a.zip", bomb), 1_000_000, Code.TOO_LARGE, "");
         assertThat(read(bomb, 1_000_004)).hasSize(2);
     }
@@ -85,7 +91,7 @@ class ArchivesTest {
 
     private static List<String> complete(byte[] archive, long limit) throws IOException {
         var files = new ArrayList<String>();
-        Archives.readComplete(new ByteArrayInputStream(archive), limit, new Archives.CompleteReader() {
+        Archives.readComplete(new ByteArrayInputStream(archive), limits(limit, 100_000), new Archives.CompleteReader() {
             @Override
             public void read(String path, InputStream content) throws IOException {
                 files.add(path + " " + (path.endsWith(".skip") ? "" : new String(content.readAllBytes(), StandardCharsets.UTF_8)));
@@ -211,13 +217,13 @@ class ArchivesTest {
                 return 1;
             }
         };
-        assertThatThrownBy(() -> new SteadyInputStream(slow, 1000, Duration.ofMillis(100)).readAllBytes()).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.BUSY))
-                .hasMessageContaining("too slow");
-        var in = new SteadyInputStream(slow, 1, Duration.ofMillis(100));
+        assertThatThrownBy(() -> new SteadyInputStream(slow, 1000, Duration.ofMillis(100), "the.speed").readAllBytes()).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.BUSY))
+                .hasMessageContaining("too slow").hasMessageContaining("the.speed");
+        var in = new SteadyInputStream(slow, 1, Duration.ofMillis(100), "the.speed");
         for (int i = 0; i < 12; i++) {
             assertThat(in.read()).isEqualTo('x');
         }
-        assertThat(new SteadyInputStream(new ByteArrayInputStream(new byte[5]), 1000, Duration.ofNanos(1)).readAllBytes()).hasSize(5);
+        assertThat(new SteadyInputStream(new ByteArrayInputStream(new byte[5]), 1000, Duration.ofNanos(1), "the.speed").readAllBytes()).hasSize(5);
     }
 
     // [utest->dsn~archive-upload~1]
@@ -227,5 +233,25 @@ class ArchivesTest {
         assertThatThrownBy(() -> complete(archive, 4000)).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.TOO_LARGE));
         var nested = zip("a.zip", archive);
         assertThatThrownBy(() -> complete(nested, 4000)).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.TOO_LARGE));
+    }
+
+    // [utest->dsn~import-files~1]
+    @Test
+    void theLimitsOfAnImportCountEachEntry() throws Throwable {
+        // Nobody uses these files.
+        assertError(zip("a.skip", new byte[5000]), 4000, Code.TOO_LARGE, "the.size");
+        var inner = zip("folder/", "", "a.xml", "A", "b.skip", "B");
+        var archive = zip("x/", "", "one.zip", inner, "two.zip", inner);
+        for (int files : new int[] {8, 9}) {
+            var found = new ArrayList<String>();
+            ThrowingCallable all = () -> Archives.readNamed(new ByteArrayInputStream(archive), limits(10_000, files), (name, content) -> found.add(name));
+            if (files == 9) {
+                all.call();
+                assertThat(found).hasSize(7).contains("x/", "one.zip/a.xml", "two.zip/b.skip");
+            } else {
+                assertThatThrownBy(all).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(Code.TOO_LARGE))
+                        .hasMessageContaining("more than 8 files and folders").hasMessageContaining("the.number");
+            }
+        }
     }
 }
