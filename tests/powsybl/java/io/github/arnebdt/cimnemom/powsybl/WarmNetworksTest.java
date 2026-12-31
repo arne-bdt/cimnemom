@@ -37,12 +37,15 @@ import org.apache.jena.sparql.core.Quad;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 /** After each change, a network from the memory must give the same result as a new one: the values, the limits and the exported statements. */
 // [utest->dsn~powsybl-networks~3]
+@Execution(ExecutionMode.CONCURRENT)
 class WarmNetworksTest {
 
     private static final String SVEDALA = "http://svedala.sd/CGMES";

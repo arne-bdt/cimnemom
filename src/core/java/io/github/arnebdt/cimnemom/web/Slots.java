@@ -77,7 +77,7 @@ public final class Slots {
     }
 
     /** The number of owners with an action. */
-    int size() {
+    public int size() {
         return owners.size();
     }
 }

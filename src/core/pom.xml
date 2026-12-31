@@ -13,6 +13,7 @@
 
   <properties>
     <module>core</module>
+    <maven.test.skip>${without.core}</maven.test.skip>
   </properties>
 
   <dependencies>

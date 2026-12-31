@@ -75,6 +75,7 @@ class UserSettingsTest extends PermissionTestBase {
             // The service did not forget the own value.
             assertThat(set(ADMIN, path, text.formatted(true)).statusCode()).isEqualTo(200);
             assertThat(setting(ANNA, "appearance").get("value").asString()).isEqualTo("dark");
+            assertThat(set(ANNA, "appearance", "\"system\"").statusCode()).isEqualTo(200);
         } finally {
             set(ADMIN, path, "{\"value\":\"system\",\"canChange\":true}");
         }

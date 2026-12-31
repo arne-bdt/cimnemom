@@ -25,11 +25,14 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Compares the free capacity with separate power flows. */
 // [utest->dsn~powsybl-capacity~4]
+@Execution(ExecutionMode.CONCURRENT)
 class CapacitiesTest {
 
     private static final double MAXIMUM = 200;

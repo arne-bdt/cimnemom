@@ -7,7 +7,7 @@ send() { curl -fsS -o /dev/null -H "Content-Type: $1" --data-binary "@$2" "$url/
 member() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 curl -fsS "$url/modules" | grep -q '"name":"powsybl","available":true' || { echo "The PowSyBl module does not answer."; exit 1; }
 curl -fsS -X PUT "$url/datasets/$name"
-for schema in tests/nmm/resources/schemas/cgmes-3.0/*.rdf; do send application/rdf+xml "$schema" schemas; done
+for schema in tests/nmm/resources/schemas/cgmes-3.0*/*.rdf; do send application/rdf+xml "$schema" schemas; done
 send application/zip src/demo/common.zip "cimxml?kind=common"
 send application/zip src/demo/grids.zip cimxml
 start() { curl -fsS -D - -o /dev/null -H "Content-Type: application/json" --data "{\"module\":\"powsybl\",\"function\":\"${2:-POWER_FLOW}\",\"authority\":\"http://svedala.sd/CGMES\",\"parameters\":{$1}}" "$url/$name/calculations" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p'; }

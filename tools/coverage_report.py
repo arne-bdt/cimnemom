@@ -5,7 +5,10 @@
   check [PART..]  show the coverage of the last run, and fail below the limits
   raise [PART..]  increase the limits to one percent below the last run, but never decrease them
   missing TEXT    print the lines without a test of all files that have TEXT in their path
+  test MODULE..   run the tests of some Java modules only, for example "test core store". Their values are then in dist/MODULE/jacoco.exec
+  join            make the Java report from the values of all modules, then do the same as "check java"
 
+GitHub uses "test" in different jobs at the same time, and then "join". The result is the same as with "run java".
 The parts are java, javascript, python and julia. Without a part, the commands use the first three.
 The limits are in tools/coverage-limits.json. The reports are in dist/coverage/PART, also as HTML.
 """
@@ -24,11 +27,16 @@ ROOT = Path(__file__).resolve().parent.parent
 REPORTS = ROOT / "dist" / "coverage"
 LIMITS = ROOT / "tools" / "coverage-limits.json"
 USUAL = ["java", "javascript", "python"]
+# In MB: the memory of one process with tests and its database, and the memory that stays free for other programs.
+PROCESS_MEMORY = 1400
+RESERVE = 4000
 KINDS = ["lines", "branches"]
+# JaCoCo writes this text if a class is not the one that the tests executed. It then ignores the values, and the result is too low.
+OTHER_CLASSES = re.compile(r"do(?:es)? not match")
 
 # Maven writes the measured values of each module into dist/MODULE/jacoco.exec, and adds to values that exist.
 COMMANDS = {
-    "java": [["mvn", "-B", "-q", "test", "-Pcoverage"]],
+    "java": [["mvn", "-B", "-q", "test", "-Pcoverage", "-Dtest.processes={processes}"]],
     "javascript": [["npm", "run", "test:coverage"]],
     "python": [
         [sys.executable, "-m", "coverage", "run", "--branch", "--source=tools,src/security,src/checks", "-m", "unittest", "discover", "tests"],
@@ -41,6 +49,28 @@ COMMANDS = {
 
 class Problem(Exception):
     """A message for the user."""
+
+
+def free_memory():
+    """The memory in MB that programs can use now, or None on a system that does not tell it in this file."""
+    try:
+        found = re.search(r"^MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text(encoding="utf-8"), re.M)
+    except OSError:
+        return None
+    return int(found.group(1)) // 1024 if found else None
+
+
+def test_processes(processors=None, memory=None):
+    """
+    The number of processes for the Java tests. Many tests wait for a part of their time, thus a small computer can use one process for each
+    processor. A larger one needs half of them, because the Java compiler and the tested services have their own threads. TEST_PROCESSES replaces this number.
+    """
+    if processors is None and os.environ.get("TEST_PROCESSES"):
+        return int(os.environ["TEST_PROCESSES"])
+    processors = processors or (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1)
+    memory = memory or free_memory()
+    wanted = processors if processors <= 4 else max(4, processors // 2)
+    return max(1, min(wanted, (memory - RESERVE) // PROCESS_MEMORY)) if memory else wanted
 
 
 class File:
@@ -251,11 +281,51 @@ def run(parts):
             for old in (ROOT / "dist").glob("*/jacoco.exec"):
                 old.unlink()
         for command in COMMANDS[part]:
+            command = [word.replace("{processes}", str(test_processes())) for word in command]
             environment = {**os.environ, "COVERAGE_FILE": str(REPORTS / "python" / ".coverage")}
-            if subprocess.run([shutil.which(command[0]) or command[0], *command[1:]], cwd=ROOT, env=environment).returncode:
+            if start(command, env=environment).returncode:
                 hint = ". Install it with \"python -m pip install --require-hashes -r tools/requirements.txt\"" if part == "python" and not has_coverage() else ""
                 raise Problem(f"This command failed: {' '.join(command)}{hint}")
     return check(parts)
+
+
+def start(command, **options):
+    """Execute a program in the root folder."""
+    return subprocess.run([shutil.which(command[0]) or command[0], *command[1:]], cwd=ROOT, **options)
+
+
+def java_modules():
+    return re.findall(r"<module>src/(\w+)</module>", (ROOT / "pom.xml").read_text(encoding="utf-8"))
+
+
+def test(modules):
+    """The tests of some Java modules. Maven also compiles the modules that they need, but without their tests."""
+    known = java_modules()
+    unknown = [module for module in modules if module not in known]
+    if unknown:
+        raise Problem(f"Unknown module: {', '.join(unknown)}. The modules are {', '.join(known)}.")
+    for module in modules:
+        (ROOT / "dist" / module / "jacoco.exec").unlink(missing_ok=True)
+    command = ["mvn", "-B", "-q", "test", "-Pcoverage", "-pl", ",".join(f"src/{module}" for module in modules), "-am", f"-Dtest.processes={test_processes()}",
+               *(f"-Dwithout.{module}=true" for module in known if module not in modules)]
+    if start(command).returncode:
+        raise Problem(f"This command failed: {' '.join(command)}")
+    return 0
+
+
+def join():
+    """One report from the values of tests that different computers executed. The classes must be the same, thus Maven compiles them with the same version of Java."""
+    absent = [module for module in java_modules() if not (ROOT / "dist" / module / "jacoco.exec").is_file()]
+    if absent:
+        raise Problem(f"There are no values of the tests of {', '.join(absent)}.")
+    shutil.rmtree(REPORTS / "java", ignore_errors=True)
+    # Without the option -q, because it hides the warnings.
+    result = start(["mvn", "-B", "-ntp", "test", "-Pcoverage", "-Dmaven.test.skip=true"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    others = [line for line in result.stdout.splitlines() if OTHER_CLASSES.search(line)]
+    if result.returncode or others:
+        print("\n".join(others or result.stdout.splitlines()[-60:]), file=sys.stderr)
+        raise Problem("The tests executed other classes. Use the same version of Java for all jobs." if others else "Maven cannot make the report.")
+    return check(["java"])
 
 
 def has_coverage():
@@ -267,6 +337,10 @@ def main(arguments):
     try:
         if command == "missing" and len(rest) == 1:
             return missing(rest[0])
+        if command == "test" and rest:
+            return test(rest)
+        if command == "join" and not rest:
+            return join()
         if command in ("run", "check", "raise") and set(rest) <= set(COMMANDS):
             return {"run": run, "check": check, "raise": increase}[command](rest or USUAL)
     except (Problem, FileNotFoundError) as problem:

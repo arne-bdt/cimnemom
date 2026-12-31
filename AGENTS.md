@@ -2,6 +2,7 @@
 
 ## Commands
 
+- `python tools/stage.py quick`: test the changed files in less than 2 minutes. Use it during the work. `complete` runs all tests and checks before a merge, and `heavy` the long tests. [Stages of the tests](docs/arc42/08-concepts.md#stages-of-the-tests) contains the rules.
 - `python tools/docs.py check`: run all documentation checks. Run this command before each commit.
 - `python tools/docs.py show ID`: print one item and each place that refers to it.
 - `python tools/docs.py c4`: update the diagrams after you change the C4 model.
@@ -17,7 +18,7 @@
 - `npm run lint`: examine the JavaScript code with ESLint. `mvn compile spotbugs:check`: examine the Java code with SpotBugs. [Static analysis](docs/arc42/08-concepts.md#static-analysis) tells what to do with a finding.
 - `julia --project=src/sparlectra --threads=3,1 tests/sparlectra/runtests.jl`: run the tests of the Sparlectra module. This needs Julia 1.12.
 - `docker compose up --build --wait`: start the complete system. The [README](README.md) contains the preparation.
-- `python tools/coverage_report.py run`: run the tests with their coverage and compare it with the [limits](docs/arc42/08-concepts.md#test-coverage). `check` shows the last run. `missing TEXT` prints the lines without a test. `raise` increases the limits.
+- `python tools/coverage_report.py run`: run the tests with their coverage and compare it with the [limits](docs/arc42/08-concepts.md#test-coverage). `check` shows the last run. `missing TEXT` prints the lines without a test. `raise` increases the limits. `test MODULE` and `join` make the same Java report in parts.
 - `npm run book:build`, then `npm run test:browser`: run the browser tests of the book.
 
 ## Where to find information

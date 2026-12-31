@@ -39,6 +39,7 @@ class ResultTest {
         assertThat(outages.withoutReport().outages()).isNull();
         var places = new Result(true, List.of(), null, null, places(120), Map.of(), null).limited(100);
         assertThat(places.capacities()).hasSize(100);
+        assertThat(places.withoutReport().capacities()).isNull();
         assertThat(places.leftOut()).isEqualTo(20);
     }
 

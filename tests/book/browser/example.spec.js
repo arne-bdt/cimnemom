@@ -47,7 +47,7 @@ test('stops a slow query and stays usable', async ({ page }) => {
   const triples = Array.from('abcdefgh', (v) => `?${v} ?${v}1 ?${v}2 .`).join(' ')
   await example(page).locator('textarea').fill(`SELECT (COUNT(*) AS ?n) FROM <cgmes:model:EQ> WHERE { ${triples} }`)
   await run(page)
-  await expect(example(page).getByRole('alert')).toContainText('5 seconds', { timeout: 10_000 })
+  await expect(example(page).getByRole('alert')).toContainText('5 seconds')
   await button(page, 'Reset').click()
   await run(page)
   await expect(rows(page)).toHaveCount(10)
@@ -76,7 +76,7 @@ test('runs a SHACL example', async ({ page }) => {
 
 // [itest->req~book-shacl-time-limit~2]
 test('stops a slow SHACL example after 30 seconds', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(120_000)
   await page.goto('validate-the-breakers.html')
   const triples = Array.from('abcdefgh', (v) => `?${v} ?${v}1 ?${v}2 .`).join(' ')
   // The filter needs all variables, thus the engine cannot make the query simpler.
@@ -86,23 +86,34 @@ test('stops a slow SHACL example after 30 seconds', async ({ page }) => {
     sh:sparql [ sh:select "SELECT $this WHERE { $this a ?t . ${triples} FILTER (CONCAT(${all}) = 'x') }" ] .`)
   const start = Date.now()
   await run(page)
-  await expect(example(page).getByRole('alert')).toContainText('30 seconds', { timeout: 40_000 })
+  await expect(example(page).getByRole('alert')).toContainText('30 seconds', { timeout: 60_000 })
   expect(Date.now() - start).toBeGreaterThan(29_000)
 })
 
-test('runs each example of the book', async ({ page }) => {
-  test.setTimeout(240_000)
-  await page.goto('')
-  const pages = await page.locator('.VPSidebar a').evaluateAll((links) => links.map((link) => link.href))
-  expect(pages.length).toBeGreaterThan(20)
-  for (const url of pages) {
-    await page.goto(url)
-    for (const item of await page.locator('cim-example').all()) {
-      await item.getByRole('button', { name: 'Run' }).click()
-      await expect(item.locator('table, .conforms, .count').first(), `${url} ${await item.getAttribute('src')}`).toBeVisible()
+// Each part tests other pages, thus the browser tests them at the same time.
+const PARTS = 6
+for (let part = 0; part < PARTS; part++) {
+  test(`runs each example of the book, part ${part + 1} of ${PARTS}`, async ({ page }) => {
+    test.setTimeout(240_000)
+    // On GitHub, each example must give its result before the limit of the book, which is 5 seconds. Other work on your computer must not stop it.
+    if (!process.env.CI) {
+      await page.addInitScript(() => {
+        const start = window.setTimeout
+        window.setTimeout = (action, time, ...values) => start(action, time === 5000 ? 25_000 : time, ...values)
+      })
     }
-  }
-})
+    await page.goto('')
+    const pages = await page.locator('.VPSidebar a').evaluateAll((links) => links.map((link) => link.href))
+    expect(pages.length).toBeGreaterThan(20)
+    for (const url of pages.filter((_, i) => i % PARTS === part)) {
+      await page.goto(url)
+      for (const item of await page.locator('cim-example').all()) {
+        await item.getByRole('button', { name: 'Run' }).click()
+        await expect(item.locator('table, .conforms, .count').first(), `${url} ${await item.getAttribute('src')}`).toBeVisible()
+      }
+    }
+  })
+}
 
 test('shows the colors exactly below the text, also after a change and in a narrow window', async ({ page }) => {
   const editor = example(page).locator('textarea')

@@ -183,7 +183,7 @@ class MainTest {
                 if (step.equals("b")) {
                     processes.getLast().waitFor();
                 }
-                processes.add(new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx128m", "-cp",
+                processes.add(new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx128m", "-XX:TieredStopAtLevel=1", "-cp",
                         System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")), Main.class.getName(), "convert", "--to",
                         step.equals("a") ? "3.0" : "2.4.15", "--output", path(step + i), step.equals("a") ? input.toString() : path("a" + i))
                         .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start());

@@ -13,6 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -36,17 +37,26 @@ final class TestServices implements AutoCloseable {
     private ConfigurableApplicationContext nmm;
     private ConfigurableApplicationContext module;
 
-    void start() throws IOException {
+    void start() {
         // The serializer of PowSyBl closes a file two times. The other library on the class path does not permit it.
         System.setProperty("javax.xml.stream.XMLOutputFactory", "com.ctc.wstx.stax.WstxOutputFactory");
-        int port;
-        try (var free = new ServerSocket(0)) {
-            port = free.getLocalPort();
-        }
+        int port = freePort();
         store = StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", WITHOUT_LOGIN);
         nmm = NmmApplication.application().run("--server.port=0", "--nmm.store-url=http://localhost:" + port(store), "--nmm.database.url=memory:",
                 "--nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "--nmm.modules.powsybl=http://localhost:" + port);
         module = PowsyblApplication.application().run("--server.port=" + port, "--powsybl.nmm-url=" + address(), WITHOUT_LOGIN);
+    }
+
+    /** A port that the operating system does not give to other programs. Otherwise a test in a different process can get it before the module uses it. */
+    private static int freePort() {
+        while (true) {
+            int port = ThreadLocalRandom.current().nextInt(10_000, 32_768);
+            try (var socket = new ServerSocket(port)) {
+                return socket.getLocalPort();
+            } catch (IOException e) {
+                // A different program uses it.
+            }
+        }
     }
 
     @Override

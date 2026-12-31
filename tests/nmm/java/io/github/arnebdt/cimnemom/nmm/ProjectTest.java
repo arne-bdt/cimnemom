@@ -71,8 +71,16 @@ class ProjectTest extends GridTestBase {
         return json(post("/projects", "{'title':'" + title + "','branch':'" + title + "','target':'" + target + "'" + more + "}")).get("id").asString();
     }
 
+    /** The comparison with other projects is complete only if the service examined their newest versions. It does this in the background. */
     private JsonNode get(String id) throws Exception {
-        return json(send("GET", "/" + dataset + "/projects/" + id, null));
+        for (int i = 0; ; i++) {
+            var view = json(send("GET", "/" + dataset + "/projects/" + id, null));
+            if (!view.has("checks") || !view.get("checks").get("isOld").asBoolean() && !view.get("checks").get("isWaiting").asBoolean()) {
+                return view;
+            }
+            assertThat(i).as(view.toString()).isLessThan(400);
+            Thread.sleep(50);
+        }
     }
 
     private String head(String branch) throws Exception {

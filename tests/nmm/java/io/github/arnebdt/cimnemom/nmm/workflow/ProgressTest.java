@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -69,6 +70,7 @@ class ProgressTest {
     }
 
     @Test
+    @Tag("long")
     void eachRunEnds() {
         int count = Integer.getInteger("workflows", 20_000);
         for (int seed = 0; seed < count; seed++) {

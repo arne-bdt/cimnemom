@@ -77,6 +77,13 @@ This script makes a dataset and simulates its users. Use it on your computer bef
 python3 tests/containers/load-test.py --grids 20 --hours 4 --users 30 --minutes 5
 ```
 
+The test fails in these cases:
+
+- A request has no correct answer.
+- A user ended before the end of the test.
+- There are too few correct answers. The option `--fewest-requests` changes the minimum of 30 for each user and minute.
+- The median time of a step is longer than 1 second. The option `--longest-median` changes this time in milliseconds.
+
 These values are from 2026-12-28. The dataset had 100 models with 2.27 million statements. The store and `nmm` had 1 GB each. A user made one step after some seconds, and each tenth step was a change.
 
 | Step | Median | 95 % are faster than |

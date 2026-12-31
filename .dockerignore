@@ -12,4 +12,5 @@
 !src/map
 !src/demo
 !tests/nmm/resources/schemas/cgmes-3.0
+!tests/nmm/resources/schemas/cgmes-3.0-dynamics
 src/ui/node_modules

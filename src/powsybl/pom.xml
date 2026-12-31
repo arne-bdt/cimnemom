@@ -13,6 +13,10 @@
 
   <properties>
     <module>powsybl</module>
+    <maven.test.skip>${without.powsybl}</maven.test.skip>
+    <!-- The tests of all classes share one process. The file tests/powsybl/resources/junit-platform.properties contains the number of threads. -->
+    <test.memory>5g</test.memory>
+    <test.collector>-XX:+UseParallelGC</test.collector>
   </properties>
 
   <dependencies>
@@ -106,6 +110,14 @@
       <resource><directory>${root}/src/${module}/resources</directory><filtering>true</filtering></resource>
     </resources>
     <plugins>
+      <plugin>
+        <!-- Each process must compile PowSyBl, Jena and Spring again. With 6 processes, this needed 31 minutes of processor time and not 20. -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <forkCount>1</forkCount>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>

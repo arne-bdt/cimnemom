@@ -33,6 +33,11 @@ public class SchemasTest {
         }
     }
 
+    /** The schema of the dynamics is larger than all others together. Only few tests need it, thus it has a directory of its own. */
+    private static Schemas readAllOfCgmes() {
+        return read("cgmes-3.0").with(read("cgmes-3.0-dynamics").profiles());
+    }
+
     private static List<String> names(Schemas schemas) {
         return schemas.list().stream().map(Schemas.Info::name).toList();
     }
@@ -40,7 +45,7 @@ public class SchemasTest {
     // [utest->dsn~schemas~1]
     @Test
     void theSchemasGiveTheirOwnNames() {
-        assertThat(names(read("cgmes-3.0"))).containsExactly("DL", "DY", "EQ", "EQBD", "FH", "GL", "OP", "SC", "SSH", "SV", "TP");
+        assertThat(names(readAllOfCgmes())).containsExactly("DL", "DY", "EQ", "EQBD", "FH", "GL", "OP", "SC", "SSH", "SV", "TP");
         assertThat(names(read("ncp-2.5.0"))).containsExactly("AE", "AS", "CO", "DM", "ER", "GD", "IAM", "MA", "OR", "PS", "PSP", "RA", "RAS", "SAR",
                 "SHS", "SIS", "SM", "SSI");
     }
@@ -50,7 +55,7 @@ public class SchemasTest {
     @ParameterizedTest
     @ValueSource(strings = {"small", "cgmes-3.0", "ncp-2.5.0"})
     void theGraphsOfADatasetContainTheCompleteSchemas(String directory) {
-        var original = read(directory);
+        var original = directory.equals("cgmes-3.0") ? readAllOfCgmes() : read(directory);
         var state = DatasetState.EMPTY.with(original.changes(DatasetState.EMPTY));
         var stored = Schemas.of(state);
         assertThat(stored.list()).isEqualTo(original.list());
@@ -62,7 +67,7 @@ public class SchemasTest {
     // [utest->dsn~schemas~1]
     @Test
     void twoPublicationsOperateTogether() {
-        var all = read("cgmes-3.0").with(read("ncp-2.5.0").profiles());
+        var all = readAllOfCgmes().with(read("ncp-2.5.0").profiles());
         assertThat(all.list()).hasSize(29);
         assertThat(all.datatype(NodeFactory.createURI("http://iec.ch/TC57/CIM100#ACLineSegment.x"))).isEqualTo(XSDDatatype.XSDfloat);
         assertThat(all.datatype(NodeFactory.createURI("https://cim4.eu/ns/nc#RemedialAction.available"))).isEqualTo(XSDDatatype.XSDboolean);

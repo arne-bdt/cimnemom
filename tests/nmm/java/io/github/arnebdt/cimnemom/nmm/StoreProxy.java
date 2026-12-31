@@ -63,6 +63,7 @@ final class StoreProxy {
     }
 
     void reset() {
+        traffic = null;
         plan(NOTHING);
     }
 
@@ -84,8 +85,9 @@ final class StoreProxy {
                 }
             });
             var answer = client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
-            if (traffic != null) {
-                traffic.add(new Traffic(name, body, answer.body()));
+            var seen = traffic;
+            if (seen != null) {
+                seen.add(new Traffic(name, body, answer.body()));
             }
             if (fault == Fault.LOST) {
                 return;

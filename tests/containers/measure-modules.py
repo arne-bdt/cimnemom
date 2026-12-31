@@ -48,7 +48,7 @@ def main():
             rows = [measure(dataset, module, options, times) for module in options.modules]
         finally:
             call("DELETE", f"/datasets/{dataset}")
-    print("| Measurement |", " | ".join(options.modules), "|")
+    print("\n| Measurement |", " | ".join(options.modules), "|")
     print("|---|" + "---|" * len(rows))
     for name in rows[0]:
         print(f"| {name} |", " | ".join(row[name] for row in rows), "|")

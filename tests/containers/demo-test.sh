@@ -17,6 +17,8 @@ login uma model-user
 login mona modeler
 login max model-manager
 login ada model-administrator
+schemas=$(curl -fsS -b "$work/uma" "$app/demo/schemas")
+for name in DL DY EQ EQBD FH GL OP SC SSH SV TP; do echo "$schemas" | grep -q "\"name\":\"$name\"" || fail "The dataset does not contain the schema $name."; done
 models() { curl -fsS -b "$work/uma" "$app/demo/models" | grep -o '"data":"cgmes:[^"]*:2022[^"]*"' | sort -u; }
 for name in common:EQ boundary:EQ model:EQ:svedala model:SSH:svedala model:SV:belgovia model:DL:svedala; do models | grep -q "cgmes:$name" || fail "The data does not contain $name."; done
 if curl -fsS -b "$work/uma" "$app/demo/models" | grep -q '"missing":\["'; then fail "The data refers to unknown models."; fi

@@ -181,7 +181,11 @@ class RunsTest extends EngineTestBase {
             int attempt = i;
             waitUntil(() -> started.contains("a/" + attempt));
             // The server continues to renew its lease. Thus use the engine directly, with a time after the end of each lease.
-            client.runs.expire(client.runs.time().plusSeconds(60), Set.of());
+            // If a renewal has the step at that moment, this does nothing. The next call then ends the attempt.
+            waitUntil(() -> {
+                client.runs.expire(client.runs.time().plusSeconds(60), Set.of());
+                return get(id).steps().getFirst().interruptions() == attempt;
+            });
         }
         var run = end(id);
         latch.countDown();

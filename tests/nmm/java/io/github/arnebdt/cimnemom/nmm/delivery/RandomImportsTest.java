@@ -35,6 +35,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -537,11 +538,12 @@ class RandomImportsTest {
     // [utest->dsn~archive-marks~1]
     // [utest->dsn~archive-newer-imports~1]
     @Test
+    @Tag("long")
     void theSameSetsApplyInEachSequence() throws Exception {
         var seen = ConcurrentHashMap.<String>newKeySet();
         try (var threads = Executors.newFixedThreadPool(Integer.getInteger("situations.threads", 2))) {
             var results = new ArrayList<Future<?>>();
-            // With -Dsituations=2000, this test needs some minutes.
+            // With -Dsituations=600, this test needs approximately 10 minutes.
             for (int i = 0; i < Integer.getInteger("situations", SITUATIONS); i++) {
                 int seed = i + Integer.getInteger("situations.first", 0);
                 results.add(threads.submit(() -> {

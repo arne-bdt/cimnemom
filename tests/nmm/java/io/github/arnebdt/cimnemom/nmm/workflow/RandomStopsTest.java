@@ -20,6 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -116,6 +117,7 @@ class RandomStopsTest extends EngineTestBase {
 
     // [utest->dsn~workflow-stops~1]
     @Test
+    @Tag("long")
     void theStateIsCorrectAfterRandomStops() throws Exception {
         long seed = Long.getLong("seed", System.nanoTime() % 1_000_000);
         long seconds = Long.getLong("seconds", 10);

@@ -13,6 +13,9 @@
 
   <properties>
     <module>nmm</module>
+    <maven.test.skip>${without.nmm}</maven.test.skip>
+    <!-- Each process starts many services and uses each of them only for a short time. The full optimization needs more processor time than it saves: 37 minutes and not 20. -->
+    <test.options>-XX:TieredStopAtLevel=1</test.options>
   </properties>
 
   <dependencies>

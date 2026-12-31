@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,11 +56,15 @@ class StoreProcessTest {
     private final String dataset = "d" + UUID.randomUUID();
     private Process store;
 
+    /** A port that the operating system does not give to other programs. Otherwise a test in a different process can get it before the service uses it. */
     private static int freePort() {
-        try (var socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+        while (true) {
+            int port = ThreadLocalRandom.current().nextInt(10_000, 32_768);
+            try (var socket = new ServerSocket(port)) {
+                return socket.getLocalPort();
+            } catch (IOException e) {
+                // A different program uses it.
+            }
         }
     }
 
@@ -68,7 +73,7 @@ class StoreProcessTest {
         var classes = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         var arguments = directory.resolve("arguments");
         Files.writeString(arguments, "-cp \"" + classes.replace(File.separator, "/") + "\"");
-        store = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx400m", "@" + arguments, StoreApplication.class.getName(),
+        store = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx400m", "-XX:TieredStopAtLevel=1", "@" + arguments, StoreApplication.class.getName(),
                 "--server.port=" + port, "--store.database.url=jdbc:postgresql://127.0.0.1:" + DATABASE_PORT + "/" + POSTGRES.getDatabaseName(),
                 "--store.database.user=" + POSTGRES.getUsername(), "--store.database.password=" + POSTGRES.getPassword())
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(directory.resolve("store.log").toFile())).start();

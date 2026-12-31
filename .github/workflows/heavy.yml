@@ -1,0 +1,85 @@
+# The heavy stage of the tests: load, measurements and long random tests. docs/arc42/08-concepts.md tells who looks at a failure, and when.
+# A branch needs a part of this stage only if a file of tools/heavy-paths.txt changed. Without such a change, the workflow ends after some seconds without an error.
+# On main, it operates each night if there is a new commit since the last successful run. A person can start it at each time: gh workflow run heavy
+name: heavy
+on:
+  push:
+    # The branch had its run before the merge.
+    branches-ignore: [main]
+  schedule:
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      # "java containers", one of these words, or "no"
+      necessary: ${{ steps.decide.outputs.necessary }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: decide
+        shell: bash # This shell also stops if a program before a "|" fails.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              base=$(git merge-base origin/main HEAD)
+              necessary=$(python3 tools/stage.py needs-heavy "$base") ;;
+            schedule)
+              last=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/heavy.yml/runs?branch=main&status=success&per_page=1" | jq -r '.workflow_runs[0].head_sha // "none"')
+              if [ "$last" = "$GITHUB_SHA" ]; then necessary=no; else necessary="java containers"; fi ;;
+            *) necessary="java containers" ;;
+          esac
+          echo "Necessary parts of the heavy stage: $necessary" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "necessary=$necessary" >> "$GITHUB_OUTPUT"
+  java:
+    needs: decide
+    if: contains(needs.decide.outputs.necessary, 'java')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - run: python3 tools/stage.py heavy java
+      # The complete output, also with the start values of the random tests
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: heavy-java
+          path: |
+            dist/stage
+            dist/*/surefire-reports
+  containers:
+    needs: decide
+    if: contains(needs.decide.outputs.necessary, 'containers')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
+      - run: docker compose up --build --detach --wait
+      - run: python3 tools/stage.py heavy containers
+      # The tables with the times. Compare them with the runs of other nights.
+      - if: ${{ !cancelled() }}
+        run: cat dist/stage/containers.log >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: docker compose logs

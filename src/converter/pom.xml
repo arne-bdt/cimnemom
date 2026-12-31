@@ -13,6 +13,7 @@
 
   <properties>
     <module>converter</module>
+    <maven.test.skip>${without.converter}</maven.test.skip>
   </properties>
 
   <!-- The library needs only Java and Jackson. Thus a different program can also use it. -->

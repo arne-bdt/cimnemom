@@ -94,18 +94,23 @@ class LimitTest extends ServerTestBase {
     // [utest->dsn~concurrent-queries~2]
     @Test
     void theStoreDoesNotCalculateAllQueriesAtTheSameTime() throws Exception {
-        try (var own = startStore("--store.query-timeout=2s", "--store.max-queries=1")) {
+        try (var own = startStore("--store.query-timeout=4s", "--store.max-queries=1")) {
             var base = "http://localhost:" + portOf(own) + "/";
             client.send(HttpRequest.newBuilder(URI.create(base + "datasets/d")).PUT(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
             var values = java.util.stream.IntStream.range(0, 300).mapToObj(String::valueOf).collect(java.util.stream.Collectors.joining(" "));
             var slow = java.util.stream.Stream.of("a", "b", "c", "d", "e").map(name -> "VALUES ?" + name + " { " + values + " }").collect(java.util.stream.Collectors.joining(" "));
             var first = client.sendAsync(ask(base, "SELECT (COUNT(*) AS ?n) { " + slow + " }"), HttpResponse.BodyHandlers.ofString());
-            Thread.sleep(500);
+            while (own.getBean(Slots.class).size() == 0) {
+                assertThat(first).as("the first query is open").isNotDone();
+                Thread.sleep(5);
+            }
             var start = System.nanoTime();
+            // The second query also waits 4 seconds at most. Thus it must start later than the first one.
+            Thread.sleep(2500);
             var second = client.send(ask(base, "ASK {}"), HttpResponse.BodyHandlers.ofString());
             assertThat(second.statusCode()).as(second.body()).isEqualTo(200);
             // The second query waited for the end of the first one.
-            assertThat(System.nanoTime() - start).isGreaterThan(800_000_000L);
+            assertThat(System.nanoTime() - start).isGreaterThan(3_500_000_000L);
             assertProblem(first.get(), 503, "timeout");
         }
     }

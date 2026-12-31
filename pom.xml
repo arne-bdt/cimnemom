@@ -32,6 +32,24 @@
     <powsybl.loadflow.version>3.0.2</powsybl.loadflow.version>
     <jacoco.version>0.8.16</jacoco.version>
     <zstd.version>1.6.0-3</zstd.version>
+    <!-- The number of processes for the tests of a module, and the heap of each one. "C" is the number of processors. tools/stage.py selects a number that also agrees with the memory. -->
+    <test.processes>0.5C</test.processes>
+    <test.memory>1500m</test.memory>
+    <!-- The tests of the complete stage. Only the heavy stage executes a test with the tag "heavy". It also executes the long form of the tests with the tag "long". -->
+    <test.groups/>
+    <test.excluded>heavy</test.excluded>
+    <!-- With the value true, Maven compiles the module, but not its tests: -Dwithout.store=true. GitHub tests the modules in different jobs with it. -->
+    <without.converter>false</without.converter>
+    <without.core>false</without.core>
+    <without.store>false</without.store>
+    <without.nmm>false</without.nmm>
+    <without.powsybl>false</without.powsybl>
+    <!-- More options for the tests of one module. -->
+    <test.options/>
+    <!-- The processes share the processors, thus threads for the garbage collection do not help. -->
+    <test.collector>-XX:+UseSerialGC</test.collector>
+    <!-- The profile "coverage" adds its agent. -->
+    <argLine>-Xmx${test.memory} ${test.collector} ${test.options}</argLine>
     <!-- Each module has its sources in src/MODULE and its tests in tests/MODULE. -->
     <root>${maven.multiModuleProjectDirectory}</root>
   </properties>
@@ -166,12 +184,25 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <workingDirectory>${root}</workingDirectory>
+          <forkCount>${test.processes}</forkCount>
+          <!-- With this order, the longest classes are not the last ones. Otherwise the other processes wait for them at the end. -->
+          <runOrder>reversealphabetical</runOrder>
+          <groups>${test.groups}</groups>
+          <excludedGroups>${test.excluded}</excludedGroups>
         </configuration>
       </plugin>
     </plugins>
   </build>
 
   <profiles>
+    <profile>
+      <!-- tools/stage.py uses it and selects the number of repetitions. -->
+      <id>heavy</id>
+      <properties>
+        <test.groups>long | heavy</test.groups>
+        <test.excluded/>
+      </properties>
+    </profile>
     <profile>
       <!-- "mvn test -Pcoverage" also measures the test coverage. The normal build does not need this. -->
       <id>coverage</id>

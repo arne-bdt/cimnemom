@@ -98,6 +98,8 @@ class PostgresOperationTest extends OperationTest {
         var other = server(new PostgresEventLogs(database));
         int commits = 0;
         int refused = 0;
+        // After a commit, the next attempt comes earlier, and otherwise later. Thus the two requests stay near to each other on each computer.
+        long delay = 4_000_000;
         try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < 300; i++) {
                 var name = "race/" + i;
@@ -107,15 +109,18 @@ class PostgresOperationTest extends OperationTest {
                     Thread.sleep(Duration.ofNanos(ThreadLocalRandom.current().nextLong(4_000_000)));
                     return commit(datasets, new Operation(name, 1), value);
                 });
+                long longest = 2 * delay;
                 var seen = threads.submit(() -> {
-                    Thread.sleep(Duration.ofNanos(ThreadLocalRandom.current().nextLong(8_000_000)));
+                    Thread.sleep(Duration.ofNanos(ThreadLocalRandom.current().nextLong(longest)));
                     return other.openOperation("grid", new Operation(name, 2));
                 });
                 assertThat(seen.get()).isEqualTo(saved.get());
                 if (saved.get().isPresent()) {
                     commits++;
+                    delay = Math.max(100_000, delay * 9 / 10);
                 } else {
                     refused++;
+                    delay = delay * 10 / 9;
                 }
             }
         }

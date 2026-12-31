@@ -35,6 +35,8 @@ test('shows and filters the terms', async ({ page }) => {
   const rows = page.locator('.term-table tbody tr')
   const all = await rows.count()
   expect(all).toBeGreaterThan(5)
+  // The table is a part of the HTML file. The filter operates only after Vue started.
+  await page.waitForFunction(() => document.querySelector('#app').__vue_app__)
   await page.getByLabel('Begriffe filtern').fill('trennschalter')
   await expect(rows.first()).toContainText(/trennschalter/i)
   expect(await rows.count()).toBeLessThan(all)

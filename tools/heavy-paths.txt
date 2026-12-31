@@ -1,0 +1,36 @@
+# A change of one of these files needs a part of the heavy stage before the merge: python3 tools/stage.py needs-heavy COMMIT
+# Each line has a pattern, the parts (java, containers, or both with a comma) and the reason. A star also stands for more than one folder.
+# If more lines agree with a file, all their parts are necessary.
+
+# The part java: long random tests
+src/nmm/java/*/nmm/workflow/*           java             random stops of the workflow engine
+src/nmm/java/*/nmm/delivery/*           java             random sequences of deliveries
+src/nmm/resources/db/*                  java             the tables of the workflows and of the deliveries
+src/store/java/*/store/query/*          java             random queries
+src/core/java/*/data/*                  java             connections and transactions of all random tests
+tests/*/RandomStopsTest.java            java             the test itself
+tests/*/EngineTestBase.java             java             the engine and the store of RandomStopsTest
+tests/*/RandomImportsTest.java          java             the test itself
+tests/*/CorrectOptimizerTest.java       java             the test itself
+tests/*/ProgressTest.java               java             the test itself
+
+# The part containers: many users at the same time, and the measurement of the calculation module
+src/core/*                              containers       limits, versions and connections of all services
+src/store/*                             containers       each query and each change of the users
+src/nmm/*                               containers       each request of the users
+src/powsybl/*                           containers       the measured calculations
+src/database/*                          containers       the settings of PostgreSQL
+compose.yaml                            containers       the memory and the settings of the containers
+Dockerfile                              containers       the images
+src/demo/grids.zip                      containers       the grid of both tests
+src/demo/common.zip                     containers       the common data of both tests
+tests/containers/load-test.py           containers       the test itself
+tests/containers/measure-modules.py     containers       the test itself
+tests/containers/modules.py             containers       a part of the two tests
+
+# Both parts
+pom.xml                                 java,containers  the versions of the libraries
+src/*/pom.xml                           java,containers  the libraries of a module
+.github/workflows/heavy.yml             java,containers  the workflow of the stage
+tools/heavy-paths.txt                   java,containers  this list
+tools/stage.py                          java,containers  the program that starts the stage

@@ -95,7 +95,7 @@ mvn package
 npm test
 ```
 
-`mvn package` also runs the Java tests. [AGENTS.md](AGENTS.md#commands) lists all commands, for example for the browser tests, and the rules of the project.
+`mvn package` also runs the Java tests. During the work, `python tools/stage.py quick` tests only the changed files. [AGENTS.md](AGENTS.md#commands) lists all commands, for example for the browser tests, and the rules of the project.
 
 ## Daily work
 

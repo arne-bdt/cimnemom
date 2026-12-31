@@ -80,7 +80,7 @@ LABEL org.opencontainers.image.title="cimnemom-demo" \
       org.opencontainers.image.licenses="Apache-2.0 AND CC-BY-SA-4.0"
 RUN apk upgrade --no-cache && apk add --no-cache curl && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -h /app app
 COPY src/demo/setup.sh src/demo/projects.sh src/demo/LICENSE.txt src/demo/rules.ttl src/demo/*.zip /demo/
-COPY tests/nmm/resources/schemas/cgmes-3.0 /demo/schemas
+COPY tests/nmm/resources/schemas/cgmes-3.0 tests/nmm/resources/schemas/cgmes-3.0-dynamics/*.rdf /demo/schemas/
 USER 10001:10001
 ENTRYPOINT ["sh", "/demo/setup.sh"]
 
@@ -146,13 +146,15 @@ FROM scratch AS julia-arm64
 ADD --checksum=sha256:9243c0b524c7f300883240a1ee5ea3916a30e070bff718acf8ccaee31a731ef2 https://julialang-s3.julialang.org/bin/linux/aarch64/1.12/julia-1.12.7-linux-aarch64.tar.gz /julia.tar.gz
 FROM julia-${TARGETARCH} AS julia
 
-# Julia, the libraries and the program in compiled form. The file Manifest.toml contains the exact version of each library.
-FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS sparlectra-build
+# Julia and the libraries in compiled form. The file Manifest.toml contains the exact version of each library. GitHub keeps this stage in a cache.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS sparlectra-libraries
 WORKDIR /app
 ENV PATH=/opt/julia/bin:$PATH JULIA_DEPOT_PATH=/opt/depot: OPENBLAS_NUM_THREADS=1
-# The program changes more often than the libraries. Thus the libraries come first.
 COPY src/sparlectra/build.sh src/sparlectra/Project.toml src/sparlectra/Manifest.toml ./
 RUN --mount=type=bind,from=julia,target=/julia sh build.sh libraries
+
+# The program changes more often than the libraries.
+FROM sparlectra-libraries AS sparlectra-build
 COPY src/sparlectra/src src
 RUN sh build.sh program && rm build.sh
 

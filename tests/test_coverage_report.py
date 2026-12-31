@@ -33,6 +33,24 @@ end_of_record
 """
 
 
+class ProcessesTest(unittest.TestCase):
+
+    def test_the_number_of_processes_agrees_with_the_processors_and_the_memory(self):
+        # Two processors, the runners of GitHub with 4 processors and 16 GB, and larger computers.
+        for processors, memory, expected in ((2, 32_000, 2), (4, 14_500, 4), (12, 20_000, 6), (32, 64_000, 16), (12, 8_300, 3), (12, 2_000, 1)):
+            self.assertEqual(expected, tool.test_processes(processors, memory), (processors, memory))
+        with mock.patch.dict(tool.os.environ, {"TEST_PROCESSES": "7"}):
+            self.assertEqual(7, tool.test_processes())
+        with mock.patch.dict(tool.os.environ, {"TEST_PROCESSES": ""}), mock.patch.object(tool, "free_memory", return_value=None):
+            self.assertGreaterEqual(tool.test_processes(), 1)
+
+    def test_the_free_memory(self):
+        with mock.patch.object(tool.Path, "read_text", return_value="MemTotal: 9 kB\nMemAvailable:   2048000 kB\n"):
+            self.assertEqual(2000, tool.free_memory())
+        with mock.patch.object(tool.Path, "read_text", side_effect=FileNotFoundError):
+            self.assertIsNone(tool.free_memory())
+
+
 class CoverageReportTest(unittest.TestCase):
     """Each test uses a small project in a temporary folder."""
 
@@ -156,8 +174,46 @@ class CoverageReportTest(unittest.TestCase):
         with mock.patch.object(tool.subprocess, "run", side_effect=FileNotFoundError("julia")):
             self.assertEqual(1, self.call("run", "julia")[0])
 
+    def test_runs_the_tests_of_some_modules(self):
+        self.write("pom.xml", "<module>src/core</module><module>src/store</module><module>src/nmm</module>")
+        self.write("dist/core/jacoco.exec", "other part")
+        self.write("dist/store/jacoco.exec", "old")
+        with mock.patch.object(tool.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            self.assertEqual(0, self.call("test", "store", "nmm")[0])
+        command = run.call_args.args[0]
+        self.assertEqual("src/store,src/nmm", command[command.index("-pl") + 1])
+        self.assertEqual(["-Dwithout.core=true"], [word for word in command if "without" in word])
+        self.assertTrue((self.root / "dist/core/jacoco.exec").exists())
+        self.assertFalse((self.root / "dist/store/jacoco.exec").exists())
+        with mock.patch.object(tool.subprocess, "run", return_value=mock.Mock(returncode=1)):
+            self.assertIn("This command failed", self.call("test", "nmm")[2])
+        self.assertIn("Unknown module: cobol", self.call("test", "cobol")[2])
+
+    def test_joins_the_values_of_all_modules(self):
+        self.write("pom.xml", "<module>src/core</module><module>src/store</module>")
+        self.limits(java={"src/core": {"lines": 50}})
+        self.write("dist/core/jacoco.exec", "values")
+        self.assertIn("no values of the tests of store", self.call("join")[2])
+        self.write("dist/store/jacoco.exec", "values")
+
+        def maven(code, text):
+            def run(command, **options):
+                self.assertFalse((self.root / "dist/coverage/java/jacoco.xml").exists())
+                self.write("dist/coverage/java/jacoco.xml", JACOCO)
+                return mock.Mock(returncode=code, stdout=text)
+            return mock.patch.object(tool.subprocess, "run", side_effect=run)
+        with maven(0, "[INFO] BUILD SUCCESS"):
+            self.assertEqual(0, self.call("join")[0])
+        with maven(0, "[WARNING] Classes in bundle 'core' do not match with execution data. For report generation the same class files must be used as at runtime."):
+            code, _, error = self.call("join")
+        self.assertEqual(1, code)
+        self.assertIn("bundle 'core'", error)
+        self.assertIn("same version of Java", error)
+        with maven(1, "[ERROR] no report"):
+            self.assertIn("Maven cannot make the report", self.call("join")[2])
+
     def test_shows_the_help_after_an_incorrect_command(self):
-        for arguments in ((), ("check", "cobol"), ("missing",), ("other",)):
+        for arguments in ((), ("check", "cobol"), ("missing",), ("test",), ("join", "java"), ("other",)):
             code, _, error = self.call(*arguments)
             self.assertEqual(2, code)
             self.assertIn("missing TEXT", error)

@@ -1,13 +1,38 @@
-# Build the images, start the system without and with the login, and test it.
+# Build the images, start the system in different forms, and test it. Each job has a system of its own, and the jobs operate at the same time.
+# Each job builds its images. With one job for the images, all other jobs must wait for it, and they end later.
 name: containers
 on:
   push:
 permissions:
   contents: read
 jobs:
-  test:
+  # The system without a login
+  system:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
+      - run: docker compose up --build --detach --wait
+      - run: sh tests/containers/power-flow-test.sh
+      - run: python3 tests/containers/basic-study.py
+      - run: python3 tests/containers/module-tutorial.py
+      - run: sh tests/containers/backup-test.sh
+      - if: failure()
+        run: docker compose logs
+  interface:
+    strategy:
+      # Each browser shows its result, also if a different one failed.
+      fail-fast: false
+      matrix:
+        include:
+          - {project: Desktop Chrome, browser: chromium}
+          - {project: Desktop Firefox, browser: firefox}
+          - {project: Desktop Safari, browser: webkit}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       # The test of the web interface makes models with this profile. The other tests do not use it.
       NMM_INTERNAL_PROFILES: SC
@@ -17,47 +42,74 @@ jobs:
           persist-credentials: false
       - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
       - run: docker compose up --build --detach --wait
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run test:ui -- --project "${{ matrix.project }}"
+      # The content of the page at the time of the failure
+      - if: failure()
+        run: find test-results -name error-context.md -print -exec cat {} \;
+      - if: failure()
+        run: docker compose logs
+  # A system that gets a login later. The dataset of the first test stays.
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NMM_INTERNAL_PROFILES: SC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
+      - run: docker compose up --build --detach --wait
       - run: sh tests/containers/smoke-test.sh
-      - run: sh tests/containers/power-flow-test.sh
-      - run: python3 tests/containers/basic-study.py
-      - run: python3 tests/containers/module-tutorial.py
-      - run: sh tests/containers/backup-test.sh
+      - run: for name in login-database-password login-admin-password login-client-secret; do openssl rand -hex 16 | tr -d '\n' > secrets/$name; done
+      - run: docker compose -f compose.yaml -f compose.login.yaml up --detach --wait
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run test:ui
-      # The same system with the login. The dataset of the first part stays.
-      - run: for name in login-database-password login-admin-password login-client-secret; do openssl rand -hex 16 | tr -d '\n' > secrets/$name; done
-      - run: docker compose -f compose.yaml -f compose.login.yaml up --detach --wait
       - run: npm run test:ui -- login
         env:
           CIMNEMOM_LOGIN: http://localhost:8180
       - run: sh tests/containers/backup-test.sh
         env:
           COMPOSE_FILE: compose.yaml:compose.login.yaml
-      # The encrypted access with a new installation. The other one uses the same port for the administration.
-      - run: docker compose -f compose.yaml -f compose.login.yaml down
-      - run: docker compose up --detach --wait && sh tests/containers/tls-test.sh
-        env:
+      # The content of the page at the time of the failure
+      - if: failure()
+        run: find test-results -name error-context.md -print -exec cat {} \;
+      - if: failure()
+        run: docker compose -f compose.yaml -f compose.login.yaml logs
+  # Two more forms of the system, one after the other, because they use the same ports.
+  tls-and-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: mkdir secrets && for name in database-password login-database-password login-admin-password login-client-secret; do openssl rand -hex 16 | tr -d '\n' > secrets/$name; done
+      - run: docker compose up --build --detach --wait && sh tests/containers/tls-test.sh
+        env: &tls
           COMPOSE_PROJECT_NAME: tls
           COMPOSE_FILE: compose.yaml:compose.login.yaml:compose.tls.yaml
           # A different program of the computer can use the port 443.
           CIMNEMOM_TLS_PORT: "18443"
           CIMNEMOM_TLS_SUFFIX: ":18443"
-      # The demo is an installation of its own. The one before uses the same port.
+      - if: failure()
+        run: docker compose logs
+        env: *tls
       - run: docker compose down
-        env:
-          COMPOSE_PROJECT_NAME: tls
-          COMPOSE_FILE: compose.yaml:compose.login.yaml:compose.tls.yaml
+        env: *tls
       - run: docker compose -f compose.demo.yaml up --build --detach --wait && sh tests/containers/demo-test.sh
-      # The content of the page at the time of the failure
       - if: failure()
-        run: find test-results -name error-context.md -print -exec cat {} \;
-      - if: failure()
-        run: docker compose -f compose.yaml -f compose.login.yaml logs || docker compose logs; docker compose -f compose.demo.yaml logs
+        run: docker compose -f compose.demo.yaml logs
   # The test stops the containers. Thus it has a job and a system of its own.
   workflow-stops:
     runs-on: ubuntu-latest
@@ -87,7 +139,7 @@ jobs:
       - run: python3 tests/containers/two-stores.py
       - if: failure()
         run: docker compose logs
-  # The optional module. It has a job of its own, because its build needs several minutes.
+  # The optional module
   sparlectra:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -98,6 +150,17 @@ jobs:
         with:
           persist-credentials: false
       - run: mkdir secrets && openssl rand -hex 16 | tr -d '\n' > secrets/database-password
+      # Julia compiles its libraries for some minutes. They change only with these files, and each file has an exact version or a checksum.
+      # The workflow "security" always builds them again.
+      - id: libraries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/julia-libraries
+          key: julia-libraries-${{ hashFiles('Dockerfile', 'src/sparlectra/build.sh', 'src/sparlectra/Project.toml', 'src/sparlectra/Manifest.toml') }}
+      - if: steps.libraries.outputs.cache-hit != 'true'
+        run: docker build --target sparlectra-libraries --cache-to type=local,dest=dist/julia-libraries .
+      - if: steps.libraries.outputs.cache-hit == 'true'
+        run: docker build --target sparlectra-libraries --cache-from type=local,src=dist/julia-libraries .
       - run: docker compose build
       # The image contains Julia and all libraries. Thus the unit tests use it.
       # The user of the image writes the coverage. This user does not exist outside the container.

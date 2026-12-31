@@ -20,6 +20,7 @@ import org.apache.jena.sparql.engine.binding.BindingFactory;
 import org.apache.jena.sparql.engine.ref.QueryEngineRef;
 import org.apache.jena.sparql.exec.QueryExec;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -155,9 +156,10 @@ class CorrectOptimizerTest {
     }
 
     @Test
+    @Tag("long")
     void randomQueriesAgreeWithTheReference() {
         var patterns = new Patterns(new Random(4499));
-        var different = Stream.generate(() -> "SELECT * { " + patterns.group(2) + " }").limit(5000)
+        var different = Stream.generate(() -> "SELECT * { " + patterns.group(2) + " }").limit(Integer.getInteger("queries", 5000))
                 .filter(query -> !rows(query).equals(reference(query))).toList();
         assertThat(different).isEmpty();
     }

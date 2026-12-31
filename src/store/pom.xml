@@ -13,6 +13,7 @@
 
   <properties>
     <module>store</module>
+    <maven.test.skip>${without.store}</maven.test.skip>
   </properties>
 
   <dependencies>
