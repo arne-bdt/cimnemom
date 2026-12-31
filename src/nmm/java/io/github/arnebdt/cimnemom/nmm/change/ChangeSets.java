@@ -161,7 +161,7 @@ public class ChangeSets {
         if (new Commit.Info(null, VersionHeaders.decode(headers.getFirst(VersionHeaders.MESSAGE))).message().isEmpty()) {
             headers.set(VersionHeaders.MESSAGE, VersionHeaders.encode(title == null ? set.title() : title));
         }
-        guard.beforeMerge(dataset, set.branch(), set.into());
+        guard.beforeMerge(dataset, set.branch(), commit, set.into());
         var merged = changes.merge(dataset, new MergeRequest(set.into(), commit.toString(), null), headers);
         guard.merged(dataset, set.branch(), set.into(), merged.commit().id(), author(headers));
         return approved(dataset, set.id(), new Entry(Instant.now(), author(headers), title, Status.APPROVED, commit, comment), merged);
@@ -180,9 +180,13 @@ public class ChangeSets {
             throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + found.branch() + " has a change set with the status " + found.status()
                     + ". It must have the status IN_REVIEW before the merge.");
         });
-        if (request.from() != null && request.into() != null) {
-            guard.beforeMerge(dataset, request.from(), request.into());
-        }
+        // A client can also name a commit or a tag. The rules for the branch then apply to it.
+        // [impl->dsn~project-status~2]
+        boolean isComplete = request.from() != null && request.into() != null;
+        var commit = isComplete ? store.find(dataset, request.from()) : null;
+        boolean isBranch = isComplete && !Selector.isId(request.from()) && (isTemporary(request.from()) || store.branches(dataset).containsKey(request.from()));
+        var branches = !isComplete ? List.<String>of() : isBranch ? List.of(request.from()) : guard.branchesOf(dataset, commit, request.into());
+        branches.forEach(branch -> guard.beforeMerge(dataset, branch, commit, request.into()));
         // Somebody can add a commit after the request for the review, and also during the merge.
         var reviewed = set.map(ChangeSet::reviewed).orElse(null);
         if (reviewed != null) {
@@ -195,7 +199,9 @@ public class ChangeSets {
             }
         }
         var merged = changes.merge(dataset, request, reviewed, headers);
-        guard.merged(dataset, request.from(), request.into(), merged.commit().id(), author(headers));
+        // If the branch has later commits, its project continues.
+        branches.stream().filter(branch -> isBranch || store.head(dataset, branch).equals(commit))
+                .forEach(branch -> guard.merged(dataset, branch, request.into(), merged.commit().id(), author(headers)));
         set.ifPresent(found -> approved(dataset, found.id(), new Entry(Instant.now(), author(headers), null, Status.APPROVED, reviewed, null), merged));
         return merged;
     }

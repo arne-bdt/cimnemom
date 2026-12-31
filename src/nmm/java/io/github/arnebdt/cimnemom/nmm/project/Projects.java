@@ -259,7 +259,7 @@ public class Projects {
         }
     }
 
-    // [impl->dsn~project-status~1]
+    // [impl->dsn~project-status~2]
     public Project change(String dataset, UUID id, Step step, HttpHeaders headers) {
         if (step.branch() != null) {
             throw new VersionException(Code.INVALID, "Nobody can change the branch of a project.");

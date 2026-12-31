@@ -7,12 +7,13 @@ import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /** Keeps the status of a project and the content of its branch consistent. */
-// [impl->dsn~project-status~1]
+// [impl->dsn~project-status~2]
 @Component
 class ProjectGuard implements BranchGuard {
 
@@ -33,14 +34,45 @@ class ProjectGuard implements BranchGuard {
         });
     }
 
+    /**
+     * A commit can be in many branches. It belongs to a project if somebody made it for this project: the commit is in the branch and not in the
+     * parent, and it did not come from a different branch with a merge.
+     */
+    // [impl->dsn~project-status~2]
     @Override
-    public void beforeMerge(String dataset, String branch, String into) {
+    public List<String> branchesOf(String dataset, UUID commit, String into) {
+        var projects = log.list(dataset).stream().filter(project -> !project.closed() && project.parent().equals(into)).toList();
+        if (projects.isEmpty()) {
+            return List.of();
+        }
+        var target = store.head(dataset, into);
+        if (store.contains(dataset, target, commit)) {
+            return List.of();
+        }
+        var heads = store.branches(dataset);
+        return projects.stream().map(Project::branch).filter(heads::containsKey)
+                .filter(branch -> store.contains(dataset, heads.get(branch).commit(), commit) && isOwn(dataset, heads.get(branch).commit(), commit, target)).toList();
+    }
+
+    /** Follow the commits of a branch. After "Use the newest data", the first parent is in the parent of the project, and the second one is the earlier version of the branch. */
+    private boolean isOwn(String dataset, UUID head, UUID commit, UUID target) {
+        for (var next = head; next != null && !next.equals(commit); ) {
+            next = store.commit(dataset, next).parents().stream().filter(parent -> !store.contains(dataset, target, parent)).findFirst().orElse(null);
+            if (next == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public void beforeMerge(String dataset, String branch, UUID commit, String into) {
         log.ofBranch(dataset, branch).filter(project -> project.parent().equals(into)).ifPresent(project -> {
             if (project.status() == Status.CANCELLED) {
                 throw new VersionException(Code.PRECONDITION_FAILED, "The project \"" + project.title() + "\" is cancelled. Set its status to PLANNED before the merge.");
             }
             var target = store.head(dataset, into);
-            if (project.isOpen() && transfer.needsNewerModel(dataset, store.changesSince(dataset, store.head(dataset, branch), target), target)) {
+            if (project.isOpen() && transfer.needsNewerModel(dataset, store.changesSince(dataset, commit, target), target)) {
                 throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + into + " has newer data than the project \"" + project.title()
                         + "\". After a merge, one of the two would not be visible. First use the newest data of the parent in the project.");
             }

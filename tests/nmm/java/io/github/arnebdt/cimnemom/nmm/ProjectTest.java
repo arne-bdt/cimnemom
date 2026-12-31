@@ -112,7 +112,7 @@ class ProjectTest extends GridTestBase {
     }
 
     // [utest->dsn~project-records~1]
-    // [utest->dsn~project-status~1]
+    // [utest->dsn~project-status~2]
     @Test
     void aProjectHasABranchAndAStatus() throws Exception {
         var created = json(post("/projects", "{'title':' Windpark Süd / 1 ','target':'2030-06-30','type':'Wind','comment':'First idea'}"));
@@ -147,7 +147,7 @@ class ProjectTest extends GridTestBase {
         assertProblem(send("DELETE", "/" + dataset + "/projects/" + id, null), 412, "precondition_failed");
     }
 
-    // [utest->dsn~project-status~1]
+    // [utest->dsn~project-status~2]
     @Test
     void aProjectCannotWaitForItself() throws Exception {
         var a = project("a", "2030-01-01", "");
@@ -706,7 +706,7 @@ class ProjectTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~project-status~1]
+    // [utest->dsn~project-status~2]
     @Test
     void aCancelledProjectDoesNotGoIntoItsParent() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -721,7 +721,7 @@ class ProjectTest extends GridTestBase {
     }
 
     // [utest->dsn~project-records~1]
-    // [utest->dsn~project-status~1]
+    // [utest->dsn~project-status~2]
     @Test
     void anIncorrectProjectGetsAnErrorAndMakesNoBranch() throws Exception {
         var unknown = "018f0000-0000-7000-8000-000000000000";
@@ -798,5 +798,62 @@ class ProjectTest extends GridTestBase {
         // The other shapes gave a result. But the user must see that the findings are not complete.
         assertThat(kinds(get(id))).containsExactly("RULE");
         assertThat(checks.get("rules").get("status").asString()).isEqualTo("INCOMPLETE");
+    }
+
+    private String statusOf(String id) throws Exception {
+        return get(id).get("project").get("status").asString();
+    }
+
+    /** The name of a commit instead of the branch must not go around the checks. */
+    // [utest->dsn~project-status~2]
+    @Test
+    void aMergeThatNamesACommitFindsItsProject() throws Exception {
+        var id = project("wind", "2030-01-01", "");
+        update("wind", insert(OLD, station(WIND, "Wind")));
+        var first = head("wind");
+        update("wind", set(OLD, WIND, "IdentifiedObject.name", "Wind 2"));
+        var last = head("wind");
+        json(post("/projects/" + id, "{'status':'CANCELLED','comment':'No money'}"));
+        var before = head("main");
+        assertThat(post("/version/tags", "{'name':'v1','from':'" + last + "'}").statusCode()).isEqualTo(201);
+        for (var from : List.of(first, last, "v1")) {
+            assertProblem(merge(from), 412, "precondition_failed");
+        }
+        assertThat(head("main")).isEqualTo(before);
+        json(post("/projects/" + id, "{'status':'PLANNED'}"));
+        // The branch contains more changes than the parent now. Thus the project continues.
+        assertThat(merge(first).statusCode()).isEqualTo(200);
+        assertThat(statusOf(id)).isEqualTo("PLANNED");
+        assertThat(merge(last).statusCode()).isEqualTo(200);
+        assertThat(names(OLD, "main")).contains("Wind 2");
+        assertThat(statusOf(id)).isEqualTo("IN_OPERATION");
+    }
+
+    // [utest->dsn~project-status~2]
+    @Test
+    void aMergeThatNamesACommitAlsoNeedsTheNewestDataOfTheParent() throws Exception {
+        project("wind", "2030-01-01", "");
+        update("wind", insert(OLD, station(WIND, "Wind")));
+        loadNewerModel();
+        assertProblem(merge("wind"), 412, "precondition_failed");
+        var rejected = merge(head("wind"));
+        assertProblem(rejected, 412, "precondition_failed");
+        assertThat(rejected.body()).contains("First use the newest data of the parent in the project.");
+    }
+
+    /** A different branch contains the changes of a cancelled project, but the commit does not belong to that project. */
+    // [utest->dsn~project-status~2]
+    @Test
+    void aCancelledProjectDoesNotStopTheCommitsOfOtherBranches() throws Exception {
+        var id = project("wind", "2030-01-01", "");
+        update("wind", insert(OLD, station(WIND, "Wind")));
+        assertThat(post("/version/branches", "{'name':'other'}").statusCode()).isEqualTo(201);
+        update("other", insert(OLD, station("urn:uuid:aaaaaaaa-0000-4000-8000-000000000009", "Other")));
+        var other = head("other");
+        assertThat(post("/version/merge", "{'into':'wind','from':'other'}").statusCode()).isEqualTo(200);
+        json(post("/projects/" + id, "{'status':'CANCELLED','comment':'No money'}"));
+        assertThat(merge(other).statusCode()).isEqualTo(200);
+        assertThat(statusOf(id)).isEqualTo("CANCELLED");
+        assertThat(names(OLD, "main")).contains("Other").doesNotContain("Wind");
     }
 }

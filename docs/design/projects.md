@@ -29,7 +29,7 @@ Covers:
 Needs: impl, utest
 
 ### Changes of the Project Status
-`dsn~project-status~1`
+`dsn~project-status~2`
 
 Status: approved
 
@@ -42,7 +42,11 @@ Status: approved
 
 An agreement contains the commit that the user read. If it is not the newest commit of the branch, the answer has the status 412. A later commit does not change the status, but the project then shows that its branch changed after the agreement.
 
-The interface `BranchGuard` connects the projects with the changes of data. It stops a change of a branch with a project in operation. It also stops the merge of a cancelled project. After a merge, the projects with this branch as their parent get the parent of the merged project.
+The interface `BranchGuard` connects the projects with the changes of data. It stops a change of a branch with a project in operation. It also stops the merge of a cancelled project.
+
+A client can name a commit or a tag in place of the branch. The same rules apply if the commit belongs to a project. Such a commit is in the branch, but not in the parent. It also did not come into the branch with a merge of a different branch. After such a merge, the project is in operation only if the commit is the newest one of its branch.
+
+After a merge, the projects with this branch as their parent get the parent of the merged project.
 
 Covers:
 - `req~project-status~1`
