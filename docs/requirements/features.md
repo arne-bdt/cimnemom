@@ -224,3 +224,12 @@ Status: approved
 A client can keep the grid models of other authorities in an archive. An engineer can see which complete models exist for each authority and time, and can get each original file.
 
 Needs: req
+
+### Move of Objects between Models
+`feat~moves~1`
+
+Status: approved
+
+An engineer can move objects or a complete substation to a different authority, to a boundary or to the common data. The engineer sees all effects before the change.
+
+Needs: req

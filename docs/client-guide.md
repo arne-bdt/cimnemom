@@ -34,7 +34,7 @@ curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels
 curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/studies
 ```
 
-The start page `http://localhost:8080/` is the web interface. On the page "Datasets and branches", you can make a dataset and add schemas. On the page "Import and export", you can import and export models. There, you can also load the names of the objects in other systems. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Studies", you make and compare studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
+The start page `http://localhost:8080/` is the web interface. On the page "Datasets and branches", you can make a dataset and add schemas. On the page "Import and export", you can import and export models. There, you can also load the names of the objects in other systems. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. With "Cut for a move", you [move objects](design/web-interface-moves.md) to a different authority, a boundary or the common data. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Studies", you make and compare studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
 
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
 
@@ -67,6 +67,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/modules`, `/calculations`, `/{dataset}/calculations` | List the modules and your calculations. Start a power flow, examine outages (N-1) or the free capacity, read the result, or stop the calculation ([power flow](design/power-flow.md#http-interface-for-calculations)) |
 | `/session`, `/settings`, `/{dataset}/permissions` | The user, the [settings](design/settings.md) and the [permissions](design/login.md) |
 | `/{dataset}/change-sets` | Propose, comment, approve and reject the changes of a branch ([reviews](design/reviews.md)) |
+| `/{dataset}/moves` | Move objects or a substation to a different authority, a boundary or the common data ([example](#move-objects-to-a-different-authority)) |
 | `/{dataset}/projects` | Plan changes for a date, find their conflicts, and get the grid of the future ([projects](design/projects.md)) |
 | `/delivery-archives` | Keep the original files of other systems ([archive](#send-files-to-a-delivery-archive)) |
 | `/{dataset}/version/...` | Branches, tags, commits, history, merge and revert |
@@ -169,6 +170,47 @@ curl -N "http://localhost:8080/grid/context/events?mas=http://example.org/north"
 The parameter `scenarioTime` selects one time. Without it, the messages follow the newest time. For all working data of a branch, use `/grid/models/events`.
 
 In a browser, use `new EventSource(address)`. The [design](design/contexts.md#messages-about-changes) explains the messages.
+
+## Move objects to a different authority
+
+First ask for the preview. This request selects one substation with all its parts:
+
+```sh
+curl -i -H "Content-Type: application/json" -d @move.json "http://localhost:8080/grid/moves/preview?branch=main"
+```
+
+The file `move.json` contains the two places and the objects:
+
+```json
+{
+  "from": { "kind": "grid", "mas": "http://example.org/north" },
+  "to": { "kind": "grid", "mas": "http://example.org/south" },
+  "objects": [{ "object": "urn:uuid:0b0f6f0e-3c1e-4d53-9a51-0c6a8f0b7a01" }],
+  "answers": []
+}
+```
+
+The preview shows the objects, the problems and the questions about links across the new border. Add one answer for each question, and use the `id` of the question. The answer `USE` alone replaces only objects that surely are the same. For the others, add `object` and `use`. Then ask for the preview again, until `isPossible` is `true`:
+
+```json
+{ "question": "TO_STAYING EQ http://iec.ch/TC57/CIM100#SubGeographicalRegion http://iec.ch/TC57/CIM100#Substation.Region", "answer": "OPEN" }
+```
+
+Then send the same file to `/grid/moves`. The header `If-Match` must contain the commit from the preview:
+
+```sh
+curl -H "Content-Type: application/json" -H 'If-Match: "COMMIT"' -d @move.json "http://localhost:8080/grid/moves?branch=main"
+```
+
+The status 412 tells that the data changed after the preview. To find the links that the move left open, send the objects to `/grid/moves/links`. This is also possible later:
+
+```sh
+curl -H "Content-Type: application/json" -d '{"objects": ["urn:uuid:0b0f6f0e-3c1e-4d53-9a51-0c6a8f0b7a01"]}' "http://localhost:8080/grid/moves/links?branch=main"
+```
+
+To undo the move, [revert](design/versions.md) its commit. The [design](design/moves.md#interface-for-moves) contains all members and answers.
+
+A later import with the old border brings the objects back to the old authority. Thus tell the source system about the new border first.
 
 ## Start a workflow
 

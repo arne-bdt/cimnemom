@@ -189,7 +189,7 @@ The [concept](move-between-models.md#steps) contains the steps F1a to F1f, their
 
 | Steps | Place | Reason |
 |---|---|---|
-| F1a | At any time | It needs no other step |
+| F1a | The [service](../design/moves.md) and the [pages](../design/web-interface-moves.md) are built | It needs no other step |
 | F1c, F1b | After F1a | Nobody must make the border by hand, and a receiver gets the two sides |
 | F1d, F1e, F1f | When a user needs them | One person can do a move, and projects and the other profiles have a way by hand |
 

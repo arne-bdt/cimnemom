@@ -1,15 +1,21 @@
 package io.github.arnebdt.cimnemom.nmm.store;
 
 import com.sun.net.httpserver.HttpServer;
+import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.riot.Lang;
+import org.apache.jena.riot.RDFParser;
+import org.apache.jena.riot.RDFWriter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +35,7 @@ class StoreClientTest {
     private HttpServer server;
     private StoreClient store;
     private int status;
-    private String body;
+    private byte[] body;
     /** The number of bytes that the server announces but does not send. */
     private int missing;
     private boolean isChunked;
@@ -39,7 +45,7 @@ class StoreClientTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             exchange.getRequestBody().readAllBytes();
-            var bytes = body.getBytes(StandardCharsets.UTF_8);
+            var bytes = body;
             exchange.getResponseHeaders().add("SPARQL-VC-Bases", COMMIT.toString());
             exchange.sendResponseHeaders(status, isChunked ? 0 : bytes.length + missing);
             exchange.getResponseBody().write(bytes);
@@ -62,12 +68,17 @@ class StoreClientTest {
 
     private void answer(int status, String body) {
         this.status = status;
-        this.body = body;
+        this.body = body.getBytes(StandardCharsets.UTF_8);
     }
 
     @Test
     void anAnswerThatEndsTooEarlyIsNotAGraph() {
-        answer(200, STATEMENTS);
+        var graph = GraphMemFactory.createDefaultGraph();
+        RDFParser.fromString(STATEMENTS, Lang.NTRIPLES).parse(graph);
+        var jelly = new ByteArrayOutputStream();
+        RDFWriter.source(graph).lang(JellyLanguage.JELLY).output(jelly);
+        status = 200;
+        body = jelly.toByteArray();
         assertThat(store.construct("d", COMMIT, "CONSTRUCT WHERE { ?s ?p ?o }").size()).isEqualTo(2);
         missing = 100;
         for (var chunked : new boolean[] {false, true}) {

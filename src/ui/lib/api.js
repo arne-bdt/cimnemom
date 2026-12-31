@@ -51,6 +51,10 @@ export async function readWithCommit(path, signal) {
 
 export const readText = async (path, signal) => (await send(path, { signal })).text()
 
+// [impl->dsn~ui-move-preview~2]
+/** Ask a question that needs a body. It changes nothing. */
+export const ask = async (path, body, signal) => (await send(path, { method: 'POST', body: JSON.stringify(body), signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' } })).json()
+
 /** Execute a query. Each row is an object with the RDF terms of the SPARQL JSON format. */
 export async function query(base, parameters, sparql, signal) {
   const response = await send(`${base}/sparql?${parameters}`, { method: 'POST', body: sparql, signal,

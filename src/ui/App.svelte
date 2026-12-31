@@ -7,6 +7,7 @@
   import { MARKS, readMarks } from './lib/references.js'
   import ContextBar from './parts/ContextBar.svelte'
   import Card from './parts/Card.svelte'
+  import CutBar from './parts/CutBar.svelte'
   import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
   import Notice from './parts/Notice.svelte'
@@ -18,6 +19,7 @@
   import { CONTENTS, confirmNotice, logout, readSession, setSession } from './lib/access.js'
   import { isEdit, readEdits, forgetEdit, syncEdits } from './lib/session.js'
   import { countChanges } from './lib/changes.js'
+  import { cut, isKey, isTextAction } from './lib/cut.svelte.js'
   import { defaultDataset, rememberDataset } from './lib/datasets.js'
   import { gridName, readProjects } from './lib/projects.js'
   import { readChangeSets } from './lib/reviews.js'
@@ -269,6 +271,12 @@
   /** The key "/" moves to the search, but not while the user writes. */
   function onkeydown(event) {
     if (event.key === 'Escape' && isMenuOpen) isMenuOpen = false
+    // [impl->dsn~ui-move-select~1]
+    if (isKey(event, 'x') && cut.action && !isTextAction(event)) {
+      event.preventDefault()
+      cut.action()
+      return
+    }
     const isShortcut = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest?.('input, textarea, select, [contenteditable]') || event.key === 'k' && (event.ctrlKey || event.metaKey)
     if (!isShortcut || !searchField) return
     event.preventDefault()
@@ -325,6 +333,7 @@
     <div class="editing" role="status">You edit a copy of the branch {selection.into}. Other users see your changes only after you save them.
       {#if selection.view !== 'changes'}<a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes' })}>See and save the changes</a>{/if}</div>
   {/if}
+  {#if data?.dataset && cut.mark && selection.view !== 'move'}<CutBar {data} selection={current} {leave} {navigate} />{/if}
   {#if data && grid}
     <div class="editing" role="status">You see {grid.name}. It is a calculation, thus you cannot change it. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>{grid.view === 'projects' ? 'Show the projects' : 'Adopt or discard it'}</a></div>
   {/if}

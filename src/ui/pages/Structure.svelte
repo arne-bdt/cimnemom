@@ -1,10 +1,14 @@
 <script>
+  import { cut, mayMove } from '../lib/cut.svelte.js'
   import * as model from '../lib/model.js'
+  import { SELECT } from '../lib/movetexts.js'
   import { counted, readable } from '../lib/names.js'
   import { openContext, readAvailable, readNames, reasonOf } from '../lib/view.js'
   import { profileOf } from '@cimnemom/cim'
   import * as hierarchy from '@cimnemom/hierarchy'
   import Branch from '../parts/Branch.svelte'
+  import Choose from '../parts/Choose.svelte'
+  import Chosen from '../parts/Chosen.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import PageParts from '../parts/PageParts.svelte'
@@ -13,6 +17,7 @@
   import Table from '../parts/Table.svelte'
   let { selection, data } = $props()
   const MOST = 500
+  const canMove = $derived(mayMove(selection))
   const link = (object) => model.writeSelection({ ...selection, object })
   let tree = null
 
@@ -63,6 +68,8 @@
 
 <svelte:head><title>Grid structure – {selection.dataset} – cimnemom</title></svelte:head>
 
+{#snippet cutMark({ iri })}{#if cut.isCut(iri, selection.dataset)}{' '}<span class="mark edited">{SELECT.mark}</span>{/if}{/snippet}
+
 <div class="title-line"><h1>Data</h1></div>
 <PageParts {selection} />
 <Loader {load} title="The grid structure did not load">
@@ -84,17 +91,18 @@
           {#if !selection.object}<p>Select a region, a substation, a line or a different container to see its content.</p>
           {:else if !object}<p role="status">This context does not contain the selected object.</p>
           {:else}
-            <h2><ObjectLink {selection} {object} /> <span class="quiet">{readable(object.type)}</span></h2>
+            <h2><ObjectLink {selection} {object} /> <span class="quiet">{readable(object.type)}</span>{@render cutMark(object)}</h2>
+            <Chosen {selection} {data} offered={object} />
             {#if containers.length}
               <Table label="Containers" columns={['Name', 'Type']}>
-                {#each containers as node (node.iri)}<tr><th scope="row"><a href={link(node.iri)}>{node.name || node.iri}</a></th><td>{readable(node.type)}</td></tr>{/each}
+                {#each containers as node (node.iri)}<tr class={{ chosen: cut.chosen.has(node.iri) }}><th scope="row">{#if canMove}<Choose object={node} />{/if}<a href={link(node.iri)}>{node.name || node.iri}</a>{@render cutMark(node)}</th><td>{readable(node.type)}</td></tr>{/each}
               </Table>
             {/if}
             {#if content.length}
               <p role="status">{content.length > MOST ? `These are the first ${MOST} parts of the equipment.` : `${counted(content.length, 'part')} of equipment.`}</p>
               {const hasInner = $derived(content.some(({ container }) => container.iri !== object.iri))}
               <Table label="Equipment" columns={['Name', 'Type', ...hasInner ? ['Container'] : [], 'Profile']}>
-                {#each content.slice(0, MOST) as item (item.iri)}<tr><th scope="row"><ObjectLink {selection} object={item} /></th><td>{readable(item.type)}</td>{#if hasInner}<td><a href={link(item.container.iri)}>{item.container.name || item.container.iri}</a></td>{/if}<td><Profile of={profileOf(item.graph)} /></td></tr>{/each}
+                {#each content.slice(0, MOST) as item (item.iri)}<tr class={{ chosen: cut.chosen.has(item.iri) }}><th scope="row">{#if canMove}<Choose object={item} />{/if}<ObjectLink {selection} object={item} />{@render cutMark(item)}</th><td>{readable(item.type)}</td>{#if hasInner}<td><a href={link(item.container.iri)}>{item.container.name || item.container.iri}</a></td>{/if}<td><Profile of={profileOf(item.graph)} /></td></tr>{/each}
               </Table>
             {:else if !containers.length}<p>This container has no content.</p>{/if}
           {/if}

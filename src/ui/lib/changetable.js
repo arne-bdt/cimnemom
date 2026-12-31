@@ -11,16 +11,41 @@ export const ROWS = 50
 /** With more totals, the user selects the data first. */
 export const MAX_TOTALS = 10
 const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
-export const STATES = [['changed', 'Changed'], ['new', 'New'], ['deleted', 'Deleted']]
+export const STATES = [['changed', 'Changed'], ['new', 'New'], ['deleted', 'Deleted'], ['moved', 'Moved']]
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
 export const nameOf = (object) => object.name || object.label || localName(object.iri)
 /** SSH also contains objects that EQ creates. The object is then not new, but it has new values. */
-export const stateText = ({ state, graph, home }) => profileOf(home) === profileOf(graph) ? state === 'new' ? 'New object' : 'Deleted object' : `${state === 'new' ? 'New' : 'Deleted'} values`
+export const stateText = ({ state, graph, home }) => state === 'moved' ? profileOf(home) === profileOf(graph) ? 'Moved object' : 'Moved values' : profileOf(home) === profileOf(graph) ? state === 'new' ? 'New object' : 'Deleted object' : `${state === 'new' ? 'New' : 'Deleted'} values`
 /** All properties of an object, without its class */
 export const valuesOf = (object) => object.properties.filter(({ property }) => property !== TYPE)
 /** The page shows the class as an object. Its change is a row only if the object stays. */
 export const isType = (property) => property === TYPE
+
+// [impl->dsn~ui-move-changes~2]
+const timeOf = (graph) => graph.split(':').slice(4).join(':')
+const isEqual = (a, b) => a.length === b.length && a.every(({ value, type, datatype, 'xml:lang': language }) => b.some((other) => other.value === value && other.type === type && other.datatype === datatype && other['xml:lang'] === language))
+/**
+ * An object that one graph lost and a different graph of the same profile got becomes one entry with the state "moved". The member "from" is the old graph.
+ * Its properties are only the ones with a different value.
+ */
+export function joinMoves(objects) {
+  const lost = Map.groupBy(objects.filter(({ state }) => state === 'deleted'), ({ iri }) => iri)
+  const gone = new Set()
+  const moved = objects.map((object) => {
+    if (object.state !== 'new') return object
+    const same = (lost.get(object.iri) ?? []).filter((other) => !gone.has(other) && profileOf(other.graph) === profileOf(object.graph))
+    // A boundary and a grid can have different times. Then the only graph is the correct one.
+    const old = same.find((other) => timeOf(other.graph) === timeOf(object.graph)) ?? (same.length === 1 ? same[0] : null)
+    if (!old) return object
+    gone.add(old)
+    const before = new Map(old.properties.map((item) => [item.property, item.before]))
+    const after = new Map(object.properties.map((item) => [item.property, item.after]))
+    const properties = [...new Set([...before.keys(), ...after.keys()])].map((property) => ({ property, before: before.get(property) ?? [], after: after.get(property) ?? [] })).filter((item) => !isEqual(item.before, item.after))
+    return { ...object, state: 'moved', from: old.graph, properties }
+  })
+  return gone.size ? moved.filter((object) => !gone.has(object)) : objects
+}
 
 // [impl->dsn~ui-change-table~1]
 /** What the user selected in the address of the page */
@@ -37,7 +62,7 @@ export function filterObjects(objects, { graph, type, property, state, search })
  * A row for each changed property, and one row for each new or deleted object.
  * If the user selects a property, new and deleted objects also show its value.
  */
-export const rowsOf = (objects, property = '') => objects.flatMap((object) => object.state !== 'changed' && !property ? [{ key: object.key, object, property: '', before: [], after: [] }]
+export const rowsOf = (objects, property = '') => objects.flatMap((object) => object.state !== 'changed' && !property ? [{ key: object.key, object, property: '', before: [], after: [] }, ...object.state === 'moved' ? rowsOf([{ ...object, state: 'changed' }]).map((row) => ({ ...row, object })) : []]
   : object.properties.filter((item) => !property || item.property === property).map((item) => ({ ...item, key: `${object.key} ${item.property}`, object })))
 
 const single = (values) => values.length === 1 && values[0].type === 'literal' && values[0].value.trim() ? Number(values[0].value) : NaN
@@ -86,13 +111,14 @@ export function sortRows(rows, { sort, isDown }, propertyName, canSort) {
 /** The same form as in the summary of a commit */
 export const countsOf = (objects) => [...objects.reduce((all, { graph, type, state }) => {
   const key = `${graph} ${type}`
-  if (!all.has(key)) all.set(key, { graph, type, added: 0, changed: 0, deleted: 0 })
+  if (!all.has(key)) all.set(key, { graph, type, added: 0, changed: 0, deleted: 0, moved: 0 })
   all.get(key)[state === 'new' ? 'added' : state]++
   return all
 }, new Map()).values()]
 
-/** One line for each authority and profile: what changed, and for which times it applies */
-export const linesOf = (objects, places, mode) => partsOf(countsOf(objects), (graph) => places.get(graph), mode).map(({ data, text, places: own }) => {
+/** One line for each authority and profile: what changed, and for which times it applies. Moved objects have a line of their own for each old place. */
+export const linesOf = (objects, places, mode) => [...Map.groupBy(objects, ({ from }) => from ? dataText(places.get(from)) : '')].sort(([a], [b]) => a < b ? -1 : 1)
+  .flatMap(([from, list]) => partsOf(countsOf(list), (graph) => places.get(graph), mode).map((part) => from ? { ...part, text: `${part.text} from ${from}` } : part)).map(({ data, text, places: own }) => {
   const times = own.map(({ applies }) => applies).filter(Boolean)
   const start = times.map(({ from }) => from).filter(Boolean).sort()[0]
   const ends = times.map(({ until }) => until)

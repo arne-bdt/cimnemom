@@ -6,6 +6,8 @@
   import { deleteRests, deletionProblem, readRests } from '../lib/deletion.js'
   import { inverse } from '../lib/edit.js'
   import * as model from '../lib/model.js'
+  import { movedObjects, movesIn } from '../lib/moves.js'
+  import { PAGE } from '../lib/movetexts.js'
   import { localName } from '@cimnemom/cim'
   import { createBranch, deleteBranch, discardEdit, forgetEdit, isEdit, readAuthor, readEdits, writeAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
@@ -14,10 +16,11 @@
   import { readSteps } from '../lib/undo.js'
   import { NO_GAPS, openContext, readBrokenLinks } from '../lib/view.js'
   import BrokenLinks from '../parts/BrokenLinks.svelte'
-  import { rowsOf } from '../lib/changetable.js'
+  import { joinMoves, rowsOf } from '../lib/changetable.js'
   import ChangeTable from '../parts/ChangeTable.svelte'
   import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
+  import OpenLinks from '../parts/OpenLinks.svelte'
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
   import Rests from '../parts/Rests.svelte'
@@ -138,7 +141,7 @@
     reload()
   })
   /** The button is next to one property, but it undoes all changes of the object, also those that a filter hides. */
-  const countOf = (object, content) => rowsOf(content.result.objects.filter(({ iri }) => iri === object.iri)).length
+  const countOf = (object, content) => rowsOf(joinMoves(content.result.objects.filter(({ iri }) => iri === object.iri))).length
   const nameOfObject = (object) => object.name || localName(object.iri)
   const nameOf = (object) => conflicts.names.get(object.iri)?.name || localName(object.iri)
 </script>
@@ -203,9 +206,14 @@
         <p><a href={link({ view: 'validation' })}>Validate the data with your changes</a></p>
       {/if}
       {#if content.steps.length}<p>You made these changes in {counted(content.steps.length, 'step')}. <a href={link({ view: 'history' })}>See or undo the steps in the history</a></p>{/if}
+      <!-- [impl->dsn~ui-move-changes~2] -->
+      {const moved = $derived(movesIn(content.steps))}
+      {#if moved.length}<ul class="facts-list" id="moves" tabindex="-1">{#each moved as step (step.id)}<li>{step.message}. <a href={link({ view: 'commit', commit: step.id, mode: 'undo', mas: [] })}>{PAGE.undo}</a></li>{/each}</ul>{/if}
       <Gates {selection} {data} />
       <Reports {selection} {data} commit={content.commit} isShort />
       {#if content.others?.length}<p>You {content.result?.objects.length ? 'also ' : ''}changed: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
+      {const cut = $derived(content.result ? movedObjects(joinMoves(content.result.objects)) : moved.length ? null : [])}
+      <OpenLinks {selection} {data} objects={cut} />
       {#if content.gaps}<BrokenLinks {selection} {...content.gaps} hasMore={content.hasMore} />{/if}
       {#if !conflicts && !rests && (content.isTooMuch || content.result.objects.length || content.others.length)}
         <SaveInto {data} branch={selection.into} name={`the branch ${selection.into}`} {isDirect} isBusy={Boolean(task.text)} bind:author bind:message placeholder="What did you change, and why?" onsave={save} />
@@ -221,7 +229,11 @@
         <ChangeTable {selection} result={content.result} {navigate} versions={{ before: `commit=${content.common}` }}>
           {#snippet action(object)}
             {const count = $derived(countOf(object, content))}
-            <button type="button" class="plain" disabled={Boolean(task.text)} onclick={() => undo(object, content)}>{count > 1 ? `Undo all ${count} changes` : 'Undo'}<span class="hidden">{count > 1 ? ' of' : ' the change of'} {nameOfObject(object)}</span></button>
+            <!-- The undo of a single object would leave its parts at the new place. -->
+            {#if moved.length && cut.includes(object.iri)}
+              {#if moved.length === 1}<a href={link({ view: 'commit', commit: moved[0].id, mode: 'undo', mas: [] })} aria-label={PAGE.undoOf(nameOfObject(object))}>{PAGE.undo}</a>
+              {:else}<button type="button" class="plain" aria-label={`${PAGE.undoSelect}: ${nameOfObject(object)}`} onclick={() => document.getElementById('moves')?.focus()}>{PAGE.undoSelect}</button>{/if}
+            {:else}<button type="button" class="plain" disabled={Boolean(task.text)} onclick={() => undo(object, content)}>{count > 1 ? `Undo all ${count} changes` : 'Undo'}<span class="hidden">{count > 1 ? ' of' : ' the change of'} {nameOfObject(object)}</span></button>{/if}
           {/snippet}
         </ChangeTable>
       {/if}

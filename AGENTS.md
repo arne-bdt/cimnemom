@@ -40,7 +40,7 @@ Read only the file that you need for the task.
 | How can values from time series enter a study? | `docs/studies/time-series.md`. The project owner agreed to this concept. Its table of steps tells what is complete. |
 | Which data belongs to master data, and which to a study? | `docs/studies/master-data-and-scenarios.md`. The rules come from the project owner. The other content is a proposal. |
 | How can a user see and change the values of all times? | `docs/studies/time-axis.md`. This is a proposal without an approval. |
-| How can objects or a substation move to a different authority, a boundary or the common data? | `docs/studies/move-between-models.md`. This is a proposal without an approval. |
+| How can objects or a substation move to a different authority, a boundary or the common data? | `docs/design/moves.md`. The concept with the next steps is in `docs/studies/move-between-models.md`. |
 | What comes next, and in which sequence? | `docs/studies/next-steps.md`. It links to the concepts for workflows, migration, size, archive, conversion and network equivalents. |
 | Which errors do the files of ENTSO-E contain? | `docs/entsoe-findings.md` |
 | All other architecture topics | `docs/arc42/` |

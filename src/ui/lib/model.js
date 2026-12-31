@@ -2,9 +2,9 @@ import { FIRST, OLD_VIEWS, VIEWS } from './views.js'
 
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
 
-const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'sort', 'with', 'profile', 'report', 'mode', 'flow', 'project', 'calculation', 'property', 'state', 'group', 'run', 'archive', 'authority', 'time', 'days', 'step', 'import']
+const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'sort', 'with', 'profile', 'report', 'mode', 'flow', 'project', 'calculation', 'property', 'state', 'group', 'run', 'archive', 'authority', 'time', 'days', 'step', 'import', 'from', 'to', 'objects']
 /** The parameters that belong to one page. A link to a different page does not keep them. */
-export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '', sort: '', with: '', profile: '', report: '', mode: '', flow: '', project: '', calculation: '', property: '', state: '', group: '', run: '', authority: '', time: '', days: '', step: '', import: '' }
+export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '', sort: '', with: '', profile: '', report: '', mode: '', flow: '', project: '', calculation: '', property: '', state: '', group: '', run: '', authority: '', time: '', days: '', step: '', import: '', from: '', to: '', objects: '' }
 /** The filter, the sequence and the page of the table with the changes. They change only what the page shows, and not what it reads. */
 export const NO_FILTER = { graph: '', type: '', property: '', state: '', search: '', sort: '', page: '' }
 /** With more columns, the table is not readable. The user then selects a day. */

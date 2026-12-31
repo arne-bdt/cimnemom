@@ -2,7 +2,9 @@
   import { Button } from 'carbon-components-svelte'
   import { read, readPatchOf } from '../lib/api.js'
   import { MAX_STATEMENTS, describeChanges, otherGraphs } from '../lib/changes.js'
+  import { joinMoves } from '../lib/changetable.js'
   import * as model from '../lib/model.js'
+  import { isMove, movedObjects } from '../lib/moves.js'
   import { readPatch } from '../lib/patch.js'
   import { otherText, titleOf } from '../lib/places.js'
   import { isEdit } from '../lib/session.js'
@@ -10,6 +12,7 @@
   import ChangeTable from '../parts/ChangeTable.svelte'
   import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
+  import OpenLinks from '../parts/OpenLinks.svelte'
   import Reports from '../parts/Reports.svelte'
   import Time from '../parts/Time.svelte'
   import TooMany from '../parts/TooMany.svelte'
@@ -84,6 +87,7 @@
             {#if !result}<TooMany {commit} base={data.base} entries={data.entries} />
             {:else if !result.objects.length}<p>This commit changed no objects of a model.</p>
             {:else}<ChangeTable {selection} {result} {navigate} versions={{ before: `commit=${commit.parents[0]}`, after: `commit=${commit.id}` }} isPartial={commit.additions === undefined} />{/if}
+            <OpenLinks {selection} {data} objects={result ? movedObjects(joinMoves(result.objects)) : isMove(commit) ? null : []} at={`commit=${commit.id}`} />
           {/snippet}
         </Loader>
       {/if}

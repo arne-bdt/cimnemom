@@ -172,6 +172,17 @@ The service keeps data from the store in memory. If an entry is not there any mo
 | `nmm.events.heartbeat` | NMM | The time without a message after which the service sends an empty one. It must be shorter than the time limit of a proxy. | `15s` | 1ms to 1d |
 | `nmm.events.longest` | NMM | The time after which a client must connect again. If two times `server.servlet.session.timeout` is longer, that time applies. | `1h` | 1ms to 30d |
 
+### Moves of objects
+
+| Setting | Service | Meaning | Default | Permitted |
+|---|---|---|---|---|
+| `nmm.moves.owners` | NMM | The properties whose target is the [owner of an object](design/moves.md#content-of-a-move). Divide the names with commas, and leave out the namespace. The character `^` at the start marks a property of the owner. | `Equipment.EquipmentContainer,^RegulatingCondEq.RegulatingControl,^TapChanger.TapChangerControl` | Names of properties such as `Class.property` |
+| `nmm.moves.max-objects` | NMM | The number of objects in one move | `10000` | 1 to 1000000 |
+| `nmm.moves.max-statements` | NMM | The number of statements that the service reads for one move. Each statement needs memory in the NMM service. | `1000000` | 1000 to 100000000 |
+| `nmm.moves.max-users` | NMM | The number of users of one object that a move examines one by one, for example the substations of a region. For more users, the preview shows only their number and some examples. It is also the number of open links in one list. | `1000` | 1 to 1000000 |
+| `nmm.moves.max-candidates` | NMM | The number of objects of the target that the service compares with an object that stays | `1000` | 1 to 1000000 |
+| `nmm.moves.max-proposals` | NMM | The number of objects that the service proposes in place of an object that stays. It is also the number of the examples for an object with very many users. | `10` | 1 to 1000 |
+
 ### Calculations in the NMM service
 
 The [design](design/power-flow.md#calculations-in-the-nmm-service) describes the calculations. The modules have [their own settings](#module-powsybl).

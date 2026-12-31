@@ -1,11 +1,13 @@
 <script>
   import { Button, Checkbox, Search, Select, SelectItem } from 'carbon-components-svelte'
+  import { cut, mayMove } from '../lib/cut.svelte.js'
   import { limits } from '../lib/limits.js'
   import * as model from '../lib/model.js'
   import * as edit from '../lib/edit.js'
   import { withFirstData } from '../lib/firstdata.js'
   import { query } from '../lib/api.js'
   import { keyProperties } from '../lib/keys.js'
+  import { SELECT } from '../lib/movetexts.js'
   import { counted, namesOfProperties, readable } from '../lib/names.js'
   import * as external from '../lib/externalnames.js'
   import { findTypes, readContext } from '../lib/find.js'
@@ -15,6 +17,8 @@
   import { columnScale, isNumeric } from '../lib/units.js'
   import { localName, profileOf, withSubclasses } from '@cimnemom/cim'
   import { readNames } from '../lib/view.js'
+  import Choose from '../parts/Choose.svelte'
+  import Chosen from '../parts/Chosen.svelte'
   import Columns from '../parts/Columns.svelte'
   import Copy from '../parts/Copy.svelte'
   import PageParts from '../parts/PageParts.svelte'
@@ -31,6 +35,7 @@
   import Values from '../parts/Values.svelte'
   let { selection, data, navigate, settings } = $props()
   const terms = useTerms()
+  const canMove = $derived(mayMove(selection))
   const titleOf = (type) => terms.mode === 'cim' ? localName(type) : readable(type)
   /** The columns do not depend on the other settings. Thus only a new selection of columns reads the data again. */
   const own = $derived(JSON.stringify(settingOf(settings.list, COLUMNS).value[selection.type] ?? null))
@@ -117,6 +122,7 @@
   </Table>
 {/snippet}
 
+{#snippet nameCell(object)}<th scope="row">{#if canMove}<Choose {object} />{/if}<ObjectLink {selection} {object} />{#if cut.isCut(object.iri, selection.dataset)}{' '}<span class="mark edited">{SELECT.mark}</span>{/if}</th>{/snippet}
 {#snippet columnHeader({ property, title, scale, source })}<Term iri={property} name={title} unit={scale.text} profile={source} />{/snippet}
 
 {#if selection.type || selection.search}<nav class="path" aria-label="Path"><ol><li><a href={link({ type: '', search: '', page: '', sort: '' })}>All types</a></li></ol></nav>{/if}
@@ -156,9 +162,10 @@
       {#if result.types?.length}<h2>Types</h2><TypeTiles types={result.types} {selection} /><h2>Objects</h2>{/if}
       <p role="status">{result.objects.length === 0 ? 'No object was found. A search without a star finds the text at each position in the name. The search uses only the authorities and the scenario time above.' : `${Math.min(result.objects.length, 200)} of ${result.isComplete ? '' : 'more than '}${counted(result.objects.length, 'object')}.`}</p>
       {#if result.objects.length}
+        <Chosen {selection} {data} />
         <Table label="Objects that were found" columns={['Name', ...result.found?.size ? ['Name in other systems'] : [], 'Type', 'Profile', 'Identifier']}>
           {#each result.objects.slice(0, 200) as object (object.iri)}
-            <tr><th scope="row"><ObjectLink {selection} {object} /></th>{#if result.found?.size}<td class="text">{(result.found.get(object.iri) ?? []).map((item) => `${item.system} ${item.name}`).join(', ')}</td>{/if}<td>{titleOf(object.type)}</td><td><Profile of={profileOf(object.graph)} /></td><td><Copy text={object.iri} /></td></tr>
+            <tr class={{ chosen: cut.chosen.has(object.iri) }}>{@render nameCell(object)}{#if result.found?.size}<td class="text">{(result.found.get(object.iri) ?? []).map((item) => `${item.system} ${item.name}`).join(', ')}</td>{/if}<td>{titleOf(object.type)}</td><td><Profile of={profileOf(object.graph)} /></td><td><Copy text={object.iri} /></td></tr>
           {/each}
         </Table>
       {/if}
@@ -174,11 +181,12 @@
       {const hasDescription = $derived(result.objects.some(({ name, description }) => description && description !== name))}
       <Columns type={selection.type} all={result.all} shown={result.columns} {names} {settings} />
       {#if result.columns.some((property) => scales(result, property).decimals !== null || hasAllDigits)}<Checkbox labelText="Show all digits" bind:checked={hasAllDigits} />{/if}
+      <Chosen {selection} {data} />
       <Table label="Objects" sort={selection.sort.replace(/^-/, '')} isDown={selection.sort.startsWith('-')} onsort={changeSort}
         columns={[{ text: 'Name', sort: '' }, ...hasTypes ? ['Type'] : [], ...result.columns.map((property) => ({ header: columnHeader, property, source: result.sources.get(property), scale: scales(result, property), title: names.get(property),
           isNumber: isNumeric(result.fields.get(property).datatype), sort: result.fields.get(property).kind === 'value' ? property : undefined })), ...hasDescription ? [{ text: 'Description', sort: 'description' }] : [], 'Identifier']}>
         {#each result.objects as object (object.iri)}
-          <tr><th scope="row"><ObjectLink {selection} {object} /></th>{#if hasTypes}<td>{titleOf(object.type)}</td>{/if}
+          <tr class={{ chosen: cut.chosen.has(object.iri) }}>{@render nameCell(object)}{#if hasTypes}<td>{titleOf(object.type)}</td>{/if}
             {#each result.columns as property (property)}<td class={{ number: isNumeric(result.fields.get(property).datatype) }}><Values values={result.cells.get(`${object.iri} ${property}`) ?? []} {property} names={result.names} {selection} scale={scales(result, property)} /></td>{/each}
             {#if hasDescription}<td class="text">{object.description}</td>{/if}<td><Copy text={object.iri} /></td></tr>
         {/each}

@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
+import io.github.arnebdt.cimnemom.nmm.store.ObjectReader;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Since;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -122,7 +123,7 @@ class CompleteModels {
         }
         // A blank node belongs to the object that refers to it.
         subjects.removeIf(Node::isBlank);
-        var before = objects(new Transfer.Reader(store, dataset, project.base()).objects(old, subjects));
+        var before = objects(new ObjectReader(store, dataset, project.base()).objects(old, subjects));
         var after = objects(project.changes().graphs().get(now).additions().stream().filter(t -> subjects.contains(t.getSubject())).toList());
         boolean hasBlank = List.of(before, after).stream().flatMap(map -> map.values().stream()).flatMap(Set::stream).anyMatch(Node::isBlank);
         var oldGraph = hasBlank ? store.graphOrEmpty(dataset, project.base(), old) : GraphMemFactory.empty();

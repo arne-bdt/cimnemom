@@ -17,6 +17,7 @@
   import { branchOf, isEdit } from '../lib/session.js'
   import { readSeriesOf, isWhole } from '../lib/series.js'
   import { openContext, readNames, readProfileNames } from '../lib/view.js'
+  import Chosen from '../parts/Chosen.svelte'
   import Copy from '../parts/Copy.svelte'
   import AbsentReports from '../parts/AbsentReports.svelte'
   import Findings from '../parts/Findings.svelte'
@@ -77,7 +78,7 @@
       <h1>{object.name || names.get(selection.object)?.label || localName(selection.object)}</h1>
       <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })}>{terms.mode === 'cim' ? localName(object.type) : readable(object.type)}</a> <Term iri={object.type} isIcon />{:else}No type{/if} <code>{selection.object}</code> <Copy text={selection.object} /></p>
       {#if external.length}<p>Names in other systems: {#each external as item, i}{i ? ', ' : ''}<span title={item.authority}>{item.system}</span> <strong>{item.name}</strong>{/each}</p>{/if}
-      <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit>{' '}{#if object.isCreated}<StartEdit {selection} {navigate} change={{ view: 'copy' }} kind="ghost">Make a copy</StartEdit>{/if}</p>
+      <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit>{' '}{#if object.isCreated}<StartEdit {selection} {navigate} change={{ view: 'copy' }} kind="ghost">Make a copy</StartEdit>{' '}<Chosen {selection} {data} offered={{ iri: selection.object, name: object.name || names.get(selection.object)?.label || '', type: object.type }} isButton />{/if}</p>
       <ProjectHint {selection} {data} />
       {#if possible.length}
         <details><summary>Add a part</summary>

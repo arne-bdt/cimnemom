@@ -58,6 +58,7 @@ import org.springframework.util.unit.DataSize;
  * @param events            the limits for the messages about changes
  * @param engine            the limits for workflows
  * @param archive           the settings of the delivery archives
+ * @param moves             the settings for moves of objects between models
  */
 @ConfigurationProperties("nmm")
 public record NmmSettings(
@@ -101,7 +102,8 @@ public record NmmSettings(
         @DefaultValue CalculationLimits calculations,
         @DefaultValue EventLimits events,
         @DefaultValue EngineLimits engine,
-        @DefaultValue ArchiveLimits archive) implements Compared {
+        @DefaultValue ArchiveLimits archive,
+        @DefaultValue MoveLimits moves) implements Compared {
 
     /** One array cannot contain more bytes. */
     private static final DataSize LARGEST_FILE = DataSize.ofMegabytes(2047);

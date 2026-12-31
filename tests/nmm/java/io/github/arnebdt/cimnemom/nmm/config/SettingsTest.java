@@ -52,6 +52,22 @@ class SettingsTest {
                 .hasMessage("The setting nmm.workflow-retention has the value 331d. It must be from 0s to 330d.");
     }
 
+    // [utest->dsn~move-limits~2]
+    @Test
+    void theSettingsForMovesHaveACheck() {
+        assertThat(bind("nmm", NmmSettings.class, Map.of()).moves()).isEqualTo(new MoveLimits(java.util.List.of("Equipment.EquipmentContainer", "^RegulatingCondEq.RegulatingControl",
+                "^TapChanger.TapChangerControl"), 10_000, 1_000_000, 1000, 1000, 10));
+        assertThat(bind("nmm", NmmSettings.class, Map.of("nmm.moves.owners", " Own.Container, ,Own.Container")).moves().owners()).containsExactly("Own.Container");
+        for (var name : new String[] {"max-objects", "max-statements", "max-users", "max-candidates", "max-proposals"}) {
+            assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of("nmm.moves." + name, "0"))).rootCause()
+                    .hasMessageStartingWith("The setting nmm.moves." + name + " has the value 0. It must be from ");
+        }
+        for (var wrong : new String[] {"Container", "http://example.org/Own.Container", "^"}) {
+            assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of("nmm.moves.owners", wrong))).rootCause()
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("nmm.moves.owners");
+        }
+    }
+
     // [utest->dsn~page-limits~3]
     // [utest->dsn~limit-settings~1]
     @Test

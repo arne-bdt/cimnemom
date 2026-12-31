@@ -2,7 +2,7 @@
 
 Date: 2026-12-30
 
-This concept describes how a user moves objects or a complete substation between models. The target is a different authority, a boundary or the common data. An agent wrote it. It is not a specification, and no part of it is in the code. All content is a **proposal**, except the [statements of the project owner](#statements-of-the-project-owner). It gives the details of step F1 in the document about [frames](frames-and-conversion.md#steps-for-frames).
+This concept describes how a user moves objects or a complete substation between models. The target is a different authority, a boundary or the common data. An agent wrote it. It is not a specification. The service part of step F1a is built, and its [design](../design/moves.md) applies. All other content is a **proposal**, except the [statements of the project owner](#statements-of-the-project-owner). It gives the details of step F1 in the document about [frames](frames-and-conversion.md#steps-for-frames).
 
 ## Statements of the project owner
 
@@ -180,7 +180,7 @@ Points 3 and 4 need names of CGMES classes. They are thus not in the code. They 
 
 **The old border.** If the substation goes to its neighbor, their common border can become internal. The page then lists the boundary objects that only one authority uses, and the objects next to them. In the test, these were one boundary point, two injections and two tie flows. The user decides if they go away. Two halves of a line stay two halves.
 
-**Without a template (first step)**, the user can do the same work by hand. The user first makes a line container in the boundary with the usual form, and moves the node with the same function. Then the user changes the container of the node to this line, because a boundary must not refer to a voltage level of a grid. The present boundaries of the test grids use line containers. At the end, the user makes the boundary point and the injections. The large test substation needs this for 10 lines, thus step F1c is important for real substations.
+**Without a template (first step)**, the user can do the same work by hand. The user first makes a line container in the boundary with the usual form. Then the user moves the node with the same function. The preview asks for the container of the node, because a boundary must not refer to a voltage level of a grid. There, the user selects the new line as the replacement. The present boundaries of the test grids use line containers. At the end, the user makes the boundary point and the injections. The large test substation needs this for 10 lines, thus step F1c is important for real substations.
 
 ## The three targets
 
@@ -270,6 +270,8 @@ The page of the move and the help tell this. The second and the third case get a
 
 The sizes are rough estimates: S is small, M is medium, L is large.
 
+F1a is built: the [service](../design/moves.md) and the [pages](../design/web-interface-moves.md).
+
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
 | **F1a** | Select, cut, preview and move, with the rule for parts. All three targets. All profiles and times in one commit. List of the links, with the answers "use an object of the target", "move also" and "leave open", and own findings for open links. List of the equipment that stays at a moved node. Proposal for lines to the old border. One person with the rights for both sides | Move a substation or a base voltage. New boundary points are work by hand | M | – |
@@ -303,8 +305,7 @@ The project owner answered the three questions of this concept on 2026-12-30. Th
 
 ## Not tested
 
-- The rule in bus-branch grids, in DC grids and in the profiles GL and SC
-- A move with many scenario times, and a move of the largest substation
+- The rule in bus-branch grids, in DC grids and in the profile SC
 - A power flow before and after the move
 - A dataset whose own EQ contains base voltages. The number above comes from a trial with a copy of the common data
 - The boundary point in a substation in a power flow of one single grid

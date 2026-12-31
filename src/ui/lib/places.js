@@ -42,7 +42,7 @@ export function nounOf(type, count, mode = 'readable') {
 }
 
 const range = ([least, most]) => least === most ? most.toLocaleString('en') : `${least.toLocaleString('en')} to ${most.toLocaleString('en')}`
-const ACTIONS = [['added', (text, noun) => `${text} new ${noun}`], ['changed', (text, noun) => `${text} ${noun} changed`], ['deleted', (text, noun) => `${text} ${noun} deleted`]]
+const ACTIONS = [['added', (text, noun) => `${text} new ${noun}`], ['changed', (text, noun) => `${text} ${noun} changed`], ['deleted', (text, noun) => `${text} ${noun} deleted`], ['moved', (text, noun) => `${text} ${noun} moved here`]]
 const MOST_CLASSES = 2
 
 /** The changed objects of the same data. For more than one time, a number is a range, because they are usually the same objects. */
@@ -50,7 +50,7 @@ function countsText(graphs, mode) {
   const types = [...new Set(graphs.flatMap((entries) => entries.map((entry) => entry.type ?? '')))]
   const between = (count) => { const all = graphs.map(count).filter(Boolean); return all.length ? [Math.min(...all), Math.max(...all)] : null }
   const texts = (belongs, nounFor) => ACTIONS.flatMap(([action, text]) => {
-    const found = between((entries) => entries.filter(belongs).reduce((sum, entry) => sum + entry[action], 0))
+    const found = between((entries) => entries.filter(belongs).reduce((sum, entry) => sum + (entry[action] ?? 0), 0))
     return found ? [text(range(found), nounFor(found[1]))] : []
   })
   if (types.length <= MOST_CLASSES) return types.flatMap((type) => texts((entry) => (entry.type ?? '') === type, (count) => type ? nounOf(type, count, mode) : count === 1 ? 'object' : 'objects')).join(', ')
@@ -75,7 +75,7 @@ export function partsOf(entries, placeFor, mode) {
     if (!group.graphs.has(entry.graph)) { group.graphs.set(entry.graph, []); group.places.push(place) }
     group.graphs.get(entry.graph).push(entry)
   }
-  const sizeOf = (list) => list.reduce((sum, { added, changed, deleted }) => sum + added + changed + deleted, 0)
+  const sizeOf = (list) => list.reduce((sum, { added, changed, deleted, moved = 0 }) => sum + added + changed + deleted + moved, 0)
   return [...groups.values()].map(({ data, places, graphs }) => ({ data, places, text: countsText([...graphs.values()], mode), count: Math.max(...[...graphs.values()].map(sizeOf)) }))
     .filter(({ count }) => count).sort((a, b) => b.count - a.count || a.data.localeCompare(b.data))
 }

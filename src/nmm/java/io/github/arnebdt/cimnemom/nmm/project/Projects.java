@@ -95,8 +95,14 @@ public class Projects {
      */
     public List<View> list(String dataset, String branch, String object) {
         var all = log.list(dataset);
-        var wanted = object == null ? all : checks.changing(dataset, all, object, users.forReading(dataset));
+        var wanted = object == null ? all : checks.changing(dataset, all, Set.of(object), users.forReading(dataset));
         return views(dataset, all, branch == null ? wanted : wanted.stream().filter(project -> project.branch().equals(branch) && !project.closed()).toList(), false);
+    }
+
+    /** The open projects that change one of the objects. */
+    // [impl->dsn~move-effects~2]
+    public List<Project> changing(String dataset, Set<String> objects) {
+        return checks.changing(dataset, log.list(dataset), objects, users.forReading(dataset));
     }
 
     /** One project with all findings. The service examines it now if there is a new version. */

@@ -34,9 +34,10 @@ class PackagesTest {
             Map.entry("study", List.of("access", "cache", "calculation", "change", "context", "model", "register", "saving", "store", "validation")),
             Map.entry("workflow", List.of("access", "calculation", "change", "config", "context", "model", "register", "saving", "store", "study", "validation")),
             Map.entry("project", List.of("access", "cache", "change", "config", "context", "model", "saving", "store", "validation")),
+            Map.entry("move", List.of("access", "cache", "change", "config", "context", "model", "project", "store")),
             Map.entry("delivery", List.of("access", "config", "model")),
             Map.entry("exchange", List.of("access", "cache", "change", "context", "model", "register", "saving", "store")),
-            Map.entry("web", List.of("access", "cache", "calculation", "change", "config", "context", "delivery", "exchange", "model", "project", "register", "saving", "settings", "store", "study", "validation", "workflow")));
+            Map.entry("web", List.of("access", "cache", "calculation", "change", "config", "context", "delivery", "exchange", "model", "move", "project", "register", "saving", "settings", "store", "study", "validation", "workflow")));
 
     @Test
     void eachPackageUsesOnlyTheLayersBelow() throws IOException {

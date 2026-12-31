@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { hourOf, modelOf } from './archives.js'
+import { NORTH, SOUTH, STATION, moveGrids } from './moves.js'
 
 /** The login with Keycloak. The system must operate with the file compose.login.yaml. */
 const LOGIN = process.env.CIMNEMOM_LOGIN
@@ -630,4 +631,81 @@ test('the pages for deliveries show only what the user can do', async ({ browser
     await expect(max.getByText('The import is deleted.')).toBeVisible()
   })
   expect(problems.filter((text) => !text.startsWith(names.guest))).toEqual([])
+})
+
+// [utest->dsn~ui-move-cut~2]
+// [utest->dsn~ui-move-preview~2]
+// [utest->dsn~move-rights~1]
+test('a user can move objects only with the permissions for the two authorities', async ({ browser, baseURL, browserName }) => {
+  test.setTimeout(120_000)
+  const id = `${browserName}-${Date.now()}`
+  const [adminName, maxName, annaName, guestName, dataset] = [`move-admin-${id}`, `move-max-${id}`, `move-anna-${id}`, `move-guest-${id}`, `move-login-${id}`]
+  await Promise.all([makeUser(adminName, 'model-administrator'), makeUser(maxName, 'model-manager'), makeUser(annaName, 'modeler'), makeUser(guestName, 'model-user')])
+  const problems = []
+  const open = async (name, address) => {
+    const page = await (await browser.newContext({ baseURL })).newPage()
+    page.on('pageerror', (error) => problems.push(error.message))
+    await page.goto(address)
+    await page.locator('#username').fill(name)
+    await page.locator('#password').fill(PASSWORD)
+    await page.locator('#kc-login').click()
+    await expect(page.getByRole('link', { name: 'cimnemom', exact: true })).toBeVisible()
+    return page
+  }
+  const picture = async (page, text) => { if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${browserName}-rights-${text}.png`, fullPage: true }) }
+  const send = async (page, method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
+  const [admin, max] = [await open(adminName, '/?view=datasets'), await open(maxName, '/?view=datasets')]
+  /** The permissions of Anna. The tests of the other browsers change the same list at the same time. The server then rejects one change. */
+  const permit = (operations) => expect(async () => {
+    const { number, grants: { grants, rulesRoles } } = await (await admin.request.get('/permissions')).json()
+    // The general permission of the role would also apply.
+    const others = grants.filter(({ subject, dataset: applies }) => subject !== `user:${annaName}` && !(subject === 'role:modeler' && applies === '*'))
+    const own = Object.entries(operations).map(([mas, list]) => ({ subject: `user:${annaName}`, dataset, mas, profile: '*', operations: list, approveOwn: false }))
+    const answer = await admin.request.put('/permissions', { headers: { 'If-Match': `"${number}"` }, data: { grants: [...others, ...own], rulesRoles } })
+    expect(answer.ok(), await answer.text()).toBe(true)
+  }).toPass()
+  const all = ['READ', 'CREATE', 'UPDATE', 'DELETE']
+  await test.step('the user can change one authority, and only read the other one', async () => {
+    await send(admin, 'PUT', `/datasets/${dataset}`, '', 'text/plain')
+    await send(admin, 'POST', `/${dataset}/schemas`, readFileSync(schema('Equipment')), 'application/rdf+xml')
+    for (const file of moveGrids()) await send(max, 'POST', `/${dataset}/cimxml`, file, 'application/rdf+xml')
+    await permit({ [NORTH]: all, [SOUTH]: ['READ'] })
+  })
+  const anna = await open(annaName, `/?${new URLSearchParams({ dataset, view: 'object', object: `urn:uuid:${STATION}`, mas: NORTH })}`)
+  const button = (text) => anna.getByRole('button', { name: text, exact: true })
+  await test.step('the user can select a target that he can only read, and the preview tells the absent permission', async () => {
+    await button('Cut for a move').click()
+    const bar = anna.getByRole('region', { name: 'Objects that are cut' })
+    await bar.getByLabel('Move to').selectOption({ label: 'example.org/south – you can only read it' })
+    await picture(anna, 'target')
+    await button('Move here').click()
+    await expect(anna.getByRole('heading', { name: 'Move North Station' })).toBeVisible()
+    await expect(anna.getByRole('alert').filter({ hasText: 'This move is not possible' })).toContainText('You do not have the right to make objects in EQ of example.org/south.')
+  })
+  await test.step('the page of a colleague tells the absent permission', async () => {
+    await anna.goto(`/?${new URLSearchParams({ dataset, view: 'move', from: `grid ${NORTH}`, to: `grid ${SOUTH}`, objects: STATION })}`)
+    await expect(anna.getByRole('alert').filter({ hasText: 'This move is not possible' })).toContainText('You do not have the right to make objects in EQ of example.org/south.')
+    await anna.getByText('Leave the link open').first().click()
+    await expect(anna.getByText('The move is not possible. The reasons are at the top of the page.')).toBeVisible()
+    await expect(button('Add to your changes')).toBeDisabled()
+    await picture(anna, 'preview')
+  })
+  await test.step('a reader sees the preview, and the correct reason why the button is disabled', async () => {
+    const guest = await open(guestName, `/?${new URLSearchParams({ dataset, view: 'move', from: `grid ${NORTH}`, to: `grid ${SOUTH}`, objects: STATION })}`)
+    await guest.getByText('Leave the link open').first().click()
+    await expect(guest.getByRole('region', { name: 'Links that stay open' })).toBeVisible()
+    await expect(guest.getByText('You can only read this data. A user with the role "Modeler" can move the objects.')).toBeVisible()
+    await expect(guest.getByText('You see a fixed version.')).toHaveCount(0)
+    await expect(guest.getByRole('button', { name: 'Add to your changes' })).toBeDisabled()
+    await picture(guest, 'reader')
+  })
+  await test.step('with the permissions for the two authorities, one person moves the object', async () => {
+    await permit({ [NORTH]: all, [SOUTH]: all })
+    await anna.reload()
+    await expect(anna.getByText('This move is not possible')).toHaveCount(0)
+    await button('Add to your changes').click()
+    await expect(anna.getByRole('heading', { name: 'Moved', exact: true })).toBeVisible()
+    await expect(anna.getByRole('link', { name: 'North Station' }).first()).toBeVisible()
+  })
+  expect(problems).toEqual([])
 })

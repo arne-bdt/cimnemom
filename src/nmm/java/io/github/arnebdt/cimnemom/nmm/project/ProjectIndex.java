@@ -144,7 +144,8 @@ record ProjectIndex(Map<Key, ObjectChange> objects, Map<Node, List<Use>> uses, S
         });
     }
 
-    boolean contains(String object, Predicate<Node> canRead) {
-        return objects.entrySet().stream().anyMatch(entry -> entry.getKey().object().toString().equals(object) && canRead.test(entry.getValue().graph()));
+    /** Test if the project changes one of the objects. */
+    boolean contains(Set<String> wanted, Predicate<Node> canRead) {
+        return objects.entrySet().stream().anyMatch(entry -> wanted.contains(entry.getKey().object().toString()) && canRead.test(entry.getValue().graph()));
     }
 }

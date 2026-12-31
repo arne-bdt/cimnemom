@@ -25,9 +25,10 @@
   let { selection, result, navigate, versions = {}, isPartial = false, action } = $props()
   const terms = useTerms()
   const filter = $derived(table.filterOf(selection))
-  const choices = $derived(table.choicesOf(result.objects, result.places, terms.mode))
-  const measures = $derived(table.measuresOf(result.objects, (property) => terms.get(property)))
-  const found = $derived(table.filterObjects(result.objects, filter))
+  const objects = $derived(table.joinMoves(result.objects))
+  const choices = $derived(table.choicesOf(objects, result.places, terms.mode))
+  const measures = $derived(table.measuresOf(objects, (property) => terms.get(property)))
+  const found = $derived(table.filterObjects(objects, filter))
   const allRows = $derived(table.rowsOf(found, filter.property))
   const columns = $derived(table.columnsOf(allRows, measures))
   const rows = $derived(table.sortRows(allRows, filter, (property) => choices.names.get(property) ?? 'Type', columns.canSort))
@@ -115,7 +116,7 @@
     {#if isPartial}The numbers contain only the data that you can see.{/if}</p>
   <ul class="facts-list">
     {#if deleted}<li>{deleted}</li>{/if}
-    {#each isAllLines ? lines : lines.slice(0, LINES) as line (line.data)}<li>{line.data}: {line.text}. {#if line.period}<span class="quiet">The data applies {line.period}.</span>{/if}</li>{/each}
+    {#each isAllLines ? lines : lines.slice(0, LINES) as line (`${line.data} ${line.text}`)}<li>{line.data}: {line.text}. {#if line.period}<span class="quiet">The data applies {line.period}.</span>{/if}</li>{/each}
     {#if lines.length > LINES && !isAllLines}<li><button type="button" class="plain" onclick={() => { isAllLines = true }}>Show {lines.length - LINES} more</button></li>{/if}
     {#if totals.length > table.MAX_TOTALS}<li>There are {totals.length} totals. Select the data or a property to see them.</li>
     {:else}
@@ -125,7 +126,7 @@
       {/each}
     {/if}
   </ul>
-  {#if result.objects.length > 1}
+  {#if objects.length > 1}
     <div class="row filters">
       {@render choice('Data', 'graph', choices.data)}
       {@render choice('Type', 'type', choices.types)}
@@ -148,7 +149,7 @@
           <th scope="row"><ObjectLink selection={selectionOf(object.graph, object.side)} object={objectOf(object)} /></th>
           <td>{typeText(object)}</td>
           {#if property}
-            <td>{#if table.isType(property)}Type{:else}<Term iri={property} name={choices.names.get(property)} />{/if}<Profile of={profileOf(object.graph)} />{#if object.state !== 'changed'} <span class="quiet">{table.stateText(object)}</span>{/if}</td>
+            <td>{#if table.isType(property)}Type{:else}<Term iri={property} name={choices.names.get(property)} />{/if}<Profile of={profileOf(object.graph)} />{#if object.state !== 'changed' && object.state !== 'moved'} <span class="quiet">{table.stateText(object)}</span>{/if}</td>
             {#if hasPlaces}<td>{placeText(object.graph)}</td>{/if}
             {#if columns.hasUnits}<td>{measure.scale.text}</td>{/if}
             <td class={columns.isNumber ? 'number' : 'text'}>{@render values(row, 'before')}</td><td class={columns.isNumber ? 'number' : 'text'}>{@render values(row, 'after')}</td>
@@ -156,7 +157,7 @@
           {:else}
             <td><strong>{table.stateText(object)}</strong><Profile of={profileOf(object.graph)} /></td>
             {#if hasPlaces}<td>{placeText(object.graph)}</td>{/if}
-            <td colspan={2 + (columns.hasDifference ? 1 : 0) + columns.hasUnits}>{#if table.valuesOf(object).length}<button type="button" class="plain" aria-expanded={isOpen} onclick={() => toggle(row.key)}>{isOpen ? 'Hide' : 'Show'} {counted(table.valuesOf(object).length, 'value')}<span class="hidden"> of {table.nameOf(object)}</span></button>{:else}<span class="quiet">no values</span>{/if}</td>
+            <td colspan={2 + (columns.hasDifference ? 1 : 0) + columns.hasUnits}>{#if object.state === 'moved'}from {dataText(result.places.get(object.from))}{:else if table.valuesOf(object).length}<button type="button" class="plain" aria-expanded={isOpen} onclick={() => toggle(row.key)}>{isOpen ? 'Hide' : 'Show'} {counted(table.valuesOf(object).length, 'value')}<span class="hidden"> of {table.nameOf(object)}</span></button>{:else}<span class="quiet">no values</span>{/if}</td>
           {/if}
           {#if action}<td>{#if !isSame}{@render action(object)}{/if}</td>{/if}
         </tr>

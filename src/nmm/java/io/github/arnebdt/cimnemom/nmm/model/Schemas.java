@@ -215,6 +215,11 @@ public final class Schemas {
         return profiles.values();
     }
 
+    /** The RDFS graph of a profile, or null. */
+    public CimProfile profile(String name) {
+        return profiles.get(name);
+    }
+
     private static String shortName(CimProfile profile) {
         var name = profile.isHeaderProfile() ? HEADER : profile.getDcatKeyword().strip();
         if (!NAME.matcher(name).matches()) {

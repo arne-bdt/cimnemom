@@ -3,7 +3,9 @@
   import { may, mayMerge } from '../lib/access.js'
   import { changesSince, describeChanges, merge } from '../lib/changes.js'
   import { deleteRests, deletionProblem, readRests } from '../lib/deletion.js'
+  import { joinMoves } from '../lib/changetable.js'
   import * as model from '../lib/model.js'
+  import { isMove, movedObjects } from '../lib/moves.js'
   import { MAX_TITLE, addStep, propose, readChangeSet, readChangeSets, titleFrom } from '../lib/reviews.js'
   import { otherText } from '../lib/places.js'
   import { readProjects } from '../lib/projects.js'
@@ -14,6 +16,7 @@
   import ChangeSets from '../parts/ChangeSets.svelte'
   import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
+  import OpenLinks from '../parts/OpenLinks.svelte'
   import Problem from '../parts/Problem.svelte'
   import Reports from '../parts/Reports.svelte'
   import Rests from '../parts/Rests.svelte'
@@ -124,6 +127,7 @@
         <h2>Changed objects</h2>
         {#if content.result && !content.result.objects.length}<p>The branch changes no objects of a model.</p>
         {:else if content.result}<ChangeTable {selection} result={content.result} {navigate} versions={{ before: `commit=${content.common}` }} />{:else}<TooMany {selection} commits={content.commits} entries={data.entries} />{/if}
+        <OpenLinks {selection} {data} objects={content.result ? movedObjects(joinMoves(content.result.objects)) : content.commits.some(isMove) ? null : []} at={`commit=${content.commit}`} />
       {/if}
     {/if}
   {/snippet}

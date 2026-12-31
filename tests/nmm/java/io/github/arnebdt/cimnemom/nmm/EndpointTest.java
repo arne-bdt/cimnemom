@@ -56,6 +56,10 @@ class EndpointTest extends PermissionTestBase {
             umMa GET    /{d}/context/differences?with=branch%3Dmain
             umMa GET    /{d}/context/data?format=jelly
             mM   POST   /{d}/context/copy                   application/json {"scenarioTime":"2026-01-01T00:30:00Z"}
+            umMa GET    /{d}/moves/targets
+            umMa POST   /{d}/moves/preview                  application/json {"from":{"kind":"grid","mas":"http://example.org/north"},"to":{"kind":"grid","mas":"http://example.org/south"},"objects":[{"object":"urn:uuid:00000000-0000-0000-0000-000000000001"}]}
+            mM   POST   /{d}/moves                          application/json {"from":{"kind":"grid","mas":"http://example.org/north"},"to":{"kind":"grid","mas":"http://example.org/south"},"objects":[{"object":"urn:uuid:00000000-0000-0000-0000-000000000001"}]}
+            umMa POST   /{d}/moves/links                    application/json {"objects":["urn:uuid:00000000-0000-0000-0000-000000000001"]}
             umMa GET    /{d}/models
             mM   POST   /{d}/cimxml                         application/xml <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>
             umMa GET    /{d}/cimxml
@@ -162,6 +166,13 @@ class EndpointTest extends PermissionTestBase {
             400 M POST   /{d}/calculations                  application/json {"module":"none","scenarioTimes":[null]}
             400 M POST   /{d}/calculations?start=2026-01-01T00:00:00Z application/json {"module":"none"}
             400 M POST   /{d}/context/copy                  application/json {"scenarioTime":"tomorrow"}
+            400 u POST   /{d}/moves/preview                 application/json {"objects":[null]}
+            400 u POST   /{d}/moves/links                   application/json {}
+            400 u POST   /{d}/moves/links                   application/json {"objects":[]}
+            400 u POST   /{d}/moves/links                   application/json {"objects":[null]}
+            400 u POST   /{d}/moves/links                   application/json {"objects":["urn:x> } #"]}
+            400 u POST   /{d}/moves/preview                 application/json {"from":{"kind":"x","mas":"y"}}
+            400 M POST   /{d}/moves                         application/json {"from":{"kind":"grid","mas":"http://example.org/north"},"to":{"kind":"grid","mas":"http://example.org/south"},"objects":[{"object":"urn:uuid:00000000-0000-0000-0000-000000000001"}]}
             400 M POST   /{d}/context/copy?start=2026-01-01T00:00:00Z application/json {"scenarioTime":"2026-01-02T00:30:00Z"}
             400 M POST   /{d}/version/branches              application/json {"name":"a b"}
             400 M POST   /{d}/version/merge                 application/json {"into":"main"}

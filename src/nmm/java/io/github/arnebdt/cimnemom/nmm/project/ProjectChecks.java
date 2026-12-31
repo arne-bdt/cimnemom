@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -269,11 +270,11 @@ public class ProjectChecks {
         return findings;
     }
 
-    /** The open projects that change an object. */
-    List<Project> changing(String dataset, List<Project> projects, String object, Access access) {
+    /** The open projects that change one of the objects. */
+    List<Project> changing(String dataset, List<Project> projects, Set<String> objects, Access access) {
         return projects.stream().filter(Project::isOpen).filter(project -> {
             var own = known.get(Key.of(dataset, project.id()));
-            return own != null && own.index().contains(object, access::canRead);
+            return own != null && own.index().contains(objects, access::canRead);
         }).toList();
     }
 }

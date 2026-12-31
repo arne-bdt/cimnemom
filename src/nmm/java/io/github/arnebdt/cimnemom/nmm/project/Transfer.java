@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.project.Finding.Kind;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Since;
 import io.github.arnebdt.cimnemom.nmm.project.CompleteModels.Prepared;
+import io.github.arnebdt.cimnemom.nmm.store.ObjectReader;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
@@ -42,7 +43,6 @@ import org.springframework.stereotype.Component;
 public class Transfer {
 
     private static final Node TYPE = RDF.type.asNode();
-    private static final int OBJECTS_IN_QUERY = 1000;
 
     /** The side that a person selected for a conflict. */
     public enum Side {
@@ -126,50 +126,12 @@ public class Transfer {
         return objects;
     }
 
-    private static String values(Collection<Node> nodes) {
-        return nodes.stream().map(node -> "<" + node.getURI() + ">").collect(Collectors.joining(" "));
-    }
-
-    /** Identifiers come from imported files. Only a correct IRI can be in a query. */
-    static boolean isSafe(Node node) {
-        return node.isURI() && node.getURI().chars().noneMatch(c -> c <= ' ' || "<>\"{}|^`\\".indexOf(c) >= 0);
-    }
-
-    /** Reads some objects of one version. */
-    record Reader(StoreClient store, String dataset, UUID commit) {
-
-        /** Execute a query for many objects in parts. The text %s stands for the objects. */
-        List<Triple> construct(Collection<Node> objects, String query) {
-            var found = new ArrayList<Triple>();
-            var list = objects.stream().filter(Transfer::isSafe).distinct().toList();
-            for (int i = 0; i < list.size(); i += OBJECTS_IN_QUERY) {
-                store.construct(dataset, commit, query.replace("%s", values(list.subList(i, Math.min(list.size(), i + OBJECTS_IN_QUERY))))).find().forEach(found::add);
-            }
-            return found;
-        }
-
-        /**
-         * The statements about some objects. The result of a query gives new names to blank nodes, and a query cannot contain each identifier.
-         * In these cases, the service reads the complete graph. Otherwise, a value that the project deleted would stay.
-         */
-        List<Triple> objects(Node graph, Collection<Node> subjects) {
-            if (subjects.stream().allMatch(Transfer::isSafe)) {
-                var found = construct(subjects, "CONSTRUCT { ?s ?p ?o } { GRAPH <" + graph.getURI() + "> { VALUES ?s { %s } ?s ?p ?o } }");
-                if (found.stream().noneMatch(t -> t.getObject().isBlank())) {
-                    return found;
-                }
-            }
-            var wanted = Set.copyOf(subjects);
-            return store.graphOrEmpty(dataset, commit, graph).find().filterKeep(t -> wanted.contains(t.getSubject())).toList();
-        }
-    }
-
     private List<Triple> construct(String dataset, UUID commit, Collection<Node> objects, String query) {
-        return new Reader(store, dataset, commit).construct(objects, query);
+        return new ObjectReader(store, dataset, commit).construct(objects, query);
     }
 
     private Map<Node, Map<Node, Set<Node>>> objects(String dataset, UUID commit, Node graph, Collection<Node> subjects) {
-        return index(new Reader(store, dataset, commit).objects(graph, subjects));
+        return index(new ObjectReader(store, dataset, commit).objects(graph, subjects));
     }
 
     /** One calculation. */
@@ -487,7 +449,7 @@ public class Transfer {
         private List<Node> graphs(UUID commit, Map<Node, WorkingData> data) {
             return data.values().stream()
                     .collect(Collectors.toMap(item -> item.part().series(), item -> item, (a, b) -> isLater(b, a) ? b : a))
-                    .values().stream().filter(item -> !roles.isResult(dataset, commit, item)).map(item -> item.part().model()).filter(Transfer::isSafe).toList();
+                    .values().stream().filter(item -> !roles.isResult(dataset, commit, item)).map(item -> item.part().model()).filter(ObjectReader::isSafe).toList();
         }
 
         private void findReferences() {
@@ -533,7 +495,7 @@ public class Transfer {
         }
 
         private Set<Node> existing(UUID commit, List<Node> graphs, Collection<Node> objects) {
-            return graphs.isEmpty() || objects.isEmpty() ? Set.of() : construct(dataset, commit, objects, "CONSTRUCT { ?s a ?t } { VALUES ?g { " + values(graphs)
+            return graphs.isEmpty() || objects.isEmpty() ? Set.of() : construct(dataset, commit, objects, "CONSTRUCT { ?s a ?t } { VALUES ?g { " + ObjectReader.values(graphs)
                     + " } GRAPH ?g { VALUES ?s { %s } ?s a ?t } }").stream().map(Triple::getSubject).collect(Collectors.toSet());
         }
 

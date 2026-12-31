@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.store;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
+import eu.neverblink.jelly.convert.jena.sparql.JellySparqlLanguage;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -42,8 +44,11 @@ import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
+import org.apache.jena.riot.ResultSetMgr;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.apache.jena.sparql.core.Quad;
+import org.apache.jena.sparql.engine.binding.Binding;
+import org.apache.jena.sparql.exec.RowSet;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -383,7 +388,7 @@ public class StoreClient {
         }
     }
 
-    /** The result of a CONSTRUCT query. */
+    /** The result of a CONSTRUCT query. Its blank nodes have the same names as in the graphs of the commit. */
     public Graph construct(String dataset, UUID commit, String query) {
         return construct(dataset, commit, null, query);
     }
@@ -394,13 +399,26 @@ public class StoreClient {
         if (view != null) {
             headers.set(ViewHeader.NAME, view);
         }
-        headers.set(HttpHeaders.ACCEPT, Lang.NTRIPLES.getHeaderString());
-        headers.set(HttpHeaders.CONTENT_TYPE, "application/sparql-query");
-        try (var answer = send(HttpMethod.POST, path(dataset, "/sparql?commit=" + commit), headers, query.getBytes(StandardCharsets.UTF_8))) {
-            var graph = GraphState.newGraph();
-            RDFParser.source(answer.body()).forceLang(Lang.NTRIPLES).parse(graph);
-            return graph;
+        try (var answer = query(dataset, commit, headers, JellyLanguage.JELLY, query)) {
+            return graph(answer.body());
         }
+    }
+
+    /**
+     * The rows of a SELECT query.
+     *
+     * @param action gets each row. A blank node in it has a different name than in the graphs of the commit.
+     */
+    public void select(String dataset, UUID commit, String query, Consumer<Binding> action) {
+        try (var answer = query(dataset, commit, new HttpHeaders(), JellySparqlLanguage.JELLY_SPARQL, query)) {
+            RowSet.adapt(ResultSetMgr.read(answer.body(), JellySparqlLanguage.JELLY_SPARQL)).forEachRemaining(action);
+        }
+    }
+
+    private Answer query(String dataset, UUID commit, HttpHeaders headers, Lang format, String query) {
+        headers.set(HttpHeaders.ACCEPT, format.getHeaderString());
+        headers.set(HttpHeaders.CONTENT_TYPE, "application/sparql-query");
+        return send(HttpMethod.POST, path(dataset, "/sparql?commit=" + commit), headers, query.getBytes(StandardCharsets.UTF_8));
     }
 
     /** The newest commit, up to a commit, that changed a graph. The result is empty if the graph never existed. */
