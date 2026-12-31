@@ -27,6 +27,8 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.resultset.ResultSetLang;
 import org.apache.jena.sparql.core.Quad;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // [utest->dsn~views~1]
 class ViewTest {
@@ -180,6 +182,20 @@ class ViewTest {
         assertThat(next.graph(NodeFactory.createURI("urn:g")).stream().map(triple -> triple.getObject().getLiteralLexicalForm())).containsExactlyInAnyOrder("5", "44");
         assertThat(next.size(NodeFactory.createURI("urn:b:TP:1"))).isEqualTo(1);
         assertThat(next.size(Quad.defaultGraphIRI)).isEqualTo(1);
+    }
+
+    /** Without an error, such an update would change too much, because it does not contain the filter that the client wants. */
+    // [utest->dsn~sparql-parameters~1]
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "DELETE { GRAPH <urn:g> { ?s ?p ?o } } WHERE { GRAPH <urn:g> { ?s ?p ?o } }",
+            "WITH <urn:g> DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }",
+            "DELETE { GRAPH <urn:g> { ?s ?p ?o } } USING <urn:g> WHERE { ?s ?p ?o }",
+            "DELETE { GRAPH <urn:g> { ?s ?p ?o } } USING NAMED <urn:g> WHERE { GRAPH ?g { ?s ?p ?o } }"})
+    void rejectsAParameterThatTheUpdateDoesNotContain(String update) {
+        var parameters = Parameters.of(Map.of("$old", new String[] {"4"}));
+        assertThatThrownBy(() -> new SparqlUpdate(update, "urn:base:", List.of(), List.of(), parameters)).isInstanceOf(VersionException.class)
+                .hasMessage("The query does not contain the variable ?old.");
     }
 
     // [utest->dsn~sparql-parameters~1]

@@ -79,8 +79,10 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 |---|---|---|---|---|
 | `store.query-timeout` | store | The time limit for a query, an update or a validation | `60s` | 1ms to 1d |
 | `store.query-memory` | store | The Java memory in use, after a garbage collection, from which the store [ends the query with the most memory](design/sparql-access.md#memory-of-a-query) | three quarters of the Java memory | 1B to nine tenths of the Java memory |
+| `store.memory-check-interval` | store | The shortest time between two complete garbage collections that the store requests before it [ends a query](design/sparql-access.md#memory-of-a-query). Each one uses much processor time. | `5s` | 1ms to 1d |
 | `store.max-text-size` | store | The largest number of characters of one text that a [function in a query](design/sparql-access.md#limits-for-the-functions-of-a-query) makes. Here, `1MB` is 1,048,576 characters. | `16MB` | 1B to 2147483647B |
-| `store.max-digits` | store | The largest number of digits of one number that a query makes | `10000` | 1 to 2147483647 |
+| `store.max-digits` | store | The largest number of digits of one number that a query makes, or reads from a text | `10000` | 1 to 2147483647 |
+| `store.max-remembered-size` | store | The largest number of characters of a [value that Jena remembers](design/sparql-access.md#limits-for-the-functions-of-a-query) for later queries. Here, `1KB` is 1,024 characters. | `1KB` | 1B to 16KB |
 | `store.max-queries` | store | The number of queries, updates and validations [at the same time](design/operation.md#queries-at-the-same-time) | `32` | 1 to 10000 |
 | `store.client-secret` | store | The secret that the NMM service also has in `nmm.store-secret`. Without it, the store [accepts all requests](design/operation.md#key-of-the-store). | none, but `compose.yaml` uses the password of the database |  |
 | `store.refresh-interval` | store | The time between two searches for new commits of a different store with the same database | `1s` | 1ms to 1d |
@@ -399,7 +401,7 @@ All numbers of threads stay at their defaults. The services then calculate these
 
 - **Memory of the containers:** the sum must be smaller than the memory of the computer. PostgreSQL also needs memory.
 - **Memory in a service:** `store.unsaved-limit` must not be more than three quarters of the Java memory of the store. `nmm.import-memory`, `nmm.archive.memory` and `work.result-memory` together must not be more than three quarters of the Java memory of the NMM service. The service warns about this.
-- **Memory of queries:** the loaded data and `store.unsaved-limit` together must be smaller than `store.query-memory`. If not, the store can end large queries early, and it does more garbage collections.
+- **Memory of queries:** the loaded data and `store.unsaved-limit` together must be smaller than `store.query-memory`. If not, the store ends queries that sort, group or join many rows early.
 - **Unsaved work:** `store.temporary-data.branch-limit` is smaller than `store.temporary-data.limit`. If not, one user can use all the space, and the store warns about this. `store.files.limit` needs space for the SV graphs of the unsaved work and of the loaded branches together. If the files need more, the store reads them again from the database, and queries become slower.
 - **Connections:** the pools of all services, and 5 more connections, must not be more than `max_connections`. The service warns about this. If `work.threads` is much larger than `store.database.pool`, threads wait for a connection.
 - **Times:** `store.query-timeout` is shorter than `nmm.store-timeout`, and this is shorter than `nmm.calculation-timeout`. The NMM service warns about the second pair.

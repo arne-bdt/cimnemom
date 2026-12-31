@@ -82,7 +82,7 @@ public record Parameters(Map<Var, List<Node>> values) {
         var blocks = new Blocks();
         var result = withGraphs(update, UpdateTransformOps.transform(update, blocks, new ExprTransformApplyElementTransform(blocks)));
         for (var value : single(blocks.used).entrySet()) {
-            requireChange(value.getKey(), result, UpdateTransformOps.transform(result, Map.of(value.getKey(), MARK)));
+            requireChange(value.getKey(), result, withGraphs(result, UpdateTransformOps.transform(result, Map.of(value.getKey(), MARK))));
             result = withGraphs(result, UpdateTransformOps.transform(result, Map.of(value.getKey(), value.getValue())));
         }
         return result;

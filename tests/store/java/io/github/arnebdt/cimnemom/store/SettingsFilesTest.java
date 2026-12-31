@@ -69,9 +69,11 @@ class SettingsFilesTest {
     void anIncorrectValueStopsTheStart() throws Exception {
         assertThat(start(Map.of("store.properties", "store.max-queries=0\n"), Map.of())).doesNotContain(STARTED)
                 .contains("The setting store.max-queries has the value 0. It must be from 1 to 10000.");
-        for (var name : List.of("store.query-memory", "store.max-text-size", "store.max-digits", "access.max-name-growth", "access.max-warnings")) {
+        for (var name : List.of("store.query-memory", "store.max-text-size", "store.max-digits", "store.max-remembered-size", "access.max-name-growth", "access.max-warnings")) {
             assertThat(start(Map.of("store.properties", name + "=0\n"), Map.of())).doesNotContain(STARTED).contains("The setting " + name + " has the value 0").contains("It must be from 1");
         }
+        assertThat(start(Map.of("store.properties", "store.memory-check-interval=0s\n"), Map.of())).doesNotContain(STARTED)
+                .contains("The setting store.memory-check-interval has the value 0s. It must be from 1ms to 1d.");
         assertThat(start(Map.of("store.properties", "store.temporary-data.owner-timeout=1s\n"), Map.of())).doesNotContain(STARTED)
                 .contains("The setting store.temporary-data.owner-timeout has the value 1s. It must be from 10s to 1d.");
         // Tomcat would read this as "no limit".

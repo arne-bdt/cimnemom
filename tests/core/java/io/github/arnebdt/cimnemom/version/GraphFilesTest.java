@@ -89,6 +89,34 @@ class GraphFilesTest {
         }
     }
 
+    /** The end of a query interrupts its thread, also while this thread opens a graph. The next query must find the file. */
+    @Test
+    void keepsTheFileAfterAnInterruption() throws IOException {
+        var query = Thread.currentThread();
+        try (var files = new GraphFiles(directory, NO_LIMIT, NAMES)) {
+            assertContent(files.open("k1", () -> {
+                query.interrupt();
+                return Blobs.write(triples(1).stream());
+            }), 1);
+            assertThat(Thread.interrupted()).isTrue();
+            assertThat(files.sizes()).containsOnlyKeys("k1");
+            assertThatThrownBy(() -> files.open("k2", () -> {
+                throw new MissingGraphException("The content is damaged.");
+            })).isInstanceOf(MissingGraphException.class);
+            assertThatThrownBy(() -> files.open("k2", () -> {
+                throw new AssertionError("An error");
+            })).isInstanceOf(AssertionError.class);
+        }
+        try (var files = new GraphFiles(directory, NO_LIMIT, NAMES)) {
+            query.interrupt();
+            var graph = open(files, 1);
+            assertThat(Thread.interrupted()).isTrue();
+            assertContent(graph, 1);
+            assertThat(files.sizes()).containsOnlyKeys("k1");
+        }
+        assertThat(reads).hasValue(0);
+    }
+
     @Test
     void neverUsesMoreSpaceThanTheLimit() throws IOException {
         long one;

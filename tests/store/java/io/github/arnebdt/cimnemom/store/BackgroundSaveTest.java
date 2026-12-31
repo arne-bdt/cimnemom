@@ -704,7 +704,7 @@ class BackgroundSaveTest {
 
     @Test
     void theDeletionOfTheDatasetEndsTheQueue() throws Exception {
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, 10_000, null, Duration.ofSeconds(10), null, null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, null, 10_000, null, null, Duration.ofSeconds(10), null, null));
         for (boolean isOtherServer : new boolean[] {true, false}) {
             datasets.create("gone");
             var gone = datasets.get("gone");
@@ -732,7 +732,7 @@ class BackgroundSaveTest {
     @Test
     void copiesASavedImportIntoANewDataset() {
         permits.release(100);
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, 10_000, null, Duration.ofSeconds(10), null, null));
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, null, 10_000, null, null, Duration.ofSeconds(10), null, null));
         datasets.create("source");
         datasets.create("target");
         var commit = datasets.get("source").commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, add(1), state -> { }).orElseThrow();

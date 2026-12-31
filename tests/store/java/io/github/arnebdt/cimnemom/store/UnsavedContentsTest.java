@@ -439,7 +439,7 @@ class UnsavedContentsTest extends UnsavedTestBase {
         var stopped = store(server(limits));
         add(stopped, stopped.createTemporaryBranch(Selector.DEFAULT), 0);
         var logs = server(limits);
-        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, Duration.ofDays(1), Duration.ofDays(1), Duration.ofDays(1), "", null, TestSettings.temporaryData(), 32, null, null, 10_000, null,
+        var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, Duration.ofDays(1), Duration.ofDays(1), Duration.ofDays(1), "", null, TestSettings.temporaryData(), 32, null, null, null, 10_000, null, null,
                 Duration.ZERO, null, null));
         var store = datasets.get("one");
         var branch = store.createTemporaryBranch(Selector.DEFAULT);

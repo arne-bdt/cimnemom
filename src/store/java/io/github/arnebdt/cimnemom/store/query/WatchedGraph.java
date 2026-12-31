@@ -8,7 +8,7 @@ import org.apache.jena.graph.impl.GraphBase;
 import org.apache.jena.util.iterator.ExtendedIterator;
 
 /** A graph that stops its reader when the work must end. Jena examines this neither in a SHACL validation nor in a property path. */
-// [impl->dsn~query-end~1]
+// [impl->dsn~query-end~2]
 public final class WatchedGraph extends GraphBase {
 
     private final Graph graph;

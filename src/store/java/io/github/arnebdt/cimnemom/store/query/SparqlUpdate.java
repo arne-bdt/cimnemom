@@ -64,7 +64,7 @@ public final class SparqlUpdate {
     }
 
     /** Tells the watch about the new statements. */
-    // [impl->dsn~query-memory~1]
+    // [impl->dsn~query-memory~2]
     private static final class NewData extends FastDeltaGraph {
         private final QueryWatch.Work work = QueryWatch.work();
 

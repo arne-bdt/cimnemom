@@ -91,10 +91,12 @@ class StoreFailureTest extends GridTestBase {
         }
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/", exchange -> {
-            try (exchange) {
+            try {
                 if (!failure.answer(exchange, exchange.getRequestMethod() + " " + exchange.getRequestURI())) {
                     forward(exchange);
                 }
+                // After an exception, the server breaks the connection. Then the end of the answer is absent.
+                exchange.close();
             } catch (IOException e) {
                 throw e;
             } catch (Exception e) {
@@ -181,6 +183,25 @@ class StoreFailureTest extends GridTestBase {
             assertThat(i).as(statuses(commit) + " and not " + status).isLessThan(400);
             Thread.sleep(25);
         }
+    }
+
+    /** The store breaks the connection if it ends a query after the start of the answer. The client must also see this. */
+    // [utest->dsn~error-responses~1]
+    @Test
+    void anIncompleteAnswerOfTheStoreIsNotACompleteAnswerForTheClient() throws Exception {
+        failure = (exchange, path) -> {
+            if (!path.contains("/sparql")) {
+                return false;
+            }
+            exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().add("Content-Type", "text/csv");
+            // The answer does not tell its length.
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write(new byte[100_000]);
+            exchange.getResponseBody().flush();
+            throw new IOException("The store ends the query.");
+        };
+        assertThatThrownBy(() -> send("GET", "/" + dataset + "/sparql?query=" + encode("ASK { }"), null)).isInstanceOf(IOException.class);
     }
 
     // [utest->dsn~validation-queue~1]

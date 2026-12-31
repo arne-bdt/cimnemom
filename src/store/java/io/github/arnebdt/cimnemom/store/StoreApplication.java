@@ -136,11 +136,11 @@ public class StoreApplication {
         return new Slots(settings.maxQueries(), settings.queryTimeout());
     }
 
-    // [impl->dsn~query-end~1]
+    // [impl->dsn~query-end~2]
     @Bean
     QueryWatch queryWatch(StoreSettings settings) {
-        QueryLimits.configure(new QueryLimits(settings.maxTextSize().toBytes(), settings.maxDigits()));
-        return new QueryWatch(settings.queryMemory().toBytes());
+        QueryLimits.configure(new QueryLimits(settings.maxTextSize().toBytes(), settings.maxDigits(), settings.maxRememberedSize().toBytes()));
+        return new QueryWatch(settings.queryMemory().toBytes(), settings.memoryCheckInterval());
     }
 
     // [impl->dsn~health~2]

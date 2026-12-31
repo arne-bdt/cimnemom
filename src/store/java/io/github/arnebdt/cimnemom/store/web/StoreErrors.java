@@ -36,7 +36,7 @@ class StoreErrors extends Errors {
         return send(problem, response, e);
     }
 
-    // [impl->dsn~query-memory~1]
+    // [impl->dsn~query-memory~2]
     @ExceptionHandler
     ResponseEntity<Object> memory(QueryWatch.MemoryException e, HttpServletResponse response) {
         return send(problem(HttpStatus.SERVICE_UNAVAILABLE, "memory", e.getMessage()), response, e);

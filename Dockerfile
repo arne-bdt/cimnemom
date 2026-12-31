@@ -55,7 +55,9 @@ COPY --from=build /app/store/dependencies/ /app/store/spring-boot-loader/ /app/s
 COPY --from=build /app/store/application/ ./
 EXPOSE 8081
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --start-interval=1s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/actuator/health/readiness"]
-ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
+# The store requests a complete garbage collection before it ends a query. With this option, all other requests continue in the meantime.
+# [impl->dsn~query-memory~2]
+ENTRYPOINT ["java", "-XX:+ExplicitGCInvokesConcurrent", "org.springframework.boot.loader.launch.JarLauncher"]
 
 # This image only gets the map. The operator starts it.
 FROM alpine:3.22 AS map-update

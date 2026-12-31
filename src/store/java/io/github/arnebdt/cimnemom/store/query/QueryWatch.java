@@ -1,31 +1,19 @@
 package io.github.arnebdt.cimnemom.store.query;
 
-import com.sun.management.GarbageCollectionNotificationInfo;
 import com.sun.management.ThreadMXBean;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.lang.management.ManagementFactory;
-import java.lang.management.MemoryPoolMXBean;
-import java.lang.management.MemoryType;
-import java.lang.ref.WeakReference;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.function.ToLongFunction;
-import java.util.stream.Collectors;
-import javax.management.Notification;
-import javax.management.NotificationEmitter;
-import javax.management.NotificationListener;
-import javax.management.openmbean.CompositeData;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.query.QueryCancelledException;
 import org.apache.jena.sparql.engine.binding.Binding;
+import org.apache.jena.sparql.expr.aggregate.Accumulator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,21 +22,17 @@ import org.slf4j.LoggerFactory;
  *
  * <p>The watch interrupts the thread of the work. The iterators of Jena examine this sign, also in the queries of a SHACL shape. The other loops call {@link Work#check}.
  */
-// [impl->dsn~query-end~1]
+// [impl->dsn~query-end~2]
 public final class QueryWatch implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(QueryWatch.class);
     private static final ThreadMXBean THREADS = (ThreadMXBean) ManagementFactory.getThreadMXBean();
     private static final ThreadLocal<Work> PRESENT = new ThreadLocal<>();
     /** The work of a thread without a watch. Nobody ends it. */
-    private static final Work FREE = new Work();
-    private static final Set<String> HEAP = ManagementFactory.getMemoryPoolMXBeans().stream().filter(pool -> pool.getType() == MemoryType.HEAP)
-            .map(MemoryPoolMXBean::getName).collect(Collectors.toUnmodifiableSet());
-    /** A query needs some time to release its memory. Until then, the watch does not end a different one. */
-    private static final long RELEASE = TimeUnit.SECONDS.toNanos(2);
+    private static final Work FREE = new Work(null);
 
     /** The query needed more memory than the server has. */
-    // [impl->dsn~query-memory~1]
+    // [impl->dsn~query-memory~2]
     public static final class MemoryException extends QueryCancelledException {
         @Override
         public String getMessage() {
@@ -65,37 +49,40 @@ public final class QueryWatch implements AutoCloseable {
     /** A query, an update or a validation in one thread. */
     public static final class Work {
 
-        private enum Cause { TIME, MEMORY, LIMIT }
+        enum Cause { TIME, MEMORY, LIMIT }
 
-        /** One object of many. If it is still in memory, this is probably also true for the objects that the thread made before it. */
-        private static final class Sample extends WeakReference<Object> {
-            private final long bytes;
-
-            Sample(Object object, long bytes) {
-                super(object);
-                this.bytes = bytes;
-            }
-        }
-
-        /** The number of objects between two measurements */
+        /** The number of rows and triples between two measurements */
         private static final int STEP = 8;
         /** The approximate size of an object without its texts */
         private static final long OBJECT = 64;
-        private static final long SMALLEST_SAMPLE = 1 << 18;
-        private static final int MOST_SAMPLES = 1 << 14;
+        /** A character needs one or two bytes. */
+        private static final long CHARACTER = 2;
+        /** To make a text, Java needs a place that grows, and then a copy. */
+        private static final long COPIES = 4;
+        /** For smaller texts, an examination after them is sufficient. */
+        private static final long LARGE = 1 << 21;
 
         private final Thread thread = Thread.currentThread();
         private final long first = THREADS.getThreadAllocatedBytes(thread.threadId());
+        /** The guard of the memory, or null if nobody watches the thread */
+        private final MemoryGuard guard;
+        /** The memory that the guard permitted for the next text. Only the guard changes it. */
+        volatile long reserved;
         private volatile Cause cause;
         private volatile long stopped;
         private volatile VersionException problem;
-        private volatile boolean hides;
+        /** The memory in use before this work made objects that nobody tells about, or a negative number */
+        private volatile long before = -1;
         private boolean hasEnded;
         private int objects;
-        private long bytes;
         private long last = first;
-        private long step = SMALLEST_SAMPLE;
-        private List<Sample> samples = new ArrayList<>();
+        /** The rows contain some of the texts. */
+        private final Samples rows = new Samples();
+        private final Samples texts = new Samples();
+
+        private Work(MemoryGuard guard) {
+            this.guard = guard;
+        }
 
         /** @throws RuntimeException if the work must end */
         public void check() {
@@ -119,7 +106,7 @@ public final class QueryWatch implements AutoCloseable {
             return error;
         }
 
-        private synchronized void stop(Cause reason) {
+        synchronized void stop(Cause reason) {
             if (!hasEnded && cause == null) {
                 stopped = System.nanoTime();
                 cause = reason;
@@ -130,7 +117,8 @@ public final class QueryWatch implements AutoCloseable {
         /** After this, the thread can do different work. */
         private synchronized void end() {
             hasEnded = true;
-            samples = List.of();
+            rows.clear();
+            texts.clear();
             if (cause != null) {
                 Thread.interrupted();
             }
@@ -138,23 +126,84 @@ public final class QueryWatch implements AutoCloseable {
 
         /** Nobody watches the thread, for example in a test. */
         boolean isFree() {
-            return this == FREE;
+            return guard == null;
+        }
+
+        /** Somebody told this work to end. */
+        boolean hasEnd() {
+            return cause != null;
+        }
+
+        long stopped() {
+            return stopped;
         }
 
         /** Tell the watch about an object that the work possibly keeps, for example a row before a sort. */
-        // [impl->dsn~query-memory~1]
+        // [impl->dsn~query-memory~2]
         public void keep(Object object) {
-            if (!isFree() && ++objects % STEP == 0) {
-                bytes += STEP * size(object);
-                if (bytes >= step) {
-                    // Rows can share a long text. Then they are together not larger than the allocated memory.
-                    long now = THREADS.getThreadAllocatedBytes(thread.threadId());
-                    if (add(new Sample(object, Math.min(bytes, now - last)))) {
-                        step *= 2;
-                    }
+            if (isNextSample()) {
+                sample(rows, object, STEP * size(object));
+            }
+        }
+
+        /** The watch examines only some of the objects. If the result is true, call {@link #keepSample}. */
+        boolean isNextSample() {
+            return !isFree() && ++objects % STEP == 0;
+        }
+
+        /** @param size the size of the object. The others since the last sample have approximately the same one. */
+        void keepSample(Object object, Node value) {
+            sample(rows, object, STEP * size(value));
+        }
+
+        /**
+         * Wait until there is memory for a text that a function makes now.
+         *
+         * @param characters the largest possible number of its characters
+         */
+        // [impl->dsn~query-memory~2]
+        void prepare(double characters) {
+            require(characters * CHARACTER * COPIES);
+        }
+
+        /** Wait until there is memory for other objects that a function makes now. */
+        void require(double bytes) {
+            check();
+            if (bytes >= LARGE && !isFree()) {
+                guard.require(this, (long) bytes);
+            }
+        }
+
+        /** The function has its result. Others can use the rest of the memory that this work asked for. */
+        void release() {
+            if (reserved != 0) {
+                reserved = 0;
+            }
+        }
+
+        /**
+         * Tell the watch about a new text.
+         *
+         * @param holder an object that stays in memory together with the text, for example the text itself
+         */
+        // [impl->dsn~query-memory~2]
+        void made(Object holder, long characters) {
+            if (!isFree()) {
+                release();
+                sample(texts, holder, OBJECT + characters * CHARACTER);
+                check();
+            }
+        }
+
+        private void sample(Samples samples, Object object, long size) {
+            if (samples.add(object, size)) {
+                // Rows can share a long text. Then they are together not larger than the allocated memory.
+                long now = THREADS.getThreadAllocatedBytes(thread.threadId());
+                samples.take(samples == rows ? now - last : Long.MAX_VALUE);
+                if (samples == rows) {
                     last = now;
-                    bytes = 0;
                 }
+                guard.examine(this);
             }
         }
 
@@ -170,57 +219,56 @@ public final class QueryWatch implements AutoCloseable {
                 case Triple triple -> OBJECT + size(triple.getSubject()) + size(triple.getObject());
                 case Node node when node.isURI() -> OBJECT + node.getURI().length();
                 case Node node when node.isLiteral() -> OBJECT + node.getLiteralLexicalForm().length();
+                // A group has a key, a list of results and places in tables.
+                case Accumulator group -> 4 * OBJECT;
                 default -> OBJECT;
             };
         }
 
-        /** From now on, the work also keeps objects that nobody tells about, for example the groups of a query. */
-        // [impl->dsn~query-memory~1]
+        /** From now on, the work also keeps objects that nobody tells about, for example the results of a validation. */
+        // [impl->dsn~query-memory~2]
         public void hides() {
-            if (!isFree()) {
-                hides = true;
+            if (!isFree() && before < 0) {
+                before = guard.base();
             }
         }
 
-        /** @return true if there are many samples, thus the next ones must be for more objects */
-        private synchronized boolean add(Sample sample) {
-            boolean isFull = samples.size() == MOST_SAMPLES;
-            if (isFull) {
-                samples.removeIf(old -> old.refersTo(null));
-            }
-            samples.add(sample);
-            return isFull && samples.size() > MOST_SAMPLES / 2;
+        /**
+         * Tell if objects that nobody tells about can be the cause of the memory in use. Without this test, the watch would end a work that only reads much data while an import or
+         * the loaded data fills the memory.
+         */
+        // [impl->dsn~query-memory~2]
+        boolean canHide(long used, long largest, long limit) {
+            // If the loaded data already needs almost all memory, a small increase has no meaning.
+            long part = Math.max((largest - before) / 2, (largest - limit) / 4);
+            return before >= 0 && used - before >= part && allocated() >= part;
         }
 
         /** An estimate of the memory that the garbage collector cannot release before the end of this work */
-        private synchronized long kept() {
-            return samples.stream().filter(sample -> !sample.refersTo(null)).mapToLong(sample -> sample.bytes).sum();
+        long kept(long collection) {
+            return Math.max(rows.kept(collection), texts.kept(collection));
         }
 
         /** All memory that this work used until now, also the memory that is free again */
-        private long allocated() {
+        long allocated() {
             return THREADS.getThreadAllocatedBytes(thread.threadId()) - first;
         }
     }
 
-    private final long limit;
-    private final long largest = Runtime.getRuntime().maxMemory();
     private final Set<Work> all = ConcurrentHashMap.newKeySet();
-    private final ScheduledThreadPoolExecutor clock = thread("query-time");
-    private final ScheduledThreadPoolExecutor guard = thread("query-memory");
-    private final List<NotificationEmitter> collectors = ManagementFactory.getGarbageCollectorMXBeans().stream().map(NotificationEmitter.class::cast).toList();
-    private final NotificationListener listener = this::collected;
-    /** The used memory after the last complete collection that this class requested, or 0. Only the guard uses it. */
-    private long confirmed;
+    private final ScheduledThreadPoolExecutor clock = clock();
+    private final MemoryGuard guard;
 
-    /** @param memory the used memory of Java after a garbage collection, from which the watch ends a query */
-    public QueryWatch(long memory) {
-        limit = memory;
-        collectors.forEach(collector -> collector.addNotificationListener(listener, null, null));
+    /**
+     * @param memory   the used memory of Java after a garbage collection, from which the watch ends a query
+     * @param interval the shortest time between two complete garbage collections that the watch requests
+     */
+    public QueryWatch(long memory, Duration interval) {
+        guard = new MemoryGuard(all, memory, interval);
     }
 
-    private static ScheduledThreadPoolExecutor thread(String name) {
-        var executor = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().name(name).factory());
+    private static ScheduledThreadPoolExecutor clock() {
+        var executor = new ScheduledThreadPoolExecutor(1, Thread.ofPlatform().daemon().name("query-time").factory());
         executor.setRemoveOnCancelPolicy(true);
         return executor;
     }
@@ -238,7 +286,7 @@ public final class QueryWatch implements AutoCloseable {
      * @throws VersionException if a function made a result above a limit
      */
     public <T, E extends Exception> T run(Duration time, Action<T, E> action) throws E {
-        var work = new Work();
+        var work = new Work(guard);
         PRESENT.set(work);
         all.add(work);
         var alarm = clock.schedule(() -> work.stop(Work.Cause.TIME), time.toNanos(), TimeUnit.NANOSECONDS);
@@ -261,73 +309,9 @@ public final class QueryWatch implements AutoCloseable {
         }
     }
 
-    // [impl->dsn~query-memory~1]
-    private void collected(Notification notification, Object nothing) {
-        if (all.isEmpty() || !notification.getType().equals(GarbageCollectionNotificationInfo.GARBAGE_COLLECTION_NOTIFICATION)) {
-            return;
-        }
-        var info = GarbageCollectionNotificationInfo.from((CompositeData) notification.getUserData());
-        long used = info.getGcInfo().getMemoryUsageAfterGc().entrySet().stream().filter(pool -> HEAP.contains(pool.getKey())).mapToLong(pool -> pool.getValue().getUsed()).sum();
-        if (used > limit) {
-            // The thread of the notifications must stay free.
-            guard.execute(() -> examine(used));
-        }
-    }
-
-    /**
-     * End the query that keeps the most memory. If the queries keep only a small part of the free memory, for example because the loaded data needs almost all of it, their end
-     * would not help. Then no query ends.
-     */
-    // [impl->dsn~query-memory~1]
-    private void examine(long usedNow) {
-        if (all.stream().anyMatch(work -> work.cause != null && System.nanoTime() - work.stopped < RELEASE)) {
-            return;
-        }
-        if (confirmed > 0 && usedNow < confirmed + (largest - confirmed) / 4 || largest(usedNow) == null) {
-            return;
-        }
-        // The number can contain garbage, because most collections examine only a part of the memory.
-        System.gc();
-        long used = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
-        confirmed = used > limit ? used : 0;
-        var guilty = used > limit ? largest(used) : null;
-        if (guilty != null) {
-            confirmed = 0;
-            LOG.warn("The server ends a query, because {} of {} MB of the Java memory are in use. The query allocated {} MB and keeps approximately {} MB.", used >> 20, largest >> 20,
-                    guilty.allocated() >> 20, guilty.kept() >> 20);
-            guilty.stop(Work.Cause.MEMORY);
-        }
-    }
-
-    private Work largest(long used) {
-        long free = largest - used;
-        var works = all.stream().filter(work -> work.cause == null).toList();
-        if (works.stream().mapToLong(Work::kept).sum() >= free / 2) {
-            return largest(works, Work::kept);
-        }
-        // Not all work tells which objects it keeps. Almost without free memory, the complete allocation is the measure.
-        if (free > (largest - limit) / 2) {
-            return null;
-        }
-        var large = works.stream().filter(work -> work.allocated() >= free / 2).toList();
-        var hidden = large.stream().filter(work -> work.hides).toList();
-        return largest(hidden.isEmpty() ? large : hidden, Work::allocated);
-    }
-
-    private static Work largest(List<Work> works, ToLongFunction<Work> size) {
-        return works.stream().max(Comparator.comparingLong(size)).orElse(null);
-    }
-
     @Override
     public void close() {
-        collectors.forEach(collector -> {
-            try {
-                collector.removeNotificationListener(listener);
-            } catch (javax.management.ListenerNotFoundException e) {
-                LOG.debug("The listener is not there.", e);
-            }
-        });
+        guard.close();
         clock.shutdownNow();
-        guard.shutdownNow();
     }
 }

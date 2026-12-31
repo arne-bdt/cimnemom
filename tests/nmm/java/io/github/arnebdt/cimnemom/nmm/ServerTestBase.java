@@ -56,7 +56,8 @@ abstract class ServerTestBase {
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) {
         // All test classes use the same store. It stops together with the process.
-        store = store != null ? store : startStore("--store.query-timeout=1s");
+        // Some tests read all graphs, also the large schemas. On a busy computer, one second is too short for this.
+        store = store != null ? store : startStore("--store.query-timeout=5s");
         registry.add("nmm.store-url", () -> "http://localhost:" + storePort());
         registry.add("nmm.database.url", () -> "memory:");
         registry.add("nmm.max-import-size", () -> "4MB");

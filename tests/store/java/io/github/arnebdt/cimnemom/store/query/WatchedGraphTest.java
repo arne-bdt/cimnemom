@@ -49,7 +49,7 @@ class WatchedGraphTest {
         var name = NodeFactory.createURI("urn:a");
         var content = GraphState.newGraph();
         content.add(Triple.create(name, name, name));
-        try (var watch = new QueryWatch(Runtime.getRuntime().maxMemory())) {
+        try (var watch = new QueryWatch(Runtime.getRuntime().maxMemory(), Duration.ofSeconds(10))) {
             assertThatThrownBy(() -> watch.run(Duration.ofMillis(200), () -> {
                 var graph = new WatchedGraph(content);
                 // The search and the streams start before the end of the time.

@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -160,12 +162,48 @@ public final class GraphFiles implements AutoCloseable {
      * @param source supplies the data from the database
      */
     public Graph open(String key, Supplier<byte[]> source) {
-        synchronized (locks[Math.floorMod(key.hashCode(), locks.length)]) {
-            synchronized (this) {
-                var entry = entries.get(key);
-                if (entry != null && entry.graph != null) {
-                    return entry.graph;
+        var known = opened(key);
+        return known == null ? undisturbed(() -> openFile(key, source)) : known;
+    }
+
+    private synchronized Graph opened(String key) {
+        var entry = entries.get(key);
+        return entry == null ? null : entry.graph;
+    }
+
+    /**
+     * Do the work in a different thread and wait for its end. The end of a query interrupts the thread of the query, and Java then closes the file that this thread uses. The file
+     * would look damaged, and the next query would have to make it again.
+     */
+    private static Graph undisturbed(Supplier<Graph> work) {
+        var task = new FutureTask<>(work::get);
+        Thread.ofPlatform().daemon().name("graph-file").start(task);
+        boolean isInterrupted = false;
+        try {
+            while (true) {
+                try {
+                    return task.get();
+                } catch (InterruptedException e) {
+                    isInterrupted = true;
                 }
+            }
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof Error error) {
+                throw error;
+            }
+            throw e.getCause() instanceof RuntimeException problem ? problem : new IllegalStateException(e.getCause());
+        } finally {
+            if (isInterrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private Graph openFile(String key, Supplier<byte[]> source) {
+        synchronized (locks[Math.floorMod(key.hashCode(), locks.length)]) {
+            var known = opened(key);
+            if (known != null) {
+                return known;
             }
             var file = directory.resolve(key + END);
             var graph = read(file);

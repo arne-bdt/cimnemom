@@ -13,23 +13,27 @@ import org.apache.jena.sparql.algebra.op.OpLeftJoin;
 import org.apache.jena.sparql.algebra.op.OpMinus;
 import org.apache.jena.sparql.algebra.op.OpOrder;
 import org.apache.jena.sparql.algebra.op.OpPath;
+import org.apache.jena.sparql.core.VarExprList;
 import org.apache.jena.sparql.engine.ExecutionContext;
 import org.apache.jena.sparql.engine.QueryIterator;
 import org.apache.jena.sparql.engine.binding.Binding;
 import org.apache.jena.sparql.engine.binding.BindingComparator;
 import org.apache.jena.sparql.engine.iterator.QueryIterDistinct;
+import org.apache.jena.sparql.engine.iterator.QueryIterGroup;
 import org.apache.jena.sparql.engine.iterator.QueryIterMinus;
 import org.apache.jena.sparql.engine.iterator.QueryIterPath;
+import org.apache.jena.sparql.engine.iterator.QueryIterProcessBinding;
 import org.apache.jena.sparql.engine.iterator.QueryIterSort;
 import org.apache.jena.sparql.engine.iterator.QueryIteratorWrapper;
 import org.apache.jena.sparql.engine.join.Join;
 import org.apache.jena.sparql.engine.main.OpExecutor;
 import org.apache.jena.sparql.engine.main.QC;
+import org.apache.jena.sparql.expr.ExprAggregator;
 import org.apache.jena.sparql.util.Symbol;
 
 /** Executes the parts of a query as Jena does it. It tells the {@link QueryWatch} about the rows that a part keeps, and it can end a sort and a property path. */
-// [impl->dsn~query-end~1]
-// [impl->dsn~query-memory~1]
+// [impl->dsn~query-end~2]
+// [impl->dsn~query-memory~2]
 public final class WatchedExecutor extends OpExecutor {
 
     /** The number of comparisons between two examinations */
@@ -113,8 +117,32 @@ public final class WatchedExecutor extends OpExecutor {
 
     @Override
     protected QueryIterator execute(OpGroup group, QueryIterator input) {
-        work.hides();
-        return super.execute(group, input);
+        if (work.isFree()) {
+            return super.execute(group, input);
+        }
+        var rows = exec(group.getSubOp(), input);
+        if (group.getAggregators().isEmpty() && !group.getGroupVars().isEmpty()) {
+            // Without a result for each group, the groups are only different rows.
+            return new QueryIterDistinct(kept(new QueryIterProcessBinding(rows, execCxt) {
+                @Override
+                public Binding accept(Binding row) {
+                    return key(group.getGroupVars(), row);
+                }
+            }), null, execCxt);
+        }
+        var results = group.getAggregators().stream().map(result -> new ExprAggregator(result.getVar(), new WatchedAggregator(result.getAggregator(), work))).toList();
+        return new QueryIterGroup(rows, group.getGroupVars(), results, execCxt);
+    }
+
+    private Binding key(VarExprList names, Binding row) {
+        var key = Binding.builder();
+        for (var name : names.getVars()) {
+            var value = names.get(name, row, execCxt);
+            if (value != null) {
+                key.add(name, value);
+            }
+        }
+        return key.build();
     }
 
     @Override

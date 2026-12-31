@@ -17,6 +17,7 @@ import io.github.arnebdt.cimnemom.web.ServiceKey;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import io.github.arnebdt.cimnemom.web.ViewHeader;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
@@ -81,6 +82,41 @@ public class StoreClient {
                 response.close();
             } catch (Exception e) {
                 throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    /**
+     * The body of an answer. The store breaks the connection if it cannot complete its answer. Spring reads an unexpected end in the causes of an error as the end of its own client, and
+     * then ends the answer normally. The client would not see that data is missing. Thus this error is not a cause.
+     */
+    // [impl->dsn~error-responses~1]
+    private static final class Body extends FilterInputStream {
+        Body(InputStream in) {
+            super(in);
+        }
+
+        private static IOException incomplete(IOException e) {
+            var error = new IOException("The store did not send its complete answer.");
+            error.addSuppressed(e);
+            return error;
+        }
+
+        @Override
+        public int read() throws IOException {
+            try {
+                return in.read();
+            } catch (IOException e) {
+                throw incomplete(e);
+            }
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            try {
+                return in.read(buffer, offset, length);
+            } catch (IOException e) {
+                throw incomplete(e);
             }
         }
     }
@@ -243,7 +279,7 @@ public class StoreClient {
                             response.getBody().readAllBytes());
                 }
             }
-            return new Answer(response.getStatusCode().value(), response.getHeaders(), response.getBody(), response::close);
+            return new Answer(response.getStatusCode().value(), response.getHeaders(), new Body(response.getBody()), response::close);
         }, false);
     }
 

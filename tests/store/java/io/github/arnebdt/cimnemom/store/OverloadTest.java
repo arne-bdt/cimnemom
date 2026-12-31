@@ -31,8 +31,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Sends requests that need too much time or memory to a store in its own process. The process has little memory and two processors, thus an error has no effect on the computer. */
-// [utest->dsn~query-end~1]
-// [utest->dsn~query-memory~1]
+// [utest->dsn~query-end~2]
+// [utest->dsn~query-memory~2]
 // [utest->dsn~request-threads~1]
 @Timeout(120)
 class OverloadTest {
@@ -62,12 +62,12 @@ class OverloadTest {
         var classes = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         var arguments = directory.resolve("arguments");
         Files.writeString(arguments, "-cp \"" + classes.replace(File.separator, "/") + "\"");
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx600m", "-XX:ActiveProcessorCount=" + PROCESSORS,
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx600m", "-XX:+ExplicitGCInvokesConcurrent", "-XX:ActiveProcessorCount=" + PROCESSORS,
                 "-XX:+ExitOnOutOfMemoryError"));
         // The program that measures the coverage of the tests must also see this process.
         ManagementFactory.getRuntimeMXBean().getInputArguments().stream().filter(argument -> argument.startsWith("-javaagent:") && argument.contains("jacoco")).forEach(command::add);
         command.addAll(List.of("@" + arguments, StoreApplication.class.getName(), "--server.port=" + port, "--store.database.url=memory:", "--store.query-timeout=" + LIMIT.toSeconds() + "s",
-                "--store.max-queries=8"));
+                "--store.max-queries=8", "--store.memory-check-interval=1s"));
         store = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log().toFile()).start();
         for (int i = 0; ; i++) {
             try {
@@ -135,6 +135,9 @@ class OverloadTest {
             "SELECT (COUNT(*) AS ?n) { SELECT DISTINCT ?t { ROWS } }",
             "SELECT ?t (COUNT(*) AS ?n) { ROWS } GROUP BY ?t",
             "SELECT (COUNT(DISTINCT ?t) AS ?n) { ROWS }",
+            "SELECT (COUNT(DISTINCT *) AS ?n) { ROWS }",
+            "SELECT (COUNT(*) AS ?n) { SELECT ?t { ROWS } GROUP BY ?t }",
+            "SELECT ?a (GROUP_CONCAT(SUBSTR(?t, 1, 400)) AS ?u) { ROWS } GROUP BY ?a",
             "SELECT (COUNT(*) AS ?n) { { SELECT ?a ?t { ROWS } } { SELECT ?a (?t AS ?u) { ROWS } } }",
             "SELECT (COUNT(*) AS ?n) { { SELECT ?a ?t { ROWS } } MINUS { SELECT ?t { ROWS } } }",
             "CONSTRUCT { <urn:a> <urn:p> ?t } { ROWS }"})
@@ -142,6 +145,30 @@ class OverloadTest {
         var response = query(text.replace("ROWS", ROWS));
         assertProblem(response, 503, "memory");
         assertThat(response.body()).contains("the free memory is too small for it");
+    }
+
+    /** Each text is shorter than the limit for one text, but the query needs all of them at the same time. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT (STRLEN(CONCAT(LIST)) AS ?n) { TEXT } | CONCAT(?v21, 'NUMBER') | , | 300",
+            "SELECT (1 AS ?n) { TEXT LIST } | BIND(CONCAT(?v21, 'NUMBER') AS ?wNUMBER) | \u0020 | 400",
+            "SELECT (1 AS ?n) { TEXT LIST } | BIND(SUBSTR(?v21, 2 + NUMBER) AS ?wNUMBER) | \u0020 | 400",
+            "SELECT (1 AS ?n) { TEXT LIST } | BIND(UCASE(SUBSTR(?v21, 2 + NUMBER)) AS ?wNUMBER) | \u0020 | 400",
+            "SELECT (1 AS ?n) { TEXT LIST } | BIND(<http://www.w3.org/2005/xpath-functions#substring>(?v21, 2 + NUMBER) AS ?wNUMBER) | \u0020 | 400",
+            "SELECT (STRLEN(CONCAT(LIST)) AS ?n) { TEXT } | SUBSTR(?v15, 1 + NUMBER) | , | 30000",
+            "SELECT (COUNT(*) AS ?n) { LIST } | { SELECT ?a (CONCAT(?v21, 'NUMBER') AS ?wNUMBER) { VALUES ?a { 1 2 } TEXT } } | \u0020 | 100",
+            "SELECT (COUNT(*) AS ?n) { TEXT LIST } | ?wNUMBER <http://jena.apache.org/ARQ/property#strSplit> (?v22 '') . | \u0020 | 1"})
+    void endsAQueryThatNeedsManyTexts(String description) throws Exception {
+        var parts = description.split(" \\| ");
+        var text = new StringBuilder("VALUES ?v0 { 'ab' }");
+        for (int i = 0; i < 22; i++) {
+            text.append(" BIND(CONCAT(?v").append(i).append(", ?v").append(i).append(") AS ?v").append(i + 1).append(')');
+        }
+        var list = IntStream.range(0, Integer.parseInt(parts[3])).mapToObj(i -> parts[1].replace("NUMBER", "" + i)).collect(Collectors.joining(parts[2]));
+        var response = query(parts[0].replace("LIST", list).replace("TEXT", text));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(503);
+        // On a slow computer, the time can end before the query needs all the memory.
+        assertThat(JsonMapper.shared().readTree(response.body()).get("code").asString()).isIn("memory", "timeout");
     }
 
     @Test
@@ -161,13 +188,13 @@ class OverloadTest {
         assertProblem(guilty.get(), 503, "memory");
     }
 
-    // [utest->dsn~function-limits~1]
+    // [utest->dsn~function-limits~2]
     @ParameterizedTest
-    @ValueSource(strings = {"CONCAT(?x, ?x)", "REPLACE(?x, 'a', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')", "?y * ?y"})
+    @ValueSource(strings = {"CONCAT(?x, ?x)", "REPLACE(?x, 'a', 'LONG')", "?y * ?y"})
     void endsAQueryWhoseValuesDouble(String expression) throws Exception {
         var text = new StringBuilder("SELECT (STRLEN(STR(?v45)) AS ?n) { VALUES ?v0 { ").append(expression.contains("y") ? "12345678901" : "'aaaaaaaaaaaaaaaaaaaa'").append(" }");
         for (int i = 0; i < 45; i++) {
-            text.append(" BIND(").append(expression.replaceAll("\\?[xy]", "?v" + i)).append(" AS ?v").append(i + 1).append(')');
+            text.append(" BIND(").append(expression.replace("LONG", "a".repeat(3000)).replaceAll("\\?[xy]", "?v" + i)).append(" AS ?v").append(i + 1).append(')');
         }
         assertProblem(query(text.append(" }").toString()), 400, "invalid");
     }

@@ -70,7 +70,7 @@ public final class CorrectOptimizer extends OptimizerStd {
         Optimize.setFactory(CorrectOptimizer::new);
     }
 
-    // [impl->dsn~function-limits~1]
+    // [impl->dsn~function-limits~2]
     @Override
     public Op rewrite(Op query) {
         // Jena calculates constant parts during the optimization.

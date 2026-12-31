@@ -52,13 +52,13 @@ Covers:
 Needs: impl, utest
 
 ### End of a Query
-`dsn~query-end~1`
+`dsn~query-end~2`
 
 Status: approved
 
 The store watches each query, each update and each validation. At the end of its time, or if the [memory](#memory-of-a-query) is too small, the watch interrupts the thread of the work. The parts of Apache Jena that read data examine this sign. The store adds the same examination to a sort, to a property path and to the [comparison of texts in a shape](validation.md#time-limit-for-shacl).
 
-After the interruption, each error means that the watch ended the work. The watch covers only the calculation. It never interrupts the save of a commit, thus an update has its complete effect or none.
+After the interruption, each error means that the watch ended the work. The watch covers only the calculation. It never interrupts the save of a commit, thus an update has its complete effect or none. It also does not interrupt the thread that opens the [file of a large graph](versions.md#graph-files), thus the next query can use the file.
 
 Covers:
 - `req~query-time~1`
@@ -67,17 +67,32 @@ Covers:
 Needs: impl, utest
 
 ### Memory of a Query
-`dsn~query-memory~1`
+`dsn~query-memory~2`
 
 Status: approved
 
-After each garbage collection, the store examines the memory in use. If it is more than `store.query-memory`, the store does a complete collection, because the first number can contain garbage. If the number is still above the limit, the store ends one query, update or validation. The answer has the status 503 and the code `memory`.
+If the Java memory in use is more than `store.query-memory` after a garbage collection, the store can end one query, update or validation. The answer has the status 503 and the code `memory`.
 
-The store ends the work that keeps the most memory. For this, each work tells the watch about some of the rows and triples that it collects. It does this before a sort, for `DISTINCT`, for joins and `MINUS`, for `CONSTRUCT` and in an update. The watch holds weak references to these samples. The samples that still exist after the collection are the measure.
+The store examines the memory at three times:
 
-- **Second measure:** the samples can explain less than half of the free memory, while the free memory is less than half of the usual reserve. Then the store ends the work that allocated the most memory since its start. Work with groups, paths or shapes has priority.
-- **Loaded data:** the data of the datasets can need almost all memory. If all work together keeps only a small part of the rest, no work ends, because this would not help.
-- **Next examination:** after an end, the store waits for two seconds, because the memory must become free first. If no work ended, the next complete collection comes only after a quarter of the free memory is also in use.
+- **After a garbage collection:** Java tells the store about each one.
+- **While a work collects objects:** each work tells the watch about some of its rows, triples, groups and texts. If the last collection found too little memory, the work waits for a decision. Thus it cannot fill the memory in the meantime.
+- **Before a function makes a text of more than 262,144 characters:** the work waits until there is memory for it. Many texts below the [limit for one text](#limits-for-the-functions-of-a-query) can together be too large, and Java makes all arguments of a function before its call.
+
+The store ends the work that keeps the most memory. The watch holds weak references to the objects that the works told it about. The objects that still exist after the collection are the measure. If no work keeps much memory, but there is no space for a long text, the store ends the query that needs this text.
+
+- **Garbage:** the memory in use can contain garbage. Thus the store requests a complete collection before it ends a work, but only if the objects show a possible cause. In the container, Java does this at the same time as other work (`-XX:+ExplicitGCInvokesConcurrent`). With 2.6 GB of data and four processors, the longest stop of all requests was 21 ms. Without this option, it was 2.7 s. In a container with less than 2 GB, Java uses a simple collector, and all requests stop during each complete collection. The works that collect objects wait for the result. The setting `store.memory-check-interval` contains the shortest time between two of these collections. In the meantime, the store uses the result of the last normal collection, and a query with a long text waits.
+- **Loaded data:** the data of the datasets can need almost all memory. A query that only reads and sends rows then continues, because its end would not help.
+- **Paths and validations:** they do not tell which objects they keep. The store ends one of them only if two conditions are true. Almost no memory is free, and the memory in use increased very much after the start of the work.
+- **Next examination:** after an end, the store waits for two seconds, because the memory must become free first. The store ends the next work only if the memory in use increased again by a quarter of the free memory.
+
+This table shows a store with 1 GB of Java memory and two processors. Loaded data uses 90 % of the memory. Three clients export all data, and two others count and group it, for 25 s (measured on 2026-12-30):
+
+| Measurement | Value |
+|---|---|
+| Queries that the store ended | 0 of 27 |
+| Complete collections that the store requested | 0 |
+| Longest time for an answer about the health | 0.09 s |
 
 Covers:
 - `req~query-memory~1`
@@ -85,13 +100,16 @@ Covers:
 Needs: impl, utest
 
 ### Limits for the Functions of a Query
-`dsn~function-limits~1`
+`dsn~function-limits~2`
 
 Status: approved
 
 The store has two limits for the values that a query makes: `store.max-text-size` for the characters of one text, and `store.max-digits` for the digits of one number. The answer has the status 400 and the code `invalid`, and it names the setting.
 
-- **Functions:** `CONCAT`, `REPLACE`, `ENCODE_FOR_URI`, `GROUP_CONCAT` and the multiplication, and the functions with an IRI that do the same. The store examines the size before it makes the text.
+- **Functions:** the limits apply to all functions that make a text or a long number. This includes functions with an IRI, and the old names of Jena functions. The store examines the size before it makes the value.
+- **All texts together:** the [examination of the memory](#memory-of-a-query) limits them.
+- **Numbers from texts:** `STRDT` and functions such as `xsd:integer` accept no longer text than the limit for the digits. Java needs very much time to read a longer number.
+- **Remembered values:** Jena remembers 10,000 values for all queries. The store changes this, and Jena then remembers only values with a maximum of 1024 characters (`store.max-remembered-size`). Thus the texts of a query leave the memory with the query.
 - **Other limits:** Jena already limits the time of `REGEX` and `REPLACE` and the size of powers.
 - **Lists and maps:** the store does not support the composite datatypes of Jena and `FOLD`. They are not a part of SPARQL.
 
