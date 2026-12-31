@@ -202,11 +202,12 @@ public class Workflows {
         private final Map<String, Boolean> complete = new HashMap<>();
         private final Map<String, Access> access = new HashMap<>();
 
-        /** Before the copy, only the source decides. After it, the dataset of the run exists. */
         private boolean canSee(Run run) {
-            boolean hasDataset = run.dataset().equalsIgnoreCase(run.source()) || run.steps().stream().anyMatch(step -> step.commit() != null)
-                    || run.appliesTo() != null && run.steps().stream().noneMatch(step -> step.task().equals(Definition.COPY));
-            return canSee(run.source()) && (!hasDataset || canSee(run.dataset()));
+            return canSee(RunLog.Place.of(run));
+        }
+
+        private boolean canSee(RunLog.Place place) {
+            return canSee(place.source()) && (place.dataset() == null || canSee(place.dataset()));
         }
 
         private boolean canSee(String dataset) {
@@ -255,7 +256,7 @@ public class Workflows {
     // [impl->dsn~workflow-events~1]
     public List<RunLog.Event> visible(RunLog.Events events) {
         var reader = new Reader();
-        return events.events().stream().filter(event -> events.runs().containsKey(event.run()) && reader.canSee(events.runs().get(event.run()))).toList();
+        return events.events().stream().filter(event -> events.places().containsKey(event.run()) && reader.canSee(events.places().get(event.run()))).toList();
     }
 
     /**

@@ -80,7 +80,7 @@
 <h1>{run?.title ?? 'Run of a workflow'}</h1>
 {#if data.dataset}<PageParts {selection} />{/if}
 {#if problem && !run}<Problem error={problem} title="The run did not load" />
-{:else if problem}<div class="problem" role="status">{problem.message} The page shows the state of <Time time={now} />, and it tries again.</div>{/if}
+{/if}
 {#if task.problem}<Problem error={task.problem} />{/if}
 {#if !run}
   {#if !problem}<InlineLoading description="Loading …" />{/if}
@@ -88,27 +88,27 @@
   {const cause = $derived(workflows.causeOf(run))}
   {const name = $derived(workflows.endName(run))}
   <div role="status" class="hidden">{spoken}</div>
-  <dl class="facts">
-    <div><dt>Status</dt><dd><RunStatus status={workflows.statusOfRun(run)} />{name ? `: ${name}` : run.status === 'RUNNING' && run.current.length ? `: ${run.current.join(', ')}` : ''}</dd></div>
-    <div><dt>Data</dt><dd>{#if workflows.hasData(run)}<a href={link({ view: 'objects' })}>{workflows.placeText(run)}</a>{:else}{workflows.placeText(run)} (does not exist yet){/if}</dd></div>
+  <!-- Everything above the diagram keeps its height while the status changes. Thus the picture and the buttons stay below the pointer. -->
+  {const status = $derived(name ? `: ${name}` : run.status === 'RUNNING' && run.current.length ? `: ${run.current.join(', ')}` : '')}
+  <dl class="facts of-run">
+    <div><dt>Status</dt><dd title={`${workflows.statusOf(workflows.statusOfRun(run)).text}${status}`}><RunStatus status={workflows.statusOfRun(run)} />{status}</dd></div>
+    <div><dt>Data</dt><dd>{#if workflows.hasData(run)}<a href={link({ view: 'objects' })}>{workflows.placeText(run)}</a>{:else}{workflows.placeText(run)}{/if}</dd></div>
     <div><dt>Workflow</dt><dd><a href={definitionLink}>{run.workflow}</a></dd></div>
     <div><dt>Start</dt><dd><Time time={run.created} /></dd></div>
-    {#if run.started}<div><dt>Duration</dt><dd>{workflows.durationOf(run, now)}</dd></div>{/if}
+    <div class="duration"><dt>Duration</dt><dd>{workflows.durationOf(run, now) || 'not started'}</dd></div>
     {#if workflows.starterText(run)}<div><dt>Started by</dt><dd>{workflows.starterText(run)}</dd></div>{/if}
     {#each workflows.inputTexts(run) as { name: input, title, text } (input)}<div><dt>{title}</dt><dd>{text}</dd></div>{/each}
   </dl>
+  <div class="run-head"><h2>Progress</h2>
+    {#if task.text}<InlineLoading description={`${task.text} …`} />
+    {:else if workflows.mayCancel(run, getSession())}<Button size="small" kind="danger-tertiary" on:click={() => { canceled = run }}>Cancel the run …</Button>
+    {:else if workflows.mayContinue(run) && may('EDIT')}<Button size="small" on:click={() => { again = { from: '' } }}>Continue …</Button>{/if}
+  </div>
+  {#if run.appliesTo}{#key run.id}<WorkflowDiagram steps={run.steps} isRun {now} {targetOf} onjump={workflows.showRow} />{/key}{/if}
+  {#if problem}<div class="problem" role="status">{problem.message} The page shows the state of <Time time={now} />, and it tries again.</div>{/if}
   {#if run.reason}<p class={['problem', run.status === 'FAILED' && 'failure']}>{run.reason}</p>{:else if run.status === 'QUEUED'}<p class="problem">{cause} This run starts after it.{#if run.waitsFor}{' '}<a href={link({ view: 'run', run: run.waitsFor.id })}>Show the run "{run.waitsFor.title}"</a>{/if}</p>{/if}
-  {#if workflows.isOpen(run) || workflows.mayContinue(run) || task.text}<div class="row centered">
-    {#if workflows.mayCancel(run, getSession())}<Button size="small" kind="danger-tertiary" disabled={Boolean(task.text)} on:click={() => { canceled = run }}>Cancel the run …</Button>{/if}
-    {#if workflows.mayContinue(run) && may('EDIT')}<Button size="small" disabled={Boolean(task.text)} on:click={() => { again = { from: '' } }}>Continue …</Button>
-      {#if run.status === 'FAILED'}<span class="reason">If the data has an error, correct it first. The steps then use the newest data, but the same inputs.{#if workflows.hasData(run) && run.inputs}{' '}<a href={newRun} onclick={() => workflows.proposeInputs(run)}>Start a new run with different inputs</a>{/if}</span>{/if}{/if}
-    {#if task.text}<InlineLoading description={`${task.text} …`} />{/if}
-  </div>{/if}
-
-  {#if run.appliesTo}
-    <h2>Progress</h2>
-    {#key run.id}<WorkflowDiagram steps={run.steps} isRun {targetOf} onjump={workflows.showRow} />{/key}
-  {/if}
+  {#if run.status === 'FAILED' && workflows.mayContinue(run) && may('EDIT')}<p class="quiet">If the data has an error, correct it first. After "Continue", the steps use the newest data, but the same inputs.{#if workflows.hasData(run) && run.inputs}{' '}<a href={newRun} onclick={() => workflows.proposeInputs(run)}>Start a new run with different inputs</a>{/if}</p>{/if}
+  {#if !workflows.hasData(run)}<p class="quiet">The dataset {run.dataset} does not exist yet.</p>{/if}
 
   <h2>Steps</h2>
   <Table label="Steps" columns={['Step', 'Status', 'Result', 'Task', 'After', { text: 'Duration', isNumber: true }, 'Attempts', 'Action']}>

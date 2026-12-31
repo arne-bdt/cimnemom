@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,6 +21,7 @@ final class EventStream implements AutoCloseable {
     static final String CLOSED = "closed";
 
     private final InputStream body;
+    private final AtomicInteger comments = new AtomicInteger();
     private final LinkedBlockingQueue<String> messages = new LinkedBlockingQueue<>();
 
     EventStream(HttpClient client, HttpRequest request) throws Exception {
@@ -31,8 +33,10 @@ final class EventStream implements AutoCloseable {
             try (var lines = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8))) {
                 var message = new StringBuilder();
                 for (var line = lines.readLine(); line != null; line = lines.readLine()) {
-                    if (!line.isEmpty()) {
-                        message.append(line.startsWith(":") ? "" : line + "\n");
+                    if (line.startsWith(":")) {
+                        comments.incrementAndGet();
+                    } else if (!line.isEmpty()) {
+                        message.append(line).append('\n');
                     } else if (!message.isEmpty()) {
                         messages.add(message.toString());
                         message.setLength(0);
@@ -49,6 +53,11 @@ final class EventStream implements AutoCloseable {
         var message = messages.poll(15, TimeUnit.SECONDS);
         assertThat(message).as("The message did not come.").isNotNull();
         return message;
+    }
+
+    /** The number of messages without content until now */
+    int comments() {
+        return comments.get();
     }
 
     void assertSilent() throws InterruptedException {

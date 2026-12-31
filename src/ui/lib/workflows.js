@@ -220,14 +220,18 @@ export const statusOf = (status) => { const [symbol, text, kind] = STEP_STATUS[s
 /** A successful run has a reason only if the user must read something. */
 // [impl->dsn~workflow-remarks~1]
 export const statusOfRun = ({ status, reason }) => status === 'DONE' && reason ? REMARKS : status
-/** The step started, or it starts soon. A cancel also stops steps that did not start. */
-export const isStarted = ({ status, attempt }) => ['READY', 'RUNNING', 'DONE', 'FAILED'].includes(status) || status === 'STOPPED' && attempt > 0
-/** The run went this way: the step before it ended with a permitted result, and the step started or starts soon. */
-export function isTaken({ step: id, on, answers }, step, steps) {
+/** The step before ended with a result that the condition permits. */
+function isPermitted({ step: id, on, answers }, steps) {
   const before = findStep(steps, id)
-  if (!before || !isStarted(step)) return false
-  return before.status === 'DONE' ? on.includes('done') || answers.includes(before.statusName) : before.status === 'FAILED' && on.includes('failed')
+  if (before?.status === 'DONE') return on.includes('done') || answers.includes(before.statusName)
+  return before?.status === 'FAILED' && on.includes('failed')
 }
+/** A cancel also stops steps that did not start. After a repetition, they still have the number of their old attempts. Thus only their conditions tell where the run was. */
+export const isStoppedHere = (step, steps) => step.status === 'STOPPED' && conditionsOf(step, steps).every((condition) => isPermitted(condition, steps))
+/** The step started, or it starts soon. */
+export const isStarted = (step, steps) => ['READY', 'RUNNING', 'DONE', 'FAILED'].includes(step.status) || step.attempt > 0 && isStoppedHere(step, steps)
+/** The run went this way: the step before it ended with a permitted result, and the step started or starts soon. */
+export const isTaken = (condition, step, steps) => isPermitted(condition, steps) && isStarted(step, steps)
 /** A failure does not end the run if a step after it operates because of this failure. */
 export const statusOfStep = (step, steps) => step.status === 'FAILED' && steps.some((other) => conditionsOf(other, steps).some((condition) => condition.step === step.id && isTaken(condition, other, steps))) ? CONTINUED : step.status
 /** How much of the present work is complete, for example "14 of 24 times". */

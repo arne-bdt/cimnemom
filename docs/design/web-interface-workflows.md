@@ -53,7 +53,7 @@ The page of a run shows its status, its person, a [diagram](#diagram-of-the-step
 
 After a failure or a cancel, "Continue" starts the open steps. A complete step also has "Do again", except for the copy. This is also possible after a successful run. The page first shows the steps that then start again. It also tells that the inputs stay the same. If the run failed and its data exists, a link opens the start form of the same workflow with the old inputs. Thus a user can correct an incorrect input without a new study.
 
-The page asks for the run each 2 seconds until it does not change, and only while the window is visible. It does not use the long request of the service, because the progress of a step makes no entry in the history. If the service does not answer, the page keeps the last state, tells its time, and tries again. A live region tells each new status to a screen reader.
+The page asks for the run each 2 seconds until it does not change, and only while the window is visible. It does not use the long request of the service, because the progress of a step makes no entry in the history. If the service does not answer, the page keeps the last state, tells its time, and tries again. All texts that come and go with the status, for example the reason of a failure, are below the diagram. Above it, each value keeps its space, and the buttons for a cancel and for "Continue" have the same place. Thus the diagram does not move when the run ends. A live region tells each new status to a screen reader.
 
 Covers:
 - `req~ui-workflow-runs~1`
@@ -67,19 +67,19 @@ Status: approved
 
 The [library for the drawing](../adr/0034-draw-workflows-with-svelte-flow.md) is Svelte Flow. Only the part `WorkflowSteps.svelte` knows it, and the browser loads it only for this diagram. Before this, the page already reserves the space, thus nothing below the diagram moves. If the library does not load, a text refers to the table.
 
-**Content:** each step is a box with its title and its task. In a run, the box also shows a symbol for the status and a short text. The text is the name of the status, the answer, the number of violations or the progress. An arrow shows a condition, with its answers as a label. If other steps follow a check, but none follows one of its answers, a box "End" below the check shows this answer.
+**Content:** each step is a box with its title and its task. In a run, the box also shows a symbol for the status and a short text. The text is the name of the status, the answer, the number of violations or the progress. During a pause between two attempts, it is the time of the next attempt. An arrow shows a condition, with its answers as a label. If other steps follow a check, but none follows one of its answers, a box "End" below the check shows this answer.
 
 | Arrow | Meaning |
 |---|---|
-| Blue line | The run went this way. The label is the answer that the run got. |
+| Blue line | The run went this way. The label tells what occurred: the answer that the run got, or "after a failure". After a success without an answer, there is no label. |
 | Dashed line | The run did not go this way |
 | Gray line | A definition, without a run |
 
-**Positions:** the page calculates them and stores none. The column of a step is the longest way from the start. In each column, the sequence with few crossings applies, and then each step moves near its neighbors. A condition over more than one column gets a free place in each column between, thus no arrow crosses a box. Only the steps and their conditions have an effect on this. Thus the picture is the same for the definition and for each status of a run.
+**Positions:** the page calculates them and stores none. The column of a step is the longest way from the start. In each column, the sequence with few crossings applies, and then each step moves near its neighbors. A condition over more than one column gets a free place in each column between, thus no arrow crosses a box. The label of an arrow is in the first space after its step. If two labels overlap, they move apart along their arrows. A graph with very many conditions gets fewer turns of the calculation, thus the page stays quick also for the largest permitted definition. Only the steps and their conditions have an effect on this. Thus the picture is the same for the definition and for each status of a run.
 
-**Size:** if the complete diagram is readable, the page shows all of it. If not, the page shows it in its usual size, and starts at the present step or at the failure. In all other cases, it starts at the first step. After this, only the user moves the diagram. The buttons "Show the complete diagram", "Smaller" and "Larger" are above it. The browser scrolls the diagram as each other part of the page, thus touch and wheel operate as usual. A long title gets dots, and the table contains all of it.
+**Size:** if the complete diagram is readable, the page shows all of it. If not, the page shows it in its usual size. It then starts at the present step, at the failure, or at the step where a user stopped the run. In all other cases, it starts at the first step. After this, only the user moves the diagram. The buttons "Show the complete diagram", "Smaller" and "Larger" are above it. The browser scrolls the diagram as each other part of the page, thus touch and wheel operate as usual. A long title gets dots, and the table contains all of it.
 
-**Boxes:** each box is one link. It opens the most detailed result: the reports, the calculation or the commit. Without a result, it goes to the row of the step in the table. The box stays the same element while its status changes, thus it keeps the focus. The key "Tab" goes from left to right, and the diagram follows. A screen reader gets the title, the task, the status and the target of each box. It does not get the arrows, because the column "After" of the table contains them.
+**Boxes:** each box is one link. It opens the most detailed result: the reports, the calculation or the commit. Without a result, it goes to the row of the step in the table. The box stays the same element while its status changes, thus it keeps the focus. The key "Tab" goes from left to right, and the diagram follows. A screen reader gets the title, the task, the status and the target of each box. It does not get the arrows and their labels, because the column "After" of the table contains them.
 
 Covers:
 - `req~ui-workflow-diagram~1`

@@ -2,14 +2,25 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import io.github.arnebdt.cimnemom.nmm.ResultModule.Behavior;
 import io.github.arnebdt.cimnemom.nmm.StoreProxy.Fault;
+import jakarta.servlet.Filter;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
+import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.sql.DriverManager;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -18,6 +29,7 @@ import tools.jackson.databind.JsonNode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** A run has only the permissions of its workflow, and it tells a person nothing about hidden data. */
+@Import(WorkflowPermissionTest.Connections.class)
 class WorkflowPermissionTest extends PermissionTestBase {
 
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
@@ -42,6 +54,67 @@ class WorkflowPermissionTest extends PermissionTestBase {
         set("nmm.database.password", POSTGRES::getPassword);
         for (var name : List.of("test", "cgmes", "solution", "powsybl")) {
             set("nmm.modules." + name, MODULE::address);
+        }
+        set("nmm.events.heartbeat", () -> "300ms");
+    }
+
+    /** A client with the header "X-Stops" does not read any more while this is not null. A real connection then stops each message after its buffers are full. */
+    private static volatile CountDownLatch stop;
+    private static volatile CountDownLatch isStopped;
+
+    @TestConfiguration
+    static class Connections {
+
+        @Bean
+        Filter stoppedClients() {
+            return (request, response, chain) -> chain.doFilter(request, ((HttpServletRequest) request).getHeader("X-Stops") == null ? response : new HttpServletResponseWrapper((HttpServletResponse) response) {
+                @Override
+                public ServletOutputStream getOutputStream() throws IOException {
+                    return new StoppedStream(super.getOutputStream());
+                }
+            });
+        }
+    }
+
+    private static final class StoppedStream extends ServletOutputStream {
+        private final ServletOutputStream out;
+
+        private StoppedStream(ServletOutputStream out) {
+            this.out = out;
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            write(new byte[] {(byte) value}, 0, 1);
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            var latch = stop;
+            if (latch != null) {
+                isStopped.countDown();
+                try {
+                    latch.await();
+                } catch (InterruptedException e) {
+                    throw new IOException(e);
+                }
+            }
+            out.write(bytes, offset, length);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            out.flush();
+        }
+
+        @Override
+        public boolean isReady() {
+            return out.isReady();
+        }
+
+        @Override
+        public void setWriteListener(WriteListener listener) {
+            out.setWriteListener(listener);
         }
     }
 
@@ -183,10 +256,70 @@ class WorkflowPermissionTest extends PermissionTestBase {
             }
         }
         // The subscription ends together with the token.
-        token = LOGIN.token("rita", List.of("model-user"), List.of(), LOGIN.issuer(), LoginServer.CLIENT, java.time.Instant.now().plusSeconds(2));
+        token = LOGIN.token("rita", List.of("model-user"), List.of(), LOGIN.issuer(), LoginServer.CLIENT, Instant.now().plusSeconds(2));
         try (var reader = new EventStream(client, request("GET", "/runs/events", new byte[0]))) {
             reader.next();
             assertThat(reader.next()).isEqualTo(EventStream.CLOSED);
+        }
+    }
+
+    /** The end of a subscription waits for the last message to its client. Nobody else must wait. */
+    // [utest->dsn~workflow-events~1]
+    // [utest->dsn~context-events~3]
+    @Test
+    void aClientThatDoesNotReadStopsNobody() throws Exception {
+        for (var path : List.of("/runs/events", "/" + dataset + "/models/events?branch=main")) {
+            token = LOGIN.token("rita", List.of("model-user"), List.of(), LOGIN.issuer(), LoginServer.CLIENT, Instant.now().plusSeconds(3));
+            try (var slow = new EventStream(client, request("GET", path, new byte[0], "X-Stops", "yes"))) {
+                assertThat(slow.next()).contains("event:start");
+                isStopped = new CountDownLatch(1);
+                stop = new CountDownLatch(1);
+                assertThat(isStopped.await(15, TimeUnit.SECONDS)).as(path).isTrue();
+                token = BOSS;
+                try (var other = new EventStream(client, request("GET", path, new byte[0]))) {
+                    assertThat(other.next()).contains("event:start");
+                    // Now the token of the stopped client ends.
+                    Thread.sleep(4000);
+                    int before = other.comments();
+                    if (path.startsWith("/runs")) {
+                        start(BOSS, "s-" + UUID.randomUUID());
+                    } else {
+                        json(update(BOSS, "main", insert(OPEN, UUID.randomUUID().toString())));
+                    }
+                    assertThat(other.next()).as(path).contains(path.startsWith("/runs") ? "RUN_CREATED" : "event:change");
+                    for (int i = 0; other.comments() <= before; i++) {
+                        assertThat(i).as(path).isLessThan(300);
+                        Thread.sleep(50);
+                    }
+                }
+            } finally {
+                var latch = stop;
+                stop = null;
+                if (latch != null) {
+                    latch.countDown();
+                }
+            }
+        }
+    }
+
+    /** Each second has new entries, but this user can see none of them. A proxy must not close the connection. */
+    // [utest->dsn~workflow-events~1]
+    @Test
+    void hiddenRunsDoNotStopTheSignsOfTheConnection() throws Exception {
+        wait(BOSS, start(BOSS, "s-" + UUID.randomUUID()).get("id").asString(), "DONE");
+        grant(MANAGER, WORKFLOWS, entry("user:olaf", "another", "EQ", "[\"READ\"]", false));
+        token = LOGIN.token("olaf", List.of("model-user"));
+        try (var olaf = new EventStream(client, request("GET", "/runs/events", new byte[0]));
+             var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl() + "&currentSchema=nmm", POSTGRES.getUsername(), POSTGRES.getPassword()); var statement = connection.createStatement()) {
+            assertThat(olaf.next()).contains("event:start");
+            int before = olaf.comments();
+            // Much more often than the service examines the entries
+            for (int i = 0; olaf.comments() < before + 5; i++) {
+                assertThat(i).as("The service sent %d signs.", olaf.comments() - before).isLessThan(1000);
+                statement.execute("INSERT INTO workflow_event (run, type) SELECT max(id), 'HIDDEN' FROM workflow_run");
+                Thread.sleep(10);
+            }
+            olaf.assertSilent();
         }
     }
 

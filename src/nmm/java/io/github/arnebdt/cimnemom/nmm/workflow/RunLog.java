@@ -220,15 +220,31 @@ public class RunLog {
      * @param position   the place in the sequence of the entries of all runs
      * @param step       the identifier of the step, or null for the run
      * @param statusName the name from the definition, or the title of the answer of a check
-     * @param commit     the commit of a step that is complete
+     * @param commit     the commit of a complete step. No other type of entry has one.
      */
     // [impl->dsn~workflow-events~1]
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Event(long position, UUID run, String workflow, String dataset, String branch, String step, String type, String statusName, UUID commit, Instant at) {
     }
 
-    /** The events of all runs, with the runs. A user can see an event only if this user can see its run. */
-    public record Events(List<Event> events, Map<UUID, Run> runs) {
+    /**
+     * The datasets that decide if a user can see a run.
+     *
+     * @param source  the dataset with the definition
+     * @param dataset the dataset of the run. Before the copy it does not exist, then this is null, and only the source decides.
+     */
+    // [impl->dsn~workflow-details~2]
+    record Place(String source, String dataset) {
+
+        static Place of(Run run) {
+            boolean hasDataset = run.dataset().equalsIgnoreCase(run.source()) || run.steps().stream().anyMatch(step -> step.commit() != null)
+                    || run.appliesTo() != null && run.steps().stream().noneMatch(step -> step.task().equals(Definition.COPY));
+            return new Place(run.source(), hasDataset ? run.dataset() : null);
+        }
+    }
+
+    /** The events of all runs. A user can see an event only if this user can see the place of its run. A complete run would need much more memory. */
+    public record Events(List<Event> events, Map<UUID, Place> places) {
     }
 
     /** The largest position of all entries */
@@ -242,11 +258,11 @@ public class RunLog {
                     + "JOIN workflow_run r ON r.id = e.run WHERE e.position > ? ORDER BY e.position LIMIT ?", row -> new Event(row.getLong("position"), row.getObject("public_id", UUID.class),
                     row.getString("name"), row.getString("dataset"), row.getString("branch"), row.getString("step"), row.getString("type"), row.getString("status_name"),
                     row.getObject("result_commit", UUID.class), time(row, "at")), after, limit);
-            var all = new HashMap<UUID, Run>();
+            var all = new HashMap<UUID, Place>();
             for (var id : events.stream().map(Event::run).distinct().toList()) {
                 // Somebody can delete a run at this moment. Then nobody gets its events.
                 for (var found : query(connection, RUN + "WHERE public_id = ?", RunLog::found, id)) {
-                    all.put(id, found.run(steps(connection, found), null));
+                    all.put(id, Place.of(found.run(steps(connection, found), null)));
                 }
             }
             return new Events(events, all);

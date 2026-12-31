@@ -13,10 +13,10 @@
     }).join('')
   })
   const [x, y] = $derived(data.points.at(-1))
-  /** The label is in the first space. It is above a horizontal line, and on all other lines. */
-  const [first, second] = $derived(data.points)
+  /** A label above its line stays near it, also if the text is shorter than its space. Screen readers read the conditions in the table. */
+  const { place } = $derived(data)
 </script>
 
 <path d={path} class={['way', data.kind]} />
 <path d={`M${x},${y}l-${HEAD},-5v10z`} class={['way-head', data.kind]} />
-{#if data.label}<EdgeLabel x={(first[0] + second[0]) / 2} y={(first[1] + second[1]) / 2}><span class={['way-label', data.kind, first[1] === second[1] && 'is-above']} title={data.label}>{data.label}</span></EdgeLabel>{/if}
+{#if data.label && place}<EdgeLabel x={place.x} y={place.y} height={place.height} aria-hidden="true"><span class={['way-label', data.kind, place.isAbove && 'is-above']} style:--lines={place.lines} title={data.label}>{data.label}</span></EdgeLabel>{/if}

@@ -534,7 +534,7 @@ Status: approved
 | Message | Data | Meaning |
 |---|---|---|
 | `start` | `{"position":41}` | The subscription started after this position |
-| `status` | `{"position":42,"run":"…","workflow":"basic-study","dataset":"tomorrow","branch":"main","step":"powerflow","type":"STEP_DONE","statusName":"Power flow calculated","commit":"…","at":"…"}` | One entry of the [history](#history-of-runs). An entry about the run has no `step`. Only a complete step can have a `commit`. |
+| `status` | `{"position":42,"run":"…","workflow":"basic-study","dataset":"tomorrow","branch":"main","step":"powerflow","type":"STEP_DONE","statusName":"Power flow calculated","commit":"…","at":"…"}` | One entry of the [history](#history-of-runs). An entry about the run has no `step`. Only `STEP_DONE` can have a `commit`. A step that a user stopped can also have a commit, but only the history of its run names it. |
 
 A message contains no text of a module, no input and no person. The receiver reads more with `GET /runs/{id}` and its own rights.
 
@@ -544,7 +544,9 @@ A message contains no text of a module, no input and no person. The receiver rea
 
 **Rights:** a client gets a message only if its user can see the run, with the [same rule](#visible-details-of-a-run) as for the page of the run. The service examines this again for each message. If the service deleted a run, its messages do not arrive any more.
 
-**Limits:** the end of a subscription, the empty comments and the largest number of clients are the same as for the messages about changes. All types of subscriptions count together. The setting `nmm.events.batch` limits the entries of one search in the database.
+**Limits:** the end of a subscription, the empty comments and the largest number of clients are the same as for the messages about changes. All types of subscriptions count together. The setting `nmm.events.batch` limits the entries of one search in the database. The service keeps no entries after it sent them. Thus a client that reads old entries needs no more memory than the others. A client that does not read its messages does not stop the other clients, also at the end of its subscription.
+
+A client also gets the empty comments while only runs that its user cannot see have new entries.
 
 Without PostgreSQL there are no runs, and the answer has the status 503.
 

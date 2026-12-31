@@ -658,7 +658,7 @@ public class Runs {
                     + "WHERE run = ? AND position = ? AND attempt = ? AND closing = 2 RETURNING step_id", row -> row.getString(1), commit, closing.run(), closing.position(), closing.number());
             if (!step.isEmpty()) {
                 event(connection, closing.run(), step.getFirst(), closing.number(), "STEP_CLOSED", null, null,
-                        commit == null ? null : "The step had a commit before its end: " + commit, null, commit);
+                        commit == null ? null : "The step had a commit before its end: " + commit, null, null);
                 after.isReady = true;
             }
             return null;

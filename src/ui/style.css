@@ -416,6 +416,13 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .line-legend span { margin-left: .5rem; }
 .facts dt, .facts dd { line-height: 1.4; margin: 0; }
 .facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin: .5rem 0 1rem; font-size: .95rem; }
+/* A run: the status has its own line, and each text that changes keeps its space. Thus the diagram below does not move. */
+.facts.of-run > :first-child { flex: 0 0 100%; min-width: 0; }
+.facts.of-run > :first-child dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.facts.of-run > .duration { min-width: 8rem; }
+.run-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2rem; margin: 1.75rem 0 .5rem; }
+.run-head h2 { margin: 0; }
+.run-head .bx--inline-loading { width: auto; min-height: 2rem; }
 /* The key figures of a calculation. */
 .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: .75rem; max-width: 60rem; margin: .5rem 0 1rem; }
 .figures > div { display: flex; flex-direction: column; justify-content: space-between; padding: .6rem 1rem .75rem; background: var(--cds-layer-01); border-left: 4px solid var(--cds-border-strong-01); }

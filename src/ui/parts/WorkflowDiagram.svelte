@@ -5,9 +5,9 @@
   import { placeSteps, SIZE } from '../lib/workflowgraph.js'
   /**
    * A diagram of the steps, for a definition or for a run. The library for the drawing loads only here. This part already knows the size, thus nothing below it moves.
-   * @type {{ steps: object[], isRun?: boolean, targetOf: (step: object) => { href: string, text: string }, onjump: (id: string) => void }}
+   * @type {{ steps: object[], isRun?: boolean, now?: string, targetOf: (step: object) => { href: string, text: string }, onjump: (id: string) => void }}
    */
-  let { steps, isRun = false, targetOf, onjump } = $props()
+  let { steps, isRun = false, now = '', targetOf, onjump } = $props()
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
   const PAD = 1.5 * rem
   const drawing = import('./WorkflowSteps.svelte')
@@ -21,7 +21,7 @@
   const shape = $derived(JSON.stringify(graphOf(steps)))
   const graph = $derived(JSON.parse(shape))
   const plan = $derived(placeSteps(graph.steps, graph.links))
-  const states = $derived(isRun ? statesOf(steps) : new Map())
+  const states = $derived(isRun ? statesOf(steps, now) : new Map())
   const taken = $derived(isRun ? takenOf(steps) : new Map())
   const targets = $derived(new Map(steps.map((step) => [step.id, targetOf(step)])))
   const picture = $derived({ width: plan.width * rem, height: plan.height * rem })

@@ -237,7 +237,7 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
       /^Version of CGMES.*✔ successful: CGMES 3\.0/s, /^Is there a power flow result\?.*✔ successful: Each scenario time has a result/s, /^Power flow.*– not necessary.*Go to the row in the table$/s])
     await expect(diagram.locator('path.way.taken')).toHaveCount(3)
     await expect(diagram.locator('path.way.open')).toHaveCount(1)
-    await expect(diagram.locator('.way-label.taken')).toHaveText(['also with errors', 'CGMES 3.0'])
+    await expect(diagram.locator('.way-label.taken')).toHaveText(['after a failure', 'CGMES 3.0'])
     await expect(diagram.locator('.end-box.taken')).toHaveText('End: Each scenario time has a result')
     await diagram.getByRole('link', { name: /^Copy the master data/ }).click()
     await expect(page).toHaveURL(/view=commit/)
@@ -393,6 +393,33 @@ test('the diagram of a run follows the status without a movement', async ({ page
   await expect(box(8)).toBeFocused()
   await expect(box(8)).toHaveAttribute('data-same', 'yes')
 
+  // The end of the run changes the buttons and shows a reason. The picture and its buttons still stay at their place.
+  const long = 'The power flow has no solution for the scenario time 09:30, because the grid has two islands without a slack node. '.repeat(3)
+  const buttonOf = (name) => page.getByRole('button', { name, exact: true })
+  for (const width of [1280, 400]) {
+    await page.setViewportSize({ width, height: 720 })
+    run = { ...make(9, 0), history: [] }
+    await expect(buttonOf('Cancel the run …')).toBeVisible()
+    await expect(page.locator('.facts')).toContainText('running: Step 9')
+    await page.evaluate(() => scrollTo(0, 0))
+    const places = async () => ({ frame: await frame.boundingBox(), box: await box(8).boundingBox(), button: await buttonOf('Larger').boundingBox() })
+    const during = await places()
+    const [steps, ended] = [make(9, 0).steps, { ended: '2026-01-01T09:40:00Z', current: [] }]
+    run = { ...run, ...ended, status: 'DONE', history: [{ number: 1, type: 'RUN_DONE', statusName: 'Study complete', at: ended.ended }], steps: steps.map((item) => ({ ...item, status: 'DONE', attempt: 1, count: undefined, progress: undefined })) }
+    await expect(page.locator('.facts')).toContainText('successful: Study complete')
+    await expect(buttonOf('Cancel the run …')).toHaveCount(0)
+    expect(await places()).toEqual(during)
+    run = { ...run, status: 'FAILED', reason: long, history: [{ number: 1, type: 'RUN_FAILED', statusName: `Study not complete, ${long}`, at: ended.ended }], steps: steps.map((item, index) => index < 9 ? item : { ...item, status: index === 9 ? 'FAILED' : 'SKIPPED', count: undefined, progress: undefined }) }
+    await expect(page.locator('p.failure')).toContainText('two islands')
+    await expect(buttonOf('Continue …')).toBeVisible()
+    await expect(page.getByText('If the data has an error, correct it first.')).toBeVisible()
+    expect(await places()).toEqual(during)
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  run = make(9, 0)
+  await expect(page.locator('.facts')).toContainText('running: Step 9')
+  await box(8).focus()
+
   // The keyboard goes from left to right, and the diagram follows.
   for (const number of [9, 10, 11]) {
     // Safari goes to links only with this key.
@@ -400,6 +427,15 @@ test('the diagram of a run follows the status without a movement', async ({ page
     await expect(box(number)).toBeFocused()
     await expect(box(number)).toBeInViewport({ ratio: .99 })
   }
+  // Back from below the diagram: the header of the page covers no part of the box.
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await buttonOf('Larger').evaluate((node) => { node.blur(); scrollTo(0, document.querySelector('.step-box').getBoundingClientRect().bottom + scrollY - 60) })
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab')
+  const focused = page.locator('.step-box:focus')
+  await expect(focused).toHaveCount(1)
+  expect(await focused.evaluate((node) => { const { left, top, right } = node.getBoundingClientRect(); return [left + 3, right - 3].every((x) => node.contains(document.elementFromPoint(x, top + 3))) })).toBe(true)
+  await box(11).focus()
+  await page.setViewportSize({ width: 1280, height: 720 })
   await page.keyboard.press('Enter')
   await expect(page.locator('#step-s11')).toBeFocused()
 
@@ -412,6 +448,42 @@ test('the diagram of a run follows the status without a movement', async ({ page
   await page.setViewportSize({ width: 320, height: 640 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expect(page.getByRole('link', { name: 'Svelte Flow' })).toBeVisible()
+  expect(problems).toEqual([])
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.request.delete(`/datasets/${dataset}`)
+})
+
+// [utest->dsn~ui-workflow-diagram~1]
+test('each label of the diagram has its space, and a screen reader gets only the boxes', async ({ page, browserName }) => {
+  const { problems, diagram, table } = start(page)
+  const dataset = `labels-${browserName}-${Date.now()}`
+  expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
+  const id = '10000000-0000-4000-8000-000000000004'
+  const step = (name, title, status, conditions, more) => ({ id: name, title, task: 'cgmes/CHECK', status, after: conditions.map(({ step: before }) => before), conditions, attempt: 1, failures: 0, interruptions: 0, round: 0, ...more })
+  const after = (name, on, ...answers) => ({ step: name, on, answers })
+  const due = new Date(Date.now() + 2 * 3_600_000).toISOString()
+  const run = { id, workflow: 'labels', title: 'Two checks', appliesTo: 'STUDY', dataset, branch: 'main', source: dataset, status: 'RUNNING', created: '2026-01-01T09:30:00Z', started: '2026-01-01T09:30:01Z', done: 3, total: 5, current: ['Check the grid again'], inputs: {}, history: [], steps: [
+    step('a', 'Boundary', 'DONE', [], { statusName: 'Boundary complete', answers: ['Boundary complete', 'Boundary missing'] }), step('b', 'Times', 'DONE', [], { statusName: 'All times', answers: ['All times', 'Times missing'] }),
+    step('p', 'Continue', 'FAILED', [after('a', [], 'Boundary complete'), after('b', [], 'All times')]), step('q', 'Correct', 'SKIPPED', [after('a', [], 'Boundary missing'), after('b', [], 'Times missing')], { attempt: 0 }),
+    step('z', 'Check the grid again', 'READY', [after('p', ['done', 'failed'])], { attempt: 2, failures: 1, due })] }
+  await page.route(`**/runs/${id}`, (route) => route.fulfill({ json: run }))
+  await page.goto(`/?dataset=${dataset}&view=run&run=${id}`)
+  const labels = diagram.locator('.way-label')
+  await expect(labels).toHaveCount(5)
+  await expect(labels.filter({ hasText: 'after a failure' })).toHaveCount(1)
+  const visible = await labels.evaluateAll((list) => list.map((node) => {
+    const { left, top, width, height } = node.getBoundingClientRect()
+    return { text: node.textContent, isOnTop: [[.5, .5], [.1, .1], [.9, .9]].every(([x, y]) => node.contains(document.elementFromPoint(left + width * x, top + height * y))), isComplete: node.scrollHeight <= node.clientHeight + 1 }
+  }))
+  expect(visible.filter(({ isOnTop, isComplete }) => !isOnTop || !isComplete)).toEqual([])
+  // The box and the table tell the same time.
+  const clock = (await table('Steps').getByText('Next attempt:').textContent()).match(/\d\d:\d\d/)[0]
+  await expect(diagram.getByRole('link', { name: /^Check the grid again/ })).toContainText(new RegExp(`○ next attempt .*${clock}, after 1 failure`))
+  const spoken = await diagram.ariaSnapshot()
+  expect(spoken).toMatch(/^- group "Diagram of the steps":\s+- '?link \\?"Boundary ?, Check \(cgmes\) ?, successful: Boundary complete/)
+  expect(spoken).not.toContain('starts soon')
+  expect(spoken).not.toContain('img')
+  expect(spoken.split('\n').filter((line) => /^\s*- (text:|link)/.test(line) && /Boundary missing|Times missing/.test(line))).toEqual([])
   expect(problems).toEqual([])
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await page.request.delete(`/datasets/${dataset}`)

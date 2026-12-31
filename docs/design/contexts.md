@@ -389,7 +389,7 @@ A client first subscribes and then reads the data. If it already has data, it se
 
 The service compares the data that each name shows, before and after a commit. Thus the message also contains indirect effects. For example, after a new SSH model, the old results leave the context, and the message contains `cgmes:model:SV`. If a commit does not change the context, there is no message.
 
-The service examines the branches each second, one time for each dataset. The setting is `nmm.event-interval`. Thus it also finds the changes that a different server made. A slow client gets one message for more than one commit.
+The service examines the branches each second, one time for each dataset. The setting is `nmm.event-interval`. Thus it also finds the changes that a different server made. A slow client gets one message for more than one commit. A client that does not read its messages does not stop the others, also at the end of its subscription.
 
 A message contains only names that the user can read. A subscription ends together with the session or the token of the user, and also after the time in `nmm.events.longest`. The browser then connects again, and the service reads the permissions again. The service sends an empty comment regularly (`nmm.events.heartbeat`), thus it finds clients that are not there any more. The setting [`nmm.events.max-clients`](../server-settings.md#comparisons-projects-and-events) limits the subscriptions. The next client gets the status 503.
 

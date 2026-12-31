@@ -264,6 +264,7 @@ class ContextEvents {
             var branch = branches.get(subscription.view.branch());
             if (subscription.client.isOver()) {
                 // The browser connects again. It then needs a valid login.
+                all.remove(subscription);
                 subscription.client.complete();
             } else if (branch == null || Boolean.FALSE.equals(branch.loaded())) {
                 subscription.end("The branch is not available.");

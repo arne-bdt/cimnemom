@@ -10,7 +10,6 @@ import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -87,11 +86,11 @@ class RunEvents {
         }
         try {
             long newest = workflows.arrangeEvents();
-            // Most clients wait for the same events. Thus the service reads them one time.
-            var parts = new ConcurrentHashMap<Long, RunLog.Events>();
+            var parts = new SharedParts<>(workflows::events);
             for (var subscription : all) {
                 if (subscription.client.isOver()) {
                     // A browser connects again. It then needs a valid login.
+                    all.remove(subscription);
                     subscription.client.complete();
                 } else if (subscription.position < newest || subscription.client.isSilent()) {
                     subscription.update(newest, parts);
@@ -116,26 +115,26 @@ class RunEvents {
             this.position = position;
         }
 
-        private void update(long newest, Map<Long, RunLog.Events> parts) {
+        private void update(long newest, SharedParts<RunLog.Events> parts) {
             if (!isBusy.compareAndSet(false, true)) {
                 return;
             }
+            var next = position < newest ? parts.from(position) : null;
             workers.execute(() -> {
                 try {
-                    if (position >= newest) {
-                        client.send(SseEmitter.event().comment(""));
-                    }
+                    showConnection();
                     while (position < newest && !client.isOver()) {
-                        var part = parts.computeIfAbsent(position, workflows::events);
+                        var part = next.read(position);
                         if (part.events().isEmpty()) {
                             // Somebody deleted the runs of the last events.
                             position = newest;
-                            return;
+                            break;
                         }
                         for (var event : visible(part)) {
                             client.send(SseEmitter.event().id(String.valueOf(event.position())).name("status").data(event, MediaType.APPLICATION_JSON));
                         }
                         position = part.events().getLast().position();
+                        showConnection();
                     }
                 } catch (IOException | IllegalStateException e) {
                     // The client is not there.
@@ -147,6 +146,13 @@ class RunEvents {
                     isBusy.set(false);
                 }
             });
+        }
+
+        /** The user possibly cannot see the runs of the new events. The client and a proxy must get a sign also then. */
+        private void showConnection() throws IOException {
+            if (client.isSilent()) {
+                client.send(SseEmitter.event().comment(""));
+            }
         }
 
         /** The permissions can change during a subscription. Thus the newest ones apply to each event. */

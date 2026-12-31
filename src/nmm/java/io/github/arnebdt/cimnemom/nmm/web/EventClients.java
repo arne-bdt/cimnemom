@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
@@ -58,6 +59,7 @@ class EventClients {
         private final HttpSession session;
         private final Instant end;
         private final SseEmitter emitter = new SseEmitter(0L);
+        private final AtomicBoolean isComplete = new AtomicBoolean();
         private volatile Instant lastMessage = Instant.now();
 
         private Client(User user, HttpSession session, Instant tokenEnd) {
@@ -113,8 +115,14 @@ class EventClients {
             emitter.send(event);
         }
 
+        /**
+         * End the connection. A client that does not read can stop its last message for a long time, and the end waits for this message.
+         * Thus a separate thread does it, and the caller never waits.
+         */
         void complete() {
-            emitter.complete();
+            if (isComplete.compareAndSet(false, true)) {
+                Thread.startVirtualThread(emitter::complete);
+            }
         }
 
         /** The client is not there. */

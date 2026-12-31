@@ -99,7 +99,7 @@ class RunEventsTest extends EngineTestBase {
             var part = log.events(position, 11);
             found.addAll(part.events());
             position = part.events().isEmpty() ? position : part.events().getLast().position();
-            assertThat(part.runs().keySet()).containsAll(part.events().stream().map(RunLog.Event::run).toList());
+            assertThat(part.places().keySet()).containsAll(part.events().stream().map(RunLog.Event::run).toList());
         }
         isEnd.countDown();
         for (var arranger : arrangers) {
@@ -111,6 +111,21 @@ class RunEventsTest extends EngineTestBase {
         assertThat(types.values()).allSatisfy(list -> assertThat(list).containsExactly("RUN_CREATED", "RUN_STARTED", "STEP_STARTED", "STEP_DONE", "STEP_STARTED", "STEP_DONE", "RUN_DONE"));
         assertThat(found).filteredOn(event -> event.type().equals("STEP_DONE")).hasSize(60).allSatisfy(event -> assertThat(store.commits).extracting(Saved::id).contains(event.commit()));
         assertClosed();
+    }
+
+    /** A step can have a commit before its cancel. A client that waits for a commit must not use the result of this step. */
+    @Test
+    void onlyACompleteStepTellsItsCommit() throws Exception {
+        long before = arrange();
+        var id = start(TWO, "grid");
+        update("UPDATE workflow_step SET status = 'STOPPED', attempt = 1, closing = 2 WHERE position = 0");
+        var commit = UUID.randomUUID();
+        client.runs.closed(client.runs.closings(1).getFirst(), commit);
+        arrange();
+        assertThat(after(before)).filteredOn(event -> event.type().equals("STEP_CLOSED")).singleElement().satisfies(event -> assertThat(event.commit()).isNull());
+        // The history of the run still names it.
+        assertThat(get(id).history()).extracting(RunLog.Entry::message).contains("The step had a commit before its end: " + commit);
+        update("UPDATE workflow_step SET closing = 0");
     }
 
     /** The clean-up deletes old runs, also if their events have no position. */

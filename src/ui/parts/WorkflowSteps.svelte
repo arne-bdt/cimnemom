@@ -22,10 +22,14 @@
   })))
   const edges = $derived(graph.links.map((link, index) => ({
     id: link.id, type: 'way', source: link.from, target: link.to, ariaLabel: null, domAttributes: { role: undefined, 'aria-roledescription': undefined, 'aria-hidden': true },
-    data: { points: plan.ways[index].map(([x, y]) => [x * rem, y * rem]), label: taken.get(link.id) ?? link.label, kind: !isRun ? 'plain' : taken.has(link.id) ? 'taken' : 'open' },
+    data: { points: plan.ways[index].map(([x, y]) => [x * rem, y * rem]), place: plan.labels[index] && { ...plan.labels[index], x: plan.labels[index].x * rem, y: plan.labels[index].y * rem, height: plan.labels[index].height * rem }, label: taken.get(link.id) ?? link.label, kind: !isRun ? 'plain' : taken.has(link.id) ? 'taken' : 'open' },
   })))
+  /** The library gives no name to its pictures, and no parameter hides them. The arrows are inside of the first element. */
+  function hidePictures(node) {
+    for (const picture of node.querySelectorAll('.svelte-flow__edges, .svelte-flow__background')) picture.setAttribute('aria-hidden', 'true')
+  }
 </script>
 
-<SvelteFlow {nodes} {edges} {viewport} nodeTypes={{ step: WorkflowBox }} edgeTypes={{ way: WorkflowWay }} role="group" aria-label="Diagram of the steps"
+<div class="workflow-steps" {@attach hidePictures}><SvelteFlow {nodes} {edges} {viewport} nodeTypes={{ step: WorkflowBox }} edgeTypes={{ way: WorkflowWay }} role="group" aria-label="Diagram of the steps"
   nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} disableKeyboardA11y minZoom={.01} maxZoom={2}
-  panOnDrag={false} zoomOnPinch={false} zoomOnScroll={false} preventScrolling={false} zoomOnDoubleClick={false} {...noKeys}><Background gap={18} /></SvelteFlow>
+  panOnDrag={false} zoomOnPinch={false} zoomOnScroll={false} preventScrolling={false} zoomOnDoubleClick={false} {...noKeys}><Background gap={18} /></SvelteFlow></div>

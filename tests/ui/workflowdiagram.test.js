@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as diagram from '../../src/ui/lib/workflowdiagram.js'
 import { placeSteps, SIZE } from '../../src/ui/lib/workflowgraph.js'
+import { showTime } from '../../src/ui/lib/model.js'
 import * as workflows from '../../src/ui/lib/workflows.js'
 
 const definition = JSON.parse(readFileSync(new URL('../../src/nmm/resources/workflows/basic-study.json', import.meta.url), 'utf8')).steps
@@ -32,7 +33,8 @@ describe('the places of the steps', () => {
     expect([...places.keys()]).toEqual(['copy', 'rules', 'cgmes', 'solution', 'powerflow'])
     expect(new Set([...places.values()].map(({ y }) => y)).size).toBe(1)
     expect(width).toBe(5 * SIZE.width + 4 * SIZE.gap)
-    expect(height).toBe(SIZE.height + SIZE.endGap + SIZE.end)
+    // The label with the largest number of lines needs a small space above the boxes.
+    expect(height).toBeCloseTo(SIZE.height / 2 + SIZE.endGap + SIZE.end + SIZE.label.above + 4 * SIZE.label.line)
     expect(ways.every((way) => way.length === 2 && way[0][1] === way[1][1])).toBe(true)
   })
   it('are the same for a definition, its runs and each status', () => {
@@ -61,8 +63,39 @@ describe('the places of the steps', () => {
     const start = performance.now()
     for (const steps of [chain(50), mixed(50, 9)]) place(steps)
     expect(performance.now() - start).toBeLessThan(2000)
+    // The service permits a condition for each step before. This is 1225 conditions, with 20,000 places between the columns.
+    const all = Array.from({ length: 50 }, (_, index) => ({ id: `s${index}`, title: `Step ${index}`, task: 'service/VALIDATE', after: Array.from({ length: index }, (__, before) => ({ step: `s${before}`, on: ['done', 'failed'] })) }))
+    const again = performance.now()
+    const { places, graph } = place(all)
+    // Before the limit for the turns, this needed more than 5 seconds.
+    expect(performance.now() - again).toBeLessThan(2000)
+    expect([places.size, graph.links.length]).toEqual([50, 1225])
     expect(place(chain(50)).width).toBe(50 * SIZE.width + 49 * SIZE.gap)
     expect(place([{ id: 'a', title: 'A', task: 'x/Y', after: [{ step: 'absent' }] }]).places.size).toBe(1)
+  })
+  const rectangles = ({ graph, labels, ways }) => labels.flatMap((label, index) => label ? [{ ...label, id: graph.links[index].id, top: label.y - label.height / 2, bottom: label.y + label.height / 2, line: ways[index].slice(0, 2).map(([, y]) => y).sort((a, b) => a - b) }] : [])
+  const overlaps = (list) => list.flatMap((one, index) => list.slice(index + 1).filter((other) => other.x === one.x && other.top < one.bottom && one.top < other.bottom).map((other) => `${one.id} ${other.id}`))
+  it('give each label its own space where arrows cross', () => {
+    const check = (id, ...titles) => ({ id, title: id, task: 'cgmes/CHECK', answers: titles.map((title, index) => ({ name: `${index}`, title })) })
+    const after = (step, on) => ({ step, on: [`${on}`] })
+    const steps = [check('a', 'Boundary complete', 'Boundary missing'), check('b', 'All times', 'Times missing'),
+      { id: 'p', title: 'P', task: 'service/VALIDATE', after: [after('a', 0), after('b', 0)] }, { id: 'q', title: 'Q', task: 'service/VALIDATE', after: [after('a', 1), after('b', 1)] }]
+    const list = rectangles(place(steps))
+    expect(list).toHaveLength(4)
+    expect(overlaps(list)).toEqual([])
+    // Each label stays on its own arrow, on the side of its start.
+    const [down, up] = ['a>q', 'b>p'].map((id) => list.find((label) => label.id === id))
+    expect(down.y).toBeLessThan(up.y)
+    for (const { y, line: [top, bottom] } of [down, up]) expect(top < y && y < bottom).toBe(true)
+  })
+  it.each([1, 2, 3, 4, 5, 6])('never put a label on a different one, and all labels are in the picture (%i)', (seed) => {
+    const answers = [{ name: 'yes', title: 'The study has all data' }, { name: 'no', title: 'Something else is there' }]
+    const steps = mixed(40, seed).map((step, index) => ({ ...step, answers, after: step.after.map(({ step: before }) => ({ step: before, on: index % 3 ? ['yes'] : ['no', 'failed'] })) }))
+    const result = place(steps)
+    const list = rectangles(result)
+    expect(list.length).toBe(result.graph.links.length)
+    expect(overlaps(list)).toEqual([])
+    for (const { top, bottom } of list) expect(top >= -.001 && bottom <= result.height + .001).toBe(true)
   })
   it('put branches above each other, and the join between them', () => {
     const steps = [{ id: 'a' }, { id: 'b', after: [{ step: 'a' }] }, { id: 'c', after: [{ step: 'a' }] }, { id: 'd', after: [{ step: 'b' }, { step: 'c' }] }].map((step) => ({ title: step.id, task: 'service/VALIDATE', ...step }))
@@ -75,6 +108,12 @@ describe('the places of the steps', () => {
 
 // [utest->dsn~ui-workflow-diagram~1]
 describe('the diagram of a workflow', () => {
+  it('has a space for each text that a label can show', () => {
+    expect(['', 'CGMES 3.0', 'also with errors', 'Boundary missing', 'Something', 'an-extremely-long-word', 'a b c d e'].map(diagram.linesOf)).toEqual([0, 1, 2, 2, 1, 3, 1])
+    const [link] = diagram.graphOf([{ id: 'a', title: 'A', task: 'x/Y' }, { id: 'b', title: 'B', task: 'x/Y', after: [{ step: 'a', on: ['done', 'failed'] }] }]).links
+    // "after a failure" can replace "also with errors".
+    expect(link.lines).toBe(2)
+  })
   it('shows each condition at its arrow, and the answers that end the workflow', () => {
     const { links, steps } = diagram.graphOf(definition)
     expect(links.map(({ id, label }) => [id, label])).toEqual([['copy>rules', ''], ['rules>cgmes', 'also with errors'], ['cgmes>solution', 'CGMES 3.0 or CGMES 2.4.15'], ['solution>powerflow', NAMES.missing]])
@@ -88,7 +127,15 @@ describe('the diagram of a workflow', () => {
     expect(only(['done']).steps[0].ends).toEqual([])
   })
   it('shows the way of a run with the answers that it got', () => {
-    expect([...diagram.takenOf(running)]).toEqual([['copy>rules', ''], ['rules>cgmes', 'also with errors'], ['cgmes>solution', 'CGMES 3.0'], ['solution>powerflow', NAMES.missing]])
+    expect([...diagram.takenOf(running)]).toEqual([['copy>rules', ''], ['rules>cgmes', 'after a failure'], ['cgmes>solution', 'CGMES 3.0'], ['solution>powerflow', NAMES.missing]])
+    // The arrow tells what occurred, and not what the condition permits.
+    expect(diagram.takenOf(run({ ...before, rules: done('The data agrees with the rules') })).get('rules>cgmes')).toBe('')
+    const check = { id: 'c', title: 'C', task: 'cgmes/CHECK', answers: ['Yes', 'No'], conditions: [], attempt: 1 }
+    const next = (on, answers) => ({ id: 'n', title: 'N', task: 'x/Y', status: 'DONE', attempt: 1, conditions: [{ step: 'c', on, answers }] })
+    const label = (state, on, answers) => diagram.takenOf([{ ...check, ...state }, next(on, answers)]).get('c>n')
+    expect(label({ status: 'FAILED' }, ['failed'], ['Yes'])).toBe('after a failure')
+    expect(label({ status: 'DONE', statusName: 'Yes' }, ['failed'], ['Yes'])).toBe('Yes')
+    expect(label({ status: 'DONE', statusName: 'No' }, ['done'], [])).toBe('No')
     const complete = run({ ...before, solution: done(NAMES.complete), powerflow: { status: 'SKIPPED' } })
     expect(diagram.takenOf(complete).has('solution>powerflow')).toBe(false)
     expect(diagram.statesOf(complete).get('solution').end).toBe(NAMES.complete)
@@ -104,10 +151,20 @@ describe('the diagram of a workflow', () => {
     // The run continues after this failure. The box must not look like the end.
     expect(states.get('rules')).toMatchObject({ symbol: '⚠', text: '3 violations', status: 'failed, but the run continues', kind: 'outdated' })
     expect(states.get('powerflow')).toMatchObject({ symbol: '●', text: '14 of 24 times', status: 'running', isRunning: true, share: 14 / 24 })
-    const text = (step) => diagram.boxText({ task: 'powsybl/POWER_FLOW', failures: 0, ...step }, [])
+    const now = '2026-12-31T11:12:51Z'
+    const text = (step) => diagram.boxText({ task: 'powsybl/POWER_FLOW', failures: 0, ...step }, [], now)
     expect(text({ status: 'RUNNING', failures: 1 })).toBe('running, after 1 failure')
     expect(text({ status: 'RUNNING', failures: 2, count: { done: 0, total: 1 } })).toBe('0 of 1 time, after 2 failures')
     expect(text({ status: 'READY', failures: 1 })).toBe('starts soon, after 1 failure')
+    // A pause can be hours long. "Starts soon" is then not correct.
+    const due = (time, more) => text({ status: 'READY', attempt: 2, failures: 1, due: time, ...more })
+    expect(due('2026-12-31T13:12:51Z')).toBe(`next attempt ${showTime('2026-12-31T13:12:51Z').slice(11, 16)}, after 1 failure`)
+    expect(due('2027-01-02T11:12:51Z')).toBe(`next attempt ${showTime('2027-01-02T11:12:51Z').slice(0, 16)}, after 1 failure`)
+    expect(due('2026-12-31T13:12:51Z', { attempt: 0, failures: 0 })).toMatch(/^starts at \d\d:12$/)
+    expect(due('2026-12-31T11:13:01Z')).toBe('starts soon, after 1 failure')
+    // A screen reader gets the name of the status only if the text does not already tell it.
+    const spoken = (step) => diagram.statesOf([{ id: 'a', task: 'x/Y', ...step }], now).get('a').status
+    expect([spoken({ status: 'READY', failures: 1 }), spoken({ status: 'RUNNING', failures: 1 }), spoken({ status: 'SKIPPED' }), spoken({ status: 'DONE', statusName: 'CGMES 3.0' })]).toEqual(['', '', '', 'successful'])
     expect(text({ status: 'RUNNING', task: 'service/VALIDATE', count: { done: 1, total: 3 } })).toBe('1 of 3 validations')
     expect(text({ status: 'FAILED', statusName: 'Power flow failed' })).toBe('Power flow failed')
     expect(text({ status: 'SKIPPED' })).toBe('not necessary')
@@ -122,6 +179,14 @@ describe('the diagram of a workflow', () => {
     expect(diagram.firstToSee(run({ copy: { status: 'READY' } }))).toBe('copy')
     expect(diagram.firstToSee(run({ copy: { status: 'STOPPED', attempt: 1 }, rules: { status: 'STOPPED', attempt: 0 } }))).toBe('copy')
     expect(diagram.firstToSee(run({ copy: done('x') }))).toBe('')
+    // A repetition keeps the numbers of the old attempts. The user stopped it at the first step, and not at the last one.
+    const stopped = { status: 'STOPPED', attempt: 2 }
+    const again = run({ copy: done('x'), rules: stopped, cgmes: stopped, solution: stopped, powerflow: stopped })
+    expect(diagram.firstToSee(again)).toBe('rules')
+    expect([...diagram.takenOf(again).keys()]).toEqual(['copy>rules'])
+    // The last step also waited for a step that is complete. The run was not there now.
+    const joined = again.map((step) => step.id === 'powerflow' ? { ...step, conditions: [...step.conditions, { step: 'copy', on: ['done'], answers: [] }] } : step)
+    expect([...diagram.takenOf(joined).keys()]).toEqual(['copy>rules'])
   })
   it('shows the complete picture only if a person can read it', () => {
     const space = { width: 1000, height: 500 }
