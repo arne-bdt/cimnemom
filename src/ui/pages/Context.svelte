@@ -16,6 +16,8 @@
     return (signal) => read(path, signal)
   })
   const address = (name) => `${location.origin}${data.base}/${name}${parameters ? `?${parameters}` : ''}`
+  /** The marks in the lists of this page */
+  const typesOf = (report) => [...report.models, ...report.leftOut].flatMap(markOf).map(({ type }) => type)
   const link = (change) => model.writeSelection({ ...selection, ...change })
   const markOf = (item) => [item.edited && { type: 'edited', text: 'changed after the last exchange' },
     item.outdated && { type: 'outdated', text: 'made for an older version of the data below' }].filter(Boolean)
@@ -46,7 +48,7 @@
 <ContextForm entries={data.entries} {selection} {navigate} />
 <Loader {load} title="The context did not load">
   {#snippet children(report)}
-    <p role="status">The context contains {counted(report.models.length, 'model')}. Left out: {report.leftOut.length}. Missing: {report.missing.length}.</p>
+    <p role="status">{#if report.leftOut.length || report.missing.length}<strong class="outdated"><span aria-hidden="true">▲</span> {[counted(report.models.length, 'model'), report.leftOut.length && `${report.leftOut.length} left out`, report.missing.length && `${report.missing.length} missing`].filter(Boolean).join(' · ')}</strong>{:else}<span class="good" aria-hidden="true">✔</span> {counted(report.models.length, 'model')}{/if}</p>
     {@const lost = lostObjects(report, data.entries)}
     {@const notes = notesOf(report, data.entries)}
     {#if lost.length}
@@ -73,21 +75,21 @@
         </ul>
       </section>
     {/if}
-    <h2>Selected data and its dependencies</h2>
+    <h2>Models</h2>
     {@render tree(model.dependencyTrees(report.models))}
     {#if notes.length}
       <section>
         <h2>Notes about boundaries and common data</h2>
-        <p>The scenario time selects the version of a boundary and of common data. These headers name a different version. This is no error.</p>
+        <p>No error: these headers name a different version.</p>
         <ul>{#each notes as { data: user, named, text }}<li>{user} names {named}{text.startsWith('with') ? ' ' : '. '}{text}</li>{/each}</ul>
       </section>
     {/if}
     <h2>Use this context</h2>
-    <p><a href={link({ view: 'objects' })}>Show its objects</a> or <a href={link({ view: 'files' })}>export its models</a>.</p>
+    <p><a href={link({ view: 'objects' })}>Objects</a> · <a href={link({ view: 'files' })}>Export</a></p>
     <dl>
       <dt>Address for SPARQL queries</dt><dd><code>{address('sparql')}</code></dd>
       <dt>Address for a CIMXML archive</dt><dd><code>{address('cimxml')}</code> Changed data gets a new model identifier during the export.</dd>
     </dl>
-    <Legend />
+    <Legend types={typesOf(report)} />
   {/snippet}
 </Loader>

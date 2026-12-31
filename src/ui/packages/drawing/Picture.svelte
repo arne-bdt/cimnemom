@@ -99,13 +99,10 @@
 
 <div class="picture">
   <div>
-    <div class="row">
-      <Button size="small" kind="tertiary" on:click={() => change(1 / STEP)}>Zoom in</Button>
-      <Button size="small" kind="tertiary" on:click={() => change(STEP)}>Zoom out</Button>
-      <Button size="small" kind="ghost" on:click={() => { changed = null }}>Show all</Button>
-    </div>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class={['stage', isReady && 'mapped']}>
+    <!-- Each map has these signs. The class "tip-text" of the page shows the names at the pointer and at the focus. -->
+    <div class="zoom">{#each [['Zoom in', '+', () => change(1 / STEP)], ['Zoom out', '−', () => change(STEP)], ['Show all', '⛶', () => { changed = null }]] as [name, sign, act] (name)}<button type="button" class="icon" aria-label={name} onclick={act}><span aria-hidden="true">{sign}</span><span class="tip-text" aria-hidden="true">{name}</span></button>{/each}</div>
     {@render background?.({ seen, unit, onready: () => { isReady = true } })}
     <svg class="drawing" bind:this={element} bind:clientWidth={width} bind:clientHeight={height} {@attach wheel} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} role="application" tabindex="0"
       aria-label={`${label}. Use the arrow keys to move, the keys + and - to change the size, and 0 to show all.`}

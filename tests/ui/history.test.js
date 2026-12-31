@@ -163,7 +163,7 @@ describe('the limits of the table', () => {
   })
 })
 
-// [utest->dsn~ui-changes~3]
+// [utest->dsn~ui-changes~4]
 describe('the state of a changed object', () => {
   it('comes from its class, the same as in the summary of the service', () => {
     const states = [[[TYPE, [], [uri(LOAD)]]], [[TYPE, [uri(LOAD)], []]], [[TYPE, [uri(LOAD)], [uri(BREAKER)]]], [[P, [], [number(1)]]]]

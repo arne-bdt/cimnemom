@@ -19,4 +19,4 @@
   }
 </script>
 
-<button type="button" class="copy" title={text} onclick={copy}><span aria-live="polite">{isCopied ? 'Copied' : 'Copy'}</span><span class="hidden">{' '}{label}</span></button>
+<button type="button" class="copy" onclick={copy}><span aria-hidden="true">{isCopied ? '✔' : '⧉'}</span><span class="tip-text" aria-hidden="true">{isCopied ? 'Copied' : `Copy ${label}`}</span><span class="hidden" aria-live="polite">{isCopied ? 'Copied' : 'Copy'} {label}</span></button>

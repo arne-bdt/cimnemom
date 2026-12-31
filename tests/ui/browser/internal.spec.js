@@ -34,20 +34,20 @@ test('internal data stays in the system until a user selects it', async ({ page,
   await test.step('the export of models leaves it out', async () => {
     await page.goto(`/?view=files&dataset=${dataset}`)
     await expect(page.getByText(`The file does not contain the internal profile ${PROFILE}.`)).toBeVisible()
-    const file = await saved(() => button('Export models').click())
+    const file = await saved(() => button('Export').click())
     expect(file.content.toString('latin1')).toContain('_EQ_')
     expect(file.content.toString('latin1')).not.toContain(`_${PROFILE}_`)
     await expect(success()).toContainText(`The file does not contain the internal profile ${PROFILE}.`)
     await page.getByText(`Include ${PROFILE}`, { exact: true }).click()
     await expect(page.getByText(`The file contains internal data: ${PROFILE}.`)).toBeVisible()
-    expect((await saved(() => button('Export models').click())).content.toString('latin1')).toContain(`_${PROFILE}_`)
+    expect((await saved(() => button('Export').click())).content.toString('latin1')).toContain(`_${PROFILE}_`)
     await expect(success()).not.toContainText('does not contain')
     // The next file is without internal data again.
     await expect(page.getByLabel(`Include ${PROFILE}`)).not.toBeChecked()
   })
   await test.step('the view for other databases leaves it out', async () => {
     await page.getByLabel('Format').selectOption('jsonld')
-    const text = async () => gunzipSync((await saved(() => button('Export models').click())).content).toString()
+    const text = async () => gunzipSync((await saved(() => button('Export').click())).content).toString()
     const first = await text()
     expect(first).toContain('Line 1')
     expect(first).not.toContain('7.77')
@@ -77,7 +77,7 @@ test('internal data stays in the system until a user selects it', async ({ page,
   await test.step('a copy of an object does not get it', async () => {
     await page.goto(`/?view=object&dataset=${dataset}&object=${encodeURIComponent('urn:uuid:50000000-0000-4000-8000-000000000001')}`)
     await expect(page.locator('main')).toContainText('7.77')
-    await button('Make a copy').click()
+    await button('Copy').click()
     await expect(page.getByRole('heading', { name: 'Copy Line 1', level: 1 })).toBeVisible()
     await expect(page.getByText(`Internal data (${PROFILE}) refers to this object or to its parts.`)).toBeVisible()
     await button('Copy 1 object').click()

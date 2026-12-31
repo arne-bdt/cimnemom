@@ -7,6 +7,7 @@
   import { counted } from '../lib/names.js'
   import { openContext } from '../lib/view.js'
   import Copy from './Copy.svelte'
+  import Hint from './Hint.svelte'
   import Loader from './Loader.svelte'
   import ObjectLink from './ObjectLink.svelte'
   import Table from './Table.svelte'
@@ -46,7 +47,7 @@
 
 <section>
   <h2>Names in other systems</h2>
-  <p>Other systems, for example a GIS or a control system, use their own names for the same objects. With a list of these names, the search finds the objects, and the page of an object shows them.</p>
+
   <Loader {load} title="The names in other systems did not load">
     {#snippet children(lists)}
       {#if lists.length}
@@ -73,11 +74,11 @@
             {#if list.sharedCount > external.SHOWN}<p class="quiet">The list shows the first {external.SHOWN} names.</p>{/if}
           </details>
         {/each}
-      {:else}<p class="quiet">This version contains no list.</p>{/if}
+      {:else}<p>No list. Other systems, for example a GIS or a control system, use their own names for the same objects. With a list of these names, the search finds the objects, and the page of an object shows them.</p>{/if}
     {/snippet}
   </Loader>
   {#if branch && authorities.length}
-    <p>The CSV file needs the columns <code>Identifier</code> and <code>External name</code>. To make it, export a table of the objects and add the second column. A new file replaces the old list of the same system and authority.</p>
+    <p>A new file replaces the old list of the same system and authority. <Hint about="the file">The CSV file needs the columns <code>Identifier</code> and <code>External name</code>. To make it, export a table of the objects and add the second column.</Hint></p>
     <div class="row">
       <TextInput size="sm" labelText="System" placeholder="for example GIS" bind:value={system} />
       <Select size="sm" labelText="Authority of the objects" selected={authority} on:update={(event) => { chosen = event.detail }}>

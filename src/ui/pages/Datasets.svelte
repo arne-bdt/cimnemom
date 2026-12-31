@@ -8,6 +8,7 @@
   import { createBranch, deleteBranchWithData, isEdit, problemOfBranch, readAuthor, unsavedText, writeAuthor } from '../lib/session.js'
   import { Steps } from '../lib/steps.svelte.js'
   import { versionName } from '../lib/versions.js'
+  import Author from '../parts/Author.svelte'
   import DatasetType from '../parts/DatasetType.svelte'
   import FilePicker from '../parts/FilePicker.svelte'
   import ProfileTypes from '../parts/ProfileTypes.svelte'
@@ -148,7 +149,7 @@
         </Table>
         {#if supplied.length}
           <h2>Profiles from cimnemom</h2>
-          <p>The program supplies these profiles and their rules. You need them only for the functions that use them.</p>
+
           {const choices = $derived([...new Set(supplied.flatMap(({ namespaces }) => namespaces))])}
           {#if choices.length > 1 && isBranch && may('CONFIGURE')}<Select size="sm" labelText="CIM namespace" helperText="Select the namespace of the grid data." selected={namespace || choices[0]} on:update={(event) => { namespace = event.detail }}>{#each choices as value (value)}<SelectItem {value} text={value} />{/each}</Select>{/if}
           <Table label="Profiles from cimnemom" columns={['Profile', 'Title', 'Release', 'State', ...isBranch && may('CONFIGURE') ? ['Action'] : []]}>
@@ -164,7 +165,7 @@
         <p>Master data contains only structural data. Data of the other types belongs in a study.</p>
         <ProfileTypes base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} hasType={Boolean(data.session.type)} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(steps.text)} {run} {author} />
         <h2>Time resolutions</h2>
-        <p>A model is valid for a period around its scenario time. Select one period for each profile.</p>
+        <p>Period around the scenario time in which a model is valid</p>
         <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} schemas={schemas.filter(({ isIndependent }) => !isIndependent)} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(steps.text)} {run} {author} />
       {/if}
     </section>
@@ -174,7 +175,7 @@
 <StepResults {steps} />
 
 {#if !hasLogin}<section>
-  <TextInput size="sm" labelText="Your name" helperText="The server records it with each change. This browser keeps it." bind:value={author} />
+  <Author bind:author />
 </section>{/if}
 
 {#if data.dataset}
@@ -182,8 +183,7 @@
 
   <section>
     <h2>Branches of {data.dataset}</h2>
-    <p>The server keeps loaded branches in its memory. Only their data is visible.</p>
-    <Table label="Branches" columns={['Name', 'State', 'Action']}>
+    <Table label="Branches" columns={['Name', { text: 'State', title: 'The server keeps loaded branches in its memory. Only their data is visible.' }, 'Action']}>
       {#each data.refs.filter((ref) => ref.type === 'branch') as ref (ref.name)}
         <tr><th scope="row"><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'start', at: `branch=${ref.name}`, into: '' })}>{versionName(`branch=${ref.name}`, titles)}</a></th><td>{ref.loaded ? 'loaded' : 'not loaded'}</td>
           <td><div class="actions">{#if ref.loaded ? may('CONFIGURE') || may('EDIT') && mayMerge(ref.name) : may('EDIT') || may('CONFIGURE')}<Button kind="ghost" size="small" disabled={Boolean(steps.text)} on:click={() => { if (ref.loaded) { unloaded = ref; question = 'unload' } else setLoaded(ref, false) }}>{ref.loaded ? 'Unload' : 'Load'}</Button>{/if}
@@ -192,8 +192,8 @@
     </Table>
     {#if may('EDIT') && !isEdit(selection)}
       <form class="row" onsubmit={makeBranch}>
-        <TextInput size="sm" labelText="Name of the new branch" helperText={`It starts with the version that you see now: ${versionName(selection.at || 'branch=main', titles)}.`} bind:value={newBranch} />
-        <Button type="submit" size="small" kind="tertiary" disabled={Boolean(steps.text) || Boolean(branchProblem)}>Make a branch</Button>
+        <TextInput size="sm" labelText="Name of the new branch" helperText={`From: ${versionName(selection.at || 'branch=main', titles)}`} bind:value={newBranch} />
+        <Button type="submit" size="small" kind="tertiary" disabled={Boolean(steps.text) || Boolean(branchProblem)}>New branch</Button>
         {#if branchProblem}<span class={newBranch.trim() ? 'missing' : 'reason'} role="status">{branchProblem}</span>{/if}
       </form>
     {/if}
@@ -242,7 +242,7 @@
     <RadioButtonGroup class="explained" orientation="vertical" legendText="Type" bind:selected={newType}>
       {#each choices as [value, text, explanation] (value)}<RadioButton {value}><svelte:fragment slot="labelChildren">{text} <span class="bx--form__helper-text">{explanation}</span></svelte:fragment></RadioButton>{/each}
     </RadioButtonGroup>
-    <Button type="submit" size="small" disabled={Boolean(steps.text) || Boolean(datasetProblem)}>Make a dataset</Button>
+    <Button type="submit" size="small" disabled={Boolean(steps.text) || Boolean(datasetProblem)}>New dataset</Button>
     {#if datasetProblem}<span class="reason" role="status">{datasetProblem}</span>{/if}
   </form>
   {#if newType === 'STUDY'}<p>To copy the data of a dataset for a period, use the page <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'studies' })}>Studies</a>.</p>{/if}

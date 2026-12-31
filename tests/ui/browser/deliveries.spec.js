@@ -100,7 +100,7 @@ test('a user sees the week, moves with the keyboard, and opens an hour', async (
   })
   await test.step('the table contains the same information', async () => {
     await page.getByRole('link', { name: 'Back to the week' }).click()
-    await page.getByText('The same information as a table').click()
+    await page.getByText('As a table').click()
     const row = region(page, 'Deliveries as a table').getByRole('row').filter({ hasText: 'west' })
     await expect(row).toContainText(/03:00 to 04:00\s*: incomplete/)
     await row.getByRole('button', { name: /03:00 to 04:00/ }).click()

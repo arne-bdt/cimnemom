@@ -12,8 +12,8 @@
   }
 </script>
 
-<details class="selection columns"><summary>Columns: {shown.length} of {all.length}</summary>
+<details class="selection columns"><summary>Columns <span aria-hidden="true">{shown.length}/{all.length}</span><span class="hidden">: {shown.length} of {all.length}</span></summary>
   <div class="choices" role="group" aria-label="Columns">{#each all as property (property)}<Checkbox labelText={names.get(property)} disabled={!setting.canChange} checked={shown.includes(property)}
     on:check={(event) => event.detail !== shown.includes(property) && save(event.detail ? [...shown, property] : shown.filter((other) => other !== property))} />{/each}</div>
-  {#if isOwn && setting.canChange}<Button size="small" kind="ghost" on:click={reset}>Use the usual columns</Button>{/if}
+  {#if isOwn && setting.canChange}<Button size="small" kind="ghost" on:click={reset}>Reset<span class="hidden">{' '}to the usual columns</span></Button>{/if}
 </details>

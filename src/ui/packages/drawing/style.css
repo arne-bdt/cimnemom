@@ -43,6 +43,12 @@
 .colors button { padding: .15rem .4rem; border: 1px solid transparent; background: none; color: inherit; font: inherit; cursor: pointer; }
 .colors button[aria-pressed='true'] { border-color: var(--cds-focus); }
 .stage { position: relative; isolation: isolate; }
+/* The buttons for the size are in the corner of the drawing. */
+.zoom { position: absolute; z-index: 4; top: .5rem; right: .5rem; display: grid; }
+.zoom button { width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--cds-border-strong-01); background: var(--cds-layer-01); color: var(--cds-text-primary); font: inherit; font-size: 1rem; cursor: pointer; }
+.zoom button + button { border-top: 0; }
+.zoom button:hover { background: var(--cds-layer-hover-01); }
+.zoom button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 1px; z-index: 1; }
 .mapped .drawing { background: none; }
 .mapped .drawing .grid { opacity: .5; }
 .tip { position: absolute; z-index: 5; max-width: 20rem; padding: .4rem .6rem; border: 1px solid var(--cds-border-strong-01); background: var(--cds-layer-01); font-size: .875rem; pointer-events: none; }

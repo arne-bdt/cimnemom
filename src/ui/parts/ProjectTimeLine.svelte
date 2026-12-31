@@ -4,6 +4,9 @@
   let { views, link } = $props()
   const line = $derived(timeLine(views))
   const HEIGHT = 30
+  const NAMES = { '✓': 'no findings', 'ℹ': 'note', '▲': 'warning', '✖': 'conflict' }
+  /** Only the signs that occur */
+  const signs = $derived(Object.entries(NAMES).flatMap(([sign, name]) => { const state = line.rows.filter((row) => row.project).map((row) => cellOf(row.checks?.counts)).find((item) => item.sign === sign); return state ? [{ sign, name, style: state.style }] : [] }))
   const textOf = (state) => state.style === 'good' ? 'no findings' : state.text
 </script>
 
@@ -28,4 +31,4 @@
     </ul>
   </div>
 </div>
-<p class="quiet line-legend"><span class="good">✓</span> no findings <span class="edited">ℹ</span> note <span class="outdated">▲</span> warning <span class="missing">✖</span> conflict. The vertical line is today. A line between two projects shows that one needs the other.</p>
+<p class="quiet line-legend"><span><strong aria-hidden="true">┃</strong> today</span>{' '}{#each signs as { sign, style, name } (sign)}<span><span class={style} aria-hidden="true">{sign}</span> {name}</span>{' '}{/each}{#if line.links.length}<span>– – one project needs the other</span>{/if}</p>

@@ -38,7 +38,7 @@ async function makeUser(name, role, realm = 'cimnemom') {
 
 // [utest->dsn~ui-session~2]
 // [utest->dsn~ui-permissions~8]
-// [utest->dsn~ui-review~2]
+// [utest->dsn~ui-review~3]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(90_000)
   const id = `${browserName}-${Date.now()}`
@@ -64,7 +64,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
   await test.step('an administrator makes a dataset and permissions', async () => {
     // The address is the same after the login.
     await admin.getByLabel('Name of the new dataset').fill(dataset)
-    await admin.getByRole('button', { name: 'Make a dataset' }).click()
+    await admin.getByRole('button', { name: 'New dataset' }).click()
     await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
     await admin.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
     await done(admin, 'SteadyStateHypothesis')
@@ -140,7 +140,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await anna.getByRole('button', { name: 'Manage' }).click()
     await anna.getByRole('link', { name: 'Datasets', exact: true }).click()
     await expect(anna.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
-    await expect(anna.getByRole('button', { name: 'Make a dataset' })).toHaveCount(0)
+    await expect(anna.getByRole('button', { name: 'New dataset' })).toHaveCount(0)
   })
   // [utest->dsn~ui-gates~3]
   // [utest->dsn~ui-rules~2]
@@ -178,12 +178,12 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await max.reload()
     await expect(max.getByRole('navigation', { name: 'Pages', exact: true })).toBeVisible()
     await expect(max.getByRole('link', { name: /^Your changes/ })).toHaveCount(0)
-    await anna.getByRole('link', { name: 'See and save the changes' }).click()
+    await anna.locator('a.own-changes').click()
     // [utest->dsn~ui-save-form~1]
     await expect(anna.getByLabel('Name of the new branch')).toHaveValue(new RegExp(`^${names.anna}-\\d{4}-\\d\\d-\\d\\d$`))
     await anna.getByLabel('Name of the new branch').fill('work')
-    await anna.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(anna.getByRole('heading', { name: 'Review', level: 1 })).toBeVisible()
+    await anna.getByRole('button', { name: 'Save into a new branch' }).click()
+    await expect(anna.getByRole('heading', { name: 'Changes of work', level: 1 })).toBeVisible()
     await expect(anna.locator('main')).toContainText('Only a model manager can merge this branch')
     await expect(anna.getByRole('button', { name: /^Merge into main/ })).toHaveCount(0)
   })
@@ -254,7 +254,7 @@ test('an administrator gives the right for the rules to a role, and takes it awa
   }
   const admin = await open(adminName, '/?view=datasets')
   await admin.getByLabel('Name of the new dataset').fill(dataset)
-  await admin.getByRole('button', { name: 'Make a dataset' }).click()
+  await admin.getByRole('button', { name: 'New dataset' }).click()
   await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
   const address = `/?view=rules&dataset=${dataset}`
   const rita = await open(ritaName, address)
@@ -262,7 +262,7 @@ test('an administrator gives the right for the rules to a role, and takes it awa
 
   const rules = admin.getByRole('region', { name: 'Right for the rules' })
   const role = rules.getByLabel('Model user')
-  const save = rules.getByRole('button', { name: 'Save the roles' })
+  const save = rules.getByRole('button', { name: 'Save' })
   const history = admin.getByRole('region', { name: 'History of the permissions' })
   /** The other tests change the permissions at the same time. The server then rejects one change, and the page keeps the selection. */
   const give = async (isGiven) => {
@@ -283,11 +283,11 @@ test('an administrator gives the right for the rules to a role, and takes it awa
     await give(true)
     await expect(history).toContainText('Right "Rules" given to: Model user')
     await rita.reload()
-    await expect(rita.getByRole('link', { name: 'Add a rule set' })).toBeVisible()
+    await expect(rita.getByRole('link', { name: 'New rule set' })).toBeVisible()
     // It is not the right for the shapes or for other data.
     await expect(rita.getByText('Only a model administrator can add or delete shapes.')).toBeVisible()
     await expect(rita.locator('#shapes')).toHaveCount(0)
-    await rita.getByRole('link', { name: 'Add a rule set' }).click()
+    await rita.getByRole('link', { name: 'New rule set' }).click()
     await rita.getByLabel('Title').fill(title)
     await rita.getByRole('button', { name: 'Save the rule set' }).click()
     await expect(rita.getByRole('heading', { name: title, level: 1 })).toBeVisible()
@@ -319,13 +319,13 @@ test('an administrator gives the right for the rules to a role, and takes it awa
   grants = { ...grants, rulesRoles: [] }
   number++
   await section.locator('label').filter({ hasText: /^Model manager$/ }).click()
-  await section.getByRole('button', { name: 'Save the roles' }).click()
+  await section.getByRole('button', { name: 'Save' }).click()
   await expect(both.getByText('Another administrator changed the permissions.')).toBeVisible()
   await expect(section.getByLabel('Modeler')).not.toBeChecked()
   await expect(section.getByLabel('Model manager')).toBeChecked()
-  await section.getByRole('button', { name: 'Save the roles' }).click()
+  await section.getByRole('button', { name: 'Save' }).click()
   await expect.poll(() => sent.map((item) => item.rulesRoles)).toEqual([['model-manager']])
-  await expect(section.getByRole('button', { name: 'Save the roles' })).toBeDisabled()
+  await expect(section.getByRole('button', { name: 'Save' })).toBeDisabled()
   // The form still changes the entry, and does not add a second one.
   await both.getByRole('button', { name: 'Save the change' }).click()
   await expect.poll(() => sent.length).toBe(2)
@@ -422,7 +422,7 @@ test('the settings of a user apply on each computer, and an administrator select
   } finally {
     await admin.request.put('/settings/appearance/default', { data: { value: 'system', canChange: true } })
   }
-  await own(second).getByRole('button', { name: 'Use the default' }).first().click()
+  await own(second).getByRole('button', { name: /^Reset to the default/ }).first().click()
   await expect(own(second).getByLabel('Appearance')).toHaveValue('system')
 })
 
@@ -449,7 +449,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
   const address = `${list}&group=check-master-data`
   const admin = await open(adminName, '/?view=datasets')
   await admin.getByLabel('Name of the new dataset').fill(dataset)
-  await admin.getByRole('button', { name: 'Make a dataset' }).click()
+  await admin.getByRole('button', { name: 'New dataset' }).click()
   await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
   await admin.goto(list)
   await save(admin, text)

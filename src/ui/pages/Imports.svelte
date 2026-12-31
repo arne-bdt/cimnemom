@@ -1,12 +1,13 @@
 <script>
   // [impl->dsn~ui-imports~1]
-  import { Button, Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import { Button, Select, SelectItem } from 'carbon-components-svelte'
   import * as deliveries from '../lib/deliveries.js'
   import { limits } from '../lib/limits.js'
   import * as model from '../lib/model.js'
   import { readAuthor, writeAuthor } from '../lib/session.js'
   import { uploads } from '../lib/uploads.svelte.js'
   import ArchivePage from '../parts/ArchivePage.svelte'
+  import Author from '../parts/Author.svelte'
   import FilePicker from '../parts/FilePicker.svelte'
   import ImportState from '../parts/ImportState.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -54,8 +55,8 @@
     {#if archive.canSend}
       <section>
         <h2>New import</h2>
-        <p>Select the ZIP archives or the CIMXML files of one import. Hold Ctrl to select more than one. The import changes no dataset.</p>
-        {#if !hasLogin}<div class="row"><TextInput size="sm" labelText="Your name" helperText="The service records it with the import. This browser keeps it." bind:value={author} /></div>{/if}
+        <p>ZIP or CIMXML, all files of one import together</p>
+        {#if !hasLogin}<Author bind:author />{/if}
         <FilePicker id="deliveries" label="Import deliveries" accept=".xml,.zip,.cimx" isActive={!upload?.isBusy} onchoose={send} />
         {#if upload}<UploadState {upload} {selection} onclose={() => uploads.close(archive.name)} />{/if}
       </section>
@@ -83,7 +84,7 @@
             </Table>
           {:else}<p>No import in this list has this state.</p>{/if}
           {#if problem}<Problem error={problem} title="The older imports did not load" />{/if}
-          {#if !isAll}<Button size="small" kind="ghost" disabled={isBusy} on:click={() => readMore(first)}>Show older imports</Button>{/if}
+          {#if !isAll}<Button size="small" kind="ghost" disabled={isBusy} on:click={() => readMore(first)}>Older<span class="hidden">{' '}imports</span></Button>{/if}
         {/if}
       {/snippet}
     </Loader>

@@ -1,5 +1,4 @@
 <script>
-  import { Button } from 'carbon-components-svelte'
   import { tick, untrack } from 'svelte'
   import { firstToSee, firstZoom, graphOf, statesOf, takenOf, wholeZoom, ZOOM } from '../lib/workflowdiagram.js'
   import { DOWN, placeSteps, placeStepsDown, SIZE } from '../lib/workflowgraph.js'
@@ -72,9 +71,7 @@
 
 <svelte:window bind:innerHeight={screen} />
 <div class="diagram-buttons">
-  <Button size="small" kind="ghost" on:click={() => zoomTo(whole)}>Show the complete diagram</Button>
-  <Button size="small" kind="ghost" on:click={() => zoomTo(zoom / ZOOM.step)}>Smaller</Button>
-  <Button size="small" kind="ghost" on:click={() => zoomTo(zoom * ZOOM.step)}>Larger</Button>
+  {#each [['Zoom in', '+', () => zoomTo(zoom * ZOOM.step)], ['Zoom out', '−', () => zoomTo(zoom / ZOOM.step)], ['Show all', '⛶', () => zoomTo(whole)]] as [name, sign, act] (name)}<button type="button" class="icon sign" aria-label={name} onclick={act}><span aria-hidden="true">{sign}</span><span class="tip-text" aria-hidden="true">{name}</span></button>{/each}
 </div>
 <div class={['workflow-diagram', editor && 'is-editor']} bind:this={frame} bind:clientWidth={space}>
   <div style:width={`${canvas.width}px`} style:height={`${canvas.height}px`}>
@@ -85,4 +82,4 @@
     {/await}
   </div>
 </div>
-{#if isRun}<p class="quiet">The blue arrows show the way of the run. The run did not use the dashed arrows.</p>{/if}
+{#if isRun}<p class="quiet">Blue arrows: the way of the run. Dashed arrows: not used.</p>{/if}

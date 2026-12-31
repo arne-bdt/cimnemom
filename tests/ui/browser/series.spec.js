@@ -243,7 +243,6 @@ test('a user changes an object and its series in one commit', async ({ page, bro
   await test.step('make a new object with its series', async () => {
     await page.goto(`/?view=edit&dataset=${dataset}&type=${encodeURIComponent(`${CIM}EnergyConsumer`)}`)
     await startAgain()
-    await button('Start to edit').click()
     await page.getByLabel('Name (necessary)', { exact: true }).first().fill('Load F')
     await connect('PLAN.D', '1')
     await button('Add the object').click()
@@ -256,7 +255,7 @@ test('a user changes an object and its series in one commit', async ({ page, bro
   })
   await test.step('delete an object with its targets', async () => {
     await open(3)
-    await button('Delete the object …').click()
+    await button('Delete …').click()
     const both = page.getByLabel('Also delete the target of time series for this object')
     await expect(both).toBeChecked()
     await expect(page.getByText('No other object refers to it after that.')).toBeVisible()
@@ -282,7 +281,7 @@ test('a user changes an object and its series in one commit', async ({ page, bro
     await expect(page.locator('#series').getByRole('textbox')).toHaveCount(0)
     await expect(button('New Number target')).toHaveCount(0)
     await picture('locked')
-    await button('Delete the object …').click()
+    await button('Delete …').click()
     await expect(page.getByText('1 target of time series for this object stays.')).toBeVisible()
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   })

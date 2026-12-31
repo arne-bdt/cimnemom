@@ -36,7 +36,7 @@
 
 {#if reports.length || problem || !isShort}
   <section>
-    <h2>Validations</h2>
+    <h2>Earlier results</h2>
     {#if problem}<p class="problem" role="status">{problem}</p>{:else if !reports.length}<p>There is no validation of this commit.{#if older.length}{' '}But the data and the rules are the same as in these validations of an older commit:{/if}</p>
       {#if older.length}<ul>{#each older as { gate, scope } (`${gate.name} ${scope.mas} ${scope.scenarioTime}`)}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'validation', report: scope.report, group: gate.name })}>{nameOfRule(gate)}</a>, {scope.mas.map(model.showAuthority).join(', ')}: {detailOf(scope)}</li>{/each}</ul>{/if}
     {:else}

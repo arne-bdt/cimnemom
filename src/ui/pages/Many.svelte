@@ -189,7 +189,7 @@
 {#snippet columnHeader({ property, title, scale, source })}<Term iri={property} name={title} unit={scale.text} profile={source} />{/snippet}
 
 <nav class="path" aria-label="Path"><ol><li><a href={link({ view: 'objects', type: '', search: '', page: '' })}>All types</a></li><li><a href={link({ view: 'objects', search: '', page: '' })}>{title}</a></li></ol></nav>
-<h1>{title} as a table</h1>
+<h1>{title}</h1>
 <div aria-live="polite">
   {#if task.text}<InlineLoading description={`${task.text} …`} />{/if}
   {#if ready}<InlineNotification kind="success" lowContrast hideCloseButton focusOnOpen={false} title="Ready" subtitle={ready} />{/if}
@@ -207,28 +207,28 @@
       {const nameColumn = $derived(result.columns.find((column) => column.name === 'IdentifiedObject.name' && column.kind === 'value' && !columns.includes(column)))}
       {const entered = $derived(table.tableChanges(result.rows, texts, result.choices))}
       {#if !isPreview}
-      <form class="search" onsubmit={(event) => { event.preventDefault(); navigate({ search: search.trim(), page: '' }) }}>
-        <Search bind:value={search} disabled={texts.size > 0} labelText="Search for a name" placeholder="Name, for example T1*" />
-        <Button type="submit" size="field" disabled={texts.size > 0}>Search</Button>
-      </form>
-      <Columns type={selection.type} all={result.columns.map((column) => column.property)} shown={columns.map((column) => column.property)} names={labels} {settings} />
-      <div class="row">
+      <div class="filter">
+        <!-- The component keeps the key Enter for itself, thus a form would not get it. -->
+        <Search size="sm" bind:value={search} disabled={texts.size > 0} labelText="Filter by name" placeholder="Filter by name, for example T1*" on:search={() => navigate({ search: search.trim(), page: '' })} on:clear={() => selection.search && navigate({ search: '', page: '' })} />
+      </div>
+      <div class="row list-line"><span role="status">{result.absent ? 'More than ' : ''}{counted(result.objects.length, 'object')}</span>
         {#if canEdit}
           <Button size="small" disabled={Boolean(task.text) || isLoading || !entered.changes.length || entered.problems.size > 0} on:click={() => apply(result, entered.changes)}>Add to your changes</Button>
           <Button size="small" kind="ghost" disabled={Boolean(task.text) || !texts.size} on:click={() => { texts = new Map() }}>Cancel</Button>
           {#if entered.problems.size}<p class="reason missing" role="alert">{counted(entered.problems.size, 'cell has', 'cells have')} an incorrect value. <button type="button" class="plain" onclick={goToProblem}>Go to the first one</button></p>
-          {:else if !entered.changes.length}<p class="reason" role="status">You changed no value.</p>{/if}
-        {:else}<StartEdit {selection} {navigate} change={{}}>Edit the table</StartEdit>{/if}
-        {#if !canEdit && columns.some((column) => isNumeric(column.datatype))}<Checkbox labelText="Show all digits" bind:checked={hasAllDigits.value} />{/if}
+          {:else if !entered.changes.length}<p class="reason" role="status">No changes</p>{/if}
+        {:else}<StartEdit {selection} {navigate} change={{}}>Edit<span class="hidden">{' '}the table</span></StartEdit>{/if}
+        {#if !canEdit && columns.some((column) => isNumeric(column.datatype))}<Checkbox labelText="All digits" bind:checked={hasAllDigits.value} />{/if}
+        <Columns type={selection.type} all={result.columns.map((column) => column.property)} shown={columns.map((column) => column.property)} names={labels} {settings} />
       </div>
       {/if}
       <CsvFiles {selection} {data} {result} {task} {canEdit} columns={chosen ? visible : null} isBlocked={texts.size > 0 || isLoading} bind:isPreview onready={(text) => { ready = text }} {run} {send} />
       {#if isPreview}<!-- The preview replaces the table. -->
       {:else if !result.objects.length}
-        <p>{selection.search ? 'No object was found.' : 'This context contains no objects of this type.'} To add many objects, save the empty file, fill it in a spreadsheet, and import it.</p>
+        <p>{selection.search ? `No object found for "${selection.search}".` : 'No objects of this type in this context.'} To add many objects, save the empty file, fill it in a spreadsheet, and import it.</p>
         <AbsentAuthorities {selection} entries={data.entries} />
       {:else}
-      <p role="status">{result.absent ? 'More than ' : ''}{counted(result.objects.length, 'object')}.</p>
+
       {#if result.absent}<p class="problem">{result.absent}</p>{/if}
       <Table label="Objects as a table" columns={['Object', ...result.hasTypes ? ['Type'] : [], ...columns.map((column) => ({ header: columnHeader, property: column.property, source: [...new Set(result.rows.map((row) => row.cells.get(column.property)?.key).filter(Boolean).map(profileOf))], title: labels.get(column.property), scale: scaleFor(result.rows, column), isNumber: isNumeric(column.datatype) }))]}>
         {#each result.rows as row, i (row.object)}
@@ -256,7 +256,7 @@
       </Table>
       {#each columns as column, j (column.property)}{#if column.kind === 'choice'}<datalist id={`choices-${j}`}>{#each result.choices.get(column.range) ?? [] as value (value)}<option value={choiceName(value)}></option>{/each}</datalist>{:else if column.kind === 'property'}<datalist id={`choices-${j}`}>{#each column.options as item (item.property)}<option value={item.short}></option>{/each}</datalist>{/if}{/each}
       <datalist id="choices-boolean"><option value="true"></option><option value="false"></option></datalist>
-      {#if texts.size}<p class="quiet">Add or cancel your inputs to see a different page.</p>{:else}
+      {#if texts.size}<p class="quiet">Add or cancel your changes to see a different page.</p>{:else}
         <Pages {page} size={ROWS} count={result.objects.length} unit="object" link={(number) => link({ page: number || '' })} />{/if}
       {/if}
     {/if}

@@ -2,6 +2,7 @@
   import { Button, Checkbox, Modal, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import * as access from '../lib/access.js'
   import * as model from '../lib/model.js'
+  import Hint from '../parts/Hint.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import Table from '../parts/Table.svelte'
@@ -93,9 +94,7 @@
       {const formProblem = $derived(access.problemOfGrant(form, grants, present))}
       <section>
         <h2>Permissions of all users</h2>
-        <p>Without an entry, a user cannot see the data. An entry for a dataset also applies to its studies. An entry for all datasets also applies to all archives of deliveries. A user also needs a role from the login server, and the role limits what the user can do.</p>
-        <p>A workflow is not a user. It has only the permissions that name it here. Before it can run, an administrator must also approve its definition on the page of the workflow.</p>
-        <p>If a profile contains secret data, use no entry for all profiles. Give each role only the profiles that it needs. An entry for all profiles also includes the secret ones.</p>
+        <p>No entry, no access <Hint about="the entries">An entry for a dataset also applies to its studies. An entry for all datasets also applies to all archives of deliveries. A user also needs a role from the login server, and the role limits what the user can do.</Hint></p>
         {#if internal.length}
           <p>The operator selected these internal profiles: {internal.join(', ')}. An entry for all profiles permits only the reading of their data. To permit changes, add an entry that names the profile.</p>
           {#if access.unchangeable(grants).length}<p class="outdated" role="status"><span aria-hidden="true">▲</span> No entry permits changes of {access.unchangeable(grants).join(', ')}.</p>{/if}
@@ -135,7 +134,10 @@
           <datalist id="datasets">{#each data.datasets as name (name)}<option value={name}></option>{/each}</datalist>
           <datalist id="authorities">{#each authorities as name (name)}<option value={name}></option>{/each}</datalist>
           <datalist id="profiles">{#each [...new Set([...profiles, ...internal])] as name (name)}<option value={name}></option>{/each}</datalist>
-          <p class="quiet">An empty field includes all datasets with all archives of deliveries, all authorities, or all profiles, also future ones.{#if access.isLimited(access.grantOf(form))} But this entry permits no changes of the internal profiles.{/if}</p>
+          <!-- The warnings are at the fields that cause them, and only while they apply. -->
+          {const wide = $derived([archive === null && !form.dataset.trim() && 'all datasets and all archives of deliveries', !form.mas.trim() && 'all authorities', !form.profile.trim() && 'all profiles, with the secret ones'].filter(Boolean))}
+          {#if wide.length}<p class="outdated"><span aria-hidden="true">▲</span> This entry includes, also in the future: {wide.join('; ')}.{#if !form.profile.trim()} Give each role only the profiles that it needs.{#if access.isLimited(access.grantOf(form))} This entry permits no changes of the internal profiles.{/if}{/if}</p>{/if}
+          {#if form.type === 'workflow'}<p>A workflow is not a user. It has only the permissions that name it here. Before it can run, an administrator must also approve its definition on the page of the workflow.</p>{/if}
           <div class="row">
             {#each access.OPERATIONS as [id, text] (id)}
               <Checkbox labelText={text} checked={id === 'READ' || form.operations.includes(id)} disabled={id === 'READ'} on:check={(event) => { if (id !== 'READ' && event.detail !== form.operations.includes(id)) form = { ...form, operations: event.detail ? [...form.operations, id] : form.operations.filter((other) => other !== id) } }} />
@@ -146,7 +148,7 @@
             {#if isTouched && formProblem}<p class="problem">{formProblem}</p>{/if}
             {#each access.unknownNames(form, { datasets: data.datasets, archives, authorities, profiles: [...profiles, ...internal] }) as text (text)}<p class="outdated"><span aria-hidden="true">▲</span> {text} Examine the letters.</p>{/each}
           </div>
-          <div class="row send"><Button type="submit" size="small" disabled={isBusy || !isTouched || Boolean(formProblem)}>{present ? 'Save the change' : 'Add the permission'}</Button>
+          <div class="row send"><Button type="submit" size="small" disabled={isBusy || !isTouched || Boolean(formProblem)}>{present ? 'Save' : 'Add'}</Button>
             {#if present}<Button kind="ghost" size="small" on:click={() => edit(null)}>Cancel</Button>{:else if !isTouched}<span class="quiet">Select who gets the permission, and for which data.</span>{/if}</div>
         </form>
       </section>
@@ -165,7 +167,7 @@
               {/each}
             </div></fieldset>
           <div role="status">{#if roles.includes('model-user')}<p class="outdated"><span aria-hidden="true">▲</span> The login server can give the role "Model user" to each new user, for example at the first login with Google or Microsoft. All these users can then change the rules.</p>{/if}</div>
-          <div class="row send"><Button type="submit" size="small" disabled={isBusy || !isNew}>Save the roles</Button>
+          <div class="row send"><Button type="submit" size="small" disabled={isBusy || !isNew}>Save</Button>
             {#if isNew}<Button kind="ghost" size="small" on:click={() => { choices = {} }}>Cancel</Button>{/if}</div>
         </form>
       </section>

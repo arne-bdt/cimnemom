@@ -140,7 +140,7 @@ The page "Workflows" of the web interface does the same. There, "New workflow" m
 
 ## Exchange or delete a step
 
-A workflow is only a list of steps. Thus you can change the [supplied workflow](design/supplied-workflows.md#basic-study) without a program. In the web interface, open it on the page "Workflows" and select "Edit the workflow". Select a different task for the step "Power flow", or delete the step "Rules of the profiles". With the files, first copy the definition:
+A workflow is only a list of steps. Thus you can change the [supplied workflow](design/supplied-workflows.md#basic-study) without a program. In the web interface, open it on the page "Workflows" and select "Edit". Select a different task for the step "Power flow", or delete the step "Rules of the profiles". With the files, first copy the definition:
 
 ```sh
 cp src/nmm/resources/workflows/basic-study.json basic-study.json
@@ -153,7 +153,7 @@ cp src/nmm/resources/workflows/basic-study.json basic-study.json
 "after": [{"step": "copy"}]
 ```
 
-Save the definition in the dataset with the master data. The function "Add definitions" of the page "Workflows" does the same:
+Save the definition in the dataset with the master data. The button "Add files" of the page "Workflows" does the same:
 
 ```sh
 curl -fsS -X PUT -H "Content-Type: application/json" --data-binary @basic-study.json http://localhost:8080/grid/workflows/basic-study

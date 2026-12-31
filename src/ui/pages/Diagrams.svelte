@@ -1,4 +1,5 @@
 <script>
+  import { Button } from 'carbon-components-svelte'
   import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
@@ -31,16 +32,16 @@
 <Loader {load} title="The list of the diagrams did not load">
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />
-    {#if result.locations}<p><a href={link({ view: 'map' })}>Show the map</a> with {counted(result.locations, 'object')}.</p>{:else}<p>There is no map. {reasonOf(result.functions.map.show, result.report)}</p>{/if}
+    {#if result.locations}<p><a href={link({ view: 'map' })}>Map</a> with {counted(result.locations, 'object')}</p>{:else}<p>No map. {reasonOf(result.functions.map.show, result.report)}</p>{/if}
     {#if may('EDIT') && (isEdit(selection) || branchOf(selection))}
-      {#if result.functions.diagrams.make.isAvailable}<p><a href={link({ view: 'draw' })}>Make a diagram</a> from the data of the grid.</p>
-      {:else}<p>You cannot make a diagram. {reasonOf(result.functions.diagrams.make, result.report)}</p>{/if}
+      {#if result.functions.diagrams.make.isAvailable}<p><Button size="small" kind="tertiary" href={link({ view: 'draw' })}>New diagram</Button></p>
+      {:else}<p>No new diagram is possible. {reasonOf(result.functions.diagrams.make, result.report)}</p>{/if}
     {/if}
     {#if result.diagrams.length}
       <Table label="Diagrams" columns={['Diagram', 'Parts']}>
         {#each result.diagrams as diagram (diagram.id)}<tr><th scope="row"><a href={link({ view: 'diagram', object: diagram.id })}>{diagram.name}</a></th><td class="number">{diagram.count.toLocaleString('en')}</td></tr>{/each}
       </Table>
-    {:else}<p>There are no diagrams. {reasonOf(result.functions.diagrams.show, result.report)}</p>{/if}
+    {:else}<p>No diagrams. {reasonOf(result.functions.diagrams.show, result.report)}</p>{/if}
     {#if !result.locations || !result.diagrams.length}<AbsentAuthorities {selection} entries={data.entries} />{/if}
   {/snippet}
 </Loader>

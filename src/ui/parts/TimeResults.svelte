@@ -21,7 +21,7 @@
 {#if critical}
   <div class="filter"><Select inline size="sm" labelText="Sequence" selected={sequence} on:update={(event) => { chosen = event.detail }}><SelectItem value="worst" text="Worst time first" /><SelectItem value="time" text="By time" /></Select></div>
 {/if}
-<Table label="Results of the times" columns={['Time', 'Status', ...columns.map(({ name, unit, isNumber }) => ({ text: unit ? `${name} (${unit})` : name, isNumber })), '']}>
+<Table label="Results of the times" columns={['Time', 'Status', ...columns.map(({ name, unit, isNumber }) => ({ text: unit ? `${calculations.titleOfValue(name)} (${unit})` : calculations.titleOfValue(name), isNumber })), '']}>
   {#each rows as { item, index } (item.id)}
     <tr><th scope="row"><Time time={item.scenarioTime} /></th><td><span class={calculations.statusKind(item)}>{absent && item.status === 'FAILED' ? absent : calculations.statusText(item)}</span>{item.problem ? ` – ${item.problem}` : ''}</td>
       {#each columns as { name, isNumber } (name)}<td class={{ number: isNumber }}>{calculations.valueOfRun(item, name)}</td>{/each}

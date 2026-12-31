@@ -7,7 +7,7 @@ The requirements are in [web-interface-workflows.md](../requirements/web-interfa
 
 Status: approved
 
-The menu entry "Workflows" has two pages: "Workflows of the dataset" and "All runs".
+The menu entry "Workflows" has two pages: "Workflows" and "All runs".
 
 The first page lists the workflows for the type of the dataset, with their steps. Thus a user of master data sees no workflow for a study, and the opposite. The page of a workflow shows its steps in a [diagram](#diagram-of-the-steps) and in a table. The column "After" names the steps before each step, and the answers of a [check](workflows.md#checks-with-a-module) with their titles. The column "Settings" also names the answers after which the workflow ends. "Start" is a form with the inputs. If the dataset has more than one branch, the user also selects the branch. For an input that is the authority of a result, the page offers the authorities of the data.
 
@@ -91,7 +91,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page of a workflow has the buttons "Edit the workflow" and "Make a copy", and the list has "New workflow". All three need the right "Configure". The address contains the name, thus a reload opens the same workflow.
+The page of a workflow has the buttons "Edit" and "Copy", and the list has "New workflow". All three need the right "Configure". The address contains the name, thus a reload opens the same workflow.
 
 **Draft:** the draft is the JSON object of the definition. Each action changes only its own members. Thus a member that the form does not know, an unknown task and a module without an answer stay unchanged and visible. The functions are in `src/ui/lib/workflowdraft.js` and do not use the document. The browser keeps the draft only on this page.
 

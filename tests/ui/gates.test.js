@@ -183,6 +183,20 @@ describe('the status of a quality gate', () => {
 })
 
 // [utest->dsn~ui-gate-drafts~2]
+// [utest->dsn~ui-result-first~1]
+describe('the text of the gates at a decision', () => {
+  const scope = (status) => ({ status })
+  it('names each status that is not passed', () => {
+    expect(gates.openText({ gates: [{ status: 'NOT_PASSED', scopes: [scope('NOT_PASSED'), scope('PASSED'), scope('NOT_EXAMINED')] }] })).toMatch(/^Quality gates: 1 × not passed, 1 × /)
+    expect(gates.openText({ gates: [{ status: 'NOT_EXAMINED', scopes: [] }] })).toMatch(/^Quality gates: 1 × /)
+  })
+  it('is empty only if all gates are passed', () => {
+    expect(gates.openText({ gates: [{ status: 'PASSED', scopes: [scope('PASSED')] }] })).toBe('')
+    expect(gates.openText(null)).toContain('loads')
+    expect(gates.openText(null, new Error('no network'))).toContain('did not load')
+  })
+})
+
 describe('the drafts', () => {
   const sets = [['eq', 'EQ'], ['cross', 'EQ', 'SSH'], ['ssh', 'SSH'], ['sv', 'SV'], ['mixed', 'SSH', 'SV'], ['all']].map(([name, ...profiles]) => ({ name, profiles }))
   it('select the sets by their profiles, and guess no severity', () => {

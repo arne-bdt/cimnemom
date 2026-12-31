@@ -18,7 +18,7 @@
 </script>
 
 <details class={['delivery', set.isApplied && 'applied']} open={isOpen}>
-  <summary><h3>{set.isApplied ? 'Applies' : 'Does not apply'}: delivery {set.imports.length ? `of the import of ${model.showTime(set.imports[0].started)}` : `with the creation time ${model.showTime(set.created)}`}</h3>
+  <summary><h3>{set.isApplied ? 'Applies' : 'Does not apply'} · {set.imports.length ? `import ${model.showTime(set.imports[0].started)}` : `created ${model.showTime(set.created)}`}</h3>
     <span class={kind}><span aria-hidden="true">{status.symbol || '✓'}</span> {status.text}</span>{#each marks as { name, symbol, text } (name)}{' '}<span class="outdated"><span aria-hidden="true">{symbol}</span> {text}</span>{/each}</summary>
   <p>{verdict.text} Its newest creation time is <Time time={set.created} />.{#if set.completed && set.completed !== set.imports[0]?.started}{' '}It is complete since <Time time={set.completed} />.{/if}</p>
   {#if set.missingProfiles.length || set.missingModels.length || set.reason || marks.length || set.isLimited || set.newerImports.count}

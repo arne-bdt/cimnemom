@@ -72,20 +72,19 @@
 
 {#if !isEdit(selection)}
   <h1>Copy an object</h1>
-  <p>You can change data in a copy of a branch. Other users see your changes only after you save them.</p>
-  <StartEdit {selection} {navigate} change={{}} kind="primary">Start to edit</StartEdit>
+  <StartEdit {selection} {navigate} change={{}} isAtOnce />
 {:else}
   <Loader {load} title="The object did not load">
     {#snippet children(result)}
       {#if !result.found}
         <h1>Copy an object</h1>
-        <p role="status">This context does not contain the object, or the object has no type.</p>
+        <p role="status">The object is not in this context, or it has no type.</p>
       {:else}
         {const name = $derived(entered ?? `${result.name} copy`.trim())}
         {const selected = $derived(parts.selectedParts(result.found, omitted(result.found)))}
         {const isSelected = $derived((part) => selected.includes(part))}
         <h1>Copy {result.name || localName(selection.object)}</h1>
-        <p>{titleOf(result.type)}. The copy has the same values and the same connections as the original. You can change them after this step.</p>
+        <p>{titleOf(result.type)}</p>
         <ProjectHint {selection} {data} />
         {#if result.owners.length}
           <p class="problem">This object is a part of {#each result.owners as owner, i (owner.iri)}{i ? ' and ' : ''}<a href={model.writeSelection({ ...selection, object: owner.iri })}>{owner.name || owner.label || localName(owner.iri)}</a> ({titleOf(owner.type)}){/each}. The copy becomes a part of the same objects.</p>
@@ -100,7 +99,7 @@
           <div class="row"><TextInput size="sm" labelText="Name of the copy" value={name} on:input={(event) => { entered = `${event.detail ?? ''}` }} invalid={!name.trim()} invalidText="Enter a name." /></div>
           {#if result.found.length > 1}
             <h2>Parts</h2>
-            <p>These objects cannot exist without the object or its parts.</p>
+
             <Table label="Parts" columns={['Part', 'Type', 'Profiles', 'Name in the copy']}>
               {#each result.found.slice(1) as part (part.iri)}
                 {const known = $derived(result.names.get(part.iri))}
@@ -118,8 +117,8 @@
           {/if}
           {#if problem}<Problem error={problem} title="The object was not copied" />{/if}
           <div class="row">
-            <Button type="submit" disabled={isBusy || !name.trim()}>Copy {counted(selected.length, 'object')}</Button>
-            <Button kind="secondary" disabled={isBusy} on:click={() => navigate({ view: 'object' })}>Cancel</Button>
+            <Button size="small" type="submit" disabled={isBusy || !name.trim()}>Copy {counted(selected.length, 'object')}</Button>
+            <Button size="small" kind="ghost" disabled={isBusy} on:click={() => navigate({ view: 'object' })}>Cancel</Button>
           </div>
         </form>
       {/if}

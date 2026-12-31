@@ -130,7 +130,7 @@
     {const listed = $derived(sets.filter((set) => text(set).includes(filter.value.trim().toLowerCase())))}
     <section>
       <h2>Rule sets</h2>
-      <p>A rule set contains shapes for one task, for example for a power flow. For each action, you select if the service validates the data, and if the action waits for the result. If a rule set is a quality gate, the pages also show if the data passes it.</p>
+
       <Table label="Rule sets" columns={['Rule set', 'Quality gate', 'Shapes', { text: 'Own severities', isNumber: true }, 'Validation', ...ruleBranch ? ['Action'] : []]}>
         {#each list as rule (rule.name)}
           <tr><th scope="row"><a href={link({ group: rule.name })}>{rules.nameOfRule(rule)}</a></th><td>{rule.gate ? 'yes' : ''}</td><td>{[...rule.profiles ? ['for the profiles of the data'] : [], ...rule.shapes.length ? [counted(rule.shapes.length, 'set')] : []].join(', ')}{#if lostOf(rule, sets).length}<div class="missing">{counted(lostOf(rule, sets).length, 'set')} not in the dataset</div>{/if}</td><td class="number">{rule.severities.length || ''}</td>
@@ -139,7 +139,7 @@
         {/each}
       </Table>
       {#if ruleBranch}
-        <Button size="small" kind="tertiary" href={link({ mode: 'new' })}>Add a rule set</Button>
+        <Button size="small" kind="tertiary" href={link({ mode: 'new' })}>New rule set</Button>
         {#if sets.length}<GateDrafts {sets} rules={list} linkOf={(draft) => link({ mode: 'draft', type: draft.name })} />{/if}
       {/if}
     </section>
@@ -167,7 +167,7 @@
 
     <section>
       <h2>Descriptions of the profiles</h2>
-      <p>A description (DX-PROF) tells which shapes belong to a profile and which other profiles it needs. If a description does not exist, the service finds these facts in the shapes.</p>
+
       {const problems = $derived(profiles.filter(({ findings }) => findings.length).length)}
       <details>
       <summary>{counted(profiles.length, 'profile')}: {profiles.filter(({ isDescribed }) => isDescribed).length} with a description in the dataset, {problems ? `${problems} with findings` : 'no findings'}</summary>

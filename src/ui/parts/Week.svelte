@@ -101,12 +101,12 @@
   </div>
 </div>
 {#if hint}<span class="week-hint" class:left={hint.isLeft} style:left={hint.isLeft ? null : `${hint.x}px`} style:right={hint.isLeft ? `${hint.x}px` : null} style:top={`${hint.y}px`} aria-hidden="true">{hint.text}</span>{/if}
-<details><summary>What the cells mean</summary>
+<details><summary>Legend</summary>
   <dl class="meanings">{#each signs as { kind, symbol, text, about } (kind)}<dt><i class={kind} aria-hidden="true">{symbol}</i> {text}</dt><dd>{about}</dd>{/each}</dl>
 </details>
-<p class="quiet" id="week-help">Select a cell to open {step === 'PT1H' ? 'its hour' : 'its time'}. The arrow keys move the cursor, and Ctrl with an arrow key moves it to a different day.</p>
+<p class="hidden" id="week-help">Select a cell to open {step === 'PT1H' ? 'its hour' : 'its time'}. The arrow keys move the cursor, and Ctrl with an arrow key moves it to a different day.</p>
 
-<details ontoggle={(event) => { hasTable = event.currentTarget.open }}><summary>The same information as a table</summary>
+<details ontoggle={(event) => { hasTable = event.currentTarget.open }}><summary>As a table</summary>
   {#if hasTable}
     <Table label="Deliveries as a table" columns={['Authority', ...days.map(({ day }) => day)]}>
       {#each rows as { authority, cells } (authority)}

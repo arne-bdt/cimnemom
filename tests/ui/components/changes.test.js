@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => { close(); vi.unstubAllGlobals(); access.setSession(null) })
 const deletions = (requests) => requests.filter(({ line }) => line.startsWith('DELETE')).map(({ line }) => line)
 
-// [utest->dsn~ui-changes~3]
+// [utest->dsn~ui-changes~4]
 describe('an edit that the user saves', () => {
   it('is the only one that disappears, also if the user opens a different edit at the same time', async () => {
     const merge = gate()
@@ -36,7 +36,7 @@ describe('an edit that the user saves', () => {
       return json({ commit: { id: `saved ${JSON.parse(body).from}` } })
     })
     const page = show(Changes, { search: searchOf(A, 'main'), data })
-    await press('Save')
+    await press('Save into main')
     await vi.waitFor(() => expect(requests.some(({ line }) => line.includes('/version/merge'))).toBe(true))
     page.change({ search: searchOf(B, 'plan') })
     merge.open()
@@ -55,7 +55,7 @@ describe('an edit that the user saves', () => {
     })
     // Only a study has such values.
     const page = show(Changes, { search: searchOf(A, 'main'), data: { ...data, session: { ...session, content: 'STUDY' } } })
-    await press('Save')
+    await press('Save into main')
     page.change({ search: searchOf(B, 'plan') })
     search.open()
     await vi.waitFor(() => expect(requests.some(({ line }) => line.includes('/merge'))).toBe(true))
@@ -64,8 +64,28 @@ describe('an edit that the user saves', () => {
   it('opens the new commit if the user stays on the page', async () => {
     serve(async (line) => line.includes('/merge') ? json({ commit: { id: 'saved' } }) : line.startsWith('DELETE') ? new Response(null, { status: 204 }) : usual(line))
     const page = show(Changes, { search: searchOf(A, 'main'), data })
-    await press('Save')
+    await press('Save into main')
     await vi.waitFor(() => expect(page.props.navigate).toHaveBeenCalledWith(expect.objectContaining({ view: 'commit', commit: 'saved', at: 'branch=main', into: '' })))
+  })
+})
+
+// [utest->dsn~ui-result-first~1]
+describe('the sequence of the page', () => {
+  it('shows the changed objects before the buttons, and a conflict before both with the focus', async () => {
+    serve(async (line) => line.includes('/merge') ? json({ code: 'merge_conflict', detail: 'conflict', conflicts: [{ graph: 'cgmes:model:EQ:a:1', subject: 'urn:uuid:1', predicate: 'http://iec.ch/TC57/CIM100#IdentifiedObject.name' }] }, { status: 409 }) : usual(line))
+    show(Changes, { search: searchOf(A, 'main'), data })
+    const button = (text) => [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === text)
+    const isBefore = (first, second) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+    await vi.waitFor(() => expect(button('Save into main')).toBeTruthy())
+    await vi.waitFor(() => expect(document.querySelector('table')).not.toBeNull())
+    expect(isBefore(document.querySelector('table'), button('Save into main'))).toBe(true)
+    expect(isBefore(button('Save into main'), button('Discard …'))).toBe(true)
+    await press('Save into main')
+    const heading = () => [...document.querySelectorAll('h2, h3')].find((item) => item.textContent.includes('Conflicts'))
+    await vi.waitFor(() => expect(heading()).toBeTruthy())
+    expect(isBefore(heading(), document.querySelector('.save-changes'))).toBe(true)
+    await vi.waitFor(() => expect(document.activeElement.contains(heading())).toBe(true))
+    expect(document.activeElement).not.toBe(document.body)
   })
 })
 
@@ -108,7 +128,7 @@ describe('the solution of a conflict', () => {
     return { requests, values, up: () => { isDown = false } }
   }
   async function answerConflict() {
-    await press('Save')
+    await press('Save into main')
     await vi.waitFor(() => expect(document.querySelector('input[value=mine]')).not.toBeNull())
     document.querySelector('input[value=mine]').click()
     await press('Use the selected values')

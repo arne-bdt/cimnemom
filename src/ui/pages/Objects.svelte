@@ -136,57 +136,54 @@
 </form>
 
 {#snippet actions(type, canAdd = false)}
-  <div class="row">{#if !type?.isGeneral}<StartEdit {selection} {navigate} change={{ ...model.NO_DETAILS, view: 'edit', type: selection.type }}>New {selection.type ? titleOf(selection.type) : 'object'}</StartEdit>{/if}
-    {#if type?.total || canAdd}<a href={link({ view: 'table', page: '' })}>{type?.total ? 'Show as a table' : 'Add many objects with a CSV file'}</a>{/if}</div>
+  {#if !type?.isGeneral}<StartEdit {selection} {navigate} change={{ ...model.NO_DETAILS, view: 'edit', type: selection.type }}>New {selection.type ? titleOf(selection.type) : 'object'}</StartEdit>{/if}
+  {#if type?.total || canAdd}<a href={link({ view: 'table', page: '' })}>{type?.total ? 'Show as a table' : 'Add many objects with a CSV file'}</a>{/if}
 {/snippet}
 
 <Loader {load} title="The objects did not load">
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />
     {#if result.mode === 'empty'}
-      <p>This selection contains no data. Select other authorities or a different scenario time above, or <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'files' })}>import files</a>.</p>
+      <p>No data in this context. {#if selection.mas.length}<a href={link({ mas: [], page: '' })}>Select all authorities</a>{' '}or{' '}{/if}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'files' })}>import files</a></p>
       <AbsentAuthorities {selection} entries={data.entries} />
     {:else if result.mode === 'types'}
       {#if result.usual.length}<TypeTiles types={result.usual} {selection} />{/if}
-      {@render actions()}
-      <h2>All types</h2>
-      <div class="filter"><Search size="sm" bind:value={filter.value} labelText="Filter the types" placeholder="Filter the types" />
-        <Select size="sm" inline labelText="Profile" selected={selection.profile} on:update={(event) => event.detail !== selection.profile && navigate({ profile: event.detail })}><SelectItem value="" text="all" />{#each [...new Set(result.types.flatMap((item) => [...item.creators, ...item.describers]))].sort() as name (name)}<SelectItem value={name} text={name} />{/each}</Select>
-        <Checkbox labelText="Only types with objects" bind:checked={isUsed.value} /></div>
+      <div class="row">{@render actions()}</div>
       {const shown = $derived(result.types.filter(isShown))}
-      <p role="status">{counted(shown.length, 'type')}{isUsed.value ? '' : `, ${shown.filter((item) => item.total).length} with objects`}. A gray keyword names a profile that only adds values to these objects. The number of a type also counts the objects of its subtypes.</p>
+      <h2>Types <span class="quiet" role="status">{shown.length.toLocaleString('en')}{isUsed.value ? '' : `, ${shown.filter((item) => item.total).length} with objects`}</span></h2>
+      <div class="filter"><Search size="sm" bind:value={filter.value} labelText="Filter the types" placeholder="Filter" />
+        <Select size="sm" inline labelText="Profile" selected={selection.profile} on:update={(event) => event.detail !== selection.profile && navigate({ profile: event.detail })}><SelectItem value="" text="all" />{#each [...new Set(result.types.flatMap((item) => [...item.creators, ...item.describers]))].sort() as name (name)}<SelectItem value={name} text={name} />{/each}</Select>
+        <Checkbox labelText="With objects" bind:checked={isUsed.value} /></div>
       {@render typeTable(shown.filter((item) => item.isCreated), 'Types')}
       {#if shown.some((item) => !item.isCreated)}
-        <h2>Only described in this context</h2>
-        <p>The profiles of this data give more values to these objects, but they do not create objects of these types.</p>
-        {@render typeTable(shown.filter((item) => !item.isCreated), 'Types that are only described')}
+        <details open={Boolean(filter.value.trim())}><summary>Only described <span class="quiet">{shown.filter((item) => !item.isCreated).length}</span></summary>
+          {@render typeTable(shown.filter((item) => !item.isCreated), 'Types that are only described')}</details>
       {/if}
     {:else if result.mode === 'search'}
       {#if result.types?.length}<h2>Types</h2><TypeTiles types={result.types} {selection} /><h2>Objects</h2>{/if}
-      <p role="status">{result.objects.length === 0 ? 'No object was found. A search without a star finds the text at each position in the name. The search uses only the authorities and the scenario time above.' : `${Math.min(result.objects.length, 200)} of ${result.isComplete ? '' : 'more than '}${counted(result.objects.length, 'object')}.`}</p>
+      <p role="status">{!result.objects.length ? `No object found for "${selection.search}"${selection.mas.length ? ` in ${selection.mas.map(model.showAuthority).join(', ')}` : ''} at this scenario time.` : result.isComplete && result.objects.length <= 200 ? counted(result.objects.length, 'object') : `${Math.min(result.objects.length, 200)} of ${result.isComplete ? '' : 'more than '}${counted(result.objects.length, 'object')}`}{#if !result.objects.length && selection.mas.length}{' '}<a href={link({ mas: [], page: '' })}>Search in all authorities</a>{/if}</p>
       {#if !result.objects.length}<AbsentAuthorities {selection} entries={data.entries} />{/if}
       {#if result.objects.length}
-        <Chosen {selection} {data} />
         <Table label="Objects that were found" columns={['Name', ...result.found?.size ? ['Name in other systems'] : [], 'Type', 'Profile', 'Identifier']}>
           {#each result.objects.slice(0, 200) as object (object.iri)}
             <tr class={{ chosen: cut.chosen.has(object.iri) }}>{@render nameCell(object)}{#if result.found?.size}<td class="text">{(result.found.get(object.iri) ?? []).map((item) => `${item.system} ${item.name}`).join(', ')}</td>{/if}<td>{titleOf(object.type)}</td><td><Profile of={profileOf(object.graph)} /></td><td><Copy text={object.iri} /></td></tr>
           {/each}
         </Table>
+        <Chosen {selection} {data} />
       {/if}
     {:else if !result.type?.total}
-      {@render actions(result.type, result.canAdd)}
-      <p>This context contains no objects of this type.</p>
+      <div class="row">{@render actions(result.type, result.canAdd)}</div>
+      <p>No objects of this type in this context.</p>
       <AbsentAuthorities {selection} entries={data.entries} />
     {:else}
-      {@render actions(result.type)}
-      <p role="status">{counted(result.type.total, 'object')} from {profiles(result.members.graphs)}.</p>
+
       {#if result.type.parts.length}<p>By type: {#each [...result.type.count ? [{ ...result.type, isSame: true }] : [], ...result.type.parts] as part, i (part.type)}{i ? ', ' : ''}{part.count.toLocaleString('en')} {#if part.isSame}{titleOf(part.type)} without a subtype{:else}<a href={link({ type: part.type, page: '', sort: '' })}>{titleOf(part.type)}</a>{/if}{/each}</p>{/if}
       {const hasTypes = $derived(result.members.types.length > 1)}
       {const names = $derived(namesOfProperties(result.all, terms.mode))}
       {const hasDescription = $derived(result.objects.some(({ name, description }) => description && description !== name))}
-      <Columns type={selection.type} all={result.all} shown={result.columns} {names} {settings} />
-      {#if result.columns.some((property) => scales(result, property).decimals !== null || hasAllDigits.value)}<Checkbox labelText="Show all digits" bind:checked={hasAllDigits.value} />{/if}
-      <Chosen {selection} {data} />
+      <div class="row list-line"><span role="status" title={`From ${profiles(result.members.graphs)}`}>{counted(result.type.total, 'object')}</span>{@render actions(result.type)}
+        {#if result.columns.some((property) => scales(result, property).decimals !== null || hasAllDigits.value)}<Checkbox labelText="All digits" bind:checked={hasAllDigits.value} />{/if}
+        <Columns type={selection.type} all={result.all} shown={result.columns} {names} {settings} /></div>
       <Table label="Objects" sort={selection.sort.replace(/^-/, '')} isDown={selection.sort.startsWith('-')} onsort={changeSort}
         columns={[{ text: 'Name', sort: '' }, ...hasTypes ? ['Type'] : [], ...result.columns.map((property) => ({ header: columnHeader, property, source: result.sources.get(property), scale: scales(result, property), title: names.get(property),
           isNumber: isNumeric(result.fields.get(property).datatype), sort: result.fields.get(property).kind === 'value' ? property : undefined })), ...hasDescription ? [{ text: 'Description', sort: 'description' }] : [], 'Identifier']}>
@@ -197,6 +194,7 @@
         {/each}
       </Table>
       <Pages {page} size={ROWS} count={result.type.total} unit="object" link={(number) => link({ page: number || '' })} />
+      <Chosen {selection} {data} />
     {/if}
   {/snippet}
 </Loader>

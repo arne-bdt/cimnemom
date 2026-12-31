@@ -11,7 +11,9 @@
   import { openContext } from '../lib/view.js'
   import { readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
+  import Author from '../parts/Author.svelte'
   import ExternalNames from '../parts/ExternalNames.svelte'
+  import Hint from '../parts/Hint.svelte'
   import FilePicker from '../parts/FilePicker.svelte'
   import Exchanges from '../parts/Exchanges.svelte'
   import Gaps from '../parts/Gaps.svelte'
@@ -135,7 +137,7 @@
 {#snippet modeler()}{#if !may('EDIT')}{' '}Only a modeler can do this step.{/if}{/snippet}
 
 {#if !hasLogin}<section>
-  <TextInput size="sm" labelText="Your name" helperText="The server records it with each change. This browser keeps it." bind:value={author} />
+  <Author bind:author />
 </section>{/if}
 
 {#if !data.dataset}
@@ -157,7 +159,7 @@
   {:else if isBranch}
     <section>
       <h2>Import into the branch {branch}</h2>
-      <p>Select CIMXML files or ZIP archives. Each file or archive becomes one commit. For a boundary or common data of CGMES 3.0 with the older header <code>md:FullModel</code>, select the content. The header does not contain it.</p>
+      <p>CIMXML or ZIP <Hint about="the import">Each file or archive becomes one commit. For a boundary or common data of CGMES 3.0 with the older header <code>md:FullModel</code>, select the content. The header does not contain it.</Hint></p>
       <div class="row">
         <Select size="sm" labelText="Content" bind:selected={kind}>
           <SelectItem value="" text="as the header tells" /><SelectItem value="grid" text="grid" /><SelectItem value="boundary" text="boundary" /><SelectItem value="common" text="common data" />
@@ -175,8 +177,7 @@
   {#if data.entries.length && isLoaded}
     <section>
       <h2>Export</h2>
-      <p>The export contains all models of the context. A result that does not agree with newer data is not in it.
-        {format === 'cimxml' ? 'Changed data gets a new version and a new model identifier.' : 'Each profile is one named graph, with the same names as in the queries here.'}</p>
+      <p>All models of the context. Outdated results are left out. <Hint about="the start of the context">Begin with: the server takes the newest data of this profile, and the data that it depends on. Exchanged version: this is the version in the header of a file. The server takes the models with this version, and the data that they depend on.</Hint></p>
       <ContextForm entries={data.entries} {selection} {navigate} isComplete />
       {#if !period.length}<AbsentAuthorities {selection} entries={data.entries} />{:else if absentInPeriod.length}<p>No data at these times: {absentInPeriod.map(model.showAuthority).join(', ')}</p>{/if}
       <Select size="sm" labelText="Format" bind:selected={format}>
@@ -188,15 +189,15 @@
         </Select>
       {/if}
       {#if format === 'cimxml'}
-        <TextInput size="sm" labelText="Receiver" placeholder="for example Coordination centre" helperText="Not mandatory. The server records who gets which version." list="receivers" bind:value={receiver} />
+        <TextInput size="sm" labelText="Receiver (optional)" placeholder="for example Coordination centre" list="receivers" bind:value={receiver} />
         <datalist id="receivers">{#each receivers as name (name)}<option value={name}></option>{/each}</datalist>
-        <Checkbox labelText="Only the differences from an earlier version" bind:checked={isDifference} />
+        <Checkbox labelText="Only differences" bind:checked={isDifference} />
         {#if isDifference}<Select size="sm" labelText="The receiver has" helperText={hasNoStarts ? 'The list of the last exchanges is not available now.' : 'Data without an earlier version is complete in the file.'} bind:selected={start}>
           <SelectItem value="" text={receiver.trim() ? 'all that it got before' : 'the last exchanged version'} />{#each starts as { id, text } (id)}<SelectItem value={`${id}`} {text} />{/each}
         </Select>{/if}{/if}
       <InternalChoice profiles={internalProfiles} bind:chosen={() => internal, (names) => { choice = { dataset: data.dataset, names } }} />
       {#if !times?.times.length}<Loader load={loadReport} title="The page cannot examine if the context is complete">{#snippet children(report)}<Gaps {report} {selection} />{/snippet}</Loader>{/if}
-      <Button size="small" disabled={isBusy} on:click={exportFiles}>Export models</Button>
+      <Button size="small" disabled={isBusy} on:click={exportFiles}>Export</Button>
     </section>
   {/if}
 

@@ -6,15 +6,15 @@ const session = (rights) => access.setSession({ login: true, user: 'anna', name:
 afterEach(() => { access.setSession(null); vi.unstubAllGlobals() })
 const texts = (status, rest) => stepsOf({ status, into: 'main', closed: false, ...rest }).map((step) => step.text)
 
-// [utest->dsn~ui-review~2]
+// [utest->dsn~ui-review~3]
 test('the steps depend on the status and the rights', () => {
   session(['READ', 'EDIT'])
-  expect(texts('DRAFT')).toEqual(['Ask for a review', 'Add the comment'])
-  expect(texts('IN_REVIEW')).toEqual(['Set back to draft', 'Add the comment'])
+  expect(texts('DRAFT')).toEqual(['Ask for a review', 'Comment'])
+  expect(texts('IN_REVIEW')).toEqual(['Back to draft', 'Comment'])
   expect(texts('IN_REVIEW', { into: 'work' })).toContain('Approve and merge')
   session(['READ', 'EDIT', 'APPROVE'])
-  expect(texts('IN_REVIEW')).toEqual(['Approve and merge', 'Reject', 'Set back to draft', 'Add the comment'])
-  expect(texts('REJECTED')).toEqual(['Ask for a review', 'Set back to draft', 'Add the comment'])
+  expect(texts('IN_REVIEW')).toEqual(['Approve and merge', 'Reject', 'Back to draft', 'Comment'])
+  expect(texts('REJECTED')).toEqual(['Ask for a review', 'Back to draft', 'Comment'])
   expect(texts('APPROVED')).toEqual([])
   expect(texts('REJECTED', { closed: true })).toEqual([])
   session(['READ'])

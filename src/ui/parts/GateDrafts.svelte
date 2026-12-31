@@ -9,12 +9,12 @@
 
 <!-- [impl->dsn~ui-gate-drafts~2] -->
 <h3>Drafts of quality gates</h3>
-<p>These are drafts. Nobody examined if these rules are sufficient for the task. A draft has no effect before you examine it and save it. All its actions are off: to see its status after each change, set "Each commit on a branch" to "in the background".</p>
+<p>Drafts: nobody examined if these rules are sufficient.</p>
 <div class="tiles">
   {#each drafts as draft (draft.title)}
     <section class="tile">
       <h4>{draft.title}</h4>
-      {#if draft.problem}<p class="quiet">{draft.problem} Thus the draft is not possible.</p>
+      {#if draft.problem}<p class="quiet">Not possible: {draft.problem}</p>
       {:else}
         <details><summary>{counted(draft.sets.length, 'set')} of shapes</summary><ul>{#each draft.sets as set (set.name)}<li>{set.name}</li>{/each}</ul></details>
         <p>The gate needs data of {draft.needs.join(' and ')}.{#if draft.without.length} The dataset has no shapes for {draft.without.join(', ')}.{/if}</p>

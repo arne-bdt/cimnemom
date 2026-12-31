@@ -139,7 +139,7 @@
           <td>{#if study}{study.source}, commit {study.sourceCommit.slice(-8)}{:else if !isLoaded}<span class="quiet">not loaded</span>{:else}<span class="quiet">{origin}</span>{/if}</td>
           <td>{#if study}<Time time={study.start} /> to <Time time={study.end} />{/if}</td>
           <td class="text">{study ? study.mas.map(model.showAuthority).join(', ') || 'all' : ''}</td>
-          <td>{#if study}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare {dataset}</a>
+          <td>{#if study}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare<span class="hidden">{' '}{dataset}</span></a>
               <Button size="small" kind="ghost" aria-label={`Export ${dataset}`} disabled={Boolean(task)} on:click={() => { internal = []; exported = dataset }}>Export …</Button>{/if}
             {#if may('CONFIGURE') || (study || isCreator) && may('EDIT')}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/if}</td></tr>
       {/each}
@@ -176,7 +176,7 @@
   {:else if !hasList || !hasOffers}
     <InlineLoading description="Loading …" />
   {:else}
-    <p>A study is a separate copy of the data for a period. It contains the version "{versionName(selection.at || 'branch=main', titles)}".</p>
+    <p>From: {versionName(selection.at || 'branch=main', titles)}</p>
     <form class="context" onsubmit={make}>
       <TextInput size="sm" labelText="Name of the study" bind:value={name} />
       {#each [['start', 'Start'], ['end', 'End (not included)']] as [key, label] (key)}
@@ -184,9 +184,9 @@
           <input class="bx--text-input bx--text-input--sm" id={`period-${key}`} type="datetime-local" value={toLocal(times[key])} onchange={(event) => { period = { ...times, [key]: toUtc(event.currentTarget.value) } }} />
           <div class="bx--form__helper-text">{times[key] ? model.showTime(times[key]) : ''}</div></div>
       {/each}
-      <fieldset><legend class="bx--label">Authorities (none selected means all)</legend>
+      <fieldset><legend class="bx--label">Authorities: {mas.length ? 'only the selected ones' : 'all'}</legend>
         <div class="choices">{#each authorities as item (item)}<Checkbox labelText={model.showAuthority(item)} checked={mas.includes(item)} on:check={(event) => { if (event.detail !== mas.includes(item)) mas = toggle(mas, item, event.detail) }} />{/each}</div></fieldset>
-      <fieldset><legend class="bx--label">Profiles that the study does not get</legend>
+      <fieldset><legend class="bx--label">Without these profiles</legend>
         <div class="choices">{#each profiles as item (item)}<Checkbox labelText={item} checked={omit.includes(item)} on:check={(event) => { if (event.detail !== omit.includes(item)) omit = toggle(omit, item, event.detail) }} />{/each}</div></fieldset>
       {#if offerProblem}<fieldset><Problem error={offerProblem} title="The workflows did not load" /></fieldset>{/if}
       {#if offered.length}

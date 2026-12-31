@@ -63,7 +63,7 @@ export const sortGroups = (groups) => groups.toSorted((a, b) => ORDER.indexOf(a.
 /** The data that only one state contains. The table does not show its objects. */
 export function missingTexts(graphs, here, other) {
   const names = (state) => graphs.filter((item) => item.state === state).map(({ graph }) => profileOf(graph)).join(', ')
-  return [[names('ADDED'), here], [names('MISSING'), other]].filter(([profiles]) => profiles).map(([profiles, text]) => `Only ${text} contains data of ${profiles}.`)
+  return [[names('ADDED'), here], [names('MISSING'), other]].filter(([profiles]) => profiles).map(([profiles, text]) => `Only in ${text}: ${profiles}`)
 }
 
 /**

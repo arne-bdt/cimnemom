@@ -48,8 +48,8 @@
     <Loader {load} title="The deliveries did not load">
       {#snippet children({ day, days: count, step: size, overview, absent, isShort, limit })}
         <div class="filter week-period">
-          <Button kind="ghost" size="small" href={link({ day: deliveries.addDays(day, -count) })}>‹ Previous {spanText}</Button>
-          <Button kind="ghost" size="small" href={link({ day: deliveries.addDays(day, count) })}>Next {spanText} ›</Button>
+          <Button kind="ghost" size="small" href={link({ day: deliveries.addDays(day, -count) })}><span aria-hidden="true" title={`Previous ${spanText}`}>‹</span><span class="hidden">Previous {spanText}</span></Button>
+          <Button kind="ghost" size="small" href={link({ day: deliveries.addDays(day, count) })}><span aria-hidden="true" title={`Next ${spanText}`}>›</span><span class="hidden">Next {spanText}</span></Button>
           <Button kind="ghost" size="small" href={link({ day: '' })}>Now</Button>
           <div class="bx--form-item inline"><label class="bx--label" for="week-day">First day</label><input class="bx--text-input bx--text-input--sm" id="week-day" type="date" value={day} onchange={(event) => { if (deliveries.isDay(event.currentTarget.value)) show({ day: event.currentTarget.value }) }} /></div>
           <Select inline size="sm" labelText="Period" selected={`${days}`} on:update={(event) => { if (event.detail !== `${days}`) show({ days: event.detail, day }) }}>

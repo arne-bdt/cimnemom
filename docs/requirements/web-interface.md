@@ -263,3 +263,33 @@ Covers:
 - `feat~web-interface~1`
 
 Needs: dsn
+
+### Short Texts
+`req~ui-short-text~1`
+
+Status: approved
+
+A page must show a short text for each function. The explanation that a user reads one time must be available in the help of the page or behind a sign next to the function.
+
+A warning about these cases must always be visible as words: loss of data, missing results, conflicts and secret data.
+
+Rationale: Long texts that never change hide the values that change.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
+### Result Before the Form
+`req~ui-result-first~1`
+
+Status: approved
+
+A page with a result and a form must show the result first. A button that can cause damage must come after the facts that the user needs for the decision.
+
+Rationale: The user opens the page to see what is new. A decision before the facts is a risk.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn

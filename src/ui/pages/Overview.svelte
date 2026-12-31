@@ -31,7 +31,7 @@
 {#if !data.entries.length}
   <p>This dataset contains no models. <a href={link({ view: 'files' })}>Import files</a> first.</p>
 {:else}
-  <p>Each cell shows the version of the last exchange. Select a version to see its history, or a time to see the objects.</p>
+
   {#if view.days.length}
     <Select size="sm" labelText="Day" selected={view.day} on:update={(event) => event.detail !== view.day && navigate({ day: event.detail })}>
       {#each view.days as day (day)}<SelectItem value={day} text={day} />{/each}
@@ -60,7 +60,7 @@
     </div>
   {/if}
   {#if view.periods.length}
-    <h2>Data that is valid for a period</h2>
+    <h2>Valid for a period</h2>
     <Table label="Data with a period" columns={['Profile', 'Authority', 'From', 'To', 'Version']}>
       {#each view.periods as entry (entry.data.data)}
         <tr>
@@ -70,10 +70,10 @@
       {/each}
     </Table>
   {/if}
-  <Legend />
+  <Legend types={data.entries.flatMap((entry) => model.marks(entry)).map(({ type }) => type)} />
   {#if branch && may('EDIT') && mayChange(branch)}
-    <h2>Copy the data of a time</h2>
+    <details class="selection"><summary>Copy a time …</summary>
     <p>The copy contains the inputs of {selection.mas.length ? selection.mas.map(model.showAuthority).join(', ') : 'all authorities'}, for example the loads of today as a start for tomorrow. A calculation makes the results.</p>
-    <CopyTime {data} time={selection.scenarioTime} mas={selection.mas} {branch} done={copied} />
+    <CopyTime {data} time={selection.scenarioTime} mas={selection.mas} {branch} done={copied} /></details>
   {/if}
 {/if}

@@ -88,7 +88,7 @@
     <h2 bind:this={heading} tabindex="-1">History</h2>
   {:else}
     <h1 bind:this={heading} tabindex="-1">History</h1>
-    <p>These are the newest 100 commits of the selected version.</p>
+
   {/if}
   <div aria-live="polite">{#if task.text}<InlineLoading description="Undo …" />{:else if told}<p>{told}</p>{/if}</div>
   {#if task.problem}<Problem error={task.problem} />{/if}
@@ -146,6 +146,7 @@
           {/if}
         {/each}
       </ol>
+      {#if !entry}<p>{commits.length >= 100 ? 'Only the newest 100 commits. There can be older ones.' : `${counted(commits.length, 'commit')}, the newest one first`}</p>{/if}
     {/snippet}
   </Loader>
 {/if}

@@ -84,8 +84,8 @@ export function timeLine(views, today = TODAY()) {
 export function stepsOf({ project, isChangedAfterAgreement }) {
   if (!may('EDIT') || !isEditable(project)) return []
   if (project.status === 'CANCELLED') return [{ status: 'PLANNED', text: 'Plan it again' }]
-  return [...mayMerge(project.parent) && (project.status === 'PLANNED' || isChangedAfterAgreement) ? [{ status: 'AGREED', text: project.status === 'PLANNED' ? 'Agree to the project' : 'Agree to the new version' }] : [],
-    ...project.status === 'AGREED' ? [{ status: 'PLANNED', text: 'Set back to planned' }] : [], { status: 'CANCELLED', text: 'Cancel the project' }]
+  return [...mayMerge(project.parent) && (project.status === 'PLANNED' || isChangedAfterAgreement) ? [{ status: 'AGREED', text: project.status === 'PLANNED' ? 'Agree' : 'Agree to the new version' }] : [],
+    ...project.status === 'AGREED' ? [{ status: 'PLANNED', text: 'Back to planned' }] : [], { status: 'CANCELLED', text: 'Cancel project' }]
 }
 
 const TEXTS = {

@@ -86,7 +86,7 @@ If only results contain an object, for example a calculated topological node, th
 
 **Links:** links of other objects to the deleted object stay. The page tells their number at the selected time only. In a study, this number does not contain links in results.
 
-1. After "Delete the object …", the page reads the number of the values in each graph. The queries use the commit of the context. One query contains 100 graphs and 1,000 objects at most.
+1. After "Delete …", the page reads the number of the values in each graph. The queries use the commit of the context. One query contains 100 graphs and 1,000 objects at most.
 2. The question contains the number of the values and of the other times. An example is "It also deletes 334 values of SSH at 167 other times of the study." The class of the object is not a value. If there are none, the page tells this also. If the data belongs to more than one authority, the text names the authority of each profile. Two authorities can use the same identifier.
 3. "Delete" sends one SPARQL update. The first part contains the exact statements of the inputs in the context. The second part is a rule for the objects and the graphs of step 1. For thousands of objects and a week, the exact statements would be too many. The header `If-Match` contains the commit of step 1. Thus the rule deletes exactly the counted values, and the service makes one commit.
 
@@ -121,7 +121,7 @@ Covers:
 Needs: impl, utest
 
 ### Page with the Changes
-`dsn~ui-changes~3`
+`dsn~ui-changes~4`
 
 Status: approved
 
@@ -131,7 +131,7 @@ The page reads the [changes since the common commit](versions.md#changes-since-a
 
 The page finds links to objects that the user deleted, and new links whose target does not exist. It searches only in the selected context. These links do not stop the user, because an object of a different model can come later.
 
-"Save" merges the temporary branch and deletes it. The page then shows the new commit. If there are [too many changes](web-interface-history.md#limits-of-the-table) for the table, for example after an import, the user can still save them.
+"Save into" with the name of the branch merges the temporary branch and deletes it. The page then shows the new commit. If there are [too many changes](web-interface-history.md#limits-of-the-table) for the table, for example after an import, the user can still save them.
 
 An action applies to the edit that was open at its start. If the user opens a different edit during a save, the page neither saves nor deletes the other one, and stays there.
 
@@ -335,11 +335,13 @@ Covers:
 Needs: impl, utest
 
 ### Review Page
-`dsn~ui-review~2`
+`dsn~ui-review~3`
 
 Status: approved
 
 The page compares a branch with its newest common commit with `main`. It uses the same list as the page "Changes", and shows the validation reports of the branch. The server examines if the user can approve the own changes.
+
+The title is the title of the change set. The changed objects, the quality gates and the reports come first. The comments and the buttons for the decision are at the end.
 
 Without a branch, the page lists the [change sets](reviews.md) and the branches that have none. With a branch, it shows the status, the comments and the possible steps. The button "Approve and merge" sends the commit that the page shows. If the branch changed after the start of the review, the page tells this. Below the comment, the page tells that a rejection needs a reason. A user with the right "Approve" can also merge a branch without a change set.
 

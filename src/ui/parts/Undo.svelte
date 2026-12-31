@@ -125,7 +125,7 @@
 {/snippet}
 
 <h2 bind:this={heading} tabindex="-1">Preview of the undo</h2>
-<p class="quiet">An undo makes a new commit with the opposite changes. The commit <code>{commit.id.slice(-8)}</code> stays in the history.</p>
+
 {#if commit.parents.length > 1}<p>This commit combined two versions. The undo cancels all changes that came from the other version. If you merge the same branch later, these changes do not come back. To get them back, undo the undo.</p>{/if}
 <div aria-live="polite">{#if isBusy}<InlineLoading description="Save the undo …" />{/if}{#if notice || lost}<p class="problem">{notice}{lost}</p>{/if}</div>
 {#if problem}<Problem error={problem} title="The undo was not saved" />{/if}
@@ -141,13 +141,14 @@
       {#if choices.length}<p>The preview contains {counted(choices.length, 'decision')} of you. <button type="button" class="plain" onclick={() => { choices = [] }}>Decide again</button></p>{/if}
       {@render keptHeaders(content)}
       {#if content.others.length}<p>The undo {content.result?.objects.length === 0 ? '' : 'also '}changes: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
-      <SaveInto {data} {branch} name={isStep ? 'your changes' : `the branch ${branch}`} {isDirect} {isBusy} bind:author bind:message bind:field text="Save the undo" onsave={(name) => save(content, name)} />
+
       {#if content.gaps}<BrokenLinks {selection} {...content.gaps} hasMore={content.hasMore} />{:else}<p class="quiet">The page cannot examine the links to deleted objects, because this context has a problem.</p>{/if}
       {#if !content.result}<TooMany {commit} base={data.base} entries={data.entries} lead="The undo cancels these changes of the commit:">You can save the undo without the table.</TooMany>
       {:else if content.result.objects.length}
         <h2>Changes of the undo</h2>
         <ChangeTable {selection} result={content.result} {navigate} versions={{ after: `commit=${commit.parents[0]}` }} />
       {/if}
+      <SaveInto {data} {branch} name={isStep ? 'your changes' : branch} {isDirect} {isBusy} bind:author bind:message bind:field text="Save the undo" onsave={(name) => save(content, name)} />
     {/if}
   {/snippet}
 </Loader>

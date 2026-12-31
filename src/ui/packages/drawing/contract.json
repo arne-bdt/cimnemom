@@ -20,7 +20,7 @@
       "uses": []
     },
     "flow": {
-      "title": "Direction of the power flow",
+      "title": "Flow direction",
       "needs": [
         {"any": ["SvPowerFlow.p", "SvVoltage.v"], "profiles": ["SV"]}
       ],

@@ -131,7 +131,7 @@ All numbers of a column get the same number of decimals. The largest number of t
 
 A small number that would become zero keeps its own digits. If a number has more than seven digits before the decimal point, all numbers keep their own decimals.
 
-The switch "Show all digits" shows the numbers without this limit. The complete number is also visible when the pointer is on it. A field for an input always contains the complete number.
+The switch "All digits" shows the numbers without this limit. The complete number is also visible when the pointer is on it. A field for an input always contains the complete number.
 
 Covers:
 - `req~ui-decimals~1`

@@ -77,7 +77,7 @@
 {#if !list}
   {#if !problem}<InlineLoading description="Loading …" />{/if}
 {:else if !list.length}
-  <p>You have no calculations. The server keeps them only until its next start.</p>
+  <p>No calculations. The server keeps them only until its next start.</p>
 {:else}
   <div class="filter">
     <Select inline size="sm" labelText="Status" selected={chosen} on:update={(event) => { chosen = event.detail }}>

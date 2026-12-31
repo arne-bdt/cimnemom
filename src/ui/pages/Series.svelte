@@ -76,16 +76,16 @@
           {/each}
         </Table>
         <Pages {page} size={PROBLEMS} count={problems.length} unit="problem" label="Pages of the problems" open={(next) => { problemPage.value = next }} />
-      {:else}<p role="status">The page found no problem.</p>{/if}
+      {:else}<p role="status"><span class="good" aria-hidden="true">✔</span> No problems</p>{/if}
 
       <h2>Coverage</h2>
       <div class="filter">
         {#if groups.length > 1}<Select size="sm" inline labelText="Group" selected={result.group} on:update={(event) => event.detail !== result.group && navigate({ group: event.detail, page: '', with: '' })}>{#each groups as name (name)}<SelectItem value={name} text={name} />{/each}</Select>
         {:else if groups.length}<span>Group: <strong>{result.group}</strong></span>{/if}
-        {#if result.rows.length}<Checkbox labelText="Also show other types with these properties" checked={hasOthers} on:check={(event) => { if (event.detail !== hasOthers) navigate({ mode: event.detail ? 'all' : '' }) }} />{/if}
+        {#if result.rows.length}<Checkbox labelText="Other types too" checked={hasOthers} on:check={(event) => { if (event.detail !== hasOthers) navigate({ mode: event.detail ? 'all' : '' }) }} />{/if}
       </div>
       {#if result.rows.length}
-        <p>Select a line to see its objects without a series. The sum contains the absolute values at the selected time.</p>
+
         <Table label="Coverage" columns={['Type and property', 'Profile', { text: 'With a series', isNumber: true }, { text: 'Without', isNumber: true }, { text: 'Power without a series', isNumber: true }, 'Unit']}>
           {#each result.rows as row (series.keyOf(row))}
             {const unit = $derived(terms.get(row.property)?.unit)}

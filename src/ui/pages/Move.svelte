@@ -166,7 +166,7 @@
         <p><span class="bx--label">{PAGE.from}</span><strong>{nameOfPlace(wanted.from)}</strong></p>
         <Target id="target" {groups} selected={selection.to} onselect={(target) => target && navigate({ to: target })} />
       </div>
-      <p><strong>{PAGE.summary(preview.objects.length, preview.statements.reduce((sum, { statements }) => sum + statements, 0))}</strong> {PAGE.times(preview.times)} {#if preview.times.length}<Time time={preview.times[0]} />.{/if} {PAGE.unchanged}</p>
+      <p><strong>{PAGE.summary(preview.objects.length, preview.statements.reduce((sum, { statements }) => sum + statements, 0))}</strong> {PAGE.times(preview.times)} {#if preview.times.length}<Time time={preview.times[0]} />.{/if}</p>
       {#if preview.earlierTimes.length || choices.times === 'ALL'}
         <p><Checkbox labelText={PAGE.allTimes(preview.earlierTimes.length)} checked={choices.times === 'ALL'} on:check={(event) => { if (event.detail !== (choices.times === 'ALL')) change({ ...choices, times: event.detail ? 'ALL' : 'LATER' }) }} /></p>
       {/if}
@@ -177,8 +177,8 @@
       {/if}
 
       <!-- [impl->dsn~ui-move-questions~4] -->
-      <h2>{PAGE.questions}</h2>
-      <p>{preview.questions.length ? PAGE.questionsLead : PAGE.noQuestions}</p>
+      <h2>{PAGE.questions}{#if preview.questions.length}{' '}<span class="quiet">{preview.questions.length.toLocaleString('en')}</span>{/if}</h2>
+      <p>{#if preview.questions.length}{PAGE.questionsLead}{:else}<span class="good" aria-hidden="true">✔</span> {PAGE.noQuestions}{/if}</p>
       {#each preview.questions as question (question.id)}
         {const needsBoundary = $derived(!isBusy && moves.needsBoundary(choices, question, preview))}
         <MoveQuestion question={isBusy ? moves.withAnswers(question, choices.answers[question.id]) : needsBoundary ? { ...moves.withAnswers(question, choices.answers[question.id]), isAnswered: false } : question} from={wanted.from} to={wanted.to} names={preview.names} {selection} {data} {choices}

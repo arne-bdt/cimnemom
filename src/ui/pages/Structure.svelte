@@ -92,11 +92,12 @@
           {#if others.length}<h2>Without a region</h2><p class="quiet">These containers have no region, or it is not in this context.</p><Branch place="others" nodes={others} {read} {open} selected={selection.object} {link} isTop />{/if}
         </nav>
         <section aria-label="Content">
-          {#if !selection.object}<p>Select a region, a substation, a line or a different container to see its content.</p>
-          {:else if !object}<p role="status">This context does not contain the selected object.</p>
+          {#if !selection.object}<p>Select a container to see its content.</p>
+          {:else if !object}<p role="status">The selected object is not in this context.</p>
           {:else}
             <h2><ObjectLink {selection} {object} /> <span class="quiet">{readable(object.type)}</span>{@render cutMark(object)}</h2>
-            <Chosen {selection} {data} offered={object} />
+            <!-- With a selected row, the bar at the lower edge has this button. -->
+            <div class="row slim">{#if !cut.chosen.size}<Chosen {selection} {data} offered={object} />{/if}</div>
             {#if containers.length}
               <Table label="Containers" columns={['Name', 'Type']}>
                 {#each containers as node (node.iri)}<tr class={{ chosen: cut.chosen.has(node.iri) }}><th scope="row">{#if canMove}<Choose object={node} />{/if}<a href={link(node.iri)}>{node.name || node.iri}</a>{@render cutMark(node)}</th><td>{readable(node.type)}</td></tr>{/each}
@@ -108,7 +109,8 @@
               <Table label="Equipment" columns={['Name', 'Type', ...hasInner ? ['Container'] : [], 'Profile']}>
                 {#each content.slice(0, MOST) as item (item.iri)}<tr class={{ chosen: cut.chosen.has(item.iri) }}><th scope="row">{#if canMove}<Choose object={item} />{/if}<ObjectLink {selection} object={item} />{@render cutMark(item)}</th><td>{readable(item.type)}</td>{#if hasInner}<td><a href={link(item.container.iri)}>{item.container.name || item.container.iri}</a></td>{/if}<td><Profile of={profileOf(item.graph)} /></td></tr>{/each}
               </Table>
-            {:else if !containers.length}<p>This container has no content.</p>{/if}
+            {:else if !containers.length}<p>No content</p>{/if}
+            <Chosen {selection} {data} />
           {/if}
         </section>
       </div>

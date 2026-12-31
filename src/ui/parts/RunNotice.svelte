@@ -22,5 +22,5 @@
 </script>
 
 {#each shown as run (run.id)}
-  <div class="editing" role="status">The workflow "{run.title}" changes the data of this study now{causeOf(run) ? ` (${causeOf(run)})` : ''}. You can edit the data, but it is possibly not complete. <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'run', run: run.id })}>Show the run</a></div>
+  <div class="editing" role="status">The workflow "{run.title}" changes this study now{causeOf(run) ? ` (${causeOf(run)})` : ''}. Its data is possibly not complete. <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'run', run: run.id })}>Show the run</a></div>
 {/each}

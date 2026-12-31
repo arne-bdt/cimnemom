@@ -100,7 +100,7 @@ test('a user changes and copies the supplied workflow', async ({ page, browserNa
   expect([isSupplied ?? false, definition.steps.map(({ id }) => id)]).toEqual([false, ['copy', 'rules', 'solution', 'powerflow']])
   expect(definition.steps[3]).toEqual({ ...basic.steps[4], attempts: 3, timeLimit: 'PT2H30M' })
   expect(definition.steps[2].after).toEqual([{ step: 'rules', on: ['done', 'failed'] }])
-  await page.getByRole('link', { name: 'Make a copy' }).click()
+  await page.getByRole('link', { name: 'Copy' }).click()
   await expect(page).toHaveURL(new RegExp(`dataset=${dataset}.*from=basic-study`))
   await expect(field('Title')).toHaveValue(`Copy of ${basic.title}`)
   await expect(good).toBeVisible()

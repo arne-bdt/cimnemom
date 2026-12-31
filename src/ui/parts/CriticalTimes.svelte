@@ -6,8 +6,9 @@
   import { keep } from '../lib/way.svelte.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
+  import TimeReasons from './TimeReasons.svelte'
   /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The time "selected" comes from the address, and the function onselect gets a new one. The snippet actions gets the selected time. The setting is the one for the number of violated limits. The source and the openText are words for the data that is not from a calculation. */
-  let { critical, selected = '', onselect, linkOf, onopen, actions, setting = '', source = 'calculation', openText = 'not calculated' } = $props()
+  let { critical, selected = '', onselect, linkOf, onopen, actions, setting = '', source = 'calculation', openText = 'not calculated', hasReasons = true } = $props()
   // The tag of the design item is in the file criticaltimes.js.
   const [FIRST, FEW] = [20, 3]
   const times = $derived(critical.times)
@@ -62,21 +63,17 @@
 {/snippet}
 {#snippet withoutValue()}{#each areas as { x, width, sign, kind } (x)}<span class={['area', kind]} style:left={`${x}%`} style:width={`${width}%`}>{sign}</span>{/each}{/snippet}
 
-{#snippet reasons(title, periods)}
-  {#each periods.slice(0, FEW) as period (period.from)}<li><strong class="missing">{title}:</strong> {text(period)}{period.reason ? `. ${period.reason}` : ''}</li>{/each}
-  {#if periods.length > FEW}<li>{title}: {periods.length - FEW} more periods. The table of the times contains all reasons.</li>{/if}
-{/snippet}
-{#if critical.failed.length || critical.unstored.length}
+{#if hasReasons && (critical.failed.length || critical.unstored.length)}
   <ul class="facts-list">
-    {@render reasons('No result', critical.failed)}
-    {@render reasons('Calculated, but not stored', critical.unstored)}
+    <TimeReasons title="No result" periods={critical.failed} {times} />
+    <TimeReasons title="Calculated, but not stored" periods={critical.unstored} {times} />
   </ul>
 {/if}
 
-<h3>Highest loading over time (%)</h3>
+<h3>Highest loading over time (%){#if day}{' '}<span class="quiet">{day}</span>{/if}</h3>
 {#if !hasLoading}<p>The result contains no loading. Possibly no equipment has a flow and a limit.</p>
 {:else}
-  <p class="quiet">The line shows the equipment with the highest loading at each time, also without a violated limit. The dashed line is the limit. The diagram does not show voltages.{day ? ` All times are on ${day}.` : ''}</p>
+
   <div class="loading-line">
     <div class="numbers" aria-hidden="true">{#each scale.ticks as value (value)}<span style:bottom={`${100 * value / scale.end}%`}>{value}</span>{/each}<strong style:bottom={`${10000 / scale.end}%`}>100</strong></div>
     <!-- The keys and a click select a time. The text below the diagram then tells its values. -->
@@ -88,6 +85,7 @@
         <line class="limit" x1="0" x2="100" y1={100 - 10000 / scale.end} y2={100 - 10000 / scale.end} />
         <path d={linePath(times, scale.end)} />
       </svg>
+      <span class="limit-text" style:bottom={`${10000 / scale.end}%`} aria-hidden="true">Limit 100 %</span>
       <span class="cursor" style:left={`${current.x + current.width / 2}%`}></span>
       {#if current.loading !== null}<span class="dot" style:left={`${current.x + current.width / 2}%`} style:bottom={`${100 * current.loading / scale.end}%`}></span>{/if}
       {#if hovered}<span class="cursor hovered" style:left={`${hovered.x + hovered.width / 2}%`}></span><span class={['hover-text', hovered.x > 50 && 'left']} style:left={`${hovered.x + hovered.width / 2}%`} aria-hidden="true">{describe(hovered)}</span>{/if}
@@ -100,7 +98,7 @@
 <h3>Objects with a violated limit</h3>
 {#if !critical.objects.length}<p class={{ good: isCertain }}>{isCertain ? 'No limit is violated at the times with a result.' : times.some(({ run }) => run.result?.isShort) ? 'No violated limit was found, but not all limits were compared.' : critical.solved > 0 ? 'No limit is violated at the times with examined limits.' : source === 'calculation' ? 'The module did not examine the limits.' : 'The data contains no limits for the present values.'}</p>
 {:else}
-  <p class="quiet">A bar shows when a limit is violated. No bar does not mean a low loading: it only tells that the limit is not violated.</p>
+
   {#if critical.isShort}<p><strong class="outdated">The bars are not complete.</strong> {source === 'data' ? 'Not all limits were compared.' : shortText(times.map(({ run }) => run), setting)} More objects can have a violated limit, and “≥” shows that a duration can be longer.</p>{/if}
   <div class="violated-times">
     <Table label="Objects with a violated limit" columns={['Object', 'Problem', { text: 'Worst value (%)', isNumber: true }, 'Worst time', { text: critical.hasHours ? 'Duration (h)' : 'Number of times', isNumber: true }, { header: periodsHeader }]}>
@@ -122,13 +120,12 @@
   {#if critical.objects.length > FIRST && !isAll.value}<Button size="small" kind="ghost" on:click={() => { isAll.value = true }}>Show all {critical.objects.length}</Button>{/if}
 {/if}
 {#if hasLoading || critical.objects.length}<ul class="signs quiet">
-  {#if critical.objects.length}<li><span class="bar-of-time">!</span> violated limit</li>{/if}
+  {#if critical.objects.length}<li><span class="bar-of-time">!</span> violated limit</li><li>no bar: no violated limit</li>{/if}
   {#if critical.failed.length}<li><span class="area no-result">–</span> no result</li>{/if}
   {#if critical.open.length}<li><span class="area open">…</span> {openText}</li>{/if}
   {#if hasUnknown}<li><span class="area unknown">?</span> not known</li>{/if}
 </ul>{/if}
-{#if critical.hasHours}<p class="quiet">A time counts until the next one, for one hour at most. The last time counts as long as the time before it.</p>
-{:else}<p class="quiet">All times are more than one hour apart. Thus the page tells the number of times, and not a duration.</p>{/if}
+
 {#if critical.gaps.length}<p class="quiet">The {source} contains no times for: {critical.gaps.slice(0, FEW).map(text).join('; ')}{critical.gaps.length > FEW ? `; and ${critical.gaps.length - FEW} more periods` : ''}. They do not count, and they are a narrow space in the diagram.</p>{/if}
 
 {#snippet periodsHeader()}<span class="periods-header" bind:clientWidth={barWidth}><span>Periods, with the worst value in %</span>{@render axis(mostTicks(barWidth))}</span>{/snippet}

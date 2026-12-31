@@ -6,7 +6,7 @@ import { contextOfPage, scenarioTimes, withTime } from './times.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~11]
+// [impl->dsn~ui-calculation~12]
 /** A check is a step of a workflow. Thus a module with only this function has nothing for the form. A module without an answer has no functions. */
 // [impl->dsn~workflow-checks~1]
 export const forCalculations = (modules) => modules.map((module) => module.functions ? { ...module, functions: module.functions.filter((name) => name !== 'CHECK') } : module).filter(({ functions }) => !functions || functions.length)
@@ -240,6 +240,9 @@ const FIGURES = { POWER_FLOW: ['Violated limits', 'Highest loading'], OUTAGES: [
 const WARNINGS = ['Generators that do not reach their voltage', 'Voltages that the tap changers do not reach', 'Generators outside their active power limits']
 const TOTALS = { 'Outages with a problem': 'Examined outages', 'Places without capacity': 'Examined places' }
 const HARMLESS = ['Places with the largest power']
+/** Short titles for values with a long name. The modules and their results keep the names. */
+const TITLES = { 'Generators that do not reach their voltage': 'Generator voltages not reached', 'Voltages that the tap changers do not reach': 'Tap changer voltages not reached', 'Generators outside their active power limits': 'Generators outside P limits' }
+export const titleOfValue = (name) => TITLES[name] ?? name
 /** The key figures of a calculation. For many times, each one tells the time with the largest value. */
 export function figuresOf({ request, runs }) {
   const own = FIGURES[request.function || 'POWER_FLOW'] ?? []

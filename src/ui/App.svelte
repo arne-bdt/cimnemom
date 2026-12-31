@@ -107,7 +107,9 @@
   // [impl->dsn~ui-address~2]
   /** @param isSame the user is still at the same step, for example while writing. The button "Back" then does not stop here. */
   function navigate(change, isSame = false) {
-    const [next, before] = [model.writeSelection({ ...selection, ...change }), keyOf(selection)]
+    const wanted = { ...selection, ...change }
+    const [next, before] = [model.writeSelection(wanted), keyOf(selection)]
+    if (isEdit(wanted) && !isEdit(selection)) begun = { at: wanted.at, page: keyOf(model.readSelection(next)) }
     if (isSame) replaceStep(next)
     else pushStep(next)
     useAddress()
@@ -310,6 +312,9 @@
   let hasHelp = $state(false)
   /** The state of the messages about changes, for the bar */
   let updates = $state.raw({ isConnected: true, reloaded: '' })
+  /** The page and the version at which the user began to edit. Only this page explains it. All other pages have a mark in the bar. */
+  let begun = $state.raw({ at: '', page: '' })
+  const EDIT_TEXT = $derived(`You edit a copy of the branch ${selection.into}. Other users see your changes only after you save them.`)
   let searched = $state('')
   let searchField = $state(null)
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
@@ -344,10 +349,10 @@
 <Header platformName="cimnemom" href="?" expansionBreakpoint={0} uiShellAriaLabel="cimnemom">
   {#snippet skipToContent()}<SkipToContent />{/snippet}
   {#snippet platform()}<img src="/logo.svg" alt="" width="28" height="28">cimnemom{/snippet}
-  {#if !session?.notice}<button type="button" class="user opener" aria-expanded={isMenuOpen} aria-controls="menu" onclick={() => { isMenuOpen = !isMenuOpen }}>Menu</button>{/if}
+  {#if !session?.notice}<button type="button" class="user opener" aria-label="Menu" aria-expanded={isMenuOpen} aria-controls="menu" onclick={() => { isMenuOpen = !isMenuOpen }}><span aria-hidden="true">☰</span><span class="tip-text" aria-hidden="true">Menu</span></button>{/if}
   {#if data?.datasets.length && !session?.notice}
     <form class="find" role="search" onsubmit={find}>
-      <SearchField id="find" selection={{ ...current, type: '' }} {data} navigate={(change) => leave(() => navigate(change))} bind:field={searchField} bind:value={searched} label="Find an object" aria-keyshortcuts="/ Control+K" placeholder="Find an object (key /)" />
+      <SearchField id="find" selection={{ ...current, type: '' }} {data} navigate={(change) => leave(() => navigate(change))} bind:field={searchField} bind:value={searched} label="Find an object" aria-keyshortcuts="/ Control+K" placeholder="Find (key /)" />
     </form>
   {/if}
   <HeaderUtilities>
@@ -373,6 +378,7 @@
       <div class={['versions', selection.at && selection.at !== 'branch=main' && 'other']}><Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select></div>
+      {#if isEdit(selection) && !isGone}<span class="content edits" title={EDIT_TEXT}><span aria-hidden="true">✎</span> Not saved<span class="hidden">. {EDIT_TEXT}</span></span>{/if}
       {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} navigate={changeContext} />{/if}
       {/key}
     {/if}
@@ -389,13 +395,10 @@
     <section class="editing" id="help" aria-label="Help"><p>{view.help}</p>
       <p class="quiet">Names with a dotted line have a description. The key / starts a search.{#if bookOf(selection.view)}{' '}<a href={bookOf(selection.view)} target="_blank" rel="noreferrer">Read more in the book</a>{/if}</p></section>
   {/if}
-  {#if data && isEdit(selection) && !isGone}
-    <div class="editing" role="status">You edit a copy of the branch {selection.into}. Other users see your changes only after you save them.
-      {#if selection.view !== 'changes'}<a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: 'changes' })}>See and save the changes</a>{/if}</div>
-  {/if}
+  {#if data && isEdit(selection) && !isGone && selection.at === begun.at && keyOf(selection) === begun.page}<div class="editing" role="status">{EDIT_TEXT}</div>{/if}
   {#if data?.dataset && cut.mark && selection.view !== 'move'}<CutBar {data} selection={current} {leave} {navigate} />{/if}
   {#if data && grid}
-    <div class="editing" role="status">You see {grid.name}. It is a calculation, thus you cannot change it. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>{grid.view === 'projects' ? 'Show the projects' : 'Adopt or discard it'}</a></div>
+    <div class="editing" role="status">Calculated, you can only read it: {grid.name}. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>{grid.view === 'projects' ? 'Projects' : 'Adopt or discard'}</a></div>
   {/if}
   {#if data?.dataset && !data.problem}<RunNotice {data} selection={current} />{/if}
   {#if settingProblem && selection.view !== 'settings'}<Problem error={settingProblem} title="The setting was not saved" />{/if}

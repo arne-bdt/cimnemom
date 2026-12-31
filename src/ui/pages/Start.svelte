@@ -1,6 +1,5 @@
 <script>
-  import { Button } from 'carbon-components-svelte'
-  import { CONTENTS, getSession, may, mayMerge } from '../lib/access.js'
+  import { getSession, may, mayMerge } from '../lib/access.js'
   import { read } from '../lib/api.js'
   import { clock } from '../lib/clock.svelte.js'
   import { textOfTime } from '../lib/contextbar.js'
@@ -19,13 +18,13 @@
   import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
   import Marks from '../parts/Marks.svelte'
-  import SearchField from '../parts/SearchField.svelte'
+
   import TypeTiles from '../parts/TypeTiles.svelte'
   import Time from '../parts/Time.svelte'
-  /** The tasks of the user: find an object, continue the work, review changes, and see the problems in the data. */
-  let { selection, data, navigate } = $props()
+  /** The tasks of the user: open the data, continue the work, review changes, and see the problems in the data. The header has the search. */
+  let { selection, data } = $props()
   const MOST = 5
-  let text = $state('')
+
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
   const load = $derived.by(() => {
     const [now, { base, commit }, time] = [data, data, selection.scenarioTime]
@@ -65,14 +64,11 @@
 {/snippet}
 
 <h1>{selection.dataset}</h1>
-<p>This is the model of a power grid{CONTENTS[data.session.content] ? `. ${CONTENTS[data.session.content][1]}` : '.'}</p>
+
 {#if !data.entries.length}
   <p>This dataset contains no models. {#if may('EDIT')}<a href={link({ view: 'files' })}>Import the first files</a>. A dataset needs the schemas of the profiles (RDFS files) before the models.{#if !may('CONFIGURE')} A model administrator adds them.{/if}{:else if may('CONFIGURE')}First, <a href={link({ view: 'datasets' })}>add the schemas</a> of the profiles (RDFS files). Then a modeler can import the first files.{:else}A modeler can import the first files.{/if}</p>
 {:else}
-  <form class="search" onsubmit={(event) => { event.preventDefault(); if (text.trim()) navigate({ view: 'objects', search: text.trim() }) }}>
-    <SearchField id="search" selection={all} {data} {navigate} bind:value={text} label="Name or identifier" placeholder="Name, type or identifier, for example T1*" />
-    <Button type="submit" size="field">Search</Button>
-  </form>
+
   <Loader load={loadTypes} title="The usual types did not load">{#snippet children(types)}{#if types.length}<TypeTiles {types} selection={all} />{/if}{/snippet}</Loader>
   <div class="tiles">
     <Gates {selection} {data} mode="tile" />
@@ -84,16 +80,16 @@
             <ul>{#each lost.slice(0, MOST) as entry (entry.id)}<li><Time time={entry.time} />: {entry.detail}</li>{/each}</ul>{/if}
           {#if edits.length}<ul>{#each edits as edit (edit.branch)}<li><a href={link({ view: 'changes', at: `branch=${edit.branch}`, into: edit.into })}>Continue your changes for {edit.into}</a></li>{/each}</ul>{/if}
           {#if reviews.own.length}{@render sets(reviews.own)}{/if}
-          {#if !edits.length && !reviews.own.length && !lost.length}<p class="quiet">You have no open changes.{may('EDIT') ? ' To change data, open an object and select "Edit".' : ''}</p>{/if}
+          {#if !edits.length && !reviews.own.length && !lost.length}<p class="quiet">No open changes</p>{/if}
         </section>
         {#if may('APPROVE')}<section class="tile">
-          <h2>Waiting for your review</h2>
-          {#if reviews.waiting.length}{@render sets(reviews.waiting)}{:else}<p class="quiet">No change waits for your decision.</p>{/if}
+          <h2>To review</h2>
+          {#if reviews.waiting.length}{@render sets(reviews.waiting)}{:else}<p class="quiet">Nothing to review</p>{/if}
         </section>{/if}
         {#if hasProjects}<section class="tile">
           <h2>Projects</h2>
           {#if projects.length}<ul>{#each projects.slice(0, MOST) as { project, checks } (project.id)}{const cell = $derived(cellOf(checks.counts))}<li><a href={link({ view: 'project', project: project.id })}>{project.title}</a> <span class="quiet">{project.target}</span> <span class={cell.style}>{cell.text}</span></li>{/each}</ul>
-          {:else}<p class="quiet">All open projects agree with the newest data.</p>{/if}
+          {:else}<p><span class="good" aria-hidden="true">✔</span> All projects up to date</p>{/if}
           <p><a href={link({ view: 'projects' })}>All projects</a></p>
         </section>{/if}
         <section class="tile">
@@ -103,8 +99,8 @@
             <li>{title || name}: <span class={statusKind(shown)}>{statusSentence(shown)}</span>, <a href={link({ view: 'validation', report: worst.report, group: name })}>{countText(worst)}</a>{#if all > 1}{' '}<span class="quiet">({count} of {all} grids)</span>{/if}, <Time time={worst.finished} /></li>{/each}</ul>
           {:else if hasGates}<!-- The part "Quality gates" tells the results. -->
           {:else if report}<p>{titles.get(report.ruleSet) ?? report.ruleSet}: <span class={statusKind(report)}>{statusSentence(report)}</span>, <a href={link({ view: 'validation', report: report.id })}>{countText(report)}</a>, <Time time={report.created} /></p>
-          {:else}<p class="quiet">Nobody validated this version. <a href={link({ view: 'validation' })}>Validate the data</a></p>{/if}
-          {#if !problems.length}<p class="quiet">All models are complete and up to date.</p>{/if}
+          {:else}<p class="quiet">Not validated. <a href={link({ view: 'validation' })}>Validate</a></p>{/if}
+          {#if !problems.length}<p><span class="good" aria-hidden="true">✔</span> All models complete and up to date</p>{/if}
         </section>
       {/snippet}
     </Loader>

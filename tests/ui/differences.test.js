@@ -31,7 +31,7 @@ test('a group tells what is different', () => {
   const group = (kind, graph, name) => ({ kind, graph, name })
   expect(sortGroups([group('VALUE', 'cgmes:model:SV', 'x#a'), group('VALUE', 'cgmes:model:SSH', 'x#b'), group('NEW', 'cgmes:model:SV', 'x#c')]).map(({ name }) => name)).toEqual(['x#c', 'x#b', 'x#a'])
   expect([hasSum({ sum: 1 }, { symbol: 'W' }), hasSum({ sum: 1 }, { symbol: 'V' }), hasSum({}, { symbol: 'W' })]).toEqual([true, false, false])
-  expect(missingTexts([{ graph: 'cgmes:model:SV', state: 'MISSING' }, { graph: 'cgmes:model:EQ', state: 'SAME' }], 'this', 'that')).toEqual(['Only that contains data of SV.'])
+  expect(missingTexts([{ graph: 'cgmes:model:SV', state: 'MISSING' }, { graph: 'cgmes:model:EQ', state: 'SAME' }], 'this', 'that')).toEqual(['Only in that: SV'])
 })
 
 afterEach(() => vi.unstubAllGlobals())

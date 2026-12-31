@@ -105,14 +105,14 @@
         {#if users.length}<div><dt>Necessary for</dt><dd>{#each users as other, i (other.id)}{i ? ', ' : ''}<a href={linkTo(other.id)}>{other.title}</a>{/each}</dd></div>{/if}
       </dl>
     {/if}
-    <ul class="pages">
-      {#if head}<li><a href={link({ view: 'start', at: `branch=${project.branch}`, into: '' })}>Open the data of the project</a></li>
+    <ul class="pages in-line">
+      {#if head}<li><a href={link({ view: 'start', at: `branch=${project.branch}`, into: '' })}>Data of the project</a></li>
         {#if project.parent === 'main'}<li><a href={link({ view: 'review', at: `branch=${project.branch}`, into: '' })}>{isOpen(project) ? 'Changes, review and merge' : 'Changes'}</a></li>{/if}{/if}
       {#if project.merged}<li><a href={link({ view: 'commit', commit: project.merged, at: '', into: '' })}>Commit in {project.parent}</a></li>{/if}
     </ul>
     {#if may('EDIT') && isEditable(project) && !isEditing}
-      <p><Button size="small" kind="tertiary" on:click={() => edit()}>Change the description</Button>
-        {#if isOpen(project) && !hasNewParent}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => update(view, [])}>Use the newest data of the parent</Button>{/if}
+      <p><Button size="small" kind="tertiary" on:click={() => edit()}>Edit<span class="hidden">{' '}the description</span></Button>
+        {#if isOpen(project) && !hasNewParent}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => update(view, [])}>Update from {project.parent}</Button>{/if}
         <Button size="small" kind="ghost" on:click={() => { isDeleting = true }}>Delete …</Button></p>
     {/if}
 
@@ -125,7 +125,7 @@
           <h3>The parent has newer data</h3>
           <p>{#if decisions.length}{counted(decisions.length, 'conflict')} must have a decision. Select the correct side for each of them.{:else}The project can get this data without a conflict.{/if}</p>
           {#if decisions.length}<ProjectFindings findings={decisions} {names} link={(iri) => link({ view: 'object', object: iri, at: `branch=${project.branch}`, into: '' })} other={() => `Branch ${project.parent}`} answers={may('EDIT') ? answers : null} />{/if}
-          {#if may('EDIT')}<Button size="small" disabled={Boolean(task.text) || decisions.some((finding) => !answers[keyOf(finding)])} on:click={() => update(view, decisions)}>Use the newest data of the parent</Button>{/if}
+          {#if may('EDIT')}<Button size="small" disabled={Boolean(task.text) || decisions.some((finding) => !answers[keyOf(finding)])} on:click={() => update(view, decisions)}>Update from {project.parent}</Button>{/if}
         </section>
       {/if}
       {#each CHECKS as [name, text, meaning] (name)}
@@ -143,8 +143,8 @@
               {const solution = $derived(list.some(({ severity }) => severity === 'CONFLICT') ? solutionOf(project, partner) : null)}
               {#if solution}
                 <section class="solution" aria-label={`Solve the conflict with ${partner.title}`}>
-                  <h4>How to solve this conflict</h4>
-                  <p>The two projects must agree{#if solution.owners.length}{': '}<strong>{solution.owners.join(' and ')}</strong>{/if}. The service does not select a side.</p>
+                  <h4>Solutions</h4>
+                  <p>{#if solution.owners.length}<strong>{solution.owners.join(' and ')}</strong> must agree.{:else}The two projects must agree.{/if}</p>
                   <ul class="list">
                     <li>Change the data of one project, until both contain the same.</li>
                     {#if solution.isPossible}<li>Or use “{partner.title}” as the parent of this project. This project then starts with the data of the other one, and you select the correct side for each conflict here.
@@ -170,7 +170,7 @@
           <TextArea rows={2} labelText="Comment" bind:value={comment} />
           <div class="row">
             {#each steps as item (item.text)}<Button size="small" kind={item.status === 'AGREED' ? 'primary' : item.status === 'CANCELLED' ? 'danger-tertiary' : 'tertiary'} disabled={Boolean(task.text)} on:click={() => step(view, item)}>{item.text}</Button>{/each}
-            <Button size="small" kind="ghost" disabled={Boolean(task.text) || !comment.trim()} on:click={() => step(view, {})}>Add the comment</Button>
+            <Button size="small" kind="ghost" disabled={Boolean(task.text) || !comment.trim()} on:click={() => step(view, {})}>Comment</Button>
             {#if isOpen(project) && project.parent !== 'main' && mayMerge(project.parent)}<Button size="small" kind="tertiary" disabled={Boolean(task.text) || hasNewParent} on:click={() => bring(view)}>Merge into {project.parent}</Button>{/if}
           </div>
         </div>

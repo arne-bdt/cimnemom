@@ -54,7 +54,6 @@
 <svelte:head><title>Projects – {selection.dataset} – cimnemom</title></svelte:head>
 
 <h1>Projects</h1>
-<p>A project is a plan for the grid with a target date. Its changes are in a branch of its own until somebody merges them.</p>
 {#if task.problem}<Problem error={task.problem} />{/if}
 <div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
 
@@ -64,18 +63,19 @@
     {const facts = $derived([['Type', 'type'], ['Group', 'group'], ['Responsible', 'responsible']].filter(([, name]) => shown.some(({ project }) => project[name])))}
     {const titles = $derived(new Map(views.map(({ project }) => [project.id, project])))}
     <div {@attach again(views, () => { turn++ })}>
+      {#if !views.length}<p>A project is a plan for the grid with a target date. Its changes are in a branch of its own until somebody merges them.</p>{/if}
       {#if data.session.type === 'STUDY'}<p>A study gets no new projects. Make them in the master data.</p>{:else if may('EDIT') && !isNew}<p><Button size="small" on:click={() => { isNew = true }}>New project</Button></p>{/if}
       {#if isNew}
         <section><h2>New project</h2>
           <ProjectForm others={views.map(({ project }) => project)} {branches} isBusy={Boolean(task.text)} text="Make the project" send={create} cancel={() => { isNew = false }} /></section>
       {/if}
-      {#if views.some(({ project }) => !isOpen(project))}<div class="filter"><Checkbox labelText="Also projects that are in operation or cancelled" bind:checked={hasOld.value} /></div>{/if}
+      {#if views.some(({ project }) => !isOpen(project))}<div class="filter"><Checkbox labelText="Also closed" bind:checked={hasOld.value} /></div>{/if}
       {#if !shown.length}
-        <p role="status">There are no open projects.</p>
+        <p role="status">No open projects</p>
       {:else}
         <ProjectTimeLine views={shown} link={linkTo} />
         <h2>All projects</h2>
-        <p>The service compares each project with its parent, with the newest model and with the other projects. It also examines the rules and the dates.</p>
+
         <Table label="Projects" columns={['Title', 'Target date', 'Status', ...CHECKS.map(([, text, title]) => ({ text, title })), ...facts.map(([text]) => text)]}>
           {#each groupsOf(shown).flatMap(({ list }) => list) as { project, checks, isChangedAfterAgreement } (project.id)}
             <tr><th scope="row" class="text"><a href={linkTo(project)}>{project.title}</a></th><td>{project.target}</td>
@@ -92,10 +92,10 @@
       {#if views.some(({ project }) => isOpen(project))}
         <section>
           <h2>Future grid</h2>
-          <p>The service adds the agreed projects with a target date up to this date to the branch main. The result changes no data.</p>
+          <p>main and all agreed projects up to this date</p>
           <form class="row" onsubmit={calculate}>
             <div class="bx--form-item"><label class="bx--label" for="grid-date">Date</label><input class="bx--text-input bx--text-input--sm" id="grid-date" type="date" required bind:value={date} /></div>
-            <Checkbox labelText="Also projects that are only planned" bind:checked={withPlanned.value} />
+            <Checkbox labelText="Also planned" bind:checked={withPlanned.value} />
             <Button type="submit" size="small" disabled={Boolean(task.text) || !date}>Calculate</Button>
           </form>
           {#if grid}
@@ -111,7 +111,7 @@
               <p><a href={openGrid('structure')}>Open the grid structure</a>{' '}<a href={openGrid('objects')}>Open the data</a>{' '}<a href={openGrid('validation')}>Validate it</a></p>
               {#if may('EDIT')}
                 <h3>Keep this grid</h3>
-                <p>The server deletes a calculated grid after some time. A new branch keeps it. The grid also gets its own scenario time, thus you can calculate and export it as the model for this date. The copy contains the inputs and no results.</p>
+                <p>Not saved: the server deletes this grid after some time. A new branch keeps it, without results.</p>
                 {#key grid.branch}<CopyTime {data} time={selection.scenarioTime} grid={grid.branch} first={`${grid.date}T00:00:00Z`} name={`grid-${grid.date}`} done={kept} />{/key}
               {/if}
             </div>

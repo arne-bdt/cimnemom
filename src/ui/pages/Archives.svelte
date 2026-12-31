@@ -73,7 +73,7 @@
       </div>
       {#if changed}<p>The new settings apply to new imports. A delivery that is complete stays complete.</p>{/if}
       {#if isTouched && problem}<p class="problem" role="status">{problem}</p>{/if}
-      <div class="row send"><Button type="submit" size="small" disabled={Boolean(task.text) || !isTouched || Boolean(problem)}>{changed ? 'Save the change' : 'Make the archive'}</Button>
+      <div class="row send"><Button type="submit" size="small" disabled={Boolean(task.text) || !isTouched || Boolean(problem)}>{changed ? 'Save' : 'New archive'}</Button>
         {#if changed}<Button kind="ghost" size="small" on:click={() => edit(null)}>Cancel</Button>{/if}{#if !isTouched && !changed}<span class="quiet">Enter a name.</span>{/if}</div>
     </form>
     {#if data.session.login && access.may('GRANT')}

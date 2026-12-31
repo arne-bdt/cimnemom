@@ -156,19 +156,20 @@
 </script>
 
 {#if !opened}
-  <fieldset class="csv"><legend>CSV file</legend>
+  <!-- Without objects, a file is the usual way to add them. Thus the part is open then. -->
+  <details class="selection" open={!result.objects.length}><summary>CSV</summary><div class="csv">
+    {#if internal.length}<p role="status">This table contains internal data ({internal.join(', ')}). The CSV file can also contain it.</p>{/if}
     <div class="buttons">
-    <Button size="small" kind="tertiary" disabled={isBusy || !result.objects.length} on:click={exportFile}>Export as CSV</Button>
-    <Button size="small" kind="tertiary" disabled={isBusy || !result.kinds.length} on:click={exportEmpty}>Empty CSV file</Button>
-    {#if canEdit}<label class="bx--btn bx--btn--tertiary bx--btn--sm picker" for="csv" aria-disabled={isBusy}>Import a CSV file</label>
+    <Button size="small" kind="tertiary" disabled={isBusy || !result.objects.length} on:click={exportFile}>Export<span class="hidden">{' '}as CSV</span></Button>
+    <Button size="small" kind="tertiary" disabled={isBusy || !result.kinds.length} on:click={exportEmpty}>Empty file</Button>
+    {#if canEdit}<label class="bx--btn bx--btn--tertiary bx--btn--sm picker" for="csv" aria-disabled={isBusy}>Import<span class="hidden">{' '}a CSV file</span></label>
       <input class="hidden" id="csv" type="file" accept=".csv,.txt" disabled={isBusy} onchange={open} />{/if}
     </div><div class="options">
     <Checkbox labelText="Decimal comma" checked={hasComma} on:check={(event) => { hasComma = event.detail; csv.writeComma(hasComma) }} />
     <Checkbox labelText="Line with the units" bind:checked={hasUnits} />
     </div>
-    {#if internal.length}<p role="status">This table contains internal data ({internal.join(', ')}). The CSV file can also contain it.</p>{/if}
-    {#if !canEdit && may('EDIT')}<p class="reason">To import a file, first select "Edit the table".</p>{/if}
-  </fieldset>
+    {#if !canEdit && may('EDIT')}<p class="reason">Edit first to import</p>{/if}
+  </div></details>
   {#if notes.length}<section class="problem" role="alert"><h2>The file was not imported</h2><ul>{#each notes as note}<li>{note}</li>{/each}</ul></section>{/if}
 {:else if preview}
   <h2 tabindex="-1" bind:this={heading}>Preview of {opened.name}</h2>

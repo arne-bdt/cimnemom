@@ -72,7 +72,7 @@
     {#if !object}
       <h1>Object</h1>
       <Gaps {report} {selection} />
-      <p role="status">This context contains no facts about <code>{selection.object}</code>. {#if users?.length}Other objects refer to it.{/if}</p>
+      <p role="status">Not in this context: <code>{selection.object}</code>. {#if users?.length}Other objects refer to it.{/if}</p>
       <AbsentAuthorities {selection} entries={data.entries} />
     {:else}
       {const labels = $derived(namesOfProperties(object.groups.flatMap((group) => group.properties.map(({ property }) => property)), terms.mode))}
@@ -80,19 +80,18 @@
       <h1>{object.name || names.get(selection.object)?.label || localName(selection.object)}</h1>
       <p>{#if object.type}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'objects', type: object.type })}>{terms.mode === 'cim' ? localName(object.type) : readable(object.type)}</a> <Term iri={object.type} isIcon />{:else}No type{/if} <code>{selection.object}</code> <Copy text={selection.object} /></p>
       {#if external.length}<p>Names in other systems: {#each external as item, i}{i ? ', ' : ''}<span title={item.authority}>{item.system}</span> <strong>{item.name}</strong>{/each}</p>{/if}
-      <p><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit>{' '}{#if object.isCreated}<StartEdit {selection} {navigate} change={{ view: 'copy' }} kind="ghost">Make a copy</StartEdit>{' '}<Chosen {selection} {data} offered={{ iri: selection.object, name: object.name || names.get(selection.object)?.label || '', type: object.type }} isButton />{/if}</p>
+      {const place = $derived(placeOf(object))}
+      <div class="row object-actions"><StartEdit {selection} {navigate} change={{ view: 'edit' }}>Edit</StartEdit>{#if object.isCreated}<StartEdit {selection} {navigate} change={{ view: 'copy' }} kind="ghost">Copy …</StartEdit><Chosen {selection} {data} offered={{ iri: selection.object, name: object.name || names.get(selection.object)?.label || '', type: object.type }} />{/if}
+        <ul class="pages" aria-label="Other pages with this object">{#if place}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'structure', object: place })}>Grid structure</a></li>{/if}{#if isOnMap}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'map', with: selection.object })}>Map</a></li>{/if}
+          {#each diagrams as diagram (diagram.id)}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'diagram', object: diagram.id, with: selection.object })}>Diagram {diagram.name}</a></li>{/each}
+          {#if localName(object.type ?? '') === 'Substation' && may('EDIT') && (isEdit(selection) || branchOf(selection))}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'draw', with: selection.object })}>Draw a diagram</a></li>{/if}</ul></div>
       <ProjectHint {selection} {data} />
       {#if possible.length}
         <details><summary>Add a part</summary>
           <ul class="types">{#each possible as part (part.type + part.property)}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'edit', type: part.type, with: `${part.property} ${selection.object}` })}>{terms.mode === 'cim' ? localName(part.type) : readable(part.type)}</a> <Term iri={part.type} isIcon /></li>{/each}</ul>
         </details>
       {/if}
-      {#if localName(object.type ?? '') === 'Substation' && may('EDIT') && (isEdit(selection) || branchOf(selection))}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'draw', with: selection.object })}>Make a diagram of this substation</a></p>{/if}
-      {const place = $derived(placeOf(object))}
-      {#if place || isOnMap || diagrams.length}
-        <ul class="pages">{#if place}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'structure', object: place })}>Show in the grid structure</a></li>{/if}{#if isOnMap}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'map', with: selection.object })}>Show on the map</a></li>{/if}
-          {#each diagrams as diagram (diagram.id)}<li><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'diagram', object: diagram.id, with: selection.object })}>Show on the diagram {diagram.name}</a></li>{/each}</ul>
-      {/if}
+
       <Gaps {report} {selection} />
       {#if !object.isCreated}<p class="problem">No profile in this context creates this object. The data only describes it.</p>{/if}
       {#if object.contradictions.length}
@@ -128,11 +127,11 @@
           {/each}
         </Table>
       {/if}
-      <details><summary>Origin of the values</summary>
+      <details><summary>Origin</summary>
         <ul>{#each object.groups as group (group.graph)}<li><Profile of={group.profile} />{' '}{group.isHome ? 'creates this object' : 'adds more values'}: <code>{group.graph}</code></li>{/each}</ul></details>
     {/if}
     {#if users?.length}
-      <h2>Objects that refer to this object</h2>
+      <h2>Used by <span class="quiet">{users.reduce((sum, { count }) => sum + count, 0).toLocaleString('en')}</span></h2>
       {#each users as { property, count, iris } (property)}
         <details open={count <= 20}>
           <summary><strong title={property}>{terms.mode === 'cim' ? localName(property) : `${readable(names.get(iris[0])?.type ?? property)}: ${readable(property)}`}</strong> <span class="quiet">{count.toLocaleString('en')}</span></summary>

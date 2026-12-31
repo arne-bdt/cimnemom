@@ -63,7 +63,7 @@
   {:else if field.kind === 'value'}
     <TextInput size="sm" labelText={label} value={form.inputOf(section, field)} invalid={form.problems.has(key)} invalidText={form.problems.get(key) ?? ''} on:input={(event) => enter(`${event.detail ?? ''}`)} />
     {const same = $derived(otherUnit(form.inputOf(section, field), term?.unit))}
-    {#if same}<p class="quiet">This is {same}.</p>{/if}
+    {#if same}<p class="quiet">= {same}</p>{/if}
   {:else if section.isLocked}
     <p>{labels.get(field.property)}: <Values values={field.before} property={field.property} names={result.names} /></p>
   {:else}

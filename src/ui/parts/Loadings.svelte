@@ -17,8 +17,8 @@
 <h3>Highest loadings</h3>
 {#if !rows.length}<p>No equipment has a flow and a permanent limit (PATL).</p>
 {:else}
-  <p class="quiet">Each value is the highest one of all ends{isMany ? ' and times' : ''}, compared with the permanent limit (PATL).</p>
-  <Table label="Highest loadings" columns={['Object', 'Diagram', { text: 'Loading (%)', isNumber: true }, withUnit('Value'), withUnit('Limit'), ...unit ? [] : ['Unit'], ...isMany ? ['Time'] : []]}>
+
+  <Table label="Highest loadings" columns={['Object', 'Diagram', { text: 'Loading (% of PATL)', isNumber: true }, withUnit('Value'), withUnit('Limit'), ...unit ? [] : ['Unit'], ...isMany ? ['Time'] : []]}>
     {#each visible as item (item.object)}
       <tr><th scope="row"><a href={linkOf(item)} onclick={onopen}>{nameOf(item.object)}</a></th><td><a href={drawing(item)} onclick={onopen}>Show<span class="hidden">{` ${nameOf(item.object)} on a diagram`}</span></a></td>
         <td class="number">{#if item.percent > 100}<strong class="missing">{item.percent.toFixed(1)}</strong>{:else}{item.percent.toFixed(1)}{/if}</td><td class="number">{item.value.toFixed(1)}</td><td class="number">{Number(item.limit.toFixed(1))}</td>{#if !unit}<td>{item.unit}</td>{/if}

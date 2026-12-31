@@ -8,7 +8,7 @@ const HOUR = 3600 * 1000
 export const LOADING = 'Highest loading'
 const COUNT = 'Violated limits'
 
-// [impl->dsn~ui-critical-times~1]
+// [impl->dsn~ui-critical-times~2]
 /**
  * How long each time counts, in milliseconds. A time counts until the next one, but for one hour at most, because a value for operation never
  * has a longer unit of time. A distance that is longer than the ones next to it is a gap: some times are missing there. The time before a gap,
@@ -139,13 +139,15 @@ function objectsOf(times, hasHours) {
 
 const least = (value, isLeast) => `${isLeast ? '≥ ' : ''}${showNumber(String(Number(value.toFixed(2))))}`
 export const durationOf = ({ duration, unknown }) => least(duration, unknown.length > 0)
+const HOURS = 'A time counts until the next one, for one hour at most. The last time counts as long as the time before it.'
+const COUNTED = 'All times are more than one hour apart. Thus the page tells the number of times, and not a duration.'
 /** The key figures for many times. The first ones replace the largest number of violated limits, which tells nothing about their duration. */
 export function figuresOfTimes(calculation, { objects, isShort, hasHours, violated, solved }) {
   const others = figuresOf(calculation).filter(({ name }) => name !== COUNT)
   const isLoading = ({ name }) => name === LOADING
   if (!solved) return others
-  return [...others.filter(isLoading), { name: 'Objects with a violated limit', value: least(new Set(objects.map(({ object }) => object)).size, isShort), isBad: objects.length > 0 },
-    { name: hasHours ? 'Duration of violated limits' : 'Times with a violated limit', unit: hasHours ? 'h' : '', value: least(violated), all: least(solved), isBad: violated > 0 }, ...others.filter((item) => !isLoading(item))]
+  return [...others.filter(isLoading), { name: 'Violated objects', value: least(new Set(objects.map(({ object }) => object)).size, isShort), isBad: objects.length > 0 },
+    { name: hasHours ? 'Violated for' : 'Violated times', unit: hasHours ? 'h' : '', value: least(violated), all: least(solved), isBad: violated > 0, hint: hasHours ? HOURS : COUNTED }, ...others.filter((item) => !isLoading(item))]
 }
 
 const dayOf = (time, zone) => showTime(time, zone).slice(0, 10)

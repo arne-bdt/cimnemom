@@ -1,5 +1,5 @@
 ---
-original: "f4b7d57bf8e7"
+original: "de9854005ffa"
 ---
 
 # Arbeiten mit cimnemom
@@ -45,7 +45,7 @@ Wenn Sie sich verlaufen haben, gehen Sie zu „Start“. Dort steht, wie viele U
 
 In der Demo ist dieser Schritt schon erledigt. Verwenden Sie für Ihr eigenes Netz eine Installation ohne Anmeldung, denn dort haben Sie alle Rechte. Die ersten beiden Schritte erledigen Sie auf der Seite „Datasets“ (im Menü unter „Manage“), die anderen auf „Import and export“:
 
-1. **Ein Dataset.** Geben Sie einen Namen ein und klicken Sie auf „Make a dataset“. Ein Dataset ist ein Behälter mit einer eigenen Historie.
+1. **Ein Dataset.** Geben Sie einen Namen ein und klicken Sie auf „New dataset“. Ein Dataset ist ein Behälter mit einer eigenen Historie.
 2. **Schemas.** Klicken Sie auf „Add schemas“ und nehmen Sie die RDFS-Dateien Ihrer Profile von [ENTSO-E](https://github.com/entsoe/CGMES-AP). Sie sind das [Wörterbuch](./dictionary): Aus ihnen erfährt der Server die Typen und Einheiten.
 3. **Gemeinsame Daten und Boundaries.** Das sind die Objekte, die sich [alle Netze teilen](./boundaries).
 4. **Netze.** EQ, SSH und danach TP und SV, falls vorhanden. Sie können auch alles zusammen in ein ZIP-Archiv packen.
@@ -58,13 +58,13 @@ Jede Datei und jedes Archiv wird zu einem **Commit**: einer Version mit Autor, Z
 
 Manchmal schlägt das Speichern fehl, zum Beispiel wenn der Server im falschen Moment ausfällt. Die Daten verschwinden dann wieder, und die Datei ist *not saved* (nicht gespeichert). Die Seite nennt den Grund, und Ihre Startseite erinnert Sie eine Woche lang daran. Senden Sie dieselben Dateien noch einmal, und die Erinnerung verschwindet. Enthält Ihr ZIP-Archiv fehlerhafte Dateien, wird gar nichts importiert. Eine Tabelle zeigt dann, was an welcher Datei nicht stimmt.
 
-Was, wenn zwei Kollegen je eine [Differenz](./differences) senden und beide von derselben Version ausgegangen sind? Bei der üblichen Regel „Die letzte Datei gewinnt“ geht die Arbeit des ersten verloren, und niemand merkt es. cimnemom dagegen hält die zweite Datei an. Ein Klick auf „Combine the changes“ zeigt, was sie enthält, und „Save“ führt die Änderungen der beiden Kollegen zusammen. Nur wenn beide denselben Wert geändert haben, müssen Sie entscheiden.
+Was, wenn zwei Kollegen je eine [Differenz](./differences) senden und beide von derselben Version ausgegangen sind? Bei der üblichen Regel „Die letzte Datei gewinnt“ geht die Arbeit des ersten verloren, und niemand merkt es. cimnemom dagegen hält die zweite Datei an. Ein Klick auf „Combine the changes“ zeigt, was sie enthält, und „Save into main“ führt die Änderungen der beiden Kollegen zusammen. Nur wenn beide denselben Wert geändert haben, müssen Sie entscheiden.
 
 **Ein Import hat Vorrang.** Sie haben eine Leitung in `main` korrigiert, und dann kommt die nächste Lieferung ohne Ihre Korrektur? Dann gelten die neuen Daten, und Ihre Korrektur steht nur noch in der Historie. Eine Warnung gibt es nicht. Machen Sie eigene Änderungen also nicht dort, wo die Lieferungen ankommen. Arbeiten Sie in dieser Reihenfolge:
 
 1. Machen Sie Ihre Änderungen in einem eigenen Branch. Am besten eignet sich ein [Projekt](#plan-the-grid-of-the-future).
 2. Importieren Sie neue Daten in den übergeordneten Branch, meistens `main`.
-3. Klicken Sie im Projekt auf „Use the newest data of the parent“. Damit bauen Ihre Änderungen auf den neuen Daten auf. Haben beide Seiten denselben Wert geändert, entscheiden Sie.
+3. Klicken Sie im Projekt auf „Update from main“. Damit bauen Ihre Änderungen auf den neuen Daten auf. Haben beide Seiten denselben Wert geändert, entscheiden Sie.
 4. Führen Sie das Projekt mit dem übergeordneten Branch zusammen. Jetzt enthalten die neuesten Daten Ihre Änderungen.
 
 Warum ein Projekt und nicht einfach ein Branch? Weil jedes Modell zu einem Szenariozeitpunkt gehört. Ohne Projekt gilt eine Änderung nur für den Zeitpunkt, dessen Daten Sie geändert haben. Angenommen, Sie korrigieren in Ihrem Branch das EQ von Montag, und `main` bekommt ein EQ für Dienstag. Nach dem Zusammenführen steht Ihre Korrektur im EQ von Montag, aber nicht in dem von Dienstag. Nur ein Projekt nimmt sie beim Aktualisieren mit in den Dienstag. Für später sind [Stammdaten ohne Zeitpunkte](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md) geplant, und dann verschwindet dieser Unterschied.
@@ -91,11 +91,11 @@ Die Seite eines Objekts setzt die [Profile](./profiles) wieder zusammen. Die ers
 
 *Das Problem: Eine halb fertige Änderung darf die Kollegen nicht stören.*
 
-Öffnen Sie als `mona` eine Leitung und klicken Sie auf „Edit“. Sie arbeiten jetzt in einer privaten Kopie. Ändern Sie den Widerstand und klicken Sie auf „Add to your changes“. Der alte Wert bleibt neben dem neuen sichtbar, und bei einer starken Abweichung wird der neue markiert. Ein Komma an der falschen Stelle passiert schließlich jedem einmal. Ändern Sie so viele Objekte, wie Sie möchten. Wenn sich viele Änderungen gleichen, geht es mit „Edit the table“ schneller. Für Hunderte von Objekten [nehmen Sie eine Tabellenkalkulation](#work-with-a-spreadsheet).
+Öffnen Sie als `mona` eine Leitung und klicken Sie auf „Edit“. Sie arbeiten jetzt in einer privaten Kopie. Ändern Sie den Widerstand und klicken Sie auf „Add to your changes“. Der alte Wert bleibt neben dem neuen sichtbar, und bei einer starken Abweichung wird der neue markiert. Ein Komma an der falschen Stelle passiert schließlich jedem einmal. Ändern Sie so viele Objekte, wie Sie möchten. Wenn sich viele Änderungen gleichen, geht es mit „Show as a table“ schneller. Für Hunderte von Objekten [nehmen Sie eine Tabellenkalkulation](#work-with-a-spreadsheet).
 
 Fehlt noch ein Objekt? Beim Bearbeiten zeigt die Seite eines Umspannwerks die Liste „Add a part“. Wählen Sie, was Sie brauchen, zum Beispiel eine Spannungsebene. Das neue Objekt ist dann schon mit seinem Umspannwerk verbunden.
 
-In der Kopfzeile steht jetzt auf jeder Seite der Link „Your changes“ mit der Anzahl Ihrer Änderungen. Klicken Sie darauf, wenn Sie fertig sind. Die Seite „Your changes“ zeigt jedes geänderte Objekt, und Sie können jede Änderung einzeln rückgängig machen oder mit „Discard …“ alle verwerfen. Wenn alles stimmt, schreiben Sie eine Nachricht und klicken auf „Save“. Alle Änderungen zusammen werden zu einem Commit. Übrigens: Wenn Sie angemeldet sind, finden Sie Ihre Änderungen auch in einem anderen Browser wieder.
+In der Kopfzeile steht jetzt auf jeder Seite der Link „Your changes“ mit der Anzahl Ihrer Änderungen. Klicken Sie darauf, wenn Sie fertig sind. Die Seite „Your changes“ zeigt jedes geänderte Objekt, und Sie können jede Änderung einzeln rückgängig machen oder mit „Discard …“ alle verwerfen. Wenn alles stimmt, schreiben Sie eine Nachricht und klicken auf „Save into main“. Alle Änderungen zusammen werden zu einem Commit. Übrigens: Wenn Sie angemeldet sind, finden Sie Ihre Änderungen auch in einem anderen Browser wieder.
 
 Nur ein Model manager darf `main` ändern. Die Änderungen von `mona` kommen deshalb in einen neuen Branch, und die Seite schlägt einen Namen dafür vor. Ein [Branch](./parallel-plans#do-it-every-day) ist eine eigene Reihe von Versionen, die einen Namen hat und neben `main` herläuft.
 
@@ -109,9 +109,9 @@ Ist Ihnen ein Fehler passiert? Solange Sie noch nicht gespeichert haben, zeigt d
 
 Öffnen Sie unter „Data“ einen Typ und klicken Sie auf „Show as a table“. Die Gruppe „CSV file“ verbindet diese Tabelle mit Ihrer Tabellenkalkulation:
 
-1. Klicken Sie auf „Export as CSV“. Gibt es noch keine Objekte dieses Typs, nehmen Sie „Empty CSV file“: eine leere Datei mit allen Spalten, die das Schema kennt.
+1. Klicken Sie auf „Export“. Gibt es noch keine Objekte dieses Typs, nehmen Sie „Empty file“: eine leere Datei mit allen Spalten, die das Schema kennt.
 2. Ändern Sie die Datei in Ihrer Tabellenkalkulation.
-3. Klicken Sie auf „Edit the table“ und danach auf „Import a CSV file“.
+3. Klicken Sie auf „Edit“ und danach auf „Import“.
 
 Was dann passiert, bestimmen Sie in der Datei:
 
@@ -206,7 +206,7 @@ Ein **Projekt** ist ein Plan mit einem Zieldatum und einem eigenen Branch. Gehen
 - „Parent“: Hat jemand dieselben Daten in `main` geändert?
 - „Other projects“: Ändern zwei Pläne dieselben Objekte? In der Demo geben zwei Projekte dem Umspannwerk Alfavik verschiedene Namen. Öffnen Sie eines davon: Die Seite sagt, wer sich einigen muss und wie Sie den Konflikt lösen können.
 
-Für einen eigenen Plan klicken Sie auf „New project“. Er bekommt einen neuen Branch, oder Sie wählen einen, der Ihre Änderungen schon enthält. „Open the data of the project“ führt Sie dorthin, und Sie bearbeiten die Daten wie gewohnt. Sobald es in `main` ein neueres Modell gibt, holen Sie es mit „Use the newest data of the parent“ in Ihr Projekt. Ein Model manager stimmt mit „Agree to the project“ zu und übernimmt den Plan später in den übergeordneten Branch, wenn er Wirklichkeit wird.
+Für einen eigenen Plan klicken Sie auf „New project“. Er bekommt einen neuen Branch, oder Sie wählen einen, der Ihre Änderungen schon enthält. „Data of the project“ führt Sie dorthin, und Sie bearbeiten die Daten wie gewohnt. Sobald es in `main` ein neueres Modell gibt, holen Sie es mit „Update from main“ in Ihr Projekt. Ein Model manager stimmt mit „Agree“ zu und übernimmt den Plan später in den übergeordneten Branch, wenn er Wirklichkeit wird.
 
 Und wie sieht das Netz an einem bestimmten Tag aus? Geben Sie unter „Future grid“ ein Datum ein und klicken Sie auf „Calculate“. Der Server geht von `main` aus und baut alle vereinbarten Projekte bis zu diesem Datum ein, auf Wunsch auch solche, die erst geplant sind. Das Ergebnis ist ein eigenes Netz, das Sie öffnen und validieren können. `main` selbst bleibt, wie es ist. Lässt sich ein Projekt nicht einbauen, steht es mit dem Grund auf der Seite.
 
@@ -278,7 +278,7 @@ Möchten Sie das alte Ergebnis mit seinen alten Eingaben sehen? Dann klicken Sie
 
 *Das Problem: Die Daten haben sich geändert, und das Ergebnis passt nicht mehr.*
 
-Gehen Sie zu „Calculations“. Wählen Sie ein Netz und einen Zeitpunkt und sehen Sie sich die Parameter an. Die voreingestellten Werte sind ein guter Anfang. Klicken Sie dann auf „Calculate the power flow“. Die Berechnung läuft in einem getrennten Programm, einem **Modul**. cimnemom bringt ein Modul für PowSyBl mit, eine Open-Source-Bibliothek für Netzberechnungen. Wer den Server betreibt, kann ein zweites Modul für [Sparlectra](https://github.com/Welthulk/Sparlectra.jl) hinzufügen. Dann können Sie dasselbe Netz mit beiden berechnen und die Ergebnisse vergleichen.
+Gehen Sie zu „Calculations“. Wählen Sie ein Netz und einen Zeitpunkt und sehen Sie sich die Parameter an. Zeigt die Seite schon ein Ergebnis, öffnen Sie das Formular mit „New calculation“. Die voreingestellten Werte sind ein guter Anfang. Klicken Sie dann auf „Calculate“. Die Berechnung läuft in einem getrennten Programm, einem **Modul**. cimnemom bringt ein Modul für PowSyBl mit, eine Open-Source-Bibliothek für Netzberechnungen. Wer den Server betreibt, kann ein zweites Modul für [Sparlectra](https://github.com/Welthulk/Sparlectra.jl) hinzufügen. Dann können Sie dasselbe Netz mit beiden berechnen und die Ergebnisse vergleichen.
 
 Ist die Berechnung [konvergiert](./power-flow#did-it-converge), steht dort: „The power flow has a solution.“ (Die Lastflussberechnung hat eine Lösung.) Die großen Zahlen darunter beantworten die nächste Frage: Ist das Netz sicher? Die Tabelle „Violated limits“ (verletzte Grenzwerte) nennt dann jede überlastete Leitung und jede Spannung außerhalb ihrer Grenzen.
 
@@ -286,8 +286,8 @@ Mit „Show“ in einer Zeile sehen Sie das Objekt in einem Schaltbild, mit Farb
 
 Das Ergebnis sehen zunächst nur Sie. Was Sie damit machen, ist Ihre Entscheidung:
 
-- „Open the result“ zeigt es mit allen gewohnten Seiten.
-- „Adopt it into …“ übernimmt es in Ihre Änderungen, Ihren Branch oder einen neuen Branch.
+- „Open“ zeigt es mit allen gewohnten Seiten.
+- „Adopt into …“ übernimmt es in Ihre Änderungen, Ihren Branch oder einen neuen Branch.
 - „Discard“ verwirft es.
 
 Die Dauer, die Parameter und weitere Zahlen stehen unter „Details“.
@@ -308,7 +308,7 @@ Einen ganzen Tag zu berechnen dauert eine Weile, aber Sie müssen nicht auf dies
 
 ### Würde ein zweiter Transformator helfen? {#would-a-second-transformer-help}
 
-In der Demo steht der Transformator CT31_T401 von Svedala mit mehr als 100 % seines Grenzwerts in der Tabelle. Öffnen Sie ihn, klicken Sie auf „Make a copy“ und geben Sie einen Namen ein. Die Seite zählt auf, was dazugehört: zwei Terminals, zwei Transformatorseiten, zwei Sätze von Grenzwerten. Alle bekommen neue Identifikatoren, und die Kopie hat dieselben Verbindungen. Genau das heißt „parallel“ in den Daten. Rechnen Sie noch einmal: Die Überlastung ist weg.
+In der Demo steht der Transformator CT31_T401 von Svedala mit mehr als 100 % seines Grenzwerts in der Tabelle. Öffnen Sie ihn, klicken Sie auf „Copy“ und geben Sie einen Namen ein. Die Seite zählt auf, was dazugehört: zwei Terminals, zwei Transformatorseiten, zwei Sätze von Grenzwerten. Alle bekommen neue Identifikatoren, und die Kopie hat dieselben Verbindungen. Genau das heißt „parallel“ in den Daten. Rechnen Sie noch einmal: Die Überlastung ist weg.
 
 Das alles geschieht in Ihrer eigenen Kopie der Daten. Ist die Idee gut, speichern Sie die Änderungen in einem neuen Branch und legen mit ihm ein [Projekt](#plan-the-grid-of-the-future) an. War sie doch nicht so gut, verwerfen Sie die Änderungen einfach.
 
@@ -330,7 +330,7 @@ Lesen Sie die Zahlen mit Vorsicht. Jede davon setzt voraus, dass sonst niemand e
 
 Die Berechnung von gestern hatte eine Lösung, die von heute hat keine. Gehen Sie zu „Compare“ und wählen Sie unter „Versions and times“ die beiden Zeitpunkte. Die erste Tabelle nennt jede Eigenschaft, die anders ist: zum Beispiel die Wirkleistung von 73 Lasten, mit einer Summe von +2.084 MW. Klicken Sie auf die Zeile, und die größten Änderungen stehen oben. Meistens ist das Rätsel damit gelöst.
 
-Dieselbe Seite vergleicht zwei Versionen oder die Ergebnisse von zwei Berechnungen. Ändern Sie einen Parameter, rechnen Sie noch einmal und klicken Sie auf „Compare the result“.
+Dieselbe Seite vergleicht zwei Versionen oder die Ergebnisse von zwei Berechnungen. Ändern Sie einen Parameter, rechnen Sie noch einmal und klicken Sie auf „Compare“.
 
 ### Woher die Zahlen kommen {#where-the-numbers-come-from}
 
@@ -363,7 +363,7 @@ Ein Lauf kann auch **erfolgreich, aber mit Anmerkungen** enden (successful, with
 
 ### Eigene Schritte {#your-own-steps}
 
-Als `ada` können Sie weitere Workflows hinzufügen. Mit „Example for master data“ und „Example for studies“ speichern Sie zwei kleine JSON-Dateien, die Sie nach Belieben anpassen können. Mit „Add definitions“ kommen sie in das Dataset. Das geht auch mit „Basic steps for a study“: Lassen Sie die Validierung weg, oder lassen Sie Sparlectra statt PowSyBl rechnen. Dafür ändern Sie nur ein einziges Wort in der Datei. Wie beides geht, zeigt die [Anleitung](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (auf Englisch). Stimmt etwas nicht, wird nichts gespeichert, und eine Tabelle zeigt, in welchem Schritt welches Problem steckt.
+Als `ada` können Sie weitere Workflows hinzufügen. Mit „Example for master data“ und „Example for studies“ speichern Sie zwei kleine JSON-Dateien, die Sie nach Belieben anpassen können. Mit „Add files“ kommen sie in das Dataset. Das geht auch mit „Basic steps for a study“: Lassen Sie die Validierung weg, oder lassen Sie Sparlectra statt PowSyBl rechnen. Dafür ändern Sie nur ein einziges Wort in der Datei. Wie beides geht, zeigt die [Anleitung](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (auf Englisch). Stimmt etwas nicht, wird nichts gespeichert, und eine Tabelle zeigt, in welchem Schritt welches Problem steckt.
 
 Ein Schritt kann auch ein Programm fragen, das Sie selbst geschrieben haben. Die beiden mitgelieferten sind nur rund hundert Zeilen lang, und ein neues besteht zum größten Teil aus einer einzigen SPARQL-Abfrage. In der [Anleitung](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) bauen Sie Schritt für Schritt eines.
 
@@ -381,7 +381,7 @@ Korrigieren Sie die Daten und klicken Sie auf „Continue“. Was schon fertig i
 
 *Das Problem: Der Empfänger muss genau wissen, was Sie gesendet haben.*
 
-Gehen Sie zu „Import and export“ und dort zu „Export“. Wählen Sie die Modellverantwortlichen und den Zeitpunkt und klicken Sie auf „Export models“. Sie bekommen ein Archiv mit CIMXML-Dateien für alle Modelle des Kontexts. Enthalten die Daten viele Szenariozeitpunkte, können Sie einen ganzen Tag wählen: Ein Archiv enthält dann alle Stunden.
+Gehen Sie zu „Import and export“ und dort zu „Export“. Wählen Sie die Modellverantwortlichen und den Zeitpunkt und klicken Sie auf „Export“. Sie bekommen ein Archiv mit CIMXML-Dateien für alle Modelle des Kontexts. Enthalten die Daten viele Szenariozeitpunkte, können Sie einen ganzen Tag wählen: Ein Archiv enthält dann alle Stunden.
 
 Manche Daten sind nur für die eigenen Kollegen bestimmt, zum Beispiel die Namen interner Systeme. Wer den Server betreibt, kann solche Profile als intern kennzeichnen. Ein Export lässt sie dann weg, und die Seite nennt sie. Wenn der Empfänger solche Daten haben darf, nehmen Sie das Profil für diese eine Datei wieder dazu. Der nächste Export lässt es erneut weg.
 
@@ -389,7 +389,7 @@ Für alle Stunden einer Studie gehen Sie zu „Studies“ und klicken auf „Exp
 
 Erst ein Export gibt einem geänderten Modell einen neuen Identifikator und eine neue Versionsnummer. Ihre zwanzig kleinen Commits davor gehen niemanden etwas an. Hat sich nichts geändert, bekommen Sie dieselben Modelle noch einmal, mit denselben Identifikatoren.
 
-Mit „Only the differences from an earlier version“ bekommen Sie [Differenzmodelle](./differences). Wenn Sie Daten an mehrere Empfänger senden, geben Sie bei jedem Export den Namen des Empfängers ein. Der Server merkt sich dann, wer was hat, und eine Datei enthält genau das, was diesem Empfänger fehlt. Ist unterwegs eine Datei verloren gegangen? Dann wählen Sie den letzten Export, der angekommen ist. Eine einzige Datei bringt den Empfänger auf die neueste Version, und alles, was Sie später senden, passt wieder. Sind die Daten für eine andere RDF-Datenbank bestimmt, wählen Sie JSON-LD oder Jelly als Format.
+Mit „Only differences“ bekommen Sie [Differenzmodelle](./differences). Wenn Sie Daten an mehrere Empfänger senden, geben Sie bei jedem Export den Namen des Empfängers ein. Der Server merkt sich dann, wer was hat, und eine Datei enthält genau das, was diesem Empfänger fehlt. Ist unterwegs eine Datei verloren gegangen? Dann wählen Sie den letzten Export, der angekommen ist. Eine einzige Datei bringt den Empfänger auf die neueste Version, und alles, was Sie später senden, passt wieder. Sind die Daten für eine andere RDF-Datenbank bestimmt, wählen Sie JSON-LD oder Jelly als Format.
 
 ## Die Demo stoppen {#stop-the-demo}
 

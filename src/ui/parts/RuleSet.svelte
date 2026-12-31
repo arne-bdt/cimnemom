@@ -71,7 +71,7 @@
             <Select size="sm" labelText={name} selected={rule[key]} on:update={(event) => event.detail !== rule[key] && put({ [key]: event.detail })}>{#each rules.modesOf(key) as [value, label] (value)}<SelectItem {value} text={label} />{/each}</Select>
           {/each}
         </div>
-        {#if rule.gate && !rules.activeTriggers(rule).length}<p class="quiet">Now the gate has a new status only after a user starts the validation. To see it after each change, set "Each commit on a branch" to "in the background".</p>{/if}
+        {#if rule.gate && !rules.activeTriggers(rule).length}<p>The status changes only after a user starts the validation. <button type="button" class="plain" onclick={() => put({ commit: 'BACKGROUND' })}>Validate after each commit</button></p>{/if}
         <Checkbox labelText="Only new results stop an action" helperText={rule.gate ? 'For the status of the gate, old results also count.' : ''} checked={rule.onlyNew} on:check={(event) => event.detail !== rule.onlyNew && put({ onlyNew: event.detail })} />
       </fieldset>
       {#if old}<Button size="small" kind="danger-tertiary" disabled={isBusy} on:click={() => { isDeleting = true }}>Delete the rule set</Button>{/if}
@@ -89,7 +89,7 @@
 
 <section>
   <h2>Severities of the rules</h2>
-  <p>The published files never change. {canEdit ? 'Here you can give a rule a different severity for this rule set only. Each report shows the two severities and your reason.' : 'This rule set can give a rule a different severity. Each report shows the two severities and the reason.'}</p>
+  <p>Only for this rule set. The published files never change.</p>
   <RuleList {rule} before={old?.severities ?? []} {base} {at} {canEdit} {filter} {onfilter} onchange={(severities) => put({ severities })} />
 </section>
 

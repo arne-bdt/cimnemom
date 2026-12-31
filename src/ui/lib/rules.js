@@ -111,10 +111,10 @@ export const severityParameters = (rules, at) => rules ? `?${new URLSearchParams
 
 export const isDone = (report) => !['QUEUED', 'RUNNING'].includes(report.status)
 
-const STATUS = { QUEUED: 'waits', RUNNING: 'operates', CONFORMS: 'conforms', VIOLATIONS: 'does not conform', INCOMPLETE: 'not complete', FAILED: 'failed', NOTHING: 'no shapes apply', REPLACED: 'replaced by a newer change' }
-const SENTENCES = { CONFORMS: 'The data conforms to the rules', VIOLATIONS: 'The data does not conform to the rules', INCOMPLETE: 'The validation is not complete', FAILED: 'The validation failed',
+const STATUS = { QUEUED: 'waits', RUNNING: 'operates', CONFORMS: '✔ Passed', VIOLATIONS: '✖ Not passed', INCOMPLETE: 'not complete', FAILED: 'failed', NOTHING: 'no shapes apply', REPLACED: 'replaced by a newer change' }
+const SENTENCES = { CONFORMS: '✔ Passed', VIOLATIONS: '✖ Not passed', INCOMPLETE: 'The validation is not complete', FAILED: 'The validation failed',
   NOTHING: 'No rules apply to this data', REPLACED: 'A newer change replaced this validation', QUEUED: 'The validation waits', RUNNING: 'The validation operates' }
-/** The result as a sentence. */
+/** The result with the words of the quality gates, or as a sentence if there is no result. */
 export const statusSentence = (report) => SENTENCES[report.status] ?? report.status
 export const statusText = (report) => STATUS[report.status] ?? report.status
 /** The class for the color. The text always tells the same. */

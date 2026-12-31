@@ -168,12 +168,12 @@ test('a user can examine master data and prepare a study with workflows', async 
     await expect(page.getByRole('heading', { name: 'Definitions' })).toHaveCount(0)
     await table('Workflows for master data').getByRole('link').click()
     await expect(button('Start the workflow')).toBeVisible()
-    await expect(button('Delete the workflow …')).toHaveCount(0)
+    await expect(button('Delete …')).toHaveCount(0)
     await page.unroute(/\/session(\?|$)/)
   })
   await test.step('delete a workflow', async () => {
     await page.goto(`/?dataset=${dataset}&view=workflows&group=check-master-data`)
-    await button('Delete the workflow …').click()
+    await button('Delete …').click()
     await button('Delete the workflow').click()
     await expect(page.getByText('This dataset has no workflows for master data.')).toBeVisible()
   })
@@ -252,8 +252,8 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
     await page.goto(`/?dataset=${study}&view=workflows`)
     await expect(row('Workflows for studies', 'Supplied')).toContainText('by a user, with a new study')
     await table('Workflows for studies').getByRole('link', { name: 'Basic steps for a study' }).click()
-    await expect(page.getByText('This workflow is a part of the installation, and each dataset shows it.')).toBeVisible()
-    await expect(button('Delete the workflow …')).toHaveCount(0)
+    await expect(page.getByText('Supplied', { exact: true })).toBeVisible()
+    await expect(button('Delete …')).toHaveCount(0)
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText('Is there a power flow result? Results are missing or old')
     // The same diagram shows a definition, without a status.
     await expect(diagram.locator('.step-box')).toHaveCount(5)
@@ -293,7 +293,7 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
     await expect(page.locator('.bx--inline-notification--success')).toHaveCount(1)
     await page.goto(`/?dataset=${dataset}&view=workflows&group=basic-study`)
     await expect(heading('My steps')).toBeVisible()
-    await button('Delete the workflow …').click()
+    await button('Delete …').click()
     await button('Delete the workflow').click()
     await page.goto(`/?dataset=${dataset}&view=workflows&group=basic-study`)
     await expect(heading('Basic steps for a study')).toBeVisible()
@@ -323,7 +323,7 @@ test('a user can cancel a run and sees when the service does not answer', async 
     return answer(route, run)
   })
   await page.goto(`/?dataset=${dataset}&view=datasets`)
-  await expect(page.getByText('The workflow "Prepare a study" changes the data of this study now (Power flow).')).toBeVisible()
+  await expect(page.getByText('The workflow "Prepare a study" changes this study now (Power flow).')).toBeVisible()
   await page.goto(`/?dataset=${dataset}&view=runs`)
   // The open run comes first, also if the other one is newer.
   await expect(table('Runs').getByRole('rowheader').first()).toContainText('Prepare a study')
@@ -335,7 +335,7 @@ test('a user can cancel a run and sees when the service does not answer', async 
   await table('Runs').getByRole('link', { name: /^Prepare a study/ }).click()
   // On the page of the run, the notice about the same run is not necessary.
   await expect(page.getByText('Calculation of 672 scenario times')).toBeVisible()
-  await expect(page.getByText('changes the data of this study now')).toHaveCount(0)
+  await expect(page.getByText('changes this study now')).toHaveCount(0)
   isAway = true
   await expect(page.getByText(/The service does not answer.*The page shows the state of/)).toBeVisible()
   await expect(table('Steps')).toContainText('Calculation of 672 scenario times')
@@ -402,7 +402,7 @@ test('the diagram of a run follows the status without a movement', async ({ page
     await expect(buttonOf('Cancel the run …')).toBeVisible()
     await expect(page.locator('.facts')).toContainText('running: Step 9')
     await page.evaluate(() => scrollTo(0, 0))
-    const places = async () => ({ frame: await frame.boundingBox(), box: await box(8).boundingBox(), button: await buttonOf('Larger').boundingBox() })
+    const places = async () => ({ frame: await frame.boundingBox(), box: await box(8).boundingBox(), button: await buttonOf('Zoom in').boundingBox() })
     const during = await places()
     const [steps, ended] = [make(9, 0).steps, { ended: '2026-01-01T09:40:00Z', current: [] }]
     run = { ...run, ...ended, status: 'DONE', history: [{ number: 1, type: 'RUN_DONE', statusName: 'Study complete', at: ended.ended }], steps: steps.map((item) => ({ ...item, status: 'DONE', attempt: 1, count: undefined, progress: undefined })) }
@@ -429,7 +429,7 @@ test('the diagram of a run follows the status without a movement', async ({ page
   }
   // Back from below the diagram: the header of the page covers no part of the box.
   await page.setViewportSize({ width: 1280, height: 500 })
-  await buttonOf('Larger').evaluate((node) => { node.blur(); scrollTo(0, document.querySelector('.step-box').getBoundingClientRect().bottom + scrollY - 60) })
+  await buttonOf('Zoom in').evaluate((node) => { node.blur(); scrollTo(0, document.querySelector('.step-box').getBoundingClientRect().bottom + scrollY - 60) })
   await page.keyboard.press(browserName === 'webkit' ? 'Alt+Shift+Tab' : 'Shift+Tab')
   const focused = page.locator('.step-box:focus')
   await expect(focused).toHaveCount(1)
@@ -439,10 +439,10 @@ test('the diagram of a run follows the status without a movement', async ({ page
   await page.keyboard.press('Enter')
   await expect(page.locator('#step-s11')).toBeFocused()
 
-  await page.getByRole('button', { name: 'Show the complete diagram' }).click()
+  await page.getByRole('button', { name: 'Show all' }).click()
   for (const number of [0, 11]) await expect(box(number)).toBeInViewport({ ratio: .99 })
   expect(await frame.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
-  await page.getByRole('button', { name: 'Larger' }).click()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
   expect(await frame.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(50)
   // On a small screen, only the diagram moves, and not the page.
   await page.setViewportSize({ width: 320, height: 640 })
@@ -519,7 +519,7 @@ test('the diagram shows a workflow with the largest number of steps', async ({ p
   release()
   await expect(diagram.locator('.step-box')).toHaveCount(50)
   expect(await table('Steps').boundingBox()).toEqual(before)
-  await page.getByRole('button', { name: 'Show the complete diagram' }).click()
+  await page.getByRole('button', { name: 'Show all' }).click()
   for (const name of [/^Start/, /^All regions/]) await expect(diagram.getByRole('link', { name })).toBeInViewport({ ratio: .99 })
   // A long title stays in its box. The browser and the table show all of it.
   await expect(diagram.getByRole('link', { name: `${long} 3` })).toHaveAttribute('title', `${long} 3`)

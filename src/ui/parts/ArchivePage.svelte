@@ -19,7 +19,7 @@
 {#if data.archiveProblem}
   <Problem error={data.archiveProblem} title="The archives did not load" />
 {:else if !data.archives.length}
-  <p>There is no archive that you can see. An archive keeps the grid models that other authorities send. {#if may('CONFIGURE')}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, archive: '', view: 'archives' })}>Make the first archive</a>.{:else}A model administrator can make one, or give you a permission for it.{/if}</p>
+  <p>No archive that you can see. An archive keeps the grid models that other authorities send. {#if may('CONFIGURE')}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, archive: '', view: 'archives' })}>Make the first archive</a>.{:else}A model administrator can make one, or give you a permission for it.{/if}</p>
 {:else if !archive}
   <p role="status">There is no archive with the name {selection.archive}, or you have no permission for it. <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, archive: '', view: 'deliveries' })}>Show the archive {data.archives[0].name}</a></p>
 {:else}

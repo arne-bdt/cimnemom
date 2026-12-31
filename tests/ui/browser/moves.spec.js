@@ -43,19 +43,19 @@ test('a user moves two substations with the keyboard, and undoes the move', asyn
 
   await test.step('Space and Shift with an arrow key select rows', async () => {
     await page.goto(list(dataset, NORTH))
-    await expect(button('Cut for a move')).toBeDisabled()
+    await expect(button('Cut for a move')).toHaveCount(0)
     const top = (await page.getByRole('table', { name: 'Objects' }).or(page.locator('table')).first().boundingBox()).y
     await page.getByRole('checkbox', { name: 'Select North Station' }).focus()
     await page.keyboard.press('Space')
     await page.keyboard.press('Shift+ArrowDown')
-    await expect(page.getByText('2 objects are selected:')).toBeVisible()
+    await expect(page.getByText('2 selected:')).toBeVisible()
     // The list does not move.
     expect((await page.locator('table').first().boundingBox()).y).toBe(top)
     await expect(page.getByRole('checkbox', { name: 'Select North Two' })).toBeFocused()
   })
   await test.step('Ctrl+X cuts the objects, and Ctrl+V needs a target', async () => {
     await page.keyboard.press('Control+x')
-    await expect(bar).toContainText('2 objects are cut from example.org/north: North Station, North Two')
+    await expect(bar).toContainText('2 cut from example.org/north: North Station, North Two')
     await expect(page.getByRole('row', { name: /North Two/ })).toContainText('cut')
     await expect(bar.getByLabel('Move to')).toBeEnabled()
     await page.keyboard.press('Control+v')
@@ -65,7 +65,7 @@ test('a user moves two substations with the keyboard, and undoes the move', asyn
   })
   await test.step('a field keeps its usual keys, and the mark stays on other pages', async () => {
     await page.goto(list(dataset, SOUTH))
-    await expect(bar).toContainText('2 objects are cut')
+    await expect(bar).toContainText('2 cut')
     await expect(bar.getByLabel('Move to')).toHaveValue(`grid ${SOUTH}`)
     const field = page.getByLabel('Search for a name or an identifier')
     await field.fill('text')
@@ -144,7 +144,7 @@ test('a user moves two substations with the keyboard, and undoes the move', asyn
     await expect(page.getByRole('link', { name: 'Region South' }).first()).toBeVisible()
   })
   await test.step('the table of the changes shows one row for each moved object', async () => {
-    await page.getByRole('link', { name: 'See and save the changes' }).click()
+    await page.locator('a.own-changes').click()
     await expect(page.getByText('5 objects of 4 types moved here from EQ of example.org/north')).toBeVisible()
     await expect(page.getByRole('row').filter({ hasText: 'Moved object' })).toHaveCount(5)
     await expect(page.getByText('Move North Station, North Two with 3 more objects from example.org/north to example.org/south.')).toBeVisible()
@@ -180,9 +180,9 @@ test('a user moves a substation with buttons on a small screen', async ({ page, 
   const isNarrow = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
   await page.goto(`/?${new URLSearchParams({ dataset, view: 'structure', object: `urn:uuid:${STATION}`, mas: NORTH })}`)
-  await expect(page.getByText('Move North Station with its parts, or select only some parts.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'North Station' }).first()).toBeVisible()
   await button('Cut for a move').click()
-  await expect(bar).toContainText('1 object is cut from example.org/north: North Station')
+  await expect(bar).toContainText('1 cut from example.org/north: North Station')
   await isNarrow()
   await page.keyboard.press('Escape')
   await expect(bar).toHaveCount(0)
@@ -201,7 +201,7 @@ test('a user moves a substation with buttons on a small screen', async ({ page, 
   await page.getByText('Move North Station with its parts').click()
   await expect(question('Voltage level')).toBeVisible()
   await expect(button('Add to your changes')).toBeDisabled()
-  await button('Remove all of your answers').click()
+  await button('Reset decisions').click()
   await expect(question('Voltage level')).toHaveCount(0)
   await button('Cancel').click()
   await expect(page.getByRole('heading', { name: 'Data', level: 1 })).toBeVisible()

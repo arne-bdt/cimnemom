@@ -137,13 +137,13 @@ describe('authorities without data at the scenario time', () => {
   it('are in the bar, and an empty search names their nearest time', async () => {
     serviceWith(times)
     open(App, `?dataset=grid&view=objects&search=T1&scenarioTime=${at('14:30')}`)
-    await vi.waitFor(() => expect(text()).toContain('No object was found.'))
+    await vi.waitFor(() => expect(text()).toContain('No object found for "T1"'))
     expect(text()).toContain('All authorities (1 of 2 with data)')
     const link = [...document.querySelectorAll('a')].find((item) => item.closest('li')?.textContent.includes('south.example. Nearest time:'))
     expect(new URLSearchParams(link.getAttribute('href')).get('scenarioTime')).toBe(at('13:30'))
     link.click()
     await vi.waitFor(() => expect(text()).not.toContain('with data)'))
-    await vi.waitFor(() => expect(text()).toContain('No object was found.'))
+    await vi.waitFor(() => expect(text()).toContain('No object found for "T1"'))
     expect(text()).not.toContain('Nearest time')
   })
   it('do not cause an error if the user selects only them', async () => {
@@ -168,7 +168,7 @@ describe('a request about more than one state', () => {
     field().value = 'All 3 times'
     field().dispatchEvent(new Event('change', { bubbles: true }))
     await vi.waitFor(() => expect(text()).not.toContain('Nearest time:'))
-    await press('Export models')
+    await press('Export')
     await vi.waitFor(() => expect(linesOf(requests, '/cimxml?')).toHaveLength(1))
     for (const part of [`mas=${NORTH}`, `mas=${SOUTH}`, `scenarioTime=${at('13:30')}`, `until=${at('15:30')}`]) expect(linesOf(requests, '/cimxml?')[0]).toContain(part)
   })
@@ -186,7 +186,7 @@ describe('a request about more than one state', () => {
         : line.includes('POST /grid/validations?') ? json({ id: line.includes('branch=main') ? 'old' : 'new', status: 'QUEUED' }) : /\/gates\?/.test(line) ? json({ gates: [] }) : line.includes('GET /grid/validations/') ? json({}, { status: 404 })
           : /\/sparql/.test(line) && body.includes('sh:NodeShape') ? rows([{ graph: { type: 'uri', value: 'cgmes:shapes:x' }, shape: { type: 'uri', value: 'urn:x' }, count: { type: 'literal', value: '1' } }]) : undefined)
     open(App, search('validation', '&at=branch%3Dtemporary-1&into=main'))
-    await press('Validate the data')
+    await press('Validate')
     await vi.waitFor(() => expect(new URLSearchParams(location.search).get('report')).toBe('new'))
     const lines = linesOf(requests, 'POST /grid/validations?')
     expect(lines).toHaveLength(expected ? 2 : 1)

@@ -1,5 +1,5 @@
 ---
-original: "f4b7d57bf8e7"
+original: "de9854005ffa"
 ---
 
 # Werken met cimnemom
@@ -43,7 +43,7 @@ De weg kwijt? Ga naar "Start". Daar zie je hoeveel stations, lijnen en belasting
 
 In de demo is deze stap al gedaan. Voor je eigen net gebruik je een installatie zonder login, waar je alle rechten hebt. Ga naar "Datasets", in het menu onder "Manage", voor de eerste twee stappen, en naar "Import and export" voor de andere:
 
-1. **Een dataset.** Vul een naam in en klik op "Make a dataset". Dat is een container met een eigen geschiedenis.
+1. **Een dataset.** Vul een naam in en klik op "New dataset". Dat is een container met een eigen geschiedenis.
 2. **Schema's.** Klik op "Add schemas" en neem de RDFS-bestanden van je profielen van [ENTSO-E](https://github.com/entsoe/CGMES-AP). Dat is het [woordenboek](./dictionary): daar haalt de server de types en eenheden vandaan.
 3. **Gemeenschappelijke data en boundaries.** Dat zijn de objecten die [alle netten delen](./boundaries).
 4. **Netten.** EQ, SSH, en daarna TP en SV als je ze hebt. Een ZIP-archief met alles erin mag ook.
@@ -56,13 +56,13 @@ Elk bestand of archief wordt één **commit**: een versie met een auteur, een ti
 
 Soms mislukt het opslaan, bijvoorbeeld als de server op het verkeerde moment stopt. De data verdwijnt dan weer en het bestand krijgt de status *not saved* (niet opgeslagen). De pagina vertelt je waarom, en je startpagina herinnert je er een week lang aan. Zodra je dezelfde bestanden opnieuw stuurt, is die herinnering weg. Zitten er foute bestanden in je ZIP-archief? Dan wordt er niets geïmporteerd, en zie je in een tabel wat er met elk fout bestand aan de hand is.
 
-Stel dat twee collega's elk een [verschil](./differences) sturen, en allebei van dezelfde versie zijn uitgegaan. Meestal geldt dan "het laatste bestand wint", en verdwijnt het werk van de eerste zonder dat iemand het merkt. Hier houdt de server het tweede bestand tegen. Klik op "Combine the changes" om te zien wat erin staat. Met "Save" voeg je de twee samen. Alleen waar beiden dezelfde waarde hebben veranderd, moet jij de knoop doorhakken.
+Stel dat twee collega's elk een [verschil](./differences) sturen, en allebei van dezelfde versie zijn uitgegaan. Meestal geldt dan "het laatste bestand wint", en verdwijnt het werk van de eerste zonder dat iemand het merkt. Hier houdt de server het tweede bestand tegen. Klik op "Combine the changes" om te zien wat erin staat. Met "Save into main" voeg je de twee samen. Alleen waar beiden dezelfde waarde hebben veranderd, moet jij de knoop doorhakken.
 
 **Een import gaat voor.** Stel: je hebt een lijn in `main` gecorrigeerd, en dan komt de volgende levering binnen, zonder jouw correctie. Vanaf dat moment geldt de nieuwe data, en staat jouw correctie alleen nog in de geschiedenis. De server waarschuwt je niet. Maak je eigen wijzigingen dus niet op de plek waar de leveringen binnenkomen, maar houd deze volgorde aan:
 
 1. Maak je wijzigingen in een eigen branch. Een [project](#plan-the-grid-of-the-future) is de beste keuze.
 2. Importeer nieuwe data in de bovenliggende branch (parent), meestal `main`.
-3. Klik in het project op "Use the newest data of the parent". Zo komen je wijzigingen boven op de nieuwe data te liggen. Hebben beide kanten dezelfde waarde veranderd, dan beslis jij.
+3. Klik in het project op "Update from main". Zo komen je wijzigingen boven op de nieuwe data te liggen. Hebben beide kanten dezelfde waarde veranderd, dan beslis jij.
 4. Merge het project in de bovenliggende branch. Nu bevat de nieuwste data jouw wijzigingen.
 
 Waarom een project en niet gewoon een branch? Een model heeft een scenariotijdstip, en zonder project blijft een wijziging vastzitten aan het tijdstip van de data die je hebt veranderd. Stel dat je in je branch de EQ van maandag corrigeert, en `main` krijgt een EQ voor dinsdag. Na de merge zit je correctie wel in de EQ van maandag, maar niet in die van dinsdag. Ze verhuist alleen mee als je een project bijwerkt. Er ligt een [plan voor stamgegevens zonder tijdstip](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md), en daarmee verdwijnt dit verschil.
@@ -89,11 +89,11 @@ Op de pagina van een object komen de [profielen](./profiles) weer samen. De eers
 
 *Het probleem: van een wijziging die nog niet af is, mogen de anderen geen last hebben.*
 
-Open als `mona` een lijn en klik op "Edit". Je werkt nu in een eigen kopie. Verander de weerstand en klik op "Add to your changes". De oude waarde blijft naast de nieuwe staan. Een nieuwe waarde die sterk afwijkt, krijgt een markering, want een komma op de verkeerde plaats overkomt iedereen weleens. Je kunt zoveel objecten veranderen als je wilt. Voor veel dezelfde wijzigingen is "Edit the table" sneller, en voor honderden objecten [gebruik je een spreadsheet](#work-with-a-spreadsheet).
+Open als `mona` een lijn en klik op "Edit". Je werkt nu in een eigen kopie. Verander de weerstand en klik op "Add to your changes". De oude waarde blijft naast de nieuwe staan. Een nieuwe waarde die sterk afwijkt, krijgt een markering, want een komma op de verkeerde plaats overkomt iedereen weleens. Je kunt zoveel objecten veranderen als je wilt. Voor veel dezelfde wijzigingen is "Show as a table" sneller, en voor honderden objecten [gebruik je een spreadsheet](#work-with-a-spreadsheet).
 
 Bestaat iets nog niet? Tijdens het bewerken vind je op de pagina van een station de lijst "Add a part" (een onderdeel toevoegen). Kies wat je nodig hebt, bijvoorbeeld een spanningsniveau. Het nieuwe object is dan al aan zijn station gekoppeld.
 
-Boven aan elke pagina staat nu "Your changes" (jouw wijzigingen), met het aantal erbij. Met een login vind je ze ook in een andere browser terug. Klik op "Your changes" als je klaar bent. Je ziet dan elk gewijzigd object. Je kunt de wijzigingen een voor een terugdraaien, of met "Discard …" alles weggooien. Tevreden? Schrijf een bericht en klik op "Save". Alle wijzigingen samen worden één commit.
+Boven aan elke pagina staat nu "Your changes" (jouw wijzigingen), met het aantal erbij. Met een login vind je ze ook in een andere browser terug. Klik op "Your changes" als je klaar bent. Je ziet dan elk gewijzigd object. Je kunt de wijzigingen een voor een terugdraaien, of met "Discard …" alles weggooien. Tevreden? Schrijf een bericht en klik op "Save into main". Alle wijzigingen samen worden één commit.
 
 Alleen een modelmanager kan `main` veranderen. De wijzigingen van `mona` gaan dus naar een nieuwe branch, en de pagina doet een voorstel voor de naam. Een [branch](./parallel-plans#do-it-every-day) is een reeks versies met een eigen naam, naast `main`.
 
@@ -107,9 +107,9 @@ Ging er onderweg een stap mis? Zolang je niet hebt opgeslagen, staat elke stap o
 
 Open een type onder "Data" en kies "Show as a table". De groep "CSV file" verbindt deze tabel met je spreadsheet:
 
-1. Klik op "Export as CSV". Zijn er nog geen objecten van dit type? Neem dan "Empty CSV file": daar staan alle kolommen in die het schema kent.
+1. Klik op "Export". Zijn er nog geen objecten van dit type? Neem dan "Empty file": daar staan alle kolommen in die het schema kent.
 2. Verander het bestand in je spreadsheet.
-3. Klik op "Edit the table" en daarna op "Import a CSV file".
+3. Klik op "Edit" en daarna op "Import".
 
 Wat je in het bestand schrijft, bepaalt wat er gebeurt:
 
@@ -204,7 +204,7 @@ Een **project** is een plan met een streefdatum en een eigen branch. Ga naar "Pr
 - "Parent": heeft iemand dezelfde data in `main` veranderd?
 - "Other projects" (andere projecten): veranderen twee plannen dezelfde objecten? In de demo geven twee projecten het station Alfavik elk een andere naam. Open een van die projecten: daar staat wie er met elkaar om de tafel moeten, en hoe je het conflict kunt oplossen.
 
-Klik op "New project" voor een eigen plan. Het krijgt een nieuwe branch, of je kiest een branch waar je wijzigingen al in zitten. Met "Open the data of the project" ga je naar die branch, en daar bewerk je de data zoals altijd. Komt er in `main` een nieuwer model, gebruik dan "Use the newest data of the parent". Een modelmanager keurt het plan goed met "Agree to the project" en merget het later, als het werkelijkheid wordt.
+Klik op "New project" voor een eigen plan. Het krijgt een nieuwe branch, of je kiest een branch waar je wijzigingen al in zitten. Met "Data of the project" ga je naar die branch, en daar bewerk je de data zoals altijd. Komt er in `main` een nieuwer model, gebruik dan "Update from main". Een modelmanager keurt het plan goed met "Agree" en merget het later, als het werkelijkheid wordt.
 
 En hoe ziet het net er op een bepaalde dag uit? Vul onder "Future grid" (toekomstig net) een datum in en klik op "Calculate". De server neemt de data van `main` en legt daar alle goedgekeurde projecten tot die datum bovenop. Projecten die alleen nog gepland zijn, kun je ook meenemen. Het resultaat is een net dat je kunt openen en valideren, terwijl er in `main` niets verandert. De pagina noemt ook elk project dat niet paste, met de reden.
 
@@ -276,7 +276,7 @@ Wil je het oude resultaat met zijn oude invoer zien? Klik daar op "Start from th
 
 *Het probleem: de data is veranderd, en het resultaat past er niet meer bij.*
 
-Ga naar "Calculations". Kies één net en een tijdstip en bekijk de parameters. De gebruikelijke waarden zijn een goed begin. Klik dan op "Calculate the power flow". De berekening draait in een apart programma, een **module**. Bij cimnemom zit een module voor PowSyBl, een opensourcebibliotheek voor netberekeningen. De beheerder van de server kan een tweede module toevoegen, voor [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Dan kun je hetzelfde net met allebei doorrekenen en de resultaten vergelijken.
+Ga naar "Calculations". Kies één net en een tijdstip en bekijk de parameters. Staat er al een resultaat op de pagina? Dan open je het formulier met "New calculation". De gebruikelijke waarden zijn een goed begin. Klik dan op "Calculate". De berekening draait in een apart programma, een **module**. Bij cimnemom zit een module voor PowSyBl, een opensourcebibliotheek voor netberekeningen. De beheerder van de server kan een tweede module toevoegen, voor [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Dan kun je hetzelfde net met allebei doorrekenen en de resultaten vergelijken.
 
 Is de berekening [geconvergeerd](./power-flow#did-it-converge), dan lees je: "The power flow has a solution." (de loadflow heeft een oplossing). De grote getallen daaronder beantwoorden de volgende vraag: is het net veilig? De tabel "Violated limits" (overschreden grenswaarden) noemt dan elke overbelaste lijn, en elke spanning die buiten haar grenzen valt.
 
@@ -284,8 +284,8 @@ Klik in een rij op "Show" en je ziet het object op een schema, met kleuren voor 
 
 In het begin is het resultaat alleen voor jou zichtbaar.
 
-- "Open the result" toont het op alle gebruikelijke pagina's.
-- "Adopt it into …" (overnemen in) brengt het naar je wijzigingen, je branch of een nieuwe branch.
+- "Open" toont het op alle gebruikelijke pagina's.
+- "Adopt into …" (overnemen in) brengt het naar je wijzigingen, je branch of een nieuwe branch.
 - "Discard" gooit het weg.
 
 De duur, de parameters en andere getallen staan onder "Details".
@@ -306,7 +306,7 @@ Een hele dag doorrekenen kost wat tijd, maar je hoeft er niet bij te blijven zit
 
 ### Zou een tweede transformator helpen? {#would-a-second-transformer-help}
 
-In de demo staat in de tabel "Violated limits" de transformator CT31_T401 van Svedala, met meer dan 100% van zijn grenswaarde. Open hem, klik op "Make a copy" en vul een naam in. De pagina laat zien wat er allemaal bij hoort: twee terminals, twee zijden, twee sets grenswaarden. Die krijgen allemaal nieuwe identificaties, en de kopie heeft dezelfde verbindingen. Meer is er in de data niet nodig om twee transformatoren parallel te schakelen. Reken opnieuw en de overbelasting is weg.
+In de demo staat in de tabel "Violated limits" de transformator CT31_T401 van Svedala, met meer dan 100% van zijn grenswaarde. Open hem, klik op "Copy" en vul een naam in. De pagina laat zien wat er allemaal bij hoort: twee terminals, twee zijden, twee sets grenswaarden. Die krijgen allemaal nieuwe identificaties, en de kopie heeft dezelfde verbindingen. Meer is er in de data niet nodig om twee transformatoren parallel te schakelen. Reken opnieuw en de overbelasting is weg.
 
 Dit alles gebeurt in je eigen kopie van de data. Is het een goed idee, sla het dan op in een nieuwe branch en maak met die branch een [project](#plan-the-grid-of-the-future). Valt het tegen, gooi het dan weg.
 
@@ -328,7 +328,7 @@ Wees dus voorzichtig met de getallen. Elk getal geldt alleen als niemand anders 
 
 De berekening van gisteren had een oplossing, die van vandaag niet. Ga naar "Compare" en kies de twee tijdstippen onder "Versions and times". De eerste tabel noemt elke eigenschap die verschilt: het werkzame vermogen van 73 belastingen, bijvoorbeeld, met een som van +2.084 MW. Klik op die rij en de grootste wijzigingen staan bovenaan. Meestal heb je de oorzaak dan al gevonden.
 
-Op dezelfde pagina vergelijk je twee versies, of de resultaten van twee berekeningen. Verander één parameter, reken opnieuw en klik op "Compare the result".
+Op dezelfde pagina vergelijk je twee versies, of de resultaten van twee berekeningen. Verander één parameter, reken opnieuw en klik op "Compare".
 
 ### Waar de getallen vandaan komen {#where-the-numbers-come-from}
 
@@ -361,7 +361,7 @@ Een run kan ook **geslaagd zijn, met opmerkingen** (successful, with remarks). D
 
 ### Je eigen stappen {#your-own-steps}
 
-Als `ada` kun je meer workflows toevoegen. Met "Example for master data" en "Example for studies" sla je twee kleine JSON-bestanden op, die je naar wens aanpast. Met "Add definitions" (definities toevoegen) zet je ze daarna in de dataset. Dat kan ook met "Basic steps for a study": haal de validatie eruit, of laat Sparlectra rekenen in plaats van PowSyBl. Voor dat laatste verander je maar één woord in het bestand. De [handleiding](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (in het Engels) laat beide zien. Klopt er iets niet, dan wordt er niets opgeslagen, en staat elk probleem in een tabel, met de stap erbij.
+Als `ada` kun je meer workflows toevoegen. Met "Example for master data" en "Example for studies" sla je twee kleine JSON-bestanden op, die je naar wens aanpast. Met "Add files" (definities toevoegen) zet je ze daarna in de dataset. Dat kan ook met "Basic steps for a study": haal de validatie eruit, of laat Sparlectra rekenen in plaats van PowSyBl. Voor dat laatste verander je maar één woord in het bestand. De [handleiding](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (in het Engels) laat beide zien. Klopt er iets niet, dan wordt er niets opgeslagen, en staat elk probleem in een tabel, met de stap erbij.
 
 Een stap kan ook een programma van jezelf iets vragen. De twee meegeleverde programma's zijn elk zo'n honderd regels lang, en een nieuw programma bestaat vooral uit één SPARQL-query. In de [handleiding](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) bouw je er stap voor stap een.
 
@@ -379,7 +379,7 @@ Bij "Continue" blijft staan wat je aan het begin hebt ingevuld. Had je de verkee
 
 *Het probleem: de ontvanger moet precies weten wat je hebt gestuurd.*
 
-Ga naar "Import and export" en kijk naar "Export". Kies de modelverantwoordelijken en het tijdstip en klik op "Export models". Je krijgt een archief met CIMXML-bestanden voor alle modellen van de context. Bij data met veel scenariotijdstippen kun je ook een hele dag kiezen: dan zitten alle uren in één archief.
+Ga naar "Import and export" en kijk naar "Export". Kies de modelverantwoordelijken en het tijdstip en klik op "Export". Je krijgt een archief met CIMXML-bestanden voor alle modellen van de context. Bij data met veel scenariotijdstippen kun je ook een hele dag kiezen: dan zitten alle uren in één archief.
 
 Sommige data is alleen voor je eigen collega's, bijvoorbeeld de namen van interne systemen. De beheerder van de server kan zulke profielen als intern markeren. Een export laat ze dan weg, en de pagina noemt ze. Mag de ontvanger deze data wel hebben? Kies die profielen dan voor dit bestand. Bij de volgende export blijven ze weer weg.
 
@@ -387,7 +387,7 @@ Voor alle uren van een studie ga je naar "Studies" en klik je op "Export …". D
 
 Pas bij een export krijgt een gewijzigd model een nieuwe identificatie en een nieuw versienummer. Je twintig kleine commits daarvoor gaan niemand iets aan. Is er niets veranderd, dan krijg je dezelfde modellen opnieuw, met dezelfde identificaties.
 
-Met "Only the differences from an earlier version" (alleen de verschillen met een eerdere versie) krijg je [verschilmodellen](./differences). Stuur je data naar meer dan één plaats? Vul dan bij elke export de naam van de ontvanger in. De server onthoudt wie wat heeft, en zet in elk bestand precies wat deze ontvanger nog mist. En als er onderweg een bestand verloren gaat? Kies dan de laatste export die wel is aangekomen. Met één bestand is de ontvanger weer helemaal bij, en alles wat je daarna stuurt, past weer. Is de data bedoeld voor een andere RDF-database, kies dan JSON-LD of Jelly als formaat.
+Met "Only differences" (alleen de verschillen met een eerdere versie) krijg je [verschilmodellen](./differences). Stuur je data naar meer dan één plaats? Vul dan bij elke export de naam van de ontvanger in. De server onthoudt wie wat heeft, en zet in elk bestand precies wat deze ontvanger nog mist. En als er onderweg een bestand verloren gaat? Kies dan de laatste export die wel is aangekomen. Met één bestand is de ontvanger weer helemaal bij, en alles wat je daarna stuurt, past weer. Is de data bedoeld voor een andere RDF-database, kies dan JSON-LD of Jelly als formaat.
 
 ## De demo stoppen {#stop-the-demo}
 

@@ -76,12 +76,16 @@
   /** The rule set whose severities apply. Without it, the report shows the severities from the time of the validation. */
   const applied = $derived(selection.group)
   const [version, into] = $derived([selection.at, selection.into])
+  /** The rule set of the report that the page shows. Until it loads, the title is "Report". */
+  let shown = $state.raw(null)
+  const reportTitle = $derived(shown?.id === selection.report ? shown.title : '')
   const loadReport = $derived.by(() => {
     const [{ base }, now, id, old, parameters, wanted] = [data, data, reportId, oldId, rules.severityParameters(applied, version), { at: version, into, name: applied }]
     return async (signal) => {
       const [report, before] = await Promise.all([id, old].map((item) => item ? rules.waitForReport(base, item, signal, 200, parameters) : null))
       // The severities of the report have their reasons in the version of its rules. A user can only change the severities of a branch.
       const [judged, current] = await Promise.all([ruleOf(base, report.rulesCommit && `commit=${report.rulesCommit}`, wanted.name || report.ruleSet, signal), may('RULES') && !isEdit(wanted) && branchOf(wanted) ? ruleOf(base, wanted.at, wanted.name || report.ruleSet, signal) : null])
+      if (!signal.aborted) shown = { id, title: judged ? rules.nameOfRule(judged) : wanted.name || report.ruleSet }
       const own = new Map((judged?.severities ?? []).map((entry) => [entry.shape, entry]))
       const facts = { report, own, current, title: judged ? rules.nameOfRule(judged) : wanted.name || report.ruleSet, off: [...own.values()].filter((entry) => entry.severity === 'OFF') }
       const read = async (item) => item ? shapes.withOwnSeverities(shapes.readReport(await readResults(`${base}/validations/${item.id}/report`, signal)), item.rules) : []
@@ -178,7 +182,7 @@
 {#if problem}<Problem error={problem} title={problem.title ?? (problem.action ? 'The severities are not saved' : 'The validation did not start')} />{/if}
 <svelte:window onbeforeunload={(event) => { if (drafts.size) event.preventDefault() }} />
 {#if selection.report}
-  <h1>Report</h1>
+  <h1>{reportTitle || 'Report'}</h1>
   <p><a href={link({ view: 'validation' })}>Back to the validation</a></p>
   <p class="saved" role="status" tabindex="-1" bind:this={message}>{saved}</p>
   <Loader load={loadReport} title="The report did not load">
@@ -187,12 +191,12 @@
       {const steps = $derived(rules.splitSteps(report.steps))}
       {const visible = $derived((group) => content.hasOld && isOnlyNew.value ? group.results.filter((item) => item.isNew) : group.results)}
       {#if report.id !== reportId}<InlineLoading description="Validation …" />{/if}
-      <p role="status"><strong class={rules.statusKind(report)}>{rules.statusSentence(report)}</strong>{report.status === 'NOTHING' ? '. Add shapes for the profiles of this data' : `: ${rules.countText(report)} from ${counted(steps.used.length, 'set', 'sets')} of shapes`}{content.hasOld ? `. Your changes cause ${content.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
-      <dl>
-        <dt>Rule set</dt><dd><a href={link({ view: 'rules', group: applied || report.ruleSet })}>{content.title}</a>{#if applied}{' '}<span class="quiet">with its severities in the selected version{applied === report.ruleSet ? '' : `. The rule set ${report.ruleSet} started the validation`}</span>{/if}</dd>
-        <dt>Commit</dt><dd><a href={link({ view: 'commit', commit: report.commit })}><code>{report.commit.slice(-8)}</code></a></dd>
-        <dt>Data</dt><dd>{report.mas.map(model.showAuthority).join(', ') || 'all authorities'}{report.scenarioTime ? `, ${model.showTime(report.scenarioTime)}` : ''}</dd>
-        <dt>Cause</dt><dd>{rules.triggerText(report)}, {report.author}, {model.showTime(report.created)}</dd>
+      <p role="status"><strong class={rules.statusKind(report)}>{rules.statusSentence(report)}</strong>{report.status === 'NOTHING' ? '. Add shapes for the profiles of this data' : ` · ${rules.countText(report)} from ${counted(steps.used.length, 'set', 'sets')} of shapes`}{content.hasOld ? `. Your changes cause ${content.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
+      <dl class="facts">
+        <div><dt>Rule set</dt><dd><a href={link({ view: 'rules', group: applied || report.ruleSet })}>{content.title}</a>{#if applied}{' '}<span class="quiet">with its severities in the selected version{applied === report.ruleSet ? '' : `. The rule set ${report.ruleSet} started the validation`}</span>{/if}</dd></div>
+        <div><dt>Commit</dt><dd><a href={link({ view: 'commit', commit: report.commit })}><code>{report.commit.slice(-8)}</code></a></dd></div>
+        <div><dt>Data</dt><dd>{report.mas.map(model.showAuthority).join(', ') || 'all authorities'}{report.scenarioTime ? `, ${model.showTime(report.scenarioTime)}` : ''}</dd></div>
+        <div><dt>Cause</dt><dd>{rules.triggerText(report)}, {report.author}, {model.showTime(report.created)}</dd></div>
       </dl>
       {#if report.message}<p>{report.message}</p>{/if}
       {#if report.needsValidation}<div class="problem" role="status"><p>{report.rulesCommit === null ? 'This report comes from an older version of cimnemom, or it does not tell which rules were off.' : 'Since this validation, a rule was switched on or off, or the rule set uses other sets.'} Thus the results are possibly not complete.</p>
@@ -207,12 +211,14 @@
       {#if content.error}<Problem error={content.error} title="The details of the report did not load" />{/if}
       {#if report.violations + report.warnings + report.infos}
         <div class="row">
-          {#if content.opened}<Button size="small" kind="tertiary" on:click={() => saveTable(content)}>Save as a table (CSV)</Button>{/if}
-          <Button size="small" kind="tertiary" on:click={() => saveReport(report)}>Save the SHACL report</Button>
+          <details class="selection"><summary>Export</summary>
+            {#if internalOf(data.entries.map((entry) => entry.data.profile)).length}<p><strong class="outdated"><span aria-hidden="true">▲</span> This dataset contains internal data ({internalOf(data.entries.map((entry) => entry.data.profile)).join(', ')}).</strong> The report can contain its values, also as a file.</p>{/if}
+            <div class="row">
+              {#if content.opened}<Button size="small" kind="tertiary" on:click={() => saveTable(content)}>CSV</Button>{/if}
+              <Button size="small" kind="tertiary" on:click={() => saveReport(report)}>SHACL</Button>
+            </div></details>
           {#if content.hasOld}<Checkbox labelText="Only the results of your changes" bind:checked={isOnlyNew.value} />{/if}
         </div>
-        {#if internalOf(data.entries.map((entry) => entry.data.profile)).length}<p class="quiet">This dataset contains internal data ({internalOf(data.entries.map((entry) => entry.data.profile)).join(', ')}). The report can contain its values, also as a file.</p>{/if}
-        {#if content.current}<p class="quiet">The field next to a rule sets its severity in the rule set {rules.nameOfRule(content.current)}. The published files never change.</p>{/if}
         {#each content.groups.filter((group) => visible(group).length) as group (group.key)}
           {const list = $derived(visible(group))}
           {const entry = $derived(content.own.get(group.shape))}
@@ -230,7 +236,7 @@
           </details>
           {#if content.current && group.shape}
             {const wanted = $derived(drafts.get(group.shape) ?? presentOf(content.current, group.shape))}
-            <div class={{ drafted: drafts.has(group.shape) }}><Select size="sm" hideLabel labelText={`Severity of ${localName(group.shape)}`} selected={wanted} on:update={(event) => event.detail !== wanted && draft(content.current, group.shape, event.detail)}>{#each severities.CHOICES as [value, text] (value)}<SelectItem {value} {text} />{/each}</Select></div>
+            <div class={{ drafted: drafts.has(group.shape) }} title={`Severity only in the rule set ${rules.nameOfRule(content.current)}. The published files never change.`}><Select size="sm" hideLabel labelText={`Severity of ${localName(group.shape)}`} selected={wanted} on:update={(event) => event.detail !== wanted && draft(content.current, group.shape, event.detail)}>{#each severities.CHOICES as [value, text] (value)}<SelectItem {value} {text} />{/each}</Select></div>
           {/if}
           </div>
         {/each}
@@ -268,10 +274,10 @@
           <Select size="sm" labelText="Rule set" selected={list.some((rule) => rule.name === wanted) ? wanted : list[0].name} on:update={(event) => { wanted = event.detail }}>
             {#each list as rule (rule.name)}<SelectItem value={rule.name} text={rules.nameOfRule(rule)} />{/each}
           </Select>
-          <Button size="small" disabled={isStarting} on:click={() => start(list)}>Validate the data</Button>
+          <Button size="small" disabled={isStarting} on:click={() => start(list)}>Validate</Button>
         </div>
       {:else}<p>This dataset has no rule set.</p>{/if}
-      <p><a href={link({ view: 'rules' })}>Rule sets, shapes and profiles of this dataset</a></p>
+      <p><a href={link({ view: 'rules' })}>Rules</a></p>
       {#key started}<Reports {selection} {data} commit={opened.report.commit} />{/key}
     {/snippet}
   </Loader>

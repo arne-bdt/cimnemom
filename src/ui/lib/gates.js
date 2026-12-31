@@ -34,6 +34,15 @@ export function detailOf(scope, severity = 'VIOLATION') {
   if (scope.sets === null || scope.sets === undefined) return ''
   return [`${countText(scope)} from ${counted(scope.sets, 'set')} of shapes${scope.skipped ? `, ${scope.skipped} not used` : ''}`, offText(scope.off), scope.changed && `An own severity applies to ${counted(scope.changed, 'result')}`, LIMITS[severity]].filter(Boolean).join('. ')
 }
+// [impl->dsn~ui-result-first~1]
+/** The gates that are not passed, in one short text for the place of a decision. Without this text, a gate without a status looks like a passed one. */
+export function openText(overview, problem = null) {
+  if (problem) return 'The status of the quality gates did not load.'
+  if (!overview) return 'The status of the quality gates loads.'
+  const scopes = overview.gates.flatMap((gate) => gate.scopes.length ? gate.scopes : [gate])
+  const parts = ORDER.filter((status) => status !== 'PASSED').map((status) => [scopes.filter((scope) => scope.status === status).length, statusOf(status).text]).filter(([count]) => count)
+  return parts.length ? `Quality gates: ${parts.map(([count, text]) => `${count} × ${text.toLowerCase()}`).join(', ')}` : ''
+}
 export const readGates = (base, at, parameters, signal) => read(`${base}/gates?${new URLSearchParams([...versionParameters(at), ...parameters])}`, signal)
 /** The status of each rule set, also if it is not a quality gate. */
 export const ALL_RULE_SETS = ['ruleSets', 'all']

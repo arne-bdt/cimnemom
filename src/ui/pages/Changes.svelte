@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { Button, InlineLoading, RadioButton, RadioButtonGroup } from 'carbon-components-svelte'
   import { mayChange } from '../lib/access.js'
   import { changesSince, describeChanges, informationRule, merge, possibleGaps, readVisible, sendChanges } from '../lib/changes.js'
@@ -31,6 +31,7 @@
   import Term from '../parts/Term.svelte'
   import TooMany from '../parts/TooMany.svelte'
   import Values from '../parts/Values.svelte'
+  // [impl->dsn~ui-result-first~1]
   let { selection, data, navigate, reload } = $props()
 
   const branch = $derived(selection.at.slice('branch='.length))
@@ -47,6 +48,11 @@
   /** Values of deleted objects that would stay after saving, and the name of the new branch that the user entered */
   let rests = $state.raw(null)
   let isDiscarding = $state(false)
+  /** The part above the table that needs an answer: a problem, conflicts, or values without an object. The bar with "Save" can be far below it. */
+  let question = $state(null)
+  $effect(() => { if (conflicts || rests || task.problem) untrack(() => question)?.focus() })
+  /** The bar tells the progress. Without an edit there is no bar. */
+  const hasBar = $derived(isEdit(selection))
   const others = $derived(readEdits().filter((edit) => edit.dataset === data.dataset && edit.branch !== branch))
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
 
@@ -158,22 +164,27 @@
 
 <svelte:head><title>Your changes – {selection.dataset} – cimnemom</title></svelte:head>
 
+{#snippet steps(content)}<a href={link({ view: 'history' })}>{counted(content.steps.length, 'step')}<span class="hidden">{' '}in the history</span></a>{/snippet}
 {#snippet side(item, key)}<Values values={item[key]} property={item.property} names={conflicts.names} empty="no value" />{/snippet}
 
+{#snippet progress()}
+  <div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
+  <SaveWait dataset={data.dataset} branch={selection.into} isBusy={Boolean(task.text)} />
+{/snippet}
+
 <h1>Your changes</h1>
-<div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
-<SaveWait dataset={data.dataset} branch={selection.into} isBusy={Boolean(task.text)} />
+{#if conflicts || rests || !hasBar}{@render progress()}{/if}
+<div bind:this={question} tabindex="-1">
 {#if task.problem}<Problem error={task.problem} />{/if}
 {#if others.length}
   <p>{isEdit(selection) ? 'You also have changes for a different branch' : 'You did not save these changes'}:</p>
-  <ul>{#each others as edit (edit.branch)}<li><a href={link({ at: `branch=${edit.branch}`, into: edit.into })}>Changes for the branch {edit.into}</a></li>{/each}</ul>
+  <ul>{#each others as edit (edit.branch)}<li><a href={link({ at: `branch=${edit.branch}`, into: edit.into })}>Changes for {edit.into}</a></li>{/each}</ul>
 {/if}
-
 {#if rests}<Rests into={selection.into} {rests} isBusy={Boolean(task.text)} ondelete={removeRests} onkeep={() => save(rests.newBranch, true)} oncancel={() => { rests = null }} />{/if}
 {#if conflicts}
   <section class="problem">
     <h2>Conflicts</h2>
-    <p>The branch {selection.into} changed after you started, and it contains different values for the same data. The server saved nothing. Select the correct values.</p>
+    <p>The branch {selection.into} changed after you started, and it contains different values for the same data. Nothing is saved. Select the correct values.</p>
     {#each conflicts.objects as object (object.key)}
       <h3>{nameOf(object)} <span class="quiet">{#if object.graphs.length > 1}in {object.graphs.length} graphs{:else}<code>{object.graph}</code>{/if}</span></h3>
       {#if object.deletedBy}
@@ -202,41 +213,24 @@
     <Button size="small" kind="ghost" on:click={() => { conflicts = null }}>Cancel</Button>
   </section>
 {/if}
+</div>
 
 <Loader {load} title="Your changes did not load">
   {#snippet children(content)}
     {#if !content.isEdit}
-      <p>{others.length ? 'To make new changes:' : 'You have no open changes. To change data:'} <a href={link({ view: 'objects' })}>open an object</a> and select "Edit".</p>
+      <p>{others.length ? '' : 'No open changes. '}<a href={link({ view: 'objects' })}>Open an object</a> to edit it</p>
     {:else}
+      {const moved = $derived(movesIn(content.steps))}
+      {const cut = $derived(content.result ? movedObjects(joinMoves(content.result.objects)) : moved.length ? null : [])}
       {#if content.isTooMuch}
         <TooMany {selection} commits={content.steps} entries={data.entries}>You can save or discard them all the same.</TooMany>
       {:else if !content.result.objects.length && !content.others.length}
-        <p role="status">There are no changes.</p>
-      {:else}
-        <p><a href={link({ view: 'validation' })}>Validate the data with your changes</a></p>
-      {/if}
-      {#if content.steps.length}<p>You made these changes in {counted(content.steps.length, 'step')}. <a href={link({ view: 'history' })}>See or undo the steps in the history</a></p>{/if}
-      <!-- [impl->dsn~ui-move-changes~2] -->
-      {const moved = $derived(movesIn(content.steps))}
-      {#if moved.length}<ul class="facts-list" id="moves" tabindex="-1">{#each moved as step (step.id)}<li>{step.message}. <a href={link({ view: 'commit', commit: step.id, mode: 'undo', mas: [] })}>{PAGE.undo}</a></li>{/each}</ul>{/if}
-      <Gates {selection} {data} />
-      <Reports {selection} {data} commit={content.commit} isShort />
-      {#if content.others?.length}<p>You {content.result?.objects.length ? 'also ' : ''}changed: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
-      {const cut = $derived(content.result ? movedObjects(joinMoves(content.result.objects)) : moved.length ? null : [])}
-      <OpenLinks {selection} {data} objects={cut} />
-      {#if content.gaps}<BrokenLinks {selection} {...content.gaps} hasMore={content.hasMore} />{/if}
-      {#if !conflicts && !rests && (content.isTooMuch || content.result.objects.length || content.others.length)}
-        <SaveInto {data} branch={selection.into} name={`the branch ${selection.into}`} {isDirect} isBusy={Boolean(task.text)} bind:author bind:message placeholder="What did you change, and why?" onsave={save} />
-      {/if}
-      {#if isDiscarding}
-        <p class="problem">This deletes all of your changes. You cannot undo it.
-          <Button size="small" kind="danger" disabled={Boolean(task.text)} on:click={discard}>Discard all changes</Button> <Button size="small" kind="ghost" on:click={() => { isDiscarding = false }}>Keep them</Button></p>
-      {:else}
-        <Button size="small" kind="danger-tertiary" on:click={() => { isDiscarding = true }}>Discard …</Button>
+        <p role="status">No changes</p>
       {/if}
       {#if content.result?.objects.length}
-        <h2>Changed objects</h2>
+        <h2 class="hidden">Changed objects</h2>
         <ChangeTable {selection} result={content.result} {navigate} versions={{ before: `commit=${content.common}` }}>
+          {#snippet fact()}{#if content.steps.length}<span class="quiet">·</span> {@render steps(content)}{/if}{/snippet}
           {#snippet action(object)}
             {const count = $derived(countOf(object, content))}
             <!-- The undo of a single object would leave its parts at the new place. -->
@@ -246,7 +240,30 @@
             {:else}<button type="button" class="plain" disabled={Boolean(task.text)} onclick={() => undo(object, content)}>{count > 1 ? `Undo all ${count} changes` : 'Undo'}<span class="hidden">{count > 1 ? ' of' : ' the change of'} {nameOfObject(object)}</span></button>{/if}
           {/snippet}
         </ChangeTable>
+      {:else if content.steps.length}<p>{@render steps(content)}</p>{/if}
+      {#if content.others?.length}<p>You {content.result?.objects.length ? 'also ' : ''}changed: {[...new Set(content.others.map(otherText))].join(', ')}.</p>{/if}
+      <!-- [impl->dsn~ui-move-changes~2] -->
+
+      {#if moved.length}<ul class="facts-list" id="moves" tabindex="-1">{#each moved as step (step.id)}<li>{step.message}. <a href={link({ view: 'commit', commit: step.id, mode: 'undo', mas: [] })}>{PAGE.undo}</a></li>{/each}</ul>{/if}
+      <OpenLinks {selection} {data} objects={cut} />
+      {#if content.gaps}<BrokenLinks {selection} {...content.gaps} hasMore={content.hasMore} />{/if}
+      <Gates {selection} {data} />
+      <Reports {selection} {data} commit={content.commit} isShort />
+      <!-- The bar stays at the lower edge, thus a long table does not hide the way to save. -->
+      <div class="save-bar save-changes">
+      {#if !conflicts && !rests}
+        {@render progress()}
+        {#if content.isTooMuch || content.result.objects.length || content.others.length}
+          <SaveInto {data} branch={selection.into} {isDirect} hasTitle={false} isBusy={Boolean(task.text)} bind:author bind:message placeholder="What did you change, and why?" onsave={save} />
+        {/if}
       {/if}
+      {#if isDiscarding}
+        <p class="problem">This deletes all of your changes. You cannot undo it.
+          <Button size="small" kind="danger" disabled={Boolean(task.text)} on:click={discard}>Discard all changes</Button> <Button size="small" kind="ghost" on:click={() => { isDiscarding = false }}>Keep them</Button></p>
+      {:else}
+        <Button size="small" kind="danger-ghost" on:click={() => { isDiscarding = true }}>Discard …</Button>
+      {/if}
+      </div>
     {/if}
   {/snippet}
 </Loader>

@@ -21,6 +21,8 @@
   let isShort = $state(null)
   let isAsking = $state(false)
   let deleted = $state.raw(null)
+  /** The time is a part of the title of the page. */
+  let started = $state('')
   const task = new Task(() => {}, '')
   const remove = (archive) => task.run('Delete the import', async () => {
     isAsking = false
@@ -32,19 +34,18 @@
 
 <svelte:head><title>Import – Deliveries – cimnemom</title></svelte:head>
 
-<ArchivePage {selection} {data} {navigate} title="Import">
+<ArchivePage {selection} {data} {navigate} title={started ? `Import ${model.showTime(started)}` : 'Import'}>
   {#snippet children(archive)}
     <p><a href={listLink}>All imports</a></p>
     {#if task.problem}<Problem error={task.problem} />{/if}
     {#if deleted}
       <div class="editing" role="status"><p><strong>The import is deleted.</strong> {counted(deleted.sets, 'delivery', 'deliveries')} and {counted(deleted.models, 'file')} disappeared. The files that a different import needs stay.</p></div>
     {:else}
-      <Loader load={(signal) => deliveries.readImport(archive.name, selection.import, signal)} title="The import did not load">
+      <Loader load={(signal) => deliveries.readImport(archive.name, selection.import, signal).then((found) => { if (!signal.aborted) started = found.run.started; return found })} title="The import did not load">
         {#snippet children({ run, canDelete, otherTimes, files })}
           {const withMessage = $derived(files.filter((file) => deliveries.isRejected(file) || file.message))}
           {const onlyMessages = $derived(isShort ?? withMessage.length > 0)}
           {const shown = $derived(onlyMessages ? withMessage : files)}
-          <h2>Import of {model.showTime(run.started)}</h2>
           <dl class="facts">
             <div><dt>State</dt><dd><ImportState status={run.status} error={run.error} /></dd></div>
             <div><dt>Author</dt><dd>{run.author}</dd></div>
@@ -65,7 +66,7 @@
               <p>The archive keeps only the files that a different import needs. You cannot undo the deletion.</p>
             </Modal>{/if}
           {#if otherTimes.length}<OtherTimes list={otherTimes} />{/if}
-          <h3>Files</h3>
+          <h2>Files</h2>
           {#if withMessage.length}<Checkbox labelText={`Only files with a message (${withMessage.length.toLocaleString('en')})`} checked={onlyMessages} on:check={(event) => { if (event.detail !== onlyMessages) { isShort = event.detail; page = 0 } }} />{/if}
           {#if shown.length}
             <Table label="Files of the import" columns={['File', 'Result', ...withMessage.length ? ['Message'] : [], 'Authority', 'Profile', 'Scenario time', 'Created', 'Version', 'Arrived']}>

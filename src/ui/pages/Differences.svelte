@@ -66,19 +66,19 @@
   {#snippet children({ here, there, entries, times, results, report, names, known })}
     {const [hereName, thereName] = $derived(differences.namesOfStates(here, there, (at) => nameOfVersion(at, results), model.showAuthority))}
     <div class="row">
-      <Select size="sm" labelText="Compare with the version" selected={other.at} on:update={(event) => event.detail !== other.at && change({ at: event.detail, scenarioTime: '' })}>
+      <Select size="sm" labelText="With the version" selected={other.at} on:update={(event) => event.detail !== other.at && change({ at: event.detail, scenarioTime: '' })}>
         <SelectItem value="" text={`the same (${nameOfVersion(selection.at, results)})`} />
         {#each data.refs as ref (ref.type + ref.name)}{#if `${ref.type}=${ref.name}` !== (selection.at || 'branch=main')}<SelectItem value={`${ref.type}=${ref.name}`} text={versionName(`${ref.type}=${ref.name}`, titles)} />{/if}{/each}
         {#each results as item (item.at)}{#if item.at !== selection.at}<SelectItem value={item.at} text={item.text} />{/if}{/each}
         {#if other.at && !data.refs.some((ref) => `${ref.type}=${ref.name}` === other.at) && !results.some((item) => item.at === other.at)}<SelectItem value={other.at} text={nameOfVersion(other.at, results)} />{/if}
       </Select>
       {#if times.length > 1}
-        <Select size="sm" labelText="and the scenario time" selected={there.scenarioTime} on:update={(event) => event.detail !== there.scenarioTime && change({ scenarioTime: event.detail })}>
+        <Select size="sm" labelText="Scenario time" selected={there.scenarioTime} on:update={(event) => event.detail !== there.scenarioTime && change({ scenarioTime: event.detail })}>
           {#each times as time (time)}<SelectItem value={time} text={model.showTime(time)} />{/each}
         </Select>
       {/if}
       {#if authorities.length > 1}
-        <Select size="sm" labelText="and the authority" selected={other.mas[0] ?? ''} on:update={(event) => event.detail !== (other.mas[0] ?? '') && change({ mas: event.detail ? [event.detail] : [], scenarioTime: '' })}>
+        <Select size="sm" labelText="Authority" selected={other.mas[0] ?? ''} on:update={(event) => event.detail !== (other.mas[0] ?? '') && change({ mas: event.detail ? [event.detail] : [], scenarioTime: '' })}>
           <SelectItem value="" text="the same" />
           {#each authorities as authority (authority)}<SelectItem value={authority} text={model.showAuthority(authority)} />{/each}
         </Select>

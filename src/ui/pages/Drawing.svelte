@@ -10,7 +10,7 @@
   import { may } from '../lib/access.js'
   import { drawSubstations, findDiagrams, substationsOf } from '../lib/drawings.js'
   import * as model from '../lib/model.js'
-  import { counted, readable } from '../lib/names.js'
+  import { readable } from '../lib/names.js'
   import { branchOf, isEdit } from '../lib/session.js'
   import { toggled } from '../lib/settings.js'
   import { keep } from '../lib/way.svelte.js'
@@ -130,36 +130,38 @@
     <h1>{result.title ?? (isMap ? 'Map' : 'Diagram')}</h1>
     <Gaps report={result.report} {selection} />
     {#if result.others?.length}<p>{selection.with ? 'The object is also on' : 'Other diagrams:'} {#each result.others as other, i (other.id)}{i ? ', ' : ''}<a href={model.writeSelection({ ...selection, object: other.id })}>{other.name}</a>{/each}.</p>{/if}
-    {#if result.isTemporary}<p>No diagram of the data shows {selection.with ? 'this object' : 'the grid'}. Thus the page made this drawing from the data, and nobody else sees it.
-      {#if may('EDIT') && (isEdit(selection) || branchOf(selection))}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'draw', with: result.madeOf[0] ?? '' })}>Make a diagram</a>{/if}</p>{/if}
+    {#if result.isTemporary}<p>Temporary drawing, only for you. No diagram in the data shows {selection.with ? 'this object' : 'the grid'}.
+      {#if may('EDIT') && (isEdit(selection) || branchOf(selection))}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'draw', with: result.madeOf[0] ?? '' })}>New diagram</a>{/if}</p>{/if}
     {#if result.isAbsent}<p role="status">No diagram shows this object, and the data does not tell its substation. {#if selection.with}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'object', object: selection.with })}>Show the object</a>{/if}</p>
     {:else if result.isTooLarge}<p>This drawing has more than {drawing.MAX_POINTS.toLocaleString('en')} points. Select fewer authorities.</p>
-    {:else if !result.items.length}<p>This context contains no positions for this drawing.</p>
+    {:else if !result.items.length}<p>No positions for this drawing in this context. {#if may('EDIT')}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'files' })}>Import files</a>{/if}</p>
     {:else}
       <div class="row">
         <Select size="sm" labelText="Colors" selected={mode} on:update={(event) => event.detail !== mode && navigate({ mode: event.detail })}>
           {#each Object.entries(drawing.MODE_NAMES) as [value, text] (value)}<SelectItem {value} {text} disabled={value !== mode && !result.functions[value || 'structure'].isAvailable} />{/each}
         </Select>
-        <Checkbox labelText="Direction of the power flow" disabled={!selection.flow && !result.functions.flow.isAvailable} checked={Boolean(selection.flow)} on:check={(event) => event.detail !== Boolean(selection.flow) && navigate({ flow: event.detail ? '1' : '' })} />
+        <Checkbox labelText="Flow direction" disabled={!selection.flow && !result.functions.flow.isAvailable} checked={Boolean(selection.flow)} on:check={(event) => event.detail !== Boolean(selection.flow) && navigate({ flow: event.detail ? '1' : '' })} />
       </div>
       {const absent = $derived(Object.entries(result.functions).filter(([name, item]) => !item.isAvailable && name !== mode && name !== 'state'))}
       {#if absent.length}<details class="quiet"><summary>Not available with this data: {absent.map(([, item]) => item.title).join(', ')}</summary>
         <ul>{#each absent as [name, item] (name)}<li>{item.title}: {reasonOf(item, result.report)}</li>{/each}</ul></details>{/if}
-      <p role="status">{counted(result.items.length, 'part')}.{isMap && !result.hasDegrees ? ` The map has no longitude and latitude, because the program does not know the coordinate system ${result.system || 'without a name'}.` : ''}{result.hidden ? ` ${result.hidden} locations use a different coordinate system and are not visible.` : ''}{result.skipped ? ` ${result.skipped} points have no correct numbers.` : ''}</p>
+      {const remarks = $derived([isMap && !result.hasDegrees && `The map has no longitude and latitude, because the program does not know the coordinate system ${result.system || 'without a name'}.`, result.hidden && `${result.hidden} locations use a different coordinate system and are not visible.`, result.skipped && `${result.skipped} points have no correct numbers.`].filter(Boolean))}
+      {#if remarks.length}<p role="status">{remarks.join(' ')}</p>{/if}
       <!-- The old picture stays until the new one is ready. Thus a reload does not change the visible area. -->
       {const calculate = $derived(((mode, needsFlow) => () => dress(result, mode, needsFlow))(mode, needsFlow))}
       {#key JSON.stringify([selection.mas, selection.with, result.title])}<Loader load={calculate} title="The values for the drawing did not load">{#snippet children(drawn)}
         {#if drawn.results?.outdated.length}<InlineNotification kind="warning" lowContrast hideCloseButton focusOnOpen={false} title="The results are not up to date." subtitle="A calculation made them for an older version of the grid. The flows and voltages can be incorrect." />{/if}
         {const note = $derived(noteOf(result, drawn))}
         {#if note}<p class="problem" role="status">{note}</p>{/if}
-        <div class="colors" role="group" aria-label="Colors in this drawing">
+        <div class="colors" role="group" aria-label="Colors in this drawing" title="Select colors to see only these parts">
           {#each legendOf(result, drawn.items) as [tone, text] (text)}<button type="button" class={tone} aria-pressed={chosenColors.has(tone)} onclick={() => toggle(tone)}><span class="swatch"></span>{text}</button>{/each}
+          {#if !isMap}<span class="quiet">■ closed breaker, □ open breaker</span>{/if}
         </div>
         <Picture items={drawn.items} arrows={drawn.arrows} image={drawn.image} wanted={chosenColors} top={drawn.top} topTitle={TOP[mode] ?? ''} label={result.title} start={selection.chosen || selection.with} area={area.value} onarea={(value) => { area.value = value }} onselect={(object) => navigate({ chosen: object }, true)} linesOf={isMap && result.hasDegrees ? maps.degreeLines : null} background={result.background ? background : null} source={result.background ? source : null} typeName={terms.mode === 'cim' ? localName : readable}>
           {#snippet link(iri)}<ObjectLink {selection} object={{ iri, name: 'Show the object' }} />{/snippet}
         </Picture>
       {/snippet}</Loader>{/key}
-      <p class="quiet">Select colors in the list to see only these parts.{isMap ? result.background || !result.hasDegrees ? '' : ' This service has no background for the map. An operator can add it.' : ' A full square is a closed breaker, and an empty square is an open breaker.'}</p>
+      {#if isMap && result.hasDegrees && !result.background}<p class="quiet">This service has no background for the map. An operator can add it.</p>{/if}
     {/if}
   {/snippet}
 </Loader>

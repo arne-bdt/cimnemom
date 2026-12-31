@@ -1,5 +1,5 @@
 ---
-original: "f4b7d57bf8e7"
+original: "de9854005ffa"
 ---
 
 # Travailler avec cimnemom
@@ -43,7 +43,7 @@ Perdu ? Allez sur « Start ». Vous y voyez combien de postes, de lignes et 
 
 Dans la démo, cette étape est déjà faite. Pour votre propre réseau, utilisez une installation sans authentification, où vous avez tous les droits. Les deux premières étapes se passent sur la page « Datasets » (groupe « Manage » du menu), les autres sur « Import and export » :
 
-1. **Un jeu de données.** Entrez un nom et cliquez sur « Make a dataset ». C’est un conteneur qui a son propre historique.
+1. **Un jeu de données.** Entrez un nom et cliquez sur « New dataset ». C’est un conteneur qui a son propre historique.
 2. **Les schémas.** Cliquez sur « Add schemas » et prenez les fichiers RDFS de vos profils chez [ENTSO-E](https://github.com/entsoe/CGMES-AP). Ils forment le [dictionnaire](./dictionary) : c’est là que le serveur apprend les types et les unités.
 3. **Les données communes et les frontières.** Ce sont les objets que [tous les réseaux partagent](./boundaries).
 4. **Les réseaux.** EQ, SSH, puis TP et SV si vous les avez. Une archive ZIP avec le tout convient très bien.
@@ -56,13 +56,13 @@ Chaque fichier ou archive devient un **commit** : une version avec un auteur, u
 
 Il arrive qu’un enregistrement échoue, par exemple si le serveur s’arrête au mauvais moment. Les données, pourtant déjà visibles, disparaissent alors, et le fichier est *not saved* (non enregistré). La page vous dit pourquoi, et votre page « Start » vous le rappelle pendant une semaine. Renvoyez les mêmes fichiers, et le rappel disparaît. Si votre archive ZIP contient des fichiers incorrects, rien n’est importé, et un tableau vous dit ce qui ne va pas dans chacun d’eux.
 
-Que se passe-t-il si deux collègues envoient chacun une [différence](./differences), et que tous deux sont partis de la même version ? D’ordinaire, c’est le dernier fichier qui l’emporte, et le travail du premier collègue disparaît sans un mot. Ici, le serveur arrête le deuxième fichier. Cliquez sur « Combine the changes » pour voir ce qu’il contient, puis sur « Save » pour réunir les deux versions. Vous n’avez à trancher que si elles modifient la même valeur.
+Que se passe-t-il si deux collègues envoient chacun une [différence](./differences), et que tous deux sont partis de la même version ? D’ordinaire, c’est le dernier fichier qui l’emporte, et le travail du premier collègue disparaît sans un mot. Ici, le serveur arrête le deuxième fichier. Cliquez sur « Combine the changes » pour voir ce qu’il contient, puis sur « Save into main » pour réunir les deux versions. Vous n’avez à trancher que si elles modifient la même valeur.
 
 **Un import a toujours le dernier mot.** Imaginez : vous corrigez une ligne dans `main`, puis la livraison suivante arrive sans votre correction. Ce sont alors les nouvelles données qui s’appliquent, et il ne reste de votre correction qu’une trace dans l’historique. Le serveur ne vous avertit pas. Ne faites donc pas vos propres modifications là où arrivent les livraisons. Procédez plutôt dans cet ordre :
 
 1. Faites vos modifications dans une branche à part. Le mieux est de créer un [projet](#plan-the-grid-of-the-future).
 2. Importez les nouvelles données dans la branche parente, en général `main`.
-3. Dans le projet, cliquez sur « Use the newest data of the parent ». Vos modifications viennent alors se poser sur les nouvelles données. Si les deux côtés ont modifié la même valeur, c’est vous qui décidez.
+3. Dans le projet, cliquez sur « Update from main ». Vos modifications viennent alors se poser sur les nouvelles données. Si les deux côtés ont modifié la même valeur, c’est vous qui décidez.
 4. Fusionnez le projet dans la branche parente. Maintenant, les données les plus récentes contiennent vos modifications.
 
 Pourquoi un projet, et pas seulement une branche ? Parce que chaque modèle vaut pour un instant précis, l’instant du scénario (scenario time). Sans projet, une modification reste attachée à l’instant des données que vous avez modifiées. Supposons que vous corrigiez l’EQ de lundi dans votre branche, et que `main` reçoive un EQ pour mardi. Après la fusion, votre correction est dans l’EQ de lundi, mais pas dans celui de mardi. Seule la mise à jour d’un projet la reporte sur mardi. Il est prévu que les données structurelles [ne soient plus rattachées à un instant](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md). Cette différence disparaîtra alors.
@@ -89,11 +89,11 @@ La page d’un objet rassemble ce que les [profils](./profiles) ont séparé. Le
 
 *Le problème : une modification à moitié terminée ne doit pas gêner les autres.*
 
-En tant que `mona`, ouvrez une ligne et cliquez sur « Edit ». Vous travaillez maintenant dans une copie privée. Modifiez la résistance et cliquez sur « Add to your changes ». L’ancienne valeur reste visible à côté de la nouvelle. Si l’écart est très grand, la page le signale : une virgule mal placée, cela arrive à tout le monde une fois dans sa vie. Modifiez autant d’objets que nécessaire. Pour répéter souvent la même modification, « Edit the table » va plus vite. Pour des centaines d’objets, [utilisez un tableur](#work-with-a-spreadsheet).
+En tant que `mona`, ouvrez une ligne et cliquez sur « Edit ». Vous travaillez maintenant dans une copie privée. Modifiez la résistance et cliquez sur « Add to your changes ». L’ancienne valeur reste visible à côté de la nouvelle. Si l’écart est très grand, la page le signale : une virgule mal placée, cela arrive à tout le monde une fois dans sa vie. Modifiez autant d’objets que nécessaire. Pour répéter souvent la même modification, « Show as a table » va plus vite. Pour des centaines d’objets, [utilisez un tableur](#work-with-a-spreadsheet).
 
 Il vous manque un objet ? Pendant que vous modifiez un poste, sa page propose la liste « Add a part ». Choisissez ce qu’il vous faut, par exemple un niveau de tension. Le nouvel objet est tout de suite rattaché à son poste.
 
-En haut de l’écran, sur toutes les pages, vous voyez maintenant « Your changes » (vos modifications) avec leur nombre. Si vous êtes authentifié, vous les retrouvez aussi dans un autre navigateur. Cliquez sur ce lien quand vous êtes prêt. La page « Your changes » montre chaque objet modifié. Vous pouvez annuler les modifications une par une, ou les abandonner toutes avec « Discard … ». Quand le résultat vous convient, écrivez un message et cliquez sur « Save ». L’ensemble de vos modifications devient un seul commit.
+En haut de l’écran, sur toutes les pages, vous voyez maintenant « Your changes » (vos modifications) avec leur nombre. Si vous êtes authentifié, vous les retrouvez aussi dans un autre navigateur. Cliquez sur ce lien quand vous êtes prêt. La page « Your changes » montre chaque objet modifié. Vous pouvez annuler les modifications une par une, ou les abandonner toutes avec « Discard … ». Quand le résultat vous convient, écrivez un message et cliquez sur « Save into main ». L’ensemble de vos modifications devient un seul commit.
 
 Seul un « model manager » peut modifier `main`. Les modifications de `mona` vont donc dans une nouvelle branche, et la page lui propose un nom. Une [branche](./parallel-plans#do-it-every-day) est une suite de versions qui a son propre nom et existe à côté de `main`.
 
@@ -107,9 +107,9 @@ Vous vous êtes trompé ? Tant que vous n’avez pas enregistré, la page « 
 
 Ouvrez un type sous « Data » et cliquez sur « Show as a table ». Le groupe « CSV file » fait le lien entre ce tableau et votre tableur :
 
-1. Cliquez sur « Export as CSV ». Il n’y a pas encore d’objets de ce type ? Prenez alors « Empty CSV file » : ce fichier vide a toutes les colonnes que le schéma connaît.
+1. Cliquez sur « Export ». Il n’y a pas encore d’objets de ce type ? Prenez alors « Empty file » : ce fichier vide a toutes les colonnes que le schéma connaît.
 2. Modifiez le fichier dans votre tableur.
-3. Cliquez sur « Edit the table », puis sur « Import a CSV file ».
+3. Cliquez sur « Edit », puis sur « Import ».
 
 Tout dépend de ce que vous écrivez dans le fichier :
 
@@ -204,7 +204,7 @@ Un **projet** est un plan avec une date cible et sa propre branche. Allez sur «
 - « Parent » : quelqu’un a-t-il modifié les mêmes données dans `main` ?
 - « Other projects » : deux plans modifient-ils les mêmes objets ? Dans la démo, deux projets donnent des noms différents au poste Alfavik. Ouvrez l’un des deux : la page dit qui doit se mettre d’accord, et comment vous pouvez résoudre le conflit.
 
-Pour créer votre propre plan, cliquez sur « New project ». Il reçoit une nouvelle branche, ou vous lui donnez une branche qui contient déjà vos modifications. « Open the data of the project » mène à sa branche, où vous modifiez les données comme d’habitude. Si `main` reçoit un modèle plus récent, utilisez « Use the newest data of the parent ». Un « model manager » donne son accord avec « Agree to the project », et fusionne le projet plus tard, quand le plan devient réalité.
+Pour créer votre propre plan, cliquez sur « New project ». Il reçoit une nouvelle branche, ou vous lui donnez une branche qui contient déjà vos modifications. « Data of the project » mène à sa branche, où vous modifiez les données comme d’habitude. Si `main` reçoit un modèle plus récent, utilisez « Update from main ». Un « model manager » donne son accord avec « Agree », et fusionne le projet plus tard, quand le plan devient réalité.
 
 Et à quoi ressemblera le réseau à une date donnée ? Entrez cette date sous « Future grid » et cliquez sur « Calculate ». Le serveur ajoute à `main` tous les projets approuvés jusque-là. Vous pouvez aussi inclure les projets qui sont seulement prévus. Vous obtenez un réseau que vous pouvez ouvrir et valider, sans que rien ne change dans `main`. Si un projet n’a pas pu être intégré, la page le signale et vous dit pourquoi.
 
@@ -276,7 +276,7 @@ Vous voulez revoir l’ancien résultat avec ses anciennes données d’entrée�
 
 *Le problème : les données ont changé, et le résultat ne correspond plus.*
 
-Allez sur « Calculations ». Choisissez un réseau et un instant, et jetez un œil aux paramètres. Les valeurs proposées conviennent très bien pour commencer. Cliquez ensuite sur « Calculate the power flow ». Le calcul s’exécute dans un programme séparé, un **module**. cimnemom est livré avec un module pour PowSyBl, une bibliothèque open source pour les calculs de réseau. L’exploitant du serveur peut ajouter un deuxième module pour [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Vous pouvez alors calculer le même réseau avec les deux et comparer les résultats.
+Allez sur « Calculations ». Choisissez un réseau et un instant, et jetez un œil aux paramètres. Si la page affiche déjà un résultat, « New calculation » ouvre le formulaire. Les valeurs proposées conviennent très bien pour commencer. Cliquez ensuite sur « Calculate ». Le calcul s’exécute dans un programme séparé, un **module**. cimnemom est livré avec un module pour PowSyBl, une bibliothèque open source pour les calculs de réseau. L’exploitant du serveur peut ajouter un deuxième module pour [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Vous pouvez alors calculer le même réseau avec les deux et comparer les résultats.
 
 Si le calcul a [convergé](./power-flow#did-it-converge), vous lisez : « The power flow has a solution. » (Le calcul de répartition a une solution.) Les grands chiffres affichés en dessous répondent à la question suivante : le réseau est-il en sécurité ? Dans le tableau « Violated limits » (limites dépassées), vous trouvez ensuite chaque ligne trop chargée et chaque tension hors de ses limites.
 
@@ -284,8 +284,8 @@ Cliquez sur « Show » dans une ligne du tableau, et vous voyez l’objet sur 
 
 Au début, vous êtes seul à voir le résultat. À vous de décider de la suite :
 
-- « Open the result » l’affiche avec toutes les pages habituelles.
-- « Adopt it into … » (le reprendre dans…) l’ajoute à vos modifications, à votre branche ou à une nouvelle branche.
+- « Open » l’affiche avec toutes les pages habituelles.
+- « Adopt into … » (le reprendre dans…) l’ajoute à vos modifications, à votre branche ou à une nouvelle branche.
 - « Discard » le jette.
 
 Sous « Details », vous trouvez la durée, les paramètres et d’autres nombres.
@@ -304,7 +304,7 @@ Calculer une journée entière prend un certain temps, mais vous n’êtes pas o
 
 ### Un deuxième transformateur serait-il utile ? {#would-a-second-transformer-help}
 
-Dans la démo, le transformateur CT31_T401 de Svedala figure dans le tableau : il dépasse 100 % de sa limite. Ouvrez-le, cliquez sur « Make a copy », et entrez un nom. La page montre ce qui sera copié avec lui : deux bornes, deux extrémités, deux ensembles de limites. Tous reçoivent de nouveaux identifiants, et la copie a les mêmes raccordements. C’est ce que veut dire « en parallèle » dans les données. Refaites le calcul : la surcharge a disparu.
+Dans la démo, le transformateur CT31_T401 de Svedala figure dans le tableau : il dépasse 100 % de sa limite. Ouvrez-le, cliquez sur « Copy », et entrez un nom. La page montre ce qui sera copié avec lui : deux bornes, deux extrémités, deux ensembles de limites. Tous reçoivent de nouveaux identifiants, et la copie a les mêmes raccordements. C’est ce que veut dire « en parallèle » dans les données. Refaites le calcul : la surcharge a disparu.
 
 Tout cela se passe dans votre propre copie des données. Si l’idée est bonne, enregistrez-la dans une nouvelle branche, puis créez un [projet](#plan-the-grid-of-the-future) avec cette branche. Sinon, abandonnez-la.
 
@@ -312,7 +312,7 @@ Tout cela se passe dans votre propre copie des données. Si l’idée est bonne,
 
 Quelqu’un veut raccorder 20 MW. Où le réseau peut-il les accueillir ? Choisissez le type de calcul « Capacity for connections », puis « GENERATION » (production) pour le nouveau raccordement. Le module essaie chaque niveau de tension : il y ajoute de la puissance jusqu’à ce qu’une ligne, un transformateur ou une tension sorte de ses limites. Le tableau montre, en mégawatts, la puissance que chaque endroit peut encore accueillir, et ce qui empêche d’aller plus loin.
 
-En général, c’est une ligne, un transformateur ou une tension. « Also without the connection » (même sans le raccordement) signifie que la limite est déjà dépassée aujourd’hui, et que votre parc aggrave la situation. Il peut y avoir d’autres raisons :
+En général, c’est une ligne, un transformateur ou une tension. « also without the connection » (même sans le raccordement) signifie que la limite est déjà dépassée aujourd’hui, et que votre parc aggrave la situation. Il peut y avoir d’autres raisons :
 
 - **Les alternateurs n’ont plus de réserve.** Si vous raccordez une charge, quelqu’un doit fournir sa puissance. Quand tous les alternateurs sont à leur maximum, ce n’est pas l’endroit lui-même qui pose problème.
 - **Au-delà, plus de solution.** Si l’on ajoute encore de la puissance, le calcul de répartition ne trouve plus d’état possible pour le réseau. Regardez les tensions près de cet endroit.
@@ -326,7 +326,7 @@ Lisez ces nombres avec prudence. Chacun suppose que personne d’autre ne raccor
 
 Le calcul d’hier avait une solution, et celui d’aujourd’hui n’en a pas. Allez sur « Compare » et choisissez les deux instants sous « Versions and times ». Le premier tableau montre toutes les propriétés qui diffèrent : la puissance active de 73 charges, par exemple, avec une somme de +2 084 MW. Cliquez sur cette ligne, et les plus grands écarts apparaissent en tête. En général, vous tenez alors votre coupable.
 
-La même page compare deux versions, ou les résultats de deux calculs. Changez un paramètre, refaites le calcul, et cliquez sur « Compare the result ».
+La même page compare deux versions, ou les résultats de deux calculs. Changez un paramètre, refaites le calcul, et cliquez sur « Compare ».
 
 ### D’où viennent les nombres {#where-the-numbers-come-from}
 
@@ -359,7 +359,7 @@ Une exécution peut aussi être **réussie, avec des remarques** (successful, wi
 
 ### Vos propres étapes {#your-own-steps}
 
-En tant que `ada`, vous pouvez ajouter d’autres workflows. « Example for master data » et « Example for studies » enregistrent deux petits fichiers JSON. Modifiez-les si vous le souhaitez, puis chargez-les dans le jeu de données avec « Add definitions ». Vous pouvez faire de même avec « Basic steps for a study » : retirez la validation, ou confiez le calcul à Sparlectra plutôt qu’à PowSyBl. Pour cela, il suffit de changer un seul mot dans le fichier. Le [tutoriel](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (en anglais) montre les deux. Si quelque chose est faux, rien n’est enregistré, et un tableau vous montre chaque problème et l’étape concernée.
+En tant que `ada`, vous pouvez ajouter d’autres workflows. « Example for master data » et « Example for studies » enregistrent deux petits fichiers JSON. Modifiez-les si vous le souhaitez, puis chargez-les dans le jeu de données avec « Add files ». Vous pouvez faire de même avec « Basic steps for a study » : retirez la validation, ou confiez le calcul à Sparlectra plutôt qu’à PowSyBl. Pour cela, il suffit de changer un seul mot dans le fichier. Le [tutoriel](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) (en anglais) montre les deux. Si quelque chose est faux, rien n’est enregistré, et un tableau vous montre chaque problème et l’étape concernée.
 
 Une étape peut aussi interroger un programme que vous avez écrit. Les deux programmes fournis font chacun une centaine de lignes, et l’essentiel d’un nouveau programme tient dans une seule requête SPARQL. Le [tutoriel](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) vous accompagne pour en construire un.
 
@@ -377,7 +377,7 @@ Corrigez les données et cliquez sur « Continue ». Les étapes terminées re
 
 *Le problème : le destinataire doit savoir exactement ce que vous avez envoyé.*
 
-Allez sur « Import and export », à la partie « Export ». Choisissez les autorités de modélisation et l’instant, puis cliquez sur « Export models ». Vous obtenez une archive avec des fichiers CIMXML pour tous les modèles du contexte. Si les données ont de nombreux instants du scénario, vous pouvez choisir une journée entière : une seule archive contient alors toutes les heures.
+Allez sur « Import and export », à la partie « Export ». Choisissez les autorités de modélisation et l’instant, puis cliquez sur « Export ». Vous obtenez une archive avec des fichiers CIMXML pour tous les modèles du contexte. Si les données ont de nombreux instants du scénario, vous pouvez choisir une journée entière : une seule archive contient alors toutes les heures.
 
 Certaines données ne sont destinées qu’à vos propres collègues, par exemple les noms de systèmes internes. L’exploitant du serveur peut marquer de tels profils comme internes. Un export les laisse alors de côté, et la page vous dit lesquels. Si le destinataire a le droit de recevoir ces données, sélectionnez-les pour cet envoi. L’export suivant les laissera de nouveau de côté.
 
@@ -385,7 +385,7 @@ Pour toutes les heures d’une étude, allez sur « Studies » et cliquez sur 
 
 Seul un export donne à un modèle modifié un nouvel identifiant et un nouveau numéro de version. Vos vingt petits commits d’avant ne regardent que vous. Si rien n’a changé, vous obtenez de nouveau les mêmes modèles, avec les mêmes identifiants.
 
-Avec « Only the differences from an earlier version », vous obtenez des [modèles de différence](./differences). Si vous envoyez des données à plusieurs destinataires, entrez le nom de chacun lors de l’export. Le serveur retient alors qui a quoi, et chaque fichier contient exactement ce qui manque à son destinataire. Un fichier s’est perdu en route ? Choisissez le dernier export qui est bien arrivé. Un seul fichier suffit pour remettre le destinataire à jour, et vos envois suivants s’enchaînent de nouveau. Si les données sont destinées à une autre base de données RDF, choisissez le format JSON-LD ou Jelly.
+Avec « Only differences », vous obtenez des [modèles de différence](./differences). Si vous envoyez des données à plusieurs destinataires, entrez le nom de chacun lors de l’export. Le serveur retient alors qui a quoi, et chaque fichier contient exactement ce qui manque à son destinataire. Un fichier s’est perdu en route ? Choisissez le dernier export qui est bien arrivé. Un seul fichier suffit pour remettre le destinataire à jour, et vos envois suivants s’enchaînent de nouveau. Si les données sont destinées à une autre base de données RDF, choisissez le format JSON-LD ou Jelly.
 
 ## Arrêter la démo {#stop-the-demo}
 

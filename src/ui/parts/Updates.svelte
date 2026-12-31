@@ -61,7 +61,7 @@
   <div class="editing notice">
     <span role="status">{text} This page shows the data from before.</span>
     <Button size="small" disabled={isBusy} on:click={reload}>Reload</Button>
-    {#if setting.canChange}<Button size="small" kind="tertiary" on:click={() => choose()}>Always reload this view automatically</Button>{/if}
+    {#if setting.canChange}<Button size="small" kind="tertiary" on:click={() => choose()}>Always reload<span class="hidden">{' '}this view automatically</span></Button>{/if}
     {#if !end}<Button size="small" kind="ghost" on:click={() => { closed = newest }}>Not now</Button>{/if}
   </div>
 {/if}

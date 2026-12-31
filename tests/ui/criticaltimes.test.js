@@ -31,7 +31,7 @@ describe('a list that is not complete', () => {
   })
 })
 
-// [utest->dsn~ui-critical-times~1]
+// [utest->dsn~ui-critical-times~2]
 describe('the length of each time', () => {
   it('is the distance to the next time', () => {
     expect(lengths(0, 60, 120)).toEqual([60, 60, 60])
@@ -71,7 +71,7 @@ describe('the length of each time', () => {
   })
 })
 
-// [utest->dsn~ui-critical-times~1]
+// [utest->dsn~ui-critical-times~2]
 describe('the critical times', () => {
   it('do not exist for one time or without a result', () => {
     expect([[run(0, [], 80)], [run(0, 'x'), run(60, null)], []].map(critical.criticalTimes)).toEqual([null, null, null])
@@ -108,7 +108,7 @@ describe('the critical times', () => {
     const found = critical.criticalTimes([run(0, [problem('a', 105)], 105), run(540, [problem('a', 109)], 109), run(1440, [], 60)])
     expect(periods(found)).toEqual([['00:00', 105], ['09:00', 109]])
     expect([found.hasHours, found.gaps, critical.durationOf(found.objects[0])]).toEqual([false, [], '2'])
-    expect(critical.figuresOfTimes({ request: {}, runs: found.times.map((time) => time.run) }, found)[2]).toMatchObject({ name: 'Times with a violated limit', unit: '', value: '2', all: '3' })
+    expect(critical.figuresOfTimes({ request: {}, runs: found.times.map((time) => time.run) }, found)[2]).toMatchObject({ name: 'Violated times', unit: '', value: '2', all: '3' })
   })
   it('tell that a list is not complete', () => {
     const found = critical.criticalTimes([run(0, [problem('a', 105)], 105), run(60, [problem('b', 130)], 130, 51), run(120, [problem('a', 105)], 105)])
@@ -119,7 +119,7 @@ describe('the critical times', () => {
     const many = Array.from({ length: 50 }, (_, i) => problem(`o${i}`, 101 + i))
     const other = run(60, [], 80)
     expect([critical.criticalTimes([run(0, many, 150), other]), critical.criticalTimes([run(0, many, 150, 51), other]), critical.criticalTimes([{ ...run(0, many), result: { converged: true, values: [], violations: many } }, other])].map(({ isShort }) => isShort)).toEqual([false, true, true])
-    expect(critical.figuresOfTimes({ request: {}, runs: found.times.map((time) => time.run) }, found).map(({ name, value }) => [name, value])).toEqual([['Highest loading', '130'], ['Objects with a violated limit', '≥ 2'], ['Duration of violated limits', '3']])
+    expect(critical.figuresOfTimes({ request: {}, runs: found.times.map((time) => time.run) }, found).map(({ name, value }) => [name, value])).toEqual([['Highest loading', '130'], ['Violated objects', '≥ 2'], ['Violated for', '3']])
   })
   it('do not invent a loading or an examination', () => {
     const unexamined = { ...run(0, []), result: { converged: true, values: [] } }
@@ -137,7 +137,7 @@ describe('the critical times', () => {
   })
 })
 
-// [utest->dsn~ui-critical-times~1]
+// [utest->dsn~ui-critical-times~2]
 describe('the axis of the times', () => {
   const times = (count, step) => critical.criticalTimes(Array.from({ length: count }, (_, i) => run(i * step, [], 80))).times
   it('has a small number of labels', () => {

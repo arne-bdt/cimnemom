@@ -1,5 +1,5 @@
 <script>
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { Button, Checkbox, InlineLoading, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { may, mayChange, whoChanges } from '../lib/access.js'
   import * as calculations from '../lib/calculations.js'
@@ -19,6 +19,7 @@
   import CriticalTimes from '../parts/CriticalTimes.svelte'
   import Figures from '../parts/Figures.svelte'
   import GridState from '../parts/GridState.svelte'
+  import Hint from '../parts/Hint.svelte'
   import Outages from '../parts/Outages.svelte'
   import Parameters from '../parts/Parameters.svelte'
   import PageParts from '../parts/PageParts.svelte'
@@ -92,6 +93,10 @@
   let discarded = $state.raw([])
   const newest = $derived([...new Set([...started, ...list ?? []])].filter((id) => !discarded.includes(id)).map((id) => states[id]).filter(Boolean))
   const shown = $derived(selection.calculation ? newest.find((item) => item.id === selection.calculation) : newest[0])
+  /** The user opened or closed the form beside this result. Without a choice, the form is only open if there is no result. */
+  let formChoice = $state.raw(null)
+  const isFormOpen = $derived(formChoice && formChoice.beside === shown?.id ? formChoice.isOpen : !shown && Boolean(list || followProblem))
+  let resultTitle = $state(null)
   /** The form agrees with the result below it, until the user selects a different function. */
   const wantedFunction = $derived(chosenFunction.name && [undefined, shown?.id].includes(chosenFunction.beside) ? chosenFunction.name : shown?.request.function ?? '')
   /** A browser permits only some open requests. Thus the page follows only the calculation that the user sees. */
@@ -122,7 +127,11 @@
     tell(calculation)
     started = [calculation.id, ...started]
     chosenFunction = { name: '', beside: '' }
-    if (!isGone) navigate({ calculation: calculation.id })
+    if (isGone) return
+    navigate({ calculation: calculation.id })
+    // The form closes now, with the button that had the focus.
+    await tick()
+    resultTitle?.focus()
   })
   /** Each page then tells that the user sees a result, and how to go back. */
   const remember = (item) => rememberGrid(item.branch, `the result of the power flow of ${model.showTime(item.created)}`, 'calculation')
@@ -166,6 +175,9 @@
 
 <h1>Calculations</h1>
 <PageParts {selection} />
+<!-- The result is more important than the form for the next calculation. The line of the form is there before the data arrives, thus nothing moves. -->
+<details class="selection new-calculation" open={isFormOpen} ontoggle={(event) => { if (event.currentTarget.open !== isFormOpen) formChoice = { beside: shown?.id, isOpen: event.currentTarget.open } }}>
+<summary>New calculation</summary>
 <Loader {load} title="The modules for calculations did not load">
   {#snippet children({ modules, report, owners, models })}
     {const module = $derived(calculations.chosenModule(modules, { ...setting.value, ...chosen ? { module: chosen } : {} }))}
@@ -185,7 +197,6 @@
       {const owner = $derived(calculations.authorityOf(authority, owners, newest, models))}
       {const isMissing = $derived(report.missing.length > 0 || report.missingObjects?.length > 0)}
       {const reasons = $derived(calculations.reasonsAgainstStart({ hasProblem, needsOwner: isFlow && owners.length > 1 && !owner, needsPermission: isMissing && !isIncomplete }))}
-      <h2>New calculation</h2>
       <div class="row top">
         {#if module.functions.length > 1}
           <Select size="sm" labelText="Calculation" selected={name} on:update={(event) => { if (event.detail !== name) chosenFunction = { name: event.detail, beside: shown?.id } }}>
@@ -203,24 +214,24 @@
           </Select>
         {/if}
         {#if isFlow && owners.length > 1}
-          <Select size="sm" labelText="Authority of the result" helperText="The result belongs to this grid (profile SV)." selected={owner} on:update={(event) => { authority = event.detail }}>
+          <Select size="sm" labelText="Authority of the result" selected={owner} on:update={(event) => { authority = event.detail }}>
             <SelectItem value="" text="Select an authority" />
             {#each owners as owner (owner)}<SelectItem value={owner} text={model.showAuthority(owner)} />{/each}
           </Select>
         {/if}
       </div>
-      {#if name === 'CAPACITY'}<p>The module adds a new connection at each voltage level, one after the other. It increases the power until a limit is violated. The result is a report, and the data stays the same. It does not examine the failure of an element.</p>
-      {:else if !isFlow}<p>The module examines what happens if one element fails: each line, each transformer and each generator. The result is a report, and the data stays the same.</p>{/if}
-      <p class="quiet">Module: {module.title}, {module.version}</p>
-      <Parameters module={form} {values} onchange={(next) => { edited = { ...edited, [module.name]: next } }} />
+      {#if name === 'CAPACITY'}<p>Free capacity at each voltage level, without outages (N-0) <Hint about="this calculation">The module adds a new connection at each voltage level, one after the other. It increases the power until a limit is violated. The result is a report, and the data stays the same. It does not examine the failure of an element.</Hint></p>
+      {:else if !isFlow}<p>Failure of each line, transformer and generator <Hint about="this calculation">The module examines what happens if one element fails. The result is a report, and the data stays the same.</Hint></p>{/if}
+      <Parameters module={form} {values} about={`Module: ${module.title}, ${module.version}`} onchange={(next) => { edited = { ...edited, [module.name]: next } }} />
       {#if isMissing}<Checkbox labelText="Calculate without the missing data" bind:checked={isIncomplete} />{/if}
       <div class="row">
-        <Button size="small" disabled={Boolean(task.text || reasons)} on:click={() => start(module, name, values, isFlow ? owner : '', isMissing && isIncomplete)}>{isFlow ? 'Calculate the power flow' : name === 'CAPACITY' ? 'Calculate the capacity' : 'Calculate the outages'}</Button>
+        <Button size="small" disabled={Boolean(task.text || reasons)} on:click={() => start(module, name, values, isFlow ? owner : '', isMissing && isIncomplete)}>Calculate</Button>
         <span role="status">{reasons}</span>
       </div>
     {/if}
   {/snippet}
 </Loader>
+</details>
 {#if task.problem}<Problem error={task.problem} />{/if}
 {#if followProblem}<Problem error={followProblem} title="The state of the calculation did not load" />{/if}
 
@@ -244,7 +255,7 @@
   {const linkOfResult = $derived((item) => calculations.isReport(shown) ? inputs(item) : isStored ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : '')}
   {const drawing = $derived((item) => link(drawingOf(shown, run, item)))}
   <section aria-label="Result">
-    <h2>Result: {calculations.titleOf(shown.request.function, shown.created)}</h2>
+    <h2 bind:this={resultTitle} tabindex="-1">{calculations.titleOf(shown.request.function, shown.created)}</h2>
     <!-- A screen reader reads each change here. Thus the progress is next to it. -->
     <div class="row centered">
       <div role="status">{#if !calculations.isDone(shown)}<InlineLoading description={shown.status === 'WAITING' ? 'Waiting' : 'Running'} />
@@ -258,33 +269,33 @@
     </div>
     <Figures {figures} />
     {#if reportProblem}<Problem error={reportProblem} title="The report did not load" />{:else if missingReport}<InlineLoading description="Reading the report …" />{/if}
-    {#if shown.status === 'DONE'}<p>{shown.branch ? 'Only you see this result. If nobody uses it for some time, the server deletes it.' : 'Only you see this report. The server keeps it until its next start.'}</p>{/if}
+    {#if shown.status === 'DONE'}<p>{shown.branch ? 'Only for you, not saved. Adopt it to keep it. If nobody uses it for some time, the server deletes it.' : 'Only for you. The server keeps this report until its next start.'}</p>{/if}
     <div class="row">
       {#if shown.status === 'DONE' && shown.branch}
         {#if progress.all === 1}
-          <Button size="small" on:click={() => open(shown, run, 'objects')}>Open the result</Button>
-          <Button size="small" kind="tertiary" on:click={() => { remember(shown); navigate(drawingOf(shown, run)) }}>Show on a diagram</Button>
+          <Button size="small" on:click={() => open(shown, run, 'objects')}>Open<span class="hidden">{' '}the result</span></Button>
+          <Button size="small" kind="tertiary" on:click={() => { remember(shown); navigate(drawingOf(shown, run)) }}>Diagram</Button>
         {/if}
-        {#if isDirect}<Button size="small" kind="tertiary" disabled={Boolean(task.text)} on:click={() => adopt(shown, target, false)}>Adopt it into {isEdit ? 'your changes' : target}</Button>{/if}
-        {#if progress.all === 1}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => compare(shown, run)}>Compare the result</Button>{/if}
+        {#if isDirect}<Button size="small" kind="tertiary" disabled={Boolean(task.text)} on:click={() => adopt(shown, target, false)}>Adopt into {isEdit ? 'your changes' : target}</Button>{/if}
+        {#if progress.all === 1}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => compare(shown, run)}>Compare</Button>{/if}
       {/if}
       <!-- The second part of a double click must not discard the calculation. -->
-      <Button size="small" kind="danger-ghost" on:click={(event) => { if (!task.text && event.detail < 2) (calculations.isDone(shown) ? discard : stop)(shown) }}>{calculations.isDone(shown) ? 'Discard' : 'Stop the calculation'}</Button>
+      <Button size="small" kind="danger-ghost" on:click={(event) => { if (!task.text && event.detail < 2) (calculations.isDone(shown) ? discard : stop)(shown) }}>{calculations.isDone(shown) ? 'Discard' : 'Stop'}</Button>
     </div>
     {#if shown.status === 'DONE' && shown.branch && !isDirect}
       {#if target}<p class="quiet">{whoChanges(target)}</p>{/if}
       <form class="row" onsubmit={(event) => { event.preventDefault(); if (!branchProblem) adopt(shown, newBranch.trim(), true) }}>
         <TextInput size="sm" labelText="Name of a new branch" bind:value={newBranch} invalid={Boolean(newBranch && branchProblem)} invalidText={branchProblem} />
-        <Button size="small" kind="tertiary" type="submit" disabled={Boolean(task.text || branchProblem)}>Adopt it into the new branch</Button>
+        <Button size="small" kind="tertiary" type="submit" disabled={Boolean(task.text || branchProblem)}>Adopt<span class="hidden">{' '}into the new branch</span></Button>
       </form>
     {/if}
     <details>
-      <summary>Details: data, module, parameters and duration</summary>
+      <summary>Details</summary>
       <dl class="facts">
         <div><dt>Data</dt><dd>{isEdit ? 'your changes' : target ?? 'a fixed version'}, <a href={link({ view: 'commit', commit: shown.commit })}><code>{shown.commit.slice(-8)}</code></a>, {calculations.inputsText(shown)}</dd></div>
         <div><dt>Module</dt><dd>{shown.request.module}</dd></div>
         <div><dt>Parameters</dt><dd>{calculations.parametersText(shown)}</dd></div>
-        {#each calculations.detailsOf(progress.all === 1 ? run.result?.values ?? [] : values.same, figures) as { name, value, unit }, index (index)}<div><dt>{name}</dt><dd>{value}{unit ? ` ${unit}` : ''}</dd></div>{/each}
+        {#each calculations.detailsOf(progress.all === 1 ? run.result?.values ?? [] : values.same, figures) as { name, value, unit }, index (index)}<div><dt>{calculations.titleOfValue(name)}</dt><dd>{value}{unit ? ` ${unit}` : ''}</dd></div>{/each}
         {#if progress.all === 1}
           {#each calculations.stepsOf(run) as [name, time] (name)}<div><dt>{name}</dt><dd>{time}</dd></div>{/each}
         {/if}
@@ -297,8 +308,8 @@
       {#key shown.id}
       <CriticalTimes {critical} selected={selection.time} onselect={(time) => navigate({ time }, true)} setting={calculations.settingOf(known, shown, 'max-violations')} linkOf={linkOfResult} onopen={() => remember(shown)}>
         {#snippet actions({ run: item, time })}{#if isStored && item.status === 'DONE'}
-          <Button size="small" kind="tertiary" on:click={() => open(shown, item, 'objects')}>Open the result<span class="hidden">{` at ${model.showTime(time)}`}</span></Button>
-          <Button size="small" kind="ghost" on:click={() => { remember(shown); navigate(drawingOf(shown, item)) }}>Show on a diagram</Button>
+          <Button size="small" kind="tertiary" on:click={() => open(shown, item, 'objects')}>Open<span class="hidden">{` the result at ${model.showTime(time)}`}</span></Button>
+          <Button size="small" kind="ghost" on:click={() => { remember(shown); navigate(drawingOf(shown, item)) }}>Diagram</Button>
         {/if}{/snippet}
       </CriticalTimes>
       {/key}

@@ -11,14 +11,15 @@
   const most = keep('voltages-most', FIRST)
   const visible = $derived(rows.slice(0, most.value))
   $effect(() => { const objects = visible.map((item) => ({ object: item.object, time: item.highTime })); untrack(() => onshow(objects)) })
-  const show = (value) => value === undefined ? '' : showNumber(String(value))
+  /** An empty cell would look like a limit without a problem. */
+  const show = (value) => value === undefined ? 'none' : showNumber(String(value))
   const kilovolts = (text) => ({ text: `${text} (kV)`, isNumber: true })
 </script>
 
 <h3>Voltages</h3>
 {#if !rows.length}<p>The results contain no voltages of a voltage level.</p>
 {:else}
-  <p class="quiet">Violated limits come first, then the largest differences from the nominal voltage. An empty limit is not in the data.</p>
+
   <Table label="Voltages" columns={['Voltage level', kilovolts('Nominal'), kilovolts('Lower limit'), kilovolts('Lowest value'), ...isMany ? ['Time (lowest)'] : [], kilovolts('Highest value'), ...isMany ? ['Time (highest)'] : [], kilovolts('Upper limit')]}>
     {#each visible as { object, nominal, low, high, lowest, highest, lowTime, highTime } (object)}
       {#snippet value(number, isBad)}{#if isBad}<strong class="missing">{number.toFixed(1)}<span class="hidden">, limit violated</span></strong>{:else}{number.toFixed(1)}{/if}{/snippet}

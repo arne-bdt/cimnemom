@@ -105,19 +105,19 @@
   }
 </script>
 
-<svelte:head><title>Make a diagram – {selection.dataset} – cimnemom</title></svelte:head>
+<svelte:head><title>New diagram – {selection.dataset} – cimnemom</title></svelte:head>
 <p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'diagrams' })}>All diagrams</a></p>
-<h1>Make a diagram</h1>
+<h1>New diagram</h1>
 <Loader {load} title="The data for the diagram did not load">
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />
     {#if !may('EDIT')}<p role="status">Your role does not permit this.</p>
-    {:else if !isEdit(selection) && !branchOf(selection)}<p>You see an old version. Select a branch to make a diagram.</p>
+    {:else if !isEdit(selection) && !branchOf(selection)}<p>This version never changes. Select a branch as the version to make a diagram.</p>
     {:else if !result.target}<p>This dataset contains no schema with the class Diagram. Import the schema of the profile DL first.</p>
     {:else if !result.make.isAvailable}<p>{explain(result.make)}</p>
-    {:else if !result.substations?.length || !result.grids.length}<p>This context contains no substations.</p>
+    {:else if !result.substations?.length || !result.grids.length}<p>No substations in this context</p>
     {:else}
-      <p>The program calculates the diagram from the data. The same data always gives the same diagram. You see the result before you save it.</p>
+
       <form class="stack" onsubmit={(event) => { event.preventDefault(); make(result) }}>
         <RadioButtonGroup legendText="Content" bind:selected={scope}>
           <RadioButton value="all" labelText={`All ${result.substations.length.toLocaleString('en')} substations`} />
@@ -130,17 +130,17 @@
             {#if matches(result.substations).length > SHOWN}<p class="quiet">The list shows the first {SHOWN} substations. Use the search to find others.</p>{/if}
           </fieldset>
         {/if}
-        <Checkbox labelText="Draw the equipment of each substation" bind:checked={isDetailed} />
+        <Checkbox labelText="With equipment" bind:checked={isDetailed} />
         {const owner = $derived(ownerOf(result))}
         {#if owner.isShared}
           <div class="address"><TextInput size="sm" labelText="Authority (MAS) of the shared diagram" list="common-authorities" value={owner.shared} on:input={(event) => { authority = event.detail ?? '' }} /></div>
           <datalist id="common-authorities">{#each owner.known as item (item)}<option value={item}></option>{/each}</datalist>
           <p class="quiet">The diagram shows the grids of {owner.authorities.map(model.showAuthority).join(', ')}. Thus it is common data with an authority of its own. The permissions for this authority decide who sees the diagram and the names in it.</p>
           {#if owner.more.length}<p class="problem" role="status">This authority has shared diagrams that also use {owner.more.join(', ')}. All diagrams of one authority are one model. A context shows them only if it contains all of these grids. For an independent diagram, enter a different authority.</p>{/if}
-        {:else if result.grids.length > 1 && owner.authorities.length}<p class="quiet">The diagram belongs to {model.showAuthority(owner.authorities[0])}, because all of its substations are in this grid.</p>{/if}
+        {:else if result.grids.length > 1 && owner.authorities.length}<p class="quiet">Authority: {model.showAuthority(owner.authorities[0])}</p>{/if}
         {#if owner.problem}<p class="problem" role="status">{owner.problem}</p>{/if}
         <TextInput size="sm" labelText="Name" placeholder={proposal(result)} bind:value={name} />
-        <div class="row"><Button size="small" type="submit" disabled={Boolean(task) || (scope === 'selected' && !chosen.size) || Boolean(owner.problem)}>Make the diagram</Button>
+        <div class="row"><Button size="small" type="submit" disabled={Boolean(task) || (scope === 'selected' && !chosen.size) || Boolean(owner.problem)}>Draw</Button>
           {#if task}<InlineLoading description={task} />{/if}</div>
         {#if problem}<Problem error={problem} title="The diagram was not made" />{/if}
       </form>

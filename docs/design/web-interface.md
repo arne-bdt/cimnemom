@@ -73,6 +73,55 @@ Covers:
 
 Needs: impl, utest
 
+### Length of the Texts
+`dsn~ui-short-text~1`
+
+Status: approved
+
+Each text of a page belongs to one of these groups:
+
+| Text | Place |
+|---|---|
+| Name of a button or a field | One to three words. A longer name for a screen reader is permitted if the visible words alone are not clear there. |
+| Facts of the data | One line, with the values first |
+| Explanation for one field or value | Behind the sign "?" next to it |
+| Explanation of the page | Behind the sign "?" in the bar |
+| Loss of data, missing results, conflicts and secret data | Always visible, as words |
+| Reason why a button is not active | Next to the button, always visible |
+
+The sign "?" next to a field opens its text with a click or with the keyboard, and Escape closes it. The text is in the page and not in a tooltip, thus it is also available on a touch screen. The name of the sign contains its subject.
+
+A legend contains only the signs that the page shows at this moment.
+
+Covers:
+- `req~ui-short-text~1`
+
+Needs: impl, utest
+
+### Sequence of a Page
+`dsn~ui-result-first~1`
+
+Status: approved
+
+These pages show the parts in this sequence:
+
+| Page | Sequence |
+|---|---|
+| Your changes | Problems that need an answer, changed objects, other data, quality gates, "Save" and "Discard" |
+| Commit | Message, facts, changed objects, quality gates, details |
+| Review | Title, facts, changed objects, quality gates, reports, comments and the buttons for the decision |
+| Undo | Changed objects, then the form for the commit |
+| Calculations | Result, with the form closed above it. Without a result, the form is open. |
+
+On the page "Your changes", the area with "Save" stays visible at the lower edge of the window. If the save finds a problem or a conflict, the focus moves to it at the top.
+
+If a quality gate is open or not passed, the review page tells this directly above the buttons for the decision.
+
+Covers:
+- `req~ui-result-first~1`
+
+Needs: impl, utest
+
 ### Sizes and Colors of the Text
 `dsn~ui-text~1`
 

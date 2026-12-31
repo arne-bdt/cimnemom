@@ -154,22 +154,21 @@
 
 {#if !isEdit(selection)}
   <h1>{title}</h1>
-  <p>You can change data in a copy of a branch. Other users see your changes only after you save them.</p>
-  <StartEdit {selection} {navigate} change={{}} kind="primary">Start to edit</StartEdit>
+  <StartEdit {selection} {navigate} change={{}} isAtOnce />
 {:else}
   <Loader {load} title="The form did not load">
     {#snippet children(result)}
       {#if result.choice}
         <h1>New object</h1>
-        <div class="filter"><Search size="sm" bind:value={filter} labelText="Filter the types" placeholder="Filter the types" /></div>
+        <div class="filter"><Search size="sm" bind:value={filter} labelText="Filter the types" placeholder="Filter" /></div>
         <ul class="types" aria-label="Types">
           {#each result.choice.filter((type) => `${localName(type)} ${readable(type)}`.toLowerCase().includes(filter.trim().toLowerCase())) as type (type)}
             <li><a href={model.writeSelection({ ...selection, type })}>{titleOf(type)}</a> <Term iri={type} isIcon /></li>
-          {:else}<li>The profiles of this context create no such type.</li>{/each}
+          {:else}<li>No such type in the profiles of this selection</li>{/each}
         </ul>
       {:else if result.isEmpty}
         <h1>{title}</h1>
-        <p role="status">{isNew ? 'This context contains no data of a profile that creates objects of this type. Import a model of this profile first, or select a different context.' : 'This context does not contain the object, or the object has no type.'}</p>
+        <p role="status">{isNew ? 'No data of a profile that creates objects of this type. Import a model of this profile first, or select other authorities or a different scenario time.' : 'The object is not in this context, or it has no type.'}</p>
       {:else}
         {const form = $derived(formOf(result))}
         <h1>{isNew ? title : `Edit ${result.name || localName(selection.object)}`}</h1>
@@ -208,15 +207,15 @@
           <SeriesFields series={form.series} {result} {selection} objectOf={(target) => objectWith(result, target)} find={(field, graph) => find(result, field, graph)} onselect={select}
             onadd={addTarget} onremove={removeTarget} onkeep={(target) => changeTarget(target, { isRemoved: false })} onenter={(target, pairs) => changeTarget(target, { entered: new Map([...inputsOf(target), ...pairs]) })} onforget={forgetIn} />
         {/if}
-        {#if form.missing.length}<p class="problem" role="status">The schema makes these values necessary: {form.missing.map((field) => labels.get(field.property)).join(', ')}. You can add them later.</p>{/if}
+        {#if form.missing.length}<p class="problem" role="status">Necessary, but missing: {form.missing.map((field) => labels.get(field.property)).join(', ')}. You can add them later.</p>{/if}
         {#if problem && !isDeleting}<Problem error={problem} title="Your values were not added" />{/if}
         {const deletable = $derived(result.facts.filter(({ graph }) => !result.kept.has(graph)))}
         {const isLocked = $derived(form.list.some((section) => section.isLocked && !result.kept.has(section.graph)))}
-        {const reason = $derived(form.problemCount ? `Correct ${counted(form.problemCount, 'value')} first.` : form.allChanges.length ? '' : isNew ? 'Select the working data for the new object first.' : 'You changed no value.')}
+        {const reason = $derived(form.problemCount ? `Correct ${counted(form.problemCount, 'value')} first.` : form.allChanges.length ? '' : isNew ? 'Select the working data for the new object first.' : 'No changes')}
         <div class="row">
-          <Button disabled={isBusy || form.problemCount > 0 || !form.allChanges.length} on:click={() => send(result, form.allChanges, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}${form.series.changes.length ? ' and its series' : ''}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Add to your changes'}</Button>
-          <Button kind="secondary" disabled={isBusy} on:click={() => { clear(); navigate(isNew ? { ...model.NO_DETAILS, view: 'objects', type: selection.type } : { view: 'object' }) }}>Cancel</Button>
-          {#if !isNew && !isDeleting && !isLocked && deletable.length}<Button kind="danger-tertiary" disabled={isBusy} on:click={() => { problem = null; isDeleting = true }}>Delete the object …</Button>{/if}
+          <Button size="small" disabled={isBusy || form.problemCount > 0 || !form.allChanges.length} on:click={() => send(result, form.allChanges, `${isNew ? 'Add' : 'Change'} ${localName(result.type)} ${result.name || form.object.slice(-12)}${form.series.changes.length ? ' and its series' : ''}`, { view: 'object', object: form.object })}>{isNew ? 'Add the object' : 'Add to your changes'}</Button>
+          <Button size="small" kind="ghost" disabled={isBusy} on:click={() => { clear(); navigate(isNew ? { ...model.NO_DETAILS, view: 'objects', type: selection.type } : { view: 'object' }) }}>Cancel</Button>
+          {#if !isNew && !isDeleting && !isLocked && deletable.length}<Button size="small" kind="danger-tertiary" disabled={isBusy} on:click={() => { problem = null; isDeleting = true }}>Delete …</Button>{/if}
           {#if reason}<p class="reason" role="status">{reason}</p>{/if}
           {#if !isNew && isLocked}<p class="reason">You cannot delete the object, because internal data also contains it.</p>
           {:else if !isNew && !deletable.length}<p class="reason">You cannot delete the object, because only results of calculations contain it.</p>{/if}
@@ -237,12 +236,12 @@
           {/if}
           {#if problem}<Problem error={problem} title="The object was not deleted" />{/if}
           <div class="row">
-            <Button kind="danger" disabled={isBusy || Boolean(locked)} on:click={() => send(result, [...deletable.map((fact) => ({ ...fact, isAdded: false, subject: form.object })), ...own.flatMap(connected.removalOf)], `Delete ${localName(result.type)} ${result.name}${own.length ? ' and its series' : ''}${deletion.messageEnd(others)}`, { view: 'changes' }, others)}>Delete</Button>
-            <Button kind="secondary" on:click={() => { problem = null; isDeleting = false }}>Keep the object</Button>
+            <Button size="small" kind="danger" disabled={isBusy || Boolean(locked)} on:click={() => send(result, [...deletable.map((fact) => ({ ...fact, isAdded: false, subject: form.object })), ...own.flatMap(connected.removalOf)], `Delete ${localName(result.type)} ${result.name}${own.length ? ' and its series' : ''}${deletion.messageEnd(others)}`, { view: 'changes' }, others)}>Delete</Button>
+            <Button size="small" kind="secondary" on:click={() => { problem = null; isDeleting = false }}>Keep the object</Button>
           </div>
           {:catch error}
             <Problem {error} title="The values at the other times did not load" />
-            <div class="row"><Button kind="secondary" on:click={() => { isDeleting = false }}>Keep the object</Button></div>
+            <div class="row"><Button size="small" kind="secondary" on:click={() => { isDeleting = false }}>Keep the object</Button></div>
           {/await}
         {/if}
       {/if}

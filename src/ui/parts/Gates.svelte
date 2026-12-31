@@ -16,8 +16,9 @@
    * @param at      the version, for example "commit=…"
    * @param mode    "page" uses the selected authorities. The other modes show each authority. All use the scenario time of the selection. "page" also shows all times and the link to the drafts, "part" shows nothing without a gate, and "tile" is a short list
    * @param onstart tells that new validations wait
+   * @param onread  gets the gates, or the problem
    */
-  let { selection, data, at = selection.at, mode = 'part', onstart = () => {} } = $props()
+  let { selection, data, at = selection.at, mode = 'part', onstart = () => {}, onread = () => {} } = $props()
   let overview = $state.raw(null)
   let problem = $state.raw(null)
   let isStarting = $state(false)
@@ -30,11 +31,12 @@
       for (let time = 1000; ; time = Math.min(time * 1.5, 15_000)) {
         overview = await gates.readForContext(now.base, version, selected, now, { isTogether: mode === 'page' }, request.signal)
         problem = null
+        onread(overview, null)
         if (!overview.gates.some(gates.isRunning)) return
         await pause(time, request.signal)
       }
     }
-    load().catch((error) => { if (!request.signal.aborted) problem = error })
+    load().catch((error) => { if (request.signal.aborted) return; problem = error; onread(null, error) })
     return () => request.abort()
   })
   async function start(list) {
@@ -86,7 +88,7 @@
           {/each}
         </Table>
       </div>
-      {#if open.length}<p><Button size="small" kind="tertiary" disabled={isStarting} on:click={() => start(open)}>{open.length === 1 ? 'Validate this gate' : `Validate the ${open.length} open entries`}</Button></p>{/if}
+      {#if open.length}<p><Button size="small" kind="tertiary" disabled={isStarting} on:click={() => start(open)}>{`Validate ${open.length} open`}<span class="hidden">{open.length === 1 ? ' gate' : ' gates'}</span></Button></p>{/if}
       {#if mode === 'page' && hasMore}<GateTimes {data} {at} {start} {isStarting} {tries} {reportOf} />{/if}
     </section>
   {/if}

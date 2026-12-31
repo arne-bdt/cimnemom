@@ -33,7 +33,7 @@ export function readPatch(text) {
   })
 }
 
-// [impl->dsn~ui-commit~2]
+// [impl->dsn~ui-commit~3]
 /** The changes for each object. The information of the server about working data is not a change of the user. */
 export function changedObjects(changes) {
   const objects = new Map()

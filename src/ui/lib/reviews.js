@@ -7,7 +7,7 @@ export const STATUSES = { DRAFT: 'draft', IN_REVIEW: 'in review', APPROVED: 'app
 export const MAX_TITLE = 200
 const pathOf = (base) => `${base}/change-sets`
 
-// [impl->dsn~ui-review~2]
+// [impl->dsn~ui-review~3]
 export const readChangeSets = (base, signal) => read(pathOf(base), signal)
 
 /** The change set that the page shows for a branch: the open one, or the newest one that is not closed. */
@@ -32,8 +32,8 @@ export function stepsOf(set) {
   return [
     ...isDecision ? [{ status: 'APPROVED', text: 'Approve and merge' }, { status: 'REJECTED', text: 'Reject', needsComment: true }] : [],
     ...set.status !== 'IN_REVIEW' ? [{ status: 'IN_REVIEW', text: 'Ask for a review' }] : [],
-    ...set.status !== 'DRAFT' ? [{ status: 'DRAFT', text: 'Set back to draft' }] : [],
-    { status: undefined, text: 'Add the comment', needsComment: true },
+    ...set.status !== 'DRAFT' ? [{ status: 'DRAFT', text: 'Back to draft' }] : [],
+    { status: undefined, text: 'Comment', needsComment: true },
   ]
 }
 

@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~11]
+// [utest->dsn~ui-calculation~12]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }

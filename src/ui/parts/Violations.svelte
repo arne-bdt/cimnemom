@@ -20,7 +20,7 @@
 
 {#if found}
   <h3>{title}</h3>
-  {#if !found.length}{#if runs.every((run) => run.result?.violations)}<p class="good">The result agrees with all limits in the data.</p>{:else}<p>No violated limit was found, but not all limits and times were compared.</p>{/if}
+  {#if !found.length}{#if runs.every((run) => run.result?.violations)}<p class="good"><span aria-hidden="true">✔</span> No limit is violated</p>{:else}<p>No violated limit was found, but not all limits and times were compared.</p>{/if}
   {:else}
     <Table label={title} columns={['Object', ...drawing ? ['Diagram'] : [], 'Problem', withUnit('Value'), withUnit('Limit'), ...unit ? [] : ['Unit'], { text: 'Value / limit (%)', isNumber: true },
       ...hasTime ? [{ text: 'Permitted for (min)', isNumber: true }] : [], ...isMany ? ['Worst time'] : [], ...isMany && !hasPeriods ? [{ text: 'Number of times', isNumber: true }] : []]}>

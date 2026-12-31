@@ -53,6 +53,7 @@ p.quiet { font-size: .875rem; }
 .scroll tbody th, .scroll tbody th .plain { font-weight: 600; text-align: left; }
 .scroll td .bx--select { max-width: 24rem; }
 /* A long name uses a second line only if the table is too wide. */
+.scroll thead th { overflow-wrap: normal; }
 .scroll tbody th[scope='row'] { white-space: normal; overflow-wrap: break-word; min-width: 7rem; }
 .scroll .text { white-space: normal; min-width: 12rem; }
 .scroll .text.wide { min-width: 18rem; }
@@ -103,6 +104,7 @@ form.search input:focus-visible { outline: 2px solid var(--cds-focus); outline-o
 .filter .bx--search { flex: 0 1 24rem; }
 .filter .bx--form-item { flex: 0 0 auto; }
 .pages { gap: .25rem .5rem; }
+ul.pages.in-line { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0 0 .5rem; }
 ul.pages > li { min-height: 1.5rem; line-height: 1.5rem; }
 .pages > span { margin-right: .5rem; font-variant-numeric: tabular-nums; }
 .problem { padding: .5rem 1rem; margin: 1rem 0; border-left: 4px solid var(--outdated); background: var(--cds-layer-01); }
@@ -138,13 +140,22 @@ dd { margin: 0 0 .5rem; line-height: 1.4; }
 .timeline .actions .bx--btn { padding: 0 1rem; }
 td .actions { display: flex; margin: -.2rem 0 0 -.5rem; }
 td .actions .bx--btn { padding: 0 .5rem; min-height: 1.5rem; }
-/* The selection for a move. The line above a list is always there, thus the list stays at its place. */
+/* The selection for a move. The bar with the selected objects is at the lower edge, thus the list stays at its place. */
 .chooses { display: inline-block; margin: -.25rem .25rem -.25rem -.35rem; padding: .25rem .35rem; vertical-align: top; cursor: pointer; }
 .choose { width: 1rem; height: 1rem; margin: .1rem 0 0; vertical-align: top; accent-color: var(--cds-interactive); cursor: pointer; }
 .choose:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 2px; }
-.chosen-line { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin-bottom: .5rem; }
-.chosen-line .bx--btn { flex: none; padding-right: 1rem; }
-.chosen-line > p { flex: 1 1 20rem; margin: 0; min-height: 2.6em; line-height: 1.3; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 .35rem; }
+/* One line above a list: the number, the actions and the columns. The columns use a line of their own while they are open. */
+.list-line { align-items: center; margin-bottom: .5rem; gap: .25rem 1.25rem; }
+.row.list-line > details { margin: 0; }
+.list-line > * { align-self: center; }
+.list-line > details[open] { flex-basis: 100%; }
+.slim { margin-bottom: .5rem; min-height: 2rem; }
+.object-actions { align-items: center; gap: .25rem .75rem; margin-bottom: .75rem; }
+.object-actions .pages { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; }
+/* The help for one field or one part. The text opens below its line. */
+.sign { font: 600 .75rem system-ui, sans-serif; line-height: 1.1rem; }
+.hint-text { display: block; margin: .25rem 0; max-width: 52rem; font-size: .875rem; font-weight: 400; color: var(--cds-text-secondary); white-space: normal; }
+.hint-text[hidden] { display: none; }
 .cut-bar { position: sticky; top: 3rem; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; box-shadow: 0 2px 4px rgb(0 0 0 / 15%); }
 .cut-bar > p { flex: 1 1 16rem; margin: 0; align-self: center; }
 .cut-bar > .bx--form-item { flex: none; }
@@ -197,8 +208,8 @@ summary { cursor: pointer; }
 .counts strong { font-size: 1.25rem; font-weight: 600; }
 .counts .none { color: var(--cds-text-secondary); }
 /* The options stay together when the group needs more than one line. */
-.csv { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; margin: 0 0 1rem; padding: .6rem 1rem .75rem; background: var(--cds-layer-01); }
-.csv legend { float: left; width: 100%; font-size: .875rem; color: var(--cds-text-secondary); }
+.csv { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; margin: .5rem 0 0; padding: .6rem 1rem .75rem; background: var(--cds-layer-01); }
+.csv > p { flex: 1 0 100%; margin: 0; }
 .csv > div { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 .csv .bx--form-item { flex: none; }
 .csv .bx--checkbox-wrapper:is(:first-of-type, :last-of-type) { margin: 0; }
@@ -245,8 +256,10 @@ summary { cursor: pointer; }
 /* Not the usual version: a line and the name tell it. */
 .versions.other { box-shadow: inset 0 -2px var(--edited); }
 /* The names of the fields in the bar are not visible all the time, because the values explain themselves. They appear below the pointer and with the focus of the keyboard. A screen reader always tells them. */
-.bar :is(.bx--label, .tip-text) { position: absolute; z-index: 4500; top: 100%; left: 0; margin: 0; width: 1px; overflow: hidden; opacity: 0; pointer-events: none; white-space: nowrap; font-size: .75rem; line-height: 1rem; color: var(--cds-text-inverse); background: var(--cds-background-inverse); }
-.bar :is(.zone, .help, .reloads):hover > .tip-text, .bar :is(.bx--form-item, .chooser:not(:has([aria-expanded='true']))):is(:hover, :has(:focus-visible)) > .bx--label, .bar .bx--form-item:is(:hover, :has(:focus-visible)) .bx--select .bx--label, .bar :is(.help, .reloads):focus-visible > .tip-text { width: max-content; padding: .25rem .5rem; opacity: 1; }
+/* The names of the signs without a word (menu, copy) use the same form. */
+:is(.opener, .copy, .icon) { position: relative; }
+.bar .bx--label, .tip-text { position: absolute; z-index: 4500; top: 100%; left: 0; margin: 0; width: 1px; overflow: hidden; opacity: 0; pointer-events: none; white-space: nowrap; font-size: .75rem; line-height: 1rem; color: var(--cds-text-inverse); background: var(--cds-background-inverse); }
+:is(.opener, .copy, .icon):is(:hover, :focus-visible) > .tip-text, .bar :is(.zone, .help, .reloads):hover > .tip-text, .bar :is(.bx--form-item, .chooser:not(:has([aria-expanded='true']))):is(:hover, :has(:focus-visible)) > .bx--label, .bar .bx--form-item:is(:hover, :has(:focus-visible)) .bx--select .bx--label, .bar :is(.help, .reloads):focus-visible > .tip-text { width: max-content; padding: .25rem .5rem; opacity: 1; }
 .bar .choice-list .bx--checkbox-label { position: relative; }
 .zone, .reloads { position: relative; }
 /* The authorities in the bar look like the lists of Carbon next to them. */
@@ -266,6 +279,9 @@ summary { cursor: pointer; }
 .bar .help > .tip-text { left: auto; right: 0; font-weight: 400; }
 .help, .copy, .shade, .sort, .about, .term { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 .help, .copy { color: var(--cds-link-primary); font-size: .875rem; padding: .1rem .25rem; min-height: 1.5rem; }
+.copy { min-width: 1.5rem; text-align: center; }
+/* In a table, the name of the sign is at its left side. Thus the table does not get more lines or columns. */
+.copy > .tip-text { top: 0; left: auto; right: 100%; }
 .help:hover, .copy:hover { text-decoration: underline; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; flex: 1 0 100%; margin: 0; }
 .notice .bx--btn { max-width: none; }
@@ -424,6 +440,7 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 /* The type of the data in the selected dataset */
 .content { border: 1px solid; border-radius: 1rem; padding: .1rem .6rem; font-size: .75rem; }
 .content.official { font-weight: 600; border-width: 2px; }
+.content.edits { color: var(--edited); font-weight: 600; white-space: nowrap; }
 .content.study { color: var(--cds-text-inverse); background: var(--cds-background-inverse); border-color: transparent; }
 .notice { white-space: pre-line; max-width: 45rem; margin: 1rem 0; }
 
@@ -446,7 +463,8 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 .point .date { font-size: .75rem; color: var(--cds-text-primary); background: var(--cds-background); padding: 0 .2rem; }
 .point.planned .date { color: var(--cds-text-secondary); font-style: italic; }
 .point.left { flex-direction: row-reverse; margin-left: .45rem; transform: translateX(-100%); }
-.line-legend span { margin-left: .5rem; }
+.line-legend > span { margin-right: 1rem; }
+
 .facts dt, .facts dd { line-height: 1.4; margin: 0; }
 .facts { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin: .5rem 0 1rem; font-size: .875rem; }
 /* A run: the status has its own line, and each text that changes keeps its space. Thus the diagram below does not move. */
@@ -524,6 +542,20 @@ html:has(.save-bar) { scroll-padding-bottom: 10rem; }
   .save-bar { position: static; }
   .save-bar * { scroll-margin-bottom: 0; }
 }
+
+h1 .quiet { font-weight: 400; }
+/* On a small screen, the bar would hide the table. Then it is only at the end. */
+.save-changes { margin-top: 1rem; }
+.save-changes > section { flex: 1 1 30rem; margin: 0; padding: 0; }
+.save-changes .row { margin: 0; }
+.save-changes > p { margin: 0; }
+.save-changes > div[aria-live] { order: 9; }
+@media (max-width: 42rem) {
+  .save-changes { position: static; }
+  main .row > .bx--form-item:has(> .bx--select--inline) { max-width: 100%; }
+  main .row .bx--select--inline { grid-template-columns: auto minmax(0, 1fr); max-width: 100%; }
+  main .row .bx--select--inline :is(.bx--select-input__wrapper, .bx--select-input) { min-width: 0; max-width: 100%; }
+}
 .save-bar > .bx--form-item { flex: 1 1 18rem; max-width: 36rem; }
 @media (max-width: 42rem) {
   .severity-row { flex-direction: column; margin-bottom: .75rem; }
@@ -545,6 +577,9 @@ html:has(.save-bar) { scroll-padding-bottom: 10rem; }
 .cursor { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--cds-text-primary); }
 /* The pointer shows the values of its time. A click selects the time. */
 .cursor.hovered { border-left-style: solid; border-color: var(--cds-text-secondary); }
+/* The name of the dashed line stands on the line itself. */
+.limit-text { position: absolute; right: .25rem; padding: 0 .25rem; font-size: .75rem; line-height: 1.1rem; pointer-events: none; color: var(--missing); background: var(--cds-background); }
+.details-word { color: var(--cds-link-primary); text-decoration: underline; }
 .hover-text { position: absolute; bottom: .25rem; margin-left: .4rem; padding: .2rem .5rem; font-size: .75rem; white-space: nowrap; pointer-events: none; color: var(--cds-text-primary); background: var(--cds-layer-01); border: 1px solid var(--cds-border-strong-01); }
 .hover-text.left { margin-left: -.4rem; transform: translateX(-100%); }
 .dot { position: absolute; width: .7rem; height: .7rem; margin: 0 0 -.35rem -.35rem; border: 2px solid var(--cds-background); border-radius: 50%; background: var(--cds-link-primary); }
@@ -599,7 +634,10 @@ html:has(.save-bar) { scroll-padding-bottom: 10rem; }
 /* The diagram of a workflow: only the frame. The other styles load together with the library. */
 .workflow-diagram { overflow: auto; max-height: 70vh; margin-bottom: .5rem; border: 1px solid var(--cds-border-subtle-01); }
 .workflow-diagram .problem { position: sticky; left: 1rem; width: max-content; max-width: calc(100% - 2rem); margin: 1rem; }
-.diagram-buttons { display: flex; flex-wrap: wrap; }
+.diagram-buttons { display: flex; justify-content: flex-end; }
+.diagram-buttons .icon { width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--cds-border-strong-01); background: var(--cds-layer-01); color: var(--cds-text-primary); font: inherit; cursor: pointer; }
+.diagram-buttons .icon + .icon { border-left: 0; }
+.diagram-buttons .icon:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 1px; z-index: 1; }
 tr[id^='step-'] { scroll-margin: 4rem; }
 tr[id^='step-']:focus { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
 .hours i { flex: 1 1 0; min-width: 0; scroll-margin: 5rem 1rem 4rem calc(var(--name) + 1rem); }

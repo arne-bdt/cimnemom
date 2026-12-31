@@ -56,7 +56,7 @@
     {:else}
     <h2>Study {data.dataset}</h2>
     {const list = $derived(visible(objects, wanted))}
-    <p>This study was made from {origin.source}, commit {origin.sourceCommit.slice(-8)}.</p>
+    <p>From {origin.source}, commit {origin.sourceCommit.slice(-8)}</p>
     <Select inline size="sm" labelText="Compare with" selected={wanted?.name ?? ''} on:update={(event) => event.detail !== (wanted?.name ?? '') && navigate({ with: event.detail })}>
       <SelectItem value="" text={`the data from ${origin.source} at the start`} />
       {#each others as item (item.name)}<SelectItem value={item.name} text={`the study ${item.name}`} />{/each}

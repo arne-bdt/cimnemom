@@ -155,7 +155,7 @@
       {:else}
         {const reason = $derived(workflows.reasonAgainstStart(item, type))}
         {const heading = $derived(item.isSupplied ? 'Why the workflow cannot start' : 'Errors in the definition')}
-        {#if item.isSupplied}<p>This workflow is a part of the installation, and each dataset shows it.</p>{/if}
+        {#if item.isSupplied}<p><span class="mark quiet">Supplied</span></p>{/if}
         {#if item.problems?.length}
           <h2>{heading}</h2>
           {@render problemTable(heading, [item])}
@@ -184,16 +184,16 @@
                 </Select>
               {/if}
               <WorkflowInputs {item} {values} {authorities} onchange={(next) => { edited = next }} />
-              <Button type="submit" size="small" disabled={Boolean(task.text || missing)}>Start the workflow</Button>
+              <Button type="submit" size="small" disabled={Boolean(task.text || missing)}>Start</Button>
               {#if missing}<span class="reason" role="status">{missing}</span>{/if}
             </form>
           {/if}
         {/if}
         <div class="row">
-          {#if may('CONFIGURE')}<Button size="small" kind="tertiary" href={link({ view: 'workflow', group: item.name })}>Edit the workflow</Button>
-            {#if typeof item.definition === 'object'}<Button size="small" kind="tertiary" href={link({ view: 'workflow', from: item.name })}>Make a copy</Button>{/if}{/if}
+          {#if may('CONFIGURE')}<Button size="small" kind="tertiary" href={link({ view: 'workflow', group: item.name })}>Edit</Button>
+            {#if typeof item.definition === 'object'}<Button size="small" kind="tertiary" href={link({ view: 'workflow', from: item.name })}>Copy</Button>{/if}{/if}
           <Button size="small" kind="tertiary" on:click={() => keep(item)}>Save as a file</Button>
-          {#if may('CONFIGURE') && !item.isSupplied}<Button size="small" kind="danger-tertiary" disabled={Boolean(task.text)} on:click={() => { deleting = item; isDeleting = true }}>Delete the workflow …</Button>{/if}
+          {#if may('CONFIGURE') && !item.isSupplied}<Button size="small" kind="danger-tertiary" disabled={Boolean(task.text)} on:click={() => { deleting = item; isDeleting = true }}>Delete …</Button>{/if}
         </div>
       {/if}
     {:else}
@@ -206,16 +206,15 @@
         {#if wrong.length}<InlineNotification kind="error" role="alert" lowContrast hideCloseButton focusOnOpen={false} title={`Not saved: ${wrong.map(({ file }) => file).join(', ')}`} subtitle={`${counted(wrong.flatMap(({ problems }) => problems).length, 'problem')} in the definition. Correct the file and add it again.`} />{/if}
       </div>
       {#if wrong.length}{@render problemTable('Problems in the file', wrong)}{/if}
-      <p>{type === 'STUDY' ? 'This dataset is a study. Its workflows can validate the data and calculate with it.' : 'This dataset contains master data. Its workflows can validate the data. A power flow needs a study.'}</p>
       {#if split.own.length}{@render list(`Workflows for ${workflows.TYPES[type].text}`, split.own, type)}
-      {:else}<p role="status">This dataset has no workflows for {workflows.TYPES[type].text}.{may('CONFIGURE') ? '' : ' A model administrator can add one.'}</p>{/if}
+      {:else}<p role="status">This dataset has no workflows for {workflows.TYPES[type].text}.{may('CONFIGURE') ? '' : ' A model administrator can add one.'}</p>
+        <p>{type === 'STUDY' ? 'This dataset is a study. Its workflows can validate the data and calculate with it.' : 'This dataset contains master data. Its workflows can validate the data. A power flow needs a study.'}</p>{/if}
       {#if may('CONFIGURE')}
         <section>
           <h2>Definitions</h2>
-          {#if type === 'MASTER_DATA'}<p>A new study gets a copy of all definitions.</p>{/if}
           <div class="row centered">
-            <Button size="small" href={link({ view: 'workflow' })}>New workflow</Button>
-            <FilePicker id="workflow-files" label="Add definitions" kind="tertiary" accept=".json,application/json" isActive={!task.text} onchoose={(files) => choose(files, answer)} />
+            <Button size="small" kind="tertiary" href={link({ view: 'workflow' })}>New workflow</Button>
+            <FilePicker id="workflow-files" label="Add files" kind="ghost" accept=".json,application/json" isActive={!task.text} onchoose={(files) => choose(files, answer)} />
             {#each Object.entries(workflows.TYPES) as [name, { text, example }] (name)}<Button size="small" kind="ghost" on:click={() => save(`${JSON.parse(example).name}.json`, example, 'application/json')}>Example for {text}</Button>{/each}
           </div>
           {#if split.others.length}

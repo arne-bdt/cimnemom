@@ -20,9 +20,10 @@
    * @param result    the changes from describeChanges
    * @param versions  { before, after }: the versions for the links, for example "commit=...". An empty text means the version of the page.
    * @param isPartial the user cannot see all changes
+   * @param fact      a snippet with one more fact beside the number of the objects
    * @param action    a snippet for the last column. It gets the object.
    */
-  let { selection, result, navigate, versions = {}, isPartial = false, action } = $props()
+  let { selection, result, navigate, versions = {}, isPartial = false, fact, action } = $props()
   const terms = useTerms()
   const filter = $derived(table.filterOf(selection))
   const objects = $derived(table.joinMoves(result.objects))
@@ -113,6 +114,7 @@
 
 <div class="changes">
   <p><strong>{counted(new Set(found.map(({ iri }) => iri)).size, 'object')} changed{table.isFiltered(filter) ? ' in this selection' : ''}.</strong>
+    {@render fact?.()}
     {#if isPartial}The numbers contain only the data that you can see.{/if}</p>
   <ul class="facts-list">
     {#if deleted}<li>{deleted}</li>{/if}
@@ -133,7 +135,7 @@
       {@render choice('Property', 'property', choices.properties)}
       {@render choice('Change', 'state', choices.states)}
       <div class="bx--form-item"><label class="bx--label" for="change-name">Name</label><input id="change-name" class="bx--text-input bx--text-input--sm" type="search" value={searched} oninput={(event) => search(event.currentTarget.value)} /></div>
-      {#if table.isFiltered(filter)}<Button size="small" kind="ghost" on:click={() => { clearTimeout(timer); select({ graph: '', type: '', property: '', state: '', search: '' }) }}>Show all changes</Button>{/if}
+      {#if table.isFiltered(filter)}<Button size="small" kind="ghost" on:click={() => { clearTimeout(timer); select({ graph: '', type: '', property: '', state: '', search: '' }) }}>Clear filters</Button>{/if}
     </div>
   {/if}
   {#if rows.length}

@@ -17,6 +17,7 @@
   import Time from '../parts/Time.svelte'
   import TooMany from '../parts/TooMany.svelte'
   import Undo from '../parts/Undo.svelte'
+  // [impl->dsn~ui-commit~3]
   let { selection, data, navigate, reload } = $props()
   const isUndo = $derived(selection.mode === 'undo')
   // A filter of the table changes only the address. Then the page must not read the commit again.
@@ -28,6 +29,7 @@
     return async (signal) => {
       const commit = await read(`${base}/version/commits/${encodeURIComponent(commitId)}`, signal).catch((error) => { if (error.code === 'not_found') return null; throw error })
       if (!commit) return { commit: null }
+      if (!signal.aborted) shown = { id: commitId, commit }
       const branch = undo.branchFor(version)
       const [undone, isInHistory, steps] = await Promise.all([undo.readUndone(base, version, commit.id, signal), undo.isContained(base, version, commit.id, signal),
         isEdit({ at: version, into: target }) ? undo.readSteps(base, branch, target, signal) : []])
@@ -41,46 +43,41 @@
     return { result: await describeChanges(data, changes, { before: commit.parents[0], after: commit.id }, signal), others: changes ? otherGraphs(changes) : [] }
   }
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
-  const title = $derived(`${isUndo ? 'Undo the commit' : 'Commit'} ${id.slice(-8)}`)
+  /** The message is the title. Before the commit loads, and without a message, its number is the title. */
+  let shown = $state.raw(null)
+  const message = $derived(shown?.id === id ? titleOf(shown.commit, data.entries) : '')
+  const number = $derived(`${isUndo ? 'commit' : 'Commit'} ${id.slice(-8)}`)
+  const title = $derived(message ? `${isUndo ? 'Undo: ' : ''}${message}` : `${isUndo ? 'Undo the ' : ''}${number}`)
 </script>
 
 <svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
 
 {#snippet commitLink(other)}<a href={link({ view: 'commit', commit: other })}><code>{other.slice(-8)}</code></a>{/snippet}
 
-<h1>{title}</h1>
+<h1>{title}{#if message}{' '}<span class="quiet">{number}</span>{/if}</h1>
 <Loader {load} title="The commit did not load">
   {#snippet children({ commit, undoneBy, isInHistory, isStep })}
     {#if !commit}
-      <p role="status">This commit does not exist. Usually, somebody undid this step before it was saved. <a href={link({ view: 'history' })}>Show the history</a></p>
+      <p role="status">This commit does not exist. Usually, somebody undid this step before it was saved. <a href={link({ view: 'history' })}>History</a></p>
     {:else}
       {const reason = $derived(undo.reasonAgainst(commit, at, isInHistory))}
-      <dl>
-        {const readableTitle = $derived(titleOf(commit, data.entries))}
-        <dt>Message</dt><dd>{readableTitle || 'none'}{#if readableTitle !== commit.message}<br /><span class="quiet">In the store: {commit.message}</span>{/if}</dd>
-        <dt>Author and time</dt><dd>{commit.author}, <Time time={commit.time} /></dd>
-        {#if commit.reverts}<dt>Undoes</dt><dd>the commit {@render commitLink(commit.reverts)}</dd>{/if}
-        {#if undoneBy}<dt>Undone</dt><dd>by the commit {@render commitLink(undoneBy)}</dd>{/if}
-        {#if !isUndo}
-          <dt>Identifier</dt><dd><code>{commit.id}</code></dd>
-          <dt>Parents</dt><dd>{#each commit.parents as parent (parent)}{@render commitLink(parent)}{' '}{:else}none{/each}</dd>
+      <div class="row centered facts">
+        <span>{commit.author}, <Time time={commit.time} /></span>
+        {#if commit.reverts}<span>Undoes the commit {@render commitLink(commit.reverts)}</span>{/if}
+        {#if undoneBy}<span>Undone by the commit {@render commitLink(undoneBy)}</span>{/if}
+        {#if isUndo}<a href={link({ view: 'commit', commit: commit.id })}>Show the commit</a>
+        {:else}
+          <a href={link({ view: 'overview', at: `commit=${commit.id}`, into: '' })}>Data of this commit</a>
+          {#if !reason && !undoneBy}<Button size="small" kind="ghost" href={link({ view: 'commit', commit: commit.id, mode: 'undo' })}>{isStep ? 'Undo only this step' : 'Undo'}</Button>{/if}
         {/if}
-      </dl>
+      </div>
       {#if undoneBy && !reason}<p role="status">This commit is already undone. To get its changes back, undo the commit {@render commitLink(undoneBy)}.</p>
       {:else if isUndo && reason}<p role="status">You cannot undo this commit. {reason}</p>{/if}
       {#if isUndo}
-        <p><a href={link({ view: 'commit', commit: commit.id })}>Show the commit</a></p>
         {#if !reason && !undoneBy}{#key commit.id}<Undo {selection} {data} {commit} {navigate} {reload} />{/key}{/if}
       {:else}
-        <div class="row centered">
-          {#if !reason && !undoneBy}<Button size="small" kind="tertiary" href={link({ view: 'commit', commit: commit.id, mode: 'undo' })}>{isStep ? 'Undo only this step' : 'Undo'}</Button>{/if}
-          <a href={link({ view: 'overview', at: `commit=${commit.id}`, into: '' })}>Show the data of this commit</a>
-        </div>
         {#if isStep}<p>This step is not saved. In the <a href={link({ view: 'history' })}>history</a>, you can also undo it without a new step.</p>{/if}
-        {#if reason && !undoneBy}<p class="quiet">You cannot undo this commit. {reason}</p>{/if}
-        <Gates {selection} {data} at={`commit=${commit.id}`} />
-        <Reports {selection} {data} commit={commit.id} isShort />
-        <h2>Changed objects</h2>
+        <h2 class="hidden">Changed objects</h2>
         <Loader load={loadChanges(commit)} title="The changes did not load">
           {#snippet children({ result, others })}
             {#if others.length}<p>This commit {result?.objects.length === 0 ? '' : 'also '}changed: {[...new Set(others.map(otherText))].join(', ')}.</p>{/if}
@@ -90,6 +87,16 @@
             <OpenLinks {selection} {data} objects={result ? movedObjects(joinMoves(result.objects)) : isMove(commit) ? null : []} at={`commit=${commit.id}`} />
           {/snippet}
         </Loader>
+        <Gates {selection} {data} at={`commit=${commit.id}`} />
+        <Reports {selection} {data} commit={commit.id} isShort />
+        <details class="selection"><summary>Details</summary>
+          <dl>
+            <dt>Identifier</dt><dd><code>{commit.id}</code></dd>
+            <dt>Parents</dt><dd>{#each commit.parents as parent (parent)}{@render commitLink(parent)}{' '}{:else}none{/each}</dd>
+            {#if titleOf(commit, data.entries) !== commit.message}<dt>Message in the store</dt><dd>{commit.message || 'none'}</dd>{/if}
+          </dl>
+          {#if reason && !undoneBy}<p>You cannot undo this commit. {reason}</p>{/if}
+        </details>
       {/if}
     {/if}
   {/snippet}

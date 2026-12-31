@@ -39,7 +39,7 @@ If you are lost, go to "Start". It shows how many substations, lines and loads t
 
 In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Datasets", in the group "Manage" of the menu, for the first two steps, and to "Import and export" for the others:
 
-1. **A dataset.** Enter a name and select "Make a dataset". It is a container with a history of its own.
+1. **A dataset.** Enter a name and select "New dataset". It is a container with a history of its own.
 2. **Schemas.** Select "Add schemas" and take the RDFS files of your profiles from [ENTSO-E](https://github.com/entsoe/CGMES-AP). They are the [dictionary](./dictionary): from them, the server knows types and units.
 3. **Common data and boundaries.** These are the objects that [all grids share](./boundaries).
 4. **Grids.** EQ, SSH, and then TP and SV if you have them. A ZIP archive with all of them is fine.
@@ -52,13 +52,13 @@ Each file or archive becomes one **commit**: a version with an author, a time an
 
 Sometimes a save fails, for example if the server stops at the wrong moment. The data then disappears again, and the file is *not saved*. The page tells you why, and your start page reminds you for a week. Send the same files again, and the reminder is gone. Does your ZIP archive contain incorrect files? Then nothing is imported, and a table names each of them with its problem.
 
-What if two colleagues each send a [difference](./differences), and both started from the same version? With the usual rule "the last file wins", the work of the first one disappears without a message. Here, the server stops the second file. Select "Combine the changes", and you see what the file contains. "Save" puts the two together. Only if both changed the same value, you must decide.
+What if two colleagues each send a [difference](./differences), and both started from the same version? With the usual rule "the last file wins", the work of the first one disappears without a message. Here, the server stops the second file. Select "Combine the changes", and you see what the file contains. "Save into main" puts the two together. Only if both changed the same value, you must decide.
 
 **An import overrides.** Did you correct a line in `main`, and then the next delivery arrives without your correction? The new data applies, and your correction is only in the history. The server does not warn you. So do not make your own changes where the deliveries arrive. Work in this sequence:
 
 1. Make your changes in a branch of their own. A [project](#plan-the-grid-of-the-future) is the best choice.
 2. Import new data into the parent branch, which is usually `main`.
-3. In the project, select "Use the newest data of the parent". This puts your changes on top of the new data. If both sides changed the same value, you decide.
+3. In the project, select "Update from main". This puts your changes on top of the new data. If both sides changed the same value, you decide.
 4. Merge the project into the parent. Now the newest data contains your changes.
 
 Why a project, and not only a branch? A model has a scenario time. Without a project, a change stays at the time of the data that you changed. Suppose you correct the EQ of Monday in your branch, and `main` gets an EQ for Tuesday. After the merge, your correction is in the EQ of Monday, but not in the one of Tuesday. Only the update of a project moves it. There is a [plan for master data without times](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md), and then this difference will disappear.
@@ -85,11 +85,11 @@ The page of an object puts the [profiles](./profiles) together again. The first 
 
 *The problem: a half-complete change must not disturb the others.*
 
-Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Add to your changes". The old value stays visible next to the new one. If the new one is very different, it gets a mark. A decimal point in the wrong place is a mistake that everybody makes once. Change as many objects as you need. For many equal changes, "Edit the table" is faster. For hundreds of objects, [use a spreadsheet](#work-with-a-spreadsheet).
+Open a line as `mona` and select "Edit". You now work in a private copy. Change the resistance and select "Add to your changes". The old value stays visible next to the new one. If the new one is very different, it gets a mark. A decimal point in the wrong place is a mistake that everybody makes once. Change as many objects as you need. For many equal changes, "Show as a table" is faster. For hundreds of objects, [use a spreadsheet](#work-with-a-spreadsheet).
 
 Does something not exist yet? While you edit, the page of a substation has the list "Add a part". Select what you need, for example a voltage level. The new object is then already connected to its substation.
 
-The header now shows "Your changes" with their number, on each page. With a login, you find them in a different browser too. Select this link when you are ready. The page "Your changes" shows each changed object. You can undo each of them, or select "Discard …" for all. When you are satisfied, write a message and select "Save". All changes together become one commit.
+The header now shows "Your changes" with their number, on each page. With a login, you find them in a different browser too. Select this link when you are ready. The page "Your changes" shows each changed object. You can undo each of them, or select "Discard …" for all. When you are satisfied, write a message and select "Save into main". All changes together become one commit.
 
 Only a model manager can change `main`. So the changes of `mona` go into a new branch, and the page proposes a name for it. A [branch](./parallel-plans#do-it-every-day) is a line of versions with a name, next to `main`.
 
@@ -103,9 +103,9 @@ Did you make a mistake in one step? The page "History" shows each step before yo
 
 Open a type under "Data" and select "Show as a table". The group "CSV file" connects this table with your spreadsheet:
 
-1. Select "Export as CSV". Are there no objects of this type yet? Then take "Empty CSV file": it has all columns that the schema knows.
+1. Select "Export". Are there no objects of this type yet? Then take "Empty file": it has all columns that the schema knows.
 2. Change the file in your spreadsheet.
-3. Select "Edit the table", and then "Import a CSV file".
+3. Select "Edit", and then "Import".
 
 What you write in the file decides what happens:
 
@@ -200,7 +200,7 @@ A **project** is a plan with a target date and a branch of its own. Go to "Proje
 - "Parent": did somebody change the same data in `main`?
 - "Other projects": do two plans change the same objects? In the demo, two projects give the substation Alfavik different names. Open one of them: the page tells who must agree, and how you can solve the conflict.
 
-Select "New project" for a plan of your own. It gets a new branch, or you select a branch that already contains your changes. "Open the data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Use the newest data of the parent". A model manager selects "Agree to the project", and merges it later, when the plan becomes real.
+Select "New project" for a plan of your own. It gets a new branch, or you select a branch that already contains your changes. "Data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Update from main". A model manager selects "Agree", and merges it later, when the plan becomes real.
 
 And what does the grid look like on a certain day? Enter a date below "Future grid" and select "Calculate". The server adds all agreed projects up to this date to `main`. You can also include the projects that are only planned. The result is a grid that you can open and validate, but nothing in `main` changes. The page also names each project that did not fit, with the reason.
 
@@ -272,7 +272,7 @@ Do you want to see the old result with its old inputs? Select "Start from the ne
 
 *The problem: the data changed, and the result does not fit any more.*
 
-Go to "Calculations". Select one grid and a time, and look at the parameters. The usual values are a good start. Then select "Calculate the power flow". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations. An operator can add a second module for [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Then you can calculate the same grid with both and compare the results.
+Go to "Calculations". Select one grid and a time, and look at the parameters. If the page already shows a result, "New calculation" opens the form. The usual values are a good start. Then select "Calculate". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations. An operator can add a second module for [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Then you can calculate the same grid with both and compare the results.
 
 If the calculation [converged](./power-flow#did-it-converge), you read: "The power flow has a solution." The large numbers below it answer the next question: is the grid safe? The table "Violated limits" then names each line that carries too much, and each voltage outside of its limits.
 
@@ -280,8 +280,8 @@ Select "Show" in a row, and you see the object on a diagram, with colours for th
 
 At first, only you see the result.
 
-- "Open the result" shows it with all the usual pages.
-- "Adopt it into …" brings it into your changes, your branch or a new branch.
+- "Open" shows it with all the usual pages.
+- "Adopt into …" brings it into your changes, your branch or a new branch.
 - "Discard" forgets it.
 
 The duration, the parameters and other numbers are below "Details".
@@ -300,7 +300,7 @@ A whole day needs some time, and you do not have to wait on this page. The tab "
 
 ### Would a second transformer help?
 
-In the demo, the table names the transformer CT31_T401 of Svedala with more than 100 % of its limit. Open it, select "Make a copy", and enter a name. The page lists what belongs to it: two terminals, two ends, two sets of limits. They all get new identifiers, and the copy has the same connections. That is what "in parallel" means in the data. Calculate again: the overload is gone.
+In the demo, the table names the transformer CT31_T401 of Svedala with more than 100 % of its limit. Open it, select "Copy", and enter a name. The page lists what belongs to it: two terminals, two ends, two sets of limits. They all get new identifiers, and the copy has the same connections. That is what "in parallel" means in the data. Calculate again: the overload is gone.
 
 All this happens in your own copy of the data. If the idea is good, save it into a new branch. Then make a [project](#plan-the-grid-of-the-future) with this branch. If not, discard it.
 
@@ -322,7 +322,7 @@ Read the numbers with care. Each one assumes that nobody else connects anything.
 
 Yesterday's calculation had a solution, and today's has none. Go to "Compare" and select the two times below "Versions and times". The first table names each property that is different: the active power of 73 loads, for example, with a sum of +2,084 MW. Select the line, and the largest changes are at the top. This is usually where the search ends.
 
-The same page compares two versions, or the results of two calculations. Change one parameter, calculate again, and select "Compare the result".
+The same page compares two versions, or the results of two calculations. Change one parameter, calculate again, and select "Compare".
 
 ### Where the numbers come from
 
@@ -355,7 +355,7 @@ A run can also be **successful, with remarks**. Then something happened that you
 
 ### Your own steps
 
-`ada` can add more workflows. "Example for master data" and "Example for studies" save two small JSON files. "Add definitions" brings them into the dataset. Change them before that, if you like. You can do the same with "Basic steps for a study": take the validation out, or let Sparlectra calculate the power flow in place of PowSyBl. The second change is one word in the file, and the [tutorial](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) shows both. If something is wrong, nothing is saved, and a table names every problem together with its step.
+`ada` can add more workflows. "Example for master data" and "Example for studies" save two small JSON files. "Add files" brings them into the dataset. Change them before that, if you like. You can do the same with "Basic steps for a study": take the validation out, or let Sparlectra calculate the power flow in place of PowSyBl. The second change is one word in the file, and the [tutorial](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md#exchange-or-delete-a-step) shows both. If something is wrong, nothing is saved, and a table names every problem together with its step.
 
 A step can also ask a program of your own. The two supplied ones have about a hundred lines each, and most of a new one is a single SPARQL query. The [tutorial](https://github.com/arne-bdt/cimnemom/blob/main/docs/module-tutorial.md) builds one with you.
 
@@ -373,7 +373,7 @@ Correct the data and select "Continue". The steps that were complete stay comple
 
 *The problem: the receiver must know exactly what you sent.*
 
-Go to "Import and export" and look at "Export". Select the authorities and the time, and then "Export models". You get an archive with CIMXML files for all models of the context. If the data has many scenario times, you can select a whole day: one archive then contains all hours.
+Go to "Import and export" and look at "Export". Select the authorities and the time, and then "Export". You get an archive with CIMXML files for all models of the context. If the data has many scenario times, you can select a whole day: one archive then contains all hours.
 
 Some data is only for your own colleagues, for example the names of internal systems. The operator can mark such profiles as internal. An export then leaves them out, and the page names them. Can the receiver have this data? Then select it for this file. The next export leaves it out again.
 
@@ -381,7 +381,7 @@ For all hours of a study, go to "Studies" and select "Export …". You decide ab
 
 Only an export gives a changed model a new identifier and a new version number. Your twenty small commits before it are your own business. If nothing changed, you get the same models again, with the same identifiers.
 
-With "Only the differences from an earlier version", you get [difference models](./differences). Do you send data to more than one place? Enter the name of the receiver for each export. The server then remembers who has what, and a file contains exactly what this receiver does not have. Did a file get lost on the way? Then select the last export that arrived. One file brings the receiver to the newest version, and all that you send later fits again. If the data is for a different RDF database, select JSON-LD or Jelly as the format.
+With "Only differences", you get [difference models](./differences). Do you send data to more than one place? Enter the name of the receiver for each export. The server then remembers who has what, and a file contains exactly what this receiver does not have. Did a file get lost on the way? Then select the last export that arrived. One file brings the receiver to the newest version, and all that you send later fits again. If the data is for a different RDF database, select JSON-LD or Jelly as the format.
 
 ## Stop the demo
 

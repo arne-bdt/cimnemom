@@ -198,11 +198,13 @@ Covers:
 Needs: impl, utest
 
 ### Commit Page
-`dsn~ui-commit~2`
+`dsn~ui-commit~3`
 
 Status: approved
 
 The page reads the changes as RDF Patch and shows them in the [table of the changes](web-interface-history.md#table-of-the-changes). The names come from the commit, or from its parent if the commit deleted the object. The page does not show changes in the information about working data.
+
+The title is the message of the commit. The author, the time and the branch are in one line below it. The identifier, the parents and the stored message are in closed details.
 
 The page also contains the [undo](web-interface-history.md#undo-of-a-saved-commit) and the link to the commit that belongs to it. If the service does not know the commit, the page tells the usual reason: somebody undid this step before it was saved.
 
@@ -361,7 +363,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~11`
+`dsn~ui-calculation~12`
 
 Status: approved
 
@@ -373,11 +375,11 @@ The page saves the module and the changed parameters as a [setting of the user](
 
 The page waits for each new status, and it shows the values of the result before the service stores it. The user then has these options:
 
-- Open the result. All other pages show the grid with this result.
+- Open the result ("Open"). All other pages show the grid with this result.
 - Adopt the result into the selected branch, or into the changes that nobody saved. If the user cannot change the branch, the page offers a new branch.
 - Discard the result.
 
-The heading of the result tells the function and the start of the calculation. The form above it is for the next calculation. At first, it shows the function of the result. The user can then select a different function.
+The heading of the result tells the function and the start of the calculation. The form for the next calculation is closed above it, with the name "New calculation". It is open if there is no result. After the start, it closes and the focus moves to the result. At first, the form shows the function of the result. The user can then select a different function.
 
 The key figures are large and come first:
 
@@ -397,7 +399,7 @@ For many scenario times, the page offers one time, each day, and all times. It s
 
 The page shows the violated limits in a table with links to the objects in the result. For many times, each object has one row with its worst time. The number of its times is only there if the page does not show the [periods](#critical-times). The first 20 rows are visible. If a module leaves out some violated limits, a text tells this and names the [setting of the module](power-flow.md#interface-of-a-module). If the module did not examine the limits, there is no table. If all values have the same unit, the unit is in the header.
 
-Each row has a link to a [drawing](web-interface-diagrams.md#drawing-of-an-object) of the object. The button "Show on a diagram" opens the drawing of the largest violation. The colors then show the loading, or the voltage if the problem is a voltage.
+Each row has a link to a [drawing](web-interface-diagrams.md#drawing-of-an-object) of the object. The button "Diagram" opens the drawing of the largest violation. The colors then show the loading, or the voltage if the problem is a voltage.
 
 For outages, the page shows a table with the element that fails, the problem, the object with the worst violation and the lost load. The links go to the inputs, because there is no stored result. For many times, each element has one row with its worst time.
 
@@ -425,7 +427,7 @@ Covers:
 Needs: impl, utest
 
 ### Critical Times
-`dsn~ui-critical-times~1`
+`dsn~ui-critical-times~2`
 
 Status: approved
 
@@ -439,7 +441,7 @@ After a power flow for more than one time, the page "Calculations" shows when th
 2. A distance is a gap if it is longer than one hour, or longer than the distances next to it. The time before a gap counts as long as the time before it. The same applies to the last time.
 3. If all times are more than one hour apart, no duration is known. The page then tells the number of times.
 
-The calculation uses UTC. Thus a day with a change of the clocks has 23 or 25 hours. The page names each gap. Without other information, one hour between quarter hours looks like three missing times. Then the duration is too short, and not too long.
+The calculation uses UTC. Thus a day with a change of the clocks has 23 or 25 hours. The page tells the number of the gaps, and the details name each of them. Without other information, one hour between quarter hours looks like three missing times. Then the duration is too short, and not too long.
 
 **Line:** each time of the result contains the highest loading of all equipment, also without a violated limit. The line has steps, because a value applies until the next time. It has no part for a time without a value. The diagram also shows the limit of 100 %. A click or the arrow keys select a time. The text below the diagram tells its values, and two buttons open the result at this time. At first, the worst time is selected. The selection applies only to one calculation.
 
@@ -456,7 +458,7 @@ The calculation uses UTC. Thus a day with a change of the clocks has 23 or 25 ho
 | The time has more violated limits than its [list](power-flow.md#interface-of-a-module) | An area with the sign "?" for each object that is not in the list. The numbers have the sign "≥", and a text tells that the bars are not complete |
 | No loading in the result | A text in place of the line |
 
-A text tells that no bar does not mean a low loading.
+A text next to the bars tells that no bar means no violated limit. The help tells that this does not mean a low loading. One line tells how many times have no result, and its details contain the periods and the reasons.
 
 **Table of the times:** after the end of the calculation, it starts with the worst time. Overloads come first, then the number of violated limits, then the loading. Times without a result are at the end. The user can select the sequence by time.
 
