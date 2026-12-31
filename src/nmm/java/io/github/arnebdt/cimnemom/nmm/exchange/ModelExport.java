@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -132,7 +134,7 @@ public class ModelExport {
             record.detail = "The archive does not contain " + others + " models of the dataset. They are outside the period, or they do not agree with the other data.";
         }
         var cimXml = schemas.of(new RemoteState(store, dataset, commit));
-        var files = exporter.export(dataset, context, cimXml.schemas(), null, differences, models -> check(dataset, context, models)).stream()
+        var files = exporter.export(dataset, context, cimXml.schemas(), null, differences, models -> check(dataset, context, models.stream().map(model -> new File(model, null, null)).toList())).stream()
                 .map(model -> new File(model, model.before() == null ? null : model.before().entry(),
                         model.before() == null ? null : model.before().item().source(commit))).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
@@ -202,7 +204,7 @@ public class ModelExport {
     }
 
     /** The models of the receiver, with the names of their graphs. The user must be able to read them. */
-    // [impl->dsn~difference-model-export~5]
+    // [impl->dsn~difference-model-export~6]
     private Map<String, Register.Entry> bases(String dataset, List<String> models) {
         var known = exporter.models(dataset, models);
         var access = users.forReading(dataset);
@@ -242,17 +244,18 @@ public class ModelExport {
         var bases = bases(dataset, content.bases());
         boolean isFromLog = content.isDifference() && bases.isEmpty() && (content.receiver() != null || content.exchange() != null);
         var cimXml = schemas.of(new RemoteState(store, dataset, context.commit()));
+        // The last examination is the one of the models that the register contains afterwards.
+        var checked = new AtomicReference<List<File>>();
         // Find a problem before the register changes and before the client gets the first model.
-        var models = exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs),
-                Differences.NONE, all -> check(dataset, context, all));
-        if (isFromLog) {
-            bases.putAll(received(dataset, content, models.stream().map(model -> model.entry().graph()).toList()));
-        }
-        var files = models.stream().map(model -> {
-            var previous = !content.isDifference() ? null : bases.isEmpty() && !isFromLog ? exporter.previous(dataset, model.entry()) : bases.get(model.entry().graph());
-            return new File(model, previous, previous == null ? null : previous.revision());
-            // The receiver has this model.
-        }).filter(file -> file.previous() == null || !file.previous().model().equals(file.model().entry().model())).toList();
+        exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs), Differences.NONE, models -> {
+            var starts = isFromLog ? received(dataset, content, models.stream().map(model -> model.entry().graph()).toList()) : bases;
+            checked.set(check(dataset, context, models.stream().map(model -> {
+                var previous = !content.isDifference() ? null : bases.isEmpty() && !isFromLog ? exporter.previous(dataset, model.entry()) : starts.get(model.entry().graph());
+                return new File(model, previous, previous == null ? null : previous.revision());
+            }).toList()));
+        });
+        // The receiver has a model that is its own start.
+        var files = checked.get().stream().filter(file -> !isKnown(file)).toList();
         if (files.isEmpty()) {
             record.result = ExchangeLog.Result.NO_CHANGE;
         }
@@ -260,20 +263,38 @@ public class ModelExport {
         return new Prepared(dataset, context, cimXml, files, others, exported.leftOut());
     }
 
+    private static boolean isKnown(File file) {
+        return file.previous() != null && file.previous().model().equals(file.model().entry().model());
+    }
+
+    /**
+     * Make sure that CIMXML can contain all models.
+     *
+     * @return the same files. A difference model cannot contain a blank node. If one changed, the file becomes a full model.
+     */
     // [impl->dsn~parallel-export~1]
-    private void check(String dataset, Context context, List<Exporter.Exported> models) {
+    // [impl->dsn~difference-model-export~6]
+    private List<File> check(String dataset, Context context, List<File> files) {
         var sizes = new Sizes(store.graphs(dataset, context.commit()));
-        try (var tasks = new OrderedTasks<Boolean>(checked -> 0, checked -> { })) {
-            for (var model : models) {
-                tasks.add(sizes.of(model) * BYTES_FOR_CHECK, () -> fetch(dataset, context, model), (content, stop) -> {
-                    CimXml.checkFull(model.entry().headerGraph(), content.get());
-                    return true;
+        var checked = new ArrayList<File>();
+        try (var tasks = new OrderedTasks<File>(file -> 0, checked::add)) {
+            for (var file : files) {
+                boolean isDifference = file.previous() != null && !isKnown(file);
+                tasks.add(sizes.of(file.model()) * (isDifference ? BYTES_FOR_DIFFERENCE : BYTES_FOR_CHECK), () -> fetch(dataset, context, isDifference ? file : new File(file.model(), null, null)), (data, stop) -> {
+                    var content = data.content().get();
+                    CimXml.checkFull(file.model().entry().headerGraph(), content);
+                    if (!isDifference) {
+                        return file;
+                    }
+                    var from = data.previous().get();
+                    return CimXml.hasChangedBlankNode(from, content) ? new File(file.model(), null, null) : file;
                 });
             }
             tasks.finish();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        return checked;
     }
 
     /** The number of statements in the graphs of a commit. */
@@ -295,7 +316,7 @@ public class ModelExport {
         try (var tasks = new OrderedTasks<ZipPart>(ZipPart::bytes, part -> part.writeTo(zip))) {
             for (var file : prepared.files()) {
                 tasks.add(sizes.of(file.model()) * (file.previous() == null ? BYTES_FOR_FULL : BYTES_FOR_DIFFERENCE),
-                        () -> fetch(prepared, file), (data, stop) -> new ZipPart(file.name(), stop, content -> write(prepared, file, data, content)));
+                        () -> fetch(prepared.dataset(), prepared.context(), file), (data, stop) -> new ZipPart(file.name(), stop, content -> write(prepared, file, data, content)));
             }
             tasks.finish();
         }
@@ -306,9 +327,9 @@ public class ModelExport {
     private record Data(Supplier<Graph> content, Supplier<Graph> previous) {
     }
 
-    private Data fetch(Prepared prepared, File file) {
-        return new Data(fetch(prepared.dataset(), prepared.context(), file.model()),
-                file.previous() == null ? null : store.fetch(prepared.dataset(), file.source(), NodeFactory.createURI(file.previous().graph())));
+    private Data fetch(String dataset, Context context, File file) {
+        return new Data(fetch(dataset, context, file.model()),
+                file.previous() == null ? null : store.fetch(dataset, file.source(), NodeFactory.createURI(file.previous().graph())));
     }
 
     private Supplier<Graph> fetch(String dataset, Context context, Exporter.Exported model) {
@@ -316,7 +337,7 @@ public class ModelExport {
     }
 
     public void write(Prepared prepared, File file, OutputStream out) {
-        write(prepared, file, fetch(prepared, file), out);
+        write(prepared, file, fetch(prepared.dataset(), prepared.context(), file), out);
     }
 
     private static void write(Prepared prepared, File file, Data data, OutputStream out) {

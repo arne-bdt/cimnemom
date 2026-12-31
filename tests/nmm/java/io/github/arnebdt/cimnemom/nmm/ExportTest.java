@@ -586,4 +586,30 @@ class ExportTest extends GridTestBase {
         load(model(id('b'), "EquipmentBoundary", "http://example.org/border", T1, 1, "border"));
         assertProblem(send("POST", "/" + dataset + "/context/copy?scenarioTime=" + T1, "{\"scenarioTime\":\"" + T2 + "\"}", "Content-Type", "application/json"), 404, "not_found");
     }
+
+    private HttpResponse<String> change(String update) throws Exception {
+        var changed = send("POST", "/" + dataset + "/update?scenarioTime=" + T1 + mas(NORTH), update, "Content-Type", "application/sparql-update");
+        assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
+        return changed;
+    }
+
+    /** A difference model cannot contain a changed blank node. The receiver then gets the full model. */
+    // [utest->dsn~difference-model-export~6]
+    @Test
+    void aChangedBlankNodeNeedsAFullModel() throws Exception {
+        loadNorth();
+        change("INSERT { GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#Location.mainAddress> [ a <http://iec.ch/TC57/CIM100#StreetAddress> ] } } "
+                + "WHERE { GRAPH <cgmes:model:SSH> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }");
+        var path = "/cimxml?difference=true&graph=cgmes:model:SSH&graph=cgmes:model:EQ&scenarioTime=" + T1 + mas(NORTH);
+        var archive = bytes(path);
+        assertThat(archive.statusCode()).as(new String(archive.body(), StandardCharsets.UTF_8)).isEqualTo(200);
+        assertThat(textOf(archive.body())).contains("md:FullModel", "StreetAddress", supersedes(SSH1)).doesNotContain("dm:DifferenceModel");
+        var one = bytes("/cimxml?difference=true&graph=cgmes:model:SSH&scenarioTime=" + T1 + mas(NORTH));
+        assertThat(one.statusCode()).as(new String(one.body(), StandardCharsets.UTF_8)).isEqualTo(200);
+        assertThat(textOf(one.body())).contains("md:FullModel", "StreetAddress").doesNotContain("dm:DifferenceModel");
+        // The blank node is equal in the next two versions. Thus the difference does not contain it.
+        change("DELETE { GRAPH <cgmes:model:SSH> { ?s ?p ?n } } INSERT { GRAPH <cgmes:model:SSH> { ?s ?p 'new' } } "
+                + "WHERE { BIND(<http://iec.ch/TC57/CIM100#IdentifiedObject.name> AS ?p) GRAPH <cgmes:model:SSH> { ?s ?p ?n } }");
+        assertThat(textOf(bytes("/cimxml?difference=true&graph=cgmes:model:SSH&scenarioTime=" + T1 + mas(NORTH)).body())).contains("dm:DifferenceModel", ">new<").doesNotContain("StreetAddress");
+    }
 }

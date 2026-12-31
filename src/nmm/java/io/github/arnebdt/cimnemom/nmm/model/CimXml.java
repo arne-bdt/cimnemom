@@ -557,7 +557,7 @@ public final class CimXml {
     }
 
     /** Write the difference between two versions of a part as a difference model. */
-    // [impl->dsn~difference-model-export~5]
+    // [impl->dsn~difference-model-export~6]
     public void writeDifference(Graph oldHeader, Graph from, Graph newHeader, Graph to, OutputStream out) {
         var oldModel = requireModel(oldHeader);
         var newModel = checkHeader(newHeader);
@@ -573,6 +573,16 @@ public final class CimXml {
         document.addGraph(CimHeaderVocabulary.GRAPH_FORWARD_DIFFERENCES, forward);
         document.addGraph(CimHeaderVocabulary.GRAPH_REVERSE_DIFFERENCES, reverse);
         write(document, form, List.of(header, forward, reverse), out);
+    }
+
+    /** Test if a difference model cannot contain the changes, because a blank node has no identifier that the receiver knows. */
+    // [impl->dsn~difference-model-export~6]
+    public static boolean hasChangedBlankNode(Graph from, Graph to) {
+        return hasBlankNodeWithout(from, to) || hasBlankNodeWithout(to, from);
+    }
+
+    private static boolean hasBlankNodeWithout(Graph graph, Graph other) {
+        return graph.stream().anyMatch(triple -> (triple.getSubject().isBlank() || triple.getObject().isBlank()) && !other.contains(triple));
     }
 
     private static Graph difference(Graph graph, Graph other, CimHeaderForm form) {

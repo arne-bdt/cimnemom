@@ -203,11 +203,13 @@ Covers:
 Needs: impl, utest
 
 ### Export of a Difference Model
-`dsn~difference-model-export~5`
+`dsn~difference-model-export~6`
 
 Status: approved
 
 The service compares the content of the exported model with the content of the model that it supersedes. If the register does not contain this model, or if its commit disappeared with a temporary branch, the export contains a full model.
+
+A difference model cannot contain a changed blank node, because a blank node has no identifier that the receiver knows. The export then contains the full model. The service decides this before it adds the model to the register. An unchanged blank node has no effect.
 
 A receiver does not always have the last exchanged version. With the parameter `base`, a client names the models that the receiver has, one for each graph. For each model of the export, there are three cases:
 
