@@ -7,6 +7,7 @@
   refs          check IDs, links, approval status, ADR index and file sizes
   trace         check that each approved item has design, code and tests
   c4            validate the C4 model and write docs/generated/diagrams.md
+  workarounds   compare the workarounds for errors of Jena with their table and their tests
   show ID       print one item and each place that refers to it
   hook          Claude Code hook: check the file that Claude changed
 """
@@ -47,6 +48,7 @@ DEFINITION = re.compile(rf"^`({ITEM_ID})`\s*$", re.M)
 MENTION = re.compile(rf"(?<![\w~])({ITEM_ID})(?![\w~])")
 CODE_TAG = re.compile(rf"\[\s*[a-z]+[^\]\s]*\s*->\s*({ITEM_ID})[^\]]*\]")
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+WORKAROUND = re.compile(r"JENA-WORKAROUND[ \t]+([\w-]+)")
 CONTRACTION = re.compile(r"\b\w+(?:n't|'re|'ve|'ll)\b|\b(?:it|that|there)'s\b", re.I)
 
 
@@ -190,6 +192,26 @@ def check_refs():
     return errors
 
 
+def check_workarounds():
+    """Each workaround for an error of Jena needs a comment in the code, a row in the table and a test that shows the error."""
+    table = DOCS / "jena-workarounds.md"
+    rows = re.findall(r"^\| `([\w-]+)` \|", read(table), re.M) if table.exists() else []
+    marked, tested = {}, ""
+    for path, text in code_files():
+        if ROOT / "src" in path.parents:
+            for m in WORKAROUND.finditer(text):
+                marked.setdefault(m[1], f"{rel(path)}:{line_of(text, m.start())}")
+        elif path.name == "JenaErrorsTest.java":
+            tested += text
+    errors = [f"{place}: the workaround {name} is not in the table of {rel(table)}" for name, place in marked.items() if name not in rows]
+    for name in rows:
+        if name not in marked:
+            errors.append(f"{rel(table)}: no code has the comment 'JENA-WORKAROUND {name}'")
+        if not re.search(rf"(?<![\w-]){name}(?![\w-])", tested):
+            errors.append(f"{rel(table)}: no JenaErrorsTest contains {name}")
+    return errors
+
+
 def java(tool, *args):
     jar = CACHE / tool
     if not jar.exists():
@@ -301,7 +323,8 @@ def main(argv):
     command, args = (argv or ["help"])[0], argv[1:]
     if command == "hook":
         return hook()
-    checks = {"ste": check_ste, "refs": check_refs, "trace": check_trace, "c4": check_c4}
+    checks = {"ste": check_ste, "refs": check_refs, "trace": check_trace, "c4": check_c4,
+              "workarounds": check_workarounds}
     if command == "check":
         errors = []
         for name, function in checks.items():

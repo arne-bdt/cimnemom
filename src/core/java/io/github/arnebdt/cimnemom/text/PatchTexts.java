@@ -20,10 +20,12 @@ import org.apache.jena.riot.tokens.Tokenizer;
 import org.apache.jena.riot.tokens.TokenizerText;
 
 /**
- * Reads RDF Patch. The reader of Jena makes {@code <a>} from each name {@code a:...}, and it removes the first two characters of the label of a blank node.
+ * Reads RDF Patch. The reader of Jena makes {@code <a>} from each name {@code a:...}, and it removes the first character of the label of a blank node.
  * Thus different objects become one, without an error.
  */
 // [impl->dsn~patch-names~1]
+// JENA-WORKAROUND patch-prefixes
+// JENA-WORKAROUND patch-labels
 public final class PatchTexts {
 
     private final Tokenizer tokens;

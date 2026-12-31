@@ -88,6 +88,7 @@ public record Parameters(Map<Var, List<Node>> values) {
         return result;
     }
 
+    // JENA-WORKAROUND update-graphs
     /** Jena 6.4.0 loses WITH, USING and USING NAMED in a transformation. Without them, the update changes a different graph. */
     private static UpdateRequest withGraphs(UpdateRequest before, UpdateRequest after) {
         for (int i = 0; i < before.getOperations().size(); i++) {

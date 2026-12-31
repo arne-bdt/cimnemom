@@ -123,7 +123,7 @@ Needs: impl, utest
 
 Status: approved
 
-Before Apache Jena executes a query, it can replace `FILTER(?a = ?b)` with a join. This is much faster. But Jena 6.4.0 also does this if one of the variables has no value. The result then contains rows that the filter must delete ([report](https://github.com/apache/jena/issues/4499)). This occurs for a filter in `OPTIONAL` and for a filter after `UNION`.
+This is one of the [workarounds for Jena](../jena-workarounds.md). Before Apache Jena executes a query, it can replace `FILTER(?a = ?b)` with a join. This is much faster. But Jena 6.4.0 also does this if one of the variables has no value. The result then contains rows that the filter must delete ([report](https://github.com/apache/jena/issues/4499)). This occurs for a filter in `OPTIONAL` and for a filter after `UNION`.
 
 The store permits this step only if all these conditions are true:
 
@@ -133,7 +133,7 @@ The store permits this step only if all these conditions are true:
 - The pattern contains no query inside, no `BIND` and no `VALUES`.
 - In an `EXISTS` or `NOT EXISTS`, no pattern outside uses one of them. Jena puts the values from outside into the pattern. After the step, the pattern calculates the same variable again, and the query fails.
 
-In all other cases, Jena compares each pair of solutions. This applies to queries, updates and SHACL rules with SPARQL. A test compares 5,000 random queries with the slow reference engine of Jena.
+In all other cases, Jena compares each pair of solutions. This applies to queries, updates and SHACL rules with SPARQL. A test compares [random queries](../arc42/08-concepts.md#stages-of-the-tests) with an engine that calculates each step literally as the specification of SPARQL.
 
 No query of cimnemom, of PowSyBl or of the book compares two variables with `=`. Thus their time stays the same. These are queries of a user with the grid Svedala (median, 2026-12-29):
 
@@ -145,6 +145,76 @@ No query of cimnemom, of PowSyBl or of the book compares two variables with `=`.
 | The same, but the compared value can be absent | 22 ms | 139 ms | 168 ms |
 
 To make the last query faster, use the same variable in the two places, and no filter.
+
+Covers:
+- `req~sparql-query~1`
+- `req~sparql-update~1`
+
+Needs: impl, utest
+
+### Values for `EXISTS`
+`dsn~exists-values~1`
+
+Status: approved
+
+SPARQL puts the values of the outer row into the pattern of `EXISTS` and `NOT EXISTS`. Jena 6.4.0 puts them only into the first part of a join. The other parts of the join do not know the values. A filter there finds no value and deletes each row, and an `OPTIONAL` there finds too much. `MINUS` and a query inside with `LIMIT` have the same error. It also occurs without the optimizer. The usual index join hides it in most queries.
+
+After all steps of the optimizer, the store examines each `EXISTS`. It changes only a pattern in which such a part uses a variable from outside. For each row, it writes the values into a copy of this pattern. All steps of the optimizer stay.
+
+These are queries with the grid Svedala (median, 2026-12-31). The errors do not affect the first six rows. Their plans are the same, and the differences come from the measurement:
+
+| Query | Before | After |
+|---|---|---|
+| Breakers without a state, `NOT EXISTS` in a different graph | 0.7 ms | 0.7 ms |
+| Lines without a limit, `NOT EXISTS` with three patterns | 0.4 ms | 0.4 ms |
+| Terminals with a voltage, `EXISTS` with `OPTIONAL` | 8 ms | 8 ms |
+| Equipment with more than one terminal, a query inside with `COUNT` | 5 ms | 5 ms |
+| 127 queries as the web interface makes them | 129 ms | 112 ms |
+| Eight files with SHACL rules of CGMES 3.0 | 184 ms | 200 ms |
+| Equipment with one terminal, a filter in a group in `NOT EXISTS` | 4.0 s, 3,536 rows | 31 ms, 296 rows |
+| Equipment alone in its container, `MINUS` in `EXISTS` | 6.3 s, 1,954 rows | 1.5 s, 104 rows |
+| A filter after a [query inside](#filters-and-queries-inside) with `OPTIONAL` | 0.3 ms, no rows | 0.5 ms, 97 rows |
+| A group with `OPTIONAL` that must not be an [index join](#index-joins) | 690 ms, 454,338 rows | 0.3 ms, no rows |
+
+The plans of all supplied queries and of the SHACL rules of CGMES 3.0 are the same as before. The examination of 315 queries needs less than 20 ms, with the optimizer.
+
+Covers:
+- `req~sparql-query~1`
+- `req~sparql-update~1`
+
+Needs: impl, utest
+
+### Filters and Queries Inside
+`dsn~inner-query-filters~1`
+
+Status: approved
+
+Jena moves a filter near the pattern that gives its values. It assumes that a query inside gives a value for each variable in its `SELECT`. This is not correct after an `OPTIONAL`, for example. Then the filter examines the row before a different part gives the value, and the result loses rows.
+
+The store does not move such a filter into or directly after the query inside, if these two conditions are true:
+
+- The query inside does not always give a value for a variable of the filter.
+- A different part of the pattern also contains this variable.
+
+All other filters move as before.
+
+Covers:
+- `req~sparql-query~1`
+- `req~sparql-update~1`
+
+Needs: impl, utest
+
+### Index Joins
+`dsn~index-joins~1`
+
+Status: approved
+
+For most joins, Jena reads the rows of the left part and uses their values to find the rows of the right part. This index join is fast. But it is incorrect if the right part contains one of these structures, and the structure uses a variable of the left part:
+
+- An `OPTIONAL`, before a different pattern gives a value to this variable.
+- A query with `LIMIT` or `OFFSET`, because the values change which rows it counts.
+
+Jena 6.4.0 examines only the top of the right part. The store examines all of it, and then calculates the two parts independently. All other joins stay index joins.
 
 Covers:
 - `req~sparql-query~1`
@@ -242,7 +312,7 @@ The server first reads the query, and then puts the values into the result. Thus
 
 A request can have 10,000 parameters. If there are more, the server rejects the request.
 
-Jena 6.4.0 loses `WITH` and `USING` when it changes an update. The server puts them back.
+Jena 6.4.0 [loses](../jena-workarounds.md) `WITH` and `USING` when it changes an update. The server puts them back.
 
 Covers:
 - `req~sparql-parameters~1`

@@ -55,7 +55,7 @@ No test exists only in this stage at this time. The heavy stage executes the lon
 | `RandomStopsTest` | 10 seconds | 10 minutes | Rare sequences of stops |
 | `RandomImportsTest` | 14 situations | 600 situations | Rare sequences of deliveries |
 | `ProgressTest` | 20 000 workflows | 1 000 000 workflows | Rare structures of a workflow |
-| `CorrectOptimizerTest` | 5000 queries | 23 000 queries, until there is an answer to Q61 in the [review list](../review.md) | Rare structures of a query |
+| `CorrectOptimizerTest` | 5000 queries | 150 000 queries | Rare structures of a query |
 
 Two more parts start only with their name:
 

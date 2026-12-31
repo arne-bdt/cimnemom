@@ -842,7 +842,7 @@ A e:line1 e:length 5 e:grid .
 - A blank node keeps its complete label. `_:abc` and `<_:abc>` are the same node.
 - A row must contain RDF terms only. A variable, or the word `ANY`, is an error.
 
-The class `PatchTexts` reads all patches: in the store, in the NMM service and in the PowSyBl module. The reader of Jena 6.4 is not usable, because it does not complete the names. It makes the name `<a>` from `a:line1` and from `a:line2`. It also ignores the first two characters of a label, thus `_:abc` and `_:zbc` become one node.
+The class `PatchTexts` reads all patches: in the store, in the NMM service and in the PowSyBl module. The reader of Jena 6.4 is [not usable](../jena-workarounds.md), because it does not complete the names. It makes the name `<a>` from `a:line1` and from `a:line2`. It also ignores the first character of a label, thus `_:abc` and `_:zbc` become one node.
 
 The services write only complete names, and the web interface sends no patches. The [binary format](model-exchange.md#transfer-of-changes) contains no rows with prefixes. Jelly divides each name into two parts, and its reader puts them together correctly. For the two formats, the [length of the names](operation.md#growth-of-names) has a limit.
 

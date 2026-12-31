@@ -45,8 +45,7 @@ QUICK_SECONDS = int(os.environ.get("QUICK_SECONDS", "45"))
 START_SECONDS = 8
 UNKNOWN_SECONDS = 5
 # The long form of the random tests. The complete stage executes the same tests with their short form.
-# The query 23,756 shows a known error of Jena. docs/review.md contains the question about it. After the correction, use 150,000 queries.
-LONG_FORM = {"seconds": 600, "situations": 600, "situations.threads": 4, "workflows": 1_000_000, "queries": 23_000}
+LONG_FORM = {"seconds": 600, "situations": 600, "situations.threads": 4, "workflows": 1_000_000, "queries": 150_000}
 
 
 class Problem(Exception):

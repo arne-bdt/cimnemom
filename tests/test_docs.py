@@ -238,6 +238,17 @@ class DocsToolTest(unittest.TestCase):
         self.write("README.md", "# Title\n\nThe server starts.\n")
         self.assertEqual(hook("README.md"), (0, ""))
 
+    def test_each_workaround_has_a_comment_a_row_and_a_test(self):
+        self.assertEqual(docs.check_workarounds(), [])
+        mark = "// JENA-" + "WORKAROUND "
+        self.write("src/A.java", mark + "one\n" + mark + "two\n")
+        self.write("docs/jena-workarounds.md", "| Name | Error |\n|---|---|\n| `one` | x |\n| `three` | y |\n")
+        self.write("tests/JenaErrorsTest.java", '"one", "three-b"')
+        self.assertEqual(docs.check_workarounds(), [
+            "src/A.java:2: the workaround two is not in the table of docs/jena-workarounds.md",
+            "docs/jena-workarounds.md: no code has the comment '" + mark[3:] + "three'",
+            "docs/jena-workarounds.md: no JenaErrorsTest contains three"])
+
     def test_check_runs_all_checks_also_after_an_error(self):
         self.write("README.md", "# Title\n\n[text](missing.md)\n")
         with self.structurizr(), mock.patch.object(docs, "check_trace", return_value=["trace:\nnot ok"]):

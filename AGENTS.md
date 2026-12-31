@@ -44,6 +44,7 @@ Read only the file that you need for the task.
 | How can objects or a substation move to a different authority, a boundary or the common data? | `docs/design/moves.md`. The concept with the next steps is in `docs/studies/move-between-models.md`. |
 | How can anyone try cimnemom on the internet? | `docs/studies/public-demo.md`. The protection is complete, the demo is a proposal. |
 | What comes next, and in which sequence? | `docs/studies/next-steps.md`. It links to the concepts for workflows, migration, size, archive, conversion and network equivalents. |
+| Which errors of Apache Jena does the code work around, and how can a person remove a workaround? | `docs/jena-workarounds.md` |
 | Which errors do the files of ENTSO-E contain? | `docs/entsoe-findings.md` |
 | All other architecture topics | `docs/arc42/` |
 

@@ -1,10 +1,8 @@
 package io.github.arnebdt.cimnemom.store.query;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +11,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.query.ARQ;
 import org.apache.jena.sparql.algebra.Op;
 import org.apache.jena.sparql.algebra.OpVars;
 import org.apache.jena.sparql.algebra.OpVisitor;
@@ -42,27 +41,27 @@ import org.apache.jena.sparql.expr.E_Equals;
 import org.apache.jena.sparql.expr.E_SameTerm;
 import org.apache.jena.sparql.expr.Expr;
 import org.apache.jena.sparql.expr.ExprFunction2;
-import org.apache.jena.sparql.expr.ExprFunctionOp;
 import org.apache.jena.sparql.expr.ExprList;
-import org.apache.jena.sparql.expr.ExprTransformCopy;
 import org.apache.jena.sparql.expr.ExprVars;
-import org.apache.jena.sparql.expr.NodeValue;
 import org.apache.jena.sparql.util.Context;
 
 /**
- * The optimizer of Jena without two errors. Jena replaces FILTER(?a = ?b) with a join, also if one of the variables has no value. Then the result
- * contains rows that the filter must remove. This class permits the step only if the two variables always have a value, and in an EXISTS only if they
- * have no value outside.
- *
- * @see <a href="https://github.com/apache/jena/issues/4499">The report for Jena</a>
+ * The optimizer of Jena without the errors in docs/jena-workarounds.md. This class contains the workaround for one of them: Jena replaces FILTER(?a = ?b)
+ * with a join, also if one of the variables has no value. Then the result contains rows that the filter must remove. This class permits the step only if
+ * the two variables always have a value, and in an EXISTS only if they have no value outside. For the other errors, it starts {@link ExistsValues},
+ * {@link FiltersOfInnerQueries} and {@link IndexJoins}.
  *
  * <p>The class also gives a limit to the functions that make long texts.
  */
+// JENA-WORKAROUND filter-join
 // [impl->dsn~correct-filters~1]
 public final class CorrectOptimizer extends OptimizerStd {
 
+    private final Context context;
+
     private CorrectOptimizer(Context context) {
         super(context);
+        this.context = context;
     }
 
     /** Use this optimizer for all queries, updates and shapes of this process. */
@@ -74,7 +73,17 @@ public final class CorrectOptimizer extends OptimizerStd {
     @Override
     public Op rewrite(Op query) {
         // Jena calculates constant parts during the optimization.
-        return super.rewrite(LimitedFunctions.in(query));
+        return ExistsValues.correct(super.rewrite(LimitedFunctions.in(query)));
+    }
+
+    @Override
+    protected Op transformJoinStrategy(Op op) {
+        return apply(new IndexJoins(), op);
+    }
+
+    @Override
+    protected Op transformFilterPlacement(Op op) {
+        return apply(new FiltersOfInnerQueries(context.isTrueOrUndef(ARQ.optFilterPlacementBGP)), op);
     }
 
     @Override
@@ -95,31 +104,13 @@ public final class CorrectOptimizer extends OptimizerStd {
     private static final class Patterns {
         private final Op query;
         /** For each pattern in an EXISTS, the variables outside of it. */
-        private final Map<Op, Set<Var>> outside = new IdentityHashMap<>();
+        private final Map<Op, Set<Var>> outside;
         /** The patterns that contain the present part, from the inner one. */
         private final Deque<Op> open = new ArrayDeque<>();
 
         Patterns(Op query) {
             this.query = query;
-            find(query, Set.of());
-        }
-
-        private void find(Op op, Set<Var> known) {
-            var patterns = new ArrayList<Op>();
-            var plain = Transformer.transform(new TransformCopy(), new ExprTransformCopy() {
-                @Override
-                public Expr transform(ExprFunctionOp exists, ExprList arguments, Op pattern) {
-                    patterns.add(exists.getGraphPattern());
-                    return NodeValue.TRUE;
-                }
-            }, op);
-            var variables = new HashSet<>(known);
-            OpVars.mentionedVars(plain, variables);
-            // The list also contains the patterns in other patterns. The search in the outer one then adds more variables to them.
-            for (var pattern : patterns) {
-                outside.computeIfAbsent(pattern, key -> new HashSet<>()).addAll(variables);
-                find(pattern, variables);
-            }
+            outside = PatternVariables.outside(query);
         }
 
         /** @param step makes the step from a test if a variable has a value outside of the present pattern */
