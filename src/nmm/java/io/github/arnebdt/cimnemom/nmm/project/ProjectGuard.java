@@ -13,7 +13,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /** Keeps the status of a project and the content of its branch consistent. */
-// [impl->dsn~project-status~2]
+// [impl->dsn~project-status~3]
 @Component
 class ProjectGuard implements BranchGuard {
 
@@ -35,34 +35,21 @@ class ProjectGuard implements BranchGuard {
     }
 
     /**
-     * A commit can be in many branches. It belongs to a project if somebody made it for this project: the commit is in the branch and not in the
-     * parent, and it did not come from a different branch with a merge.
+     * A commit can be in many branches. It belongs to a project if somebody made it for this project: the branch was the first
+     * one with this commit, and the parent does not contain it.
      */
-    // [impl->dsn~project-status~2]
+    // [impl->dsn~project-status~3]
     @Override
     public List<String> branchesOf(String dataset, UUID commit, String into) {
         var projects = log.list(dataset).stream().filter(project -> !project.closed() && project.parent().equals(into)).toList();
         if (projects.isEmpty()) {
             return List.of();
         }
-        var target = store.head(dataset, into);
-        if (store.contains(dataset, target, commit)) {
+        if (store.contains(dataset, store.head(dataset, into), commit)) {
             return List.of();
         }
-        var heads = store.branches(dataset);
-        return projects.stream().map(Project::branch).filter(heads::containsKey)
-                .filter(branch -> store.contains(dataset, heads.get(branch).commit(), commit) && isOwn(dataset, heads.get(branch).commit(), commit, target)).toList();
-    }
-
-    /** Follow the commits of a branch. After "Use the newest data", the first parent is in the parent of the project, and the second one is the earlier version of the branch. */
-    private boolean isOwn(String dataset, UUID head, UUID commit, UUID target) {
-        for (var next = head; next != null && !next.equals(commit); ) {
-            next = store.commit(dataset, next).parents().stream().filter(parent -> !store.contains(dataset, target, parent)).findFirst().orElse(null);
-            if (next == null) {
-                return false;
-            }
-        }
-        return true;
+        var origin = store.origin(dataset, commit);
+        return projects.stream().map(Project::branch).filter(branch -> origin.filter(branch::equals).isPresent()).toList();
     }
 
     @Override

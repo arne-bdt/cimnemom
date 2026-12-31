@@ -317,6 +317,15 @@ public class StoreClient {
         return get(path(dataset, "/version/commits/" + id), Commit.class);
     }
 
+    private record Origin(String branch) {
+    }
+
+    /** The branch for which somebody made a commit. The result is empty if this branch does not exist now. */
+    // [impl->dsn~commit-origin~1]
+    public Optional<String> origin(String dataset, UUID id) {
+        return Optional.ofNullable(get(path(dataset, "/version/commits/" + id + "/origin"), Origin.class).branch());
+    }
+
     /** Tells if the database of the store contains a commit. */
     public enum SavingState { SAVED, SAVING, FAILED }
 

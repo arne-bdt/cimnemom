@@ -208,7 +208,7 @@ class StoreFailureTest extends GridTestBase {
         assertThatThrownBy(() -> send("GET", "/" + dataset + "/sparql?query=" + encode("ASK { }"), null)).isInstanceOf(IOException.class);
     }
 
-    // [utest->dsn~validation-queue~2]
+    // [utest->dsn~validation-queue~3]
     // [utest->dsn~delete-steps~1]
     @Test
     void onlyTheNewestChangeOfAnEditWaitsForItsValidation() throws Exception {
@@ -242,7 +242,7 @@ class StoreFailureTest extends GridTestBase {
         assertThat(statuses(second)).containsExactly("REPLACED");
     }
 
-    // [utest->dsn~validation-queue~2]
+    // [utest->dsn~validation-queue~3]
     @Test
     void aRestartContinuesTheOpenValidations() throws Exception {
         rules("\"commit\":\"OFF\"");

@@ -29,7 +29,7 @@ class ValidationTest extends ValidationTestBase {
     @Autowired
     private Validations validations;
 
-    // [utest->dsn~validation-queue~2]
+    // [utest->dsn~validation-queue~3]
     // [utest->dsn~validation-reports~3]
     // [utest->dsn~validation-interface~2]
     @Test
@@ -305,7 +305,7 @@ class ValidationTest extends ValidationTestBase {
     }
 
     /** Without other data at its time, a deleted model has an effect on the newest data only. */
-    // [utest->dsn~validation-queue~2]
+    // [utest->dsn~validation-queue~3]
     @Test
     void validatesTheRemainingTimesAfterADeletion() throws Exception {
         putShapes("names", NAMES);
@@ -331,7 +331,7 @@ class ValidationTest extends ValidationTestBase {
     }
 
     /** A new step of an edit examines also the data of the steps before it. */
-    // [utest->dsn~validation-queue~2]
+    // [utest->dsn~validation-queue~3]
     @Test
     void aNewStepKeepsTheWaitingValidationsOfOtherGrids() throws Exception {
         putShapes("names", NAMES);
@@ -356,7 +356,7 @@ class ValidationTest extends ValidationTestBase {
     }
 
     /** A later step can delete all data that a validation waits for. */
-    // [utest->dsn~validation-queue~2]
+    // [utest->dsn~validation-queue~3]
     @Test
     void aNewStepExaminesNoDeletedGrid() throws Exception {
         putShapes("names", NAMES);
@@ -373,5 +373,26 @@ class ValidationTest extends ValidationTestBase {
             next.countDown();
         }
         assertThat(statuses(validations(third))).containsExactly(SOUTH + " EDIT CONFORMS");
+    }
+
+    /** Many deleted hours can leave the same data. One validation of this data is sufficient. */
+    // [utest->dsn~validation-queue~3]
+    @ParameterizedTest
+    @ValueSource(strings = {"global", "daily"})
+    void aRevertOfManyHoursValidatesTheSameDataOneTime(String resolution) throws Exception {
+        putShapes("names", NAMES);
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"" + resolution + "\",\"SSH\":\"hourly\"}}", "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        // The next day has its own data. Thus the newest time is not in the deleted day.
+        var nextDay = "2026-01-02T00:30:00Z";
+        load(eq("good"), resolution.equals("daily") ? model(id('9'), "CoreEquipment", NORTH, nextDay, 1, "good") : model(id('9'), "SteadyStateHypothesis", NORTH, nextDay, 1, "ssh", EQ));
+        requireRules("{\"name\":\"names\",\"shapes\":[\"names\"],\"onlyNew\":false,\"commit\":\"REQUIRED\"}");
+        var hours = IntStream.range(1, 20).mapToObj(hour -> model(UUID.randomUUID().toString(), "SteadyStateHypothesis", NORTH, "2026-01-01T%02d:30:00Z".formatted(hour), 1, "ssh", EQ)).toArray(String[]::new);
+        var loaded = id(load(hours));
+        assertThat(validations(loaded)).hasSize(19);
+        var reverted = send("POST", "/" + dataset + "/version/revert", "{\"commit\":\"" + loaded + "\"}", "Content-Type", "application/json");
+        assertThat(reverted.statusCode()).as(reverted.body()).isBetween(200, 201);
+        var times = validations(head()).valueStream().map(report -> report.get("scenarioTime").asString()).toList();
+        // The equipment of one day is different from the newest one, but it is the same for all its hours.
+        assertThat(times).containsExactly(resolution.equals("daily") ? T2 : nextDay);
     }
 }

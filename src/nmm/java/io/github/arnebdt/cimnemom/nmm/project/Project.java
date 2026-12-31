@@ -38,7 +38,7 @@ public record Project(UUID id, String branch, String title, String description, 
         }
 
         /** Only a merge brings a project into operation. */
-        // [impl->dsn~project-status~2]
+        // [impl->dsn~project-status~3]
         boolean canBecome(Status next) {
             return switch (this) {
                 case PLANNED -> next == AGREED || next == CANCELLED;

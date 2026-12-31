@@ -204,7 +204,7 @@ public class ModelExport {
     }
 
     /** The models of the receiver, with the names of their graphs. The user must be able to read them. */
-    // [impl->dsn~difference-model-export~6]
+    // [impl->dsn~difference-model-export~7]
     private Map<String, Register.Entry> bases(String dataset, List<String> models) {
         var known = exporter.models(dataset, models);
         var access = users.forReading(dataset);
@@ -270,10 +270,10 @@ public class ModelExport {
     /**
      * Make sure that CIMXML can contain all models.
      *
-     * @return the same files. A difference model cannot contain a blank node. If one changed, the file becomes a full model.
+     * @return the same files. A difference model cannot contain each change, for example of a blank node. Then the file becomes a full model.
      */
     // [impl->dsn~parallel-export~1]
-    // [impl->dsn~difference-model-export~6]
+    // [impl->dsn~difference-model-export~7]
     private List<File> check(String dataset, Context context, List<File> files) {
         var sizes = new Sizes(store.graphs(dataset, context.commit()));
         var checked = new ArrayList<File>();
@@ -287,7 +287,7 @@ public class ModelExport {
                         return file;
                     }
                     var from = data.previous().get();
-                    return CimXml.hasChangedBlankNode(from, content) ? new File(file.model(), null, null) : file;
+                    return CimXml.canWriteDifference(from, file.model().entry().headerGraph(), content) ? file : new File(file.model(), null, null);
                 });
             }
             tasks.finish();
@@ -348,8 +348,8 @@ public class ModelExport {
             cimXml.writeFull(file.model().entry().headerGraph(), content, out);
         } else {
             var from = data.previous().get();
-            if (file.model().before() != null && (hasBlankNode(from) || hasBlankNode(content))) {
-                // A difference model cannot contain a blank node.
+            if (file.model().before() != null && (hasBlankNode(from) || hasBlankNode(content) || !CimXml.canWriteDifference(from, file.model().entry().headerGraph(), content))) {
+                // A difference model cannot contain each statement, for example no blank node.
                 cimXml.writeFull(file.model().entry().headerGraph(), content, out);
             } else {
                 cimXml.writeDifference(previous.headerGraph(), from, file.model().entry().headerGraph(), content, out);

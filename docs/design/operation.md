@@ -14,7 +14,7 @@ A lost connection must not stop a dataset. Thus these limits apply:
 - The database stops a statement after the time in `store.database.timeout` or `nmm.database.timeout`.
 - If the connection gives no answer, the service closes it some time later (`*.database.answer-reserve`).
 - A new connection has a limit (`*.database.connect-timeout`), and also a request that waits for a free connection (`*.database.pool-wait`).
-- A request that must read new events waits for a different change of the same dataset for one minute. Then it gets the status 503 and the code `busy`.
+- A request that must read new events waits for a different change of the same dataset for one minute. Then it gets the status 503 and the code `busy`. This also applies to each change, and then nothing changed.
 
 The update of the tables at the start has no limit, because it can copy all data. A parameter in the JDBC address has priority over these limits.
 

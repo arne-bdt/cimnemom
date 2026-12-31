@@ -520,7 +520,7 @@ public class CimXmlTest {
         assertCode(() -> cimXml.writeFull(graph(":a :b :c"), graph(""), java.io.OutputStream.nullOutputStream()), Code.INVALID);
     }
 
-    // [utest->dsn~difference-model-export~6]
+    // [utest->dsn~difference-model-export~7]
     @Test
     void anExportedDifferenceGivesTheNextVersion() throws IOException {
         load(full(M1, "a", false));
@@ -588,7 +588,7 @@ public class CimXmlTest {
         return changed;
     }
 
-    // [utest->dsn~difference-model-export~6]
+    // [utest->dsn~difference-model-export~7]
     @Test
     void aDifferenceModelCannotContainEachChange() {
         load(full(M1, "a", false));
@@ -752,7 +752,7 @@ public class CimXmlTest {
 
     // [utest->dsn~header-forms~1]
     // [utest->dsn~difference-model-import~10]
-    // [utest->dsn~difference-model-export~6]
+    // [utest->dsn~difference-model-export~7]
     @Test
     void appliesAndWritesADifferenceSet() {
         load(dataset(M1, "BD", "a"));

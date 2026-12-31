@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -112,7 +114,7 @@ class ProjectTest extends GridTestBase {
     }
 
     // [utest->dsn~project-records~1]
-    // [utest->dsn~project-status~2]
+    // [utest->dsn~project-status~3]
     @Test
     void aProjectHasABranchAndAStatus() throws Exception {
         var created = json(post("/projects", "{'title':' Windpark Süd / 1 ','target':'2030-06-30','type':'Wind','comment':'First idea'}"));
@@ -147,7 +149,7 @@ class ProjectTest extends GridTestBase {
         assertProblem(send("DELETE", "/" + dataset + "/projects/" + id, null), 412, "precondition_failed");
     }
 
-    // [utest->dsn~project-status~2]
+    // [utest->dsn~project-status~3]
     @Test
     void aProjectCannotWaitForItself() throws Exception {
         var a = project("a", "2030-01-01", "");
@@ -706,7 +708,7 @@ class ProjectTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~project-status~2]
+    // [utest->dsn~project-status~3]
     @Test
     void aCancelledProjectDoesNotGoIntoItsParent() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -721,7 +723,7 @@ class ProjectTest extends GridTestBase {
     }
 
     // [utest->dsn~project-records~1]
-    // [utest->dsn~project-status~2]
+    // [utest->dsn~project-status~3]
     @Test
     void anIncorrectProjectGetsAnErrorAndMakesNoBranch() throws Exception {
         var unknown = "018f0000-0000-7000-8000-000000000000";
@@ -805,7 +807,7 @@ class ProjectTest extends GridTestBase {
     }
 
     /** The name of a commit instead of the branch must not go around the checks. */
-    // [utest->dsn~project-status~2]
+    // [utest->dsn~project-status~3]
     @Test
     void aMergeThatNamesACommitFindsItsProject() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -829,7 +831,7 @@ class ProjectTest extends GridTestBase {
         assertThat(statusOf(id)).isEqualTo("IN_OPERATION");
     }
 
-    // [utest->dsn~project-status~2]
+    // [utest->dsn~project-status~3]
     @Test
     void aMergeThatNamesACommitAlsoNeedsTheNewestDataOfTheParent() throws Exception {
         project("wind", "2030-01-01", "");
@@ -842,7 +844,7 @@ class ProjectTest extends GridTestBase {
     }
 
     /** A different branch contains the changes of a cancelled project, but the commit does not belong to that project. */
-    // [utest->dsn~project-status~2]
+    // [utest->dsn~project-status~3]
     @Test
     void aCancelledProjectDoesNotStopTheCommitsOfOtherBranches() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -855,5 +857,38 @@ class ProjectTest extends GridTestBase {
         assertThat(merge(other).statusCode()).isEqualTo(200);
         assertThat(statusOf(id)).isEqualTo("CANCELLED");
         assertThat(names(OLD, "main")).contains("Other").doesNotContain("Wind");
+    }
+
+    /** If the project has no own commit, the merge of a different branch only moves its branch. The commits still belong to the other branch. */
+    // [utest->dsn~project-status~3]
+    @ParameterizedTest
+    @ValueSource(strings = {"PLANNED", "CANCELLED"})
+    void aCommitOfADifferentBranchChangesNoProject(String status) throws Exception {
+        assertThat(post("/version/branches", "{'name':'other'}").statusCode()).isEqualTo(201);
+        var id = project("wind", "2030-01-01", "");
+        update("other", insert(OLD, station("urn:uuid:aaaaaaaa-0000-4000-8000-000000000009", "Other")));
+        var other = head("other");
+        assertThat(post("/version/merge", "{'into':'wind','from':'other'}").statusCode()).isEqualTo(200);
+        assertThat(head("wind")).isEqualTo(other);
+        if (status.equals("CANCELLED")) {
+            json(post("/projects/" + id, "{'status':'CANCELLED','comment':'No money'}"));
+        }
+        assertThat(merge(other).statusCode()).isEqualTo(200);
+        assertThat(statusOf(id)).isEqualTo(status);
+        assertThat(names(OLD, "main")).contains("Other");
+    }
+
+    /** A branch that starts from the project later does not take its commits away. */
+    // [utest->dsn~project-status~3]
+    @Test
+    void aLaterBranchDoesNotTakeTheCommitsOfAProject() throws Exception {
+        var id = project("wind", "2030-01-01", "");
+        update("wind", insert(OLD, station(WIND, "Wind")));
+        assertThat(post("/version/branches", "{'name':'later','from':'wind'}").statusCode()).isEqualTo(201);
+        json(post("/projects/" + id, "{'status':'CANCELLED','comment':'No money'}"));
+        assertProblem(merge(head("later")), 412, "precondition_failed");
+        json(post("/projects/" + id, "{'status':'PLANNED'}"));
+        assertThat(merge(head("wind")).statusCode()).isEqualTo(200);
+        assertThat(statusOf(id)).isEqualTo("IN_OPERATION");
     }
 }

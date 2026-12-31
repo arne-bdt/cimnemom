@@ -66,7 +66,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
 /** Validates commits with the rule sets, in the background or before an action. */
-// [impl->dsn~validation-queue~2]
+// [impl->dsn~validation-queue~3]
 @Component
 public class Validations implements DisposableBean {
 

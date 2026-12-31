@@ -594,7 +594,7 @@ class ExportTest extends GridTestBase {
     }
 
     /** A difference model cannot contain a changed blank node. The receiver then gets the full model. */
-    // [utest->dsn~difference-model-export~6]
+    // [utest->dsn~difference-model-export~7]
     @Test
     void aChangedBlankNodeNeedsAFullModel() throws Exception {
         loadNorth();
@@ -611,5 +611,17 @@ class ExportTest extends GridTestBase {
         change("DELETE { GRAPH <cgmes:model:SSH> { ?s ?p ?n } } INSERT { GRAPH <cgmes:model:SSH> { ?s ?p 'new' } } "
                 + "WHERE { BIND(<http://iec.ch/TC57/CIM100#IdentifiedObject.name> AS ?p) GRAPH <cgmes:model:SSH> { ?s ?p ?n } }");
         assertThat(textOf(bytes("/cimxml?difference=true&graph=cgmes:model:SSH&scenarioTime=" + T1 + mas(NORTH)).body())).contains("dm:DifferenceModel", ">new<").doesNotContain("StreetAddress");
+    }
+
+    /** Only the older form of the header has no language tags. Before the first full model, the export must not register a model that nobody gets. */
+    // [utest->dsn~difference-model-export~7]
+    @Test
+    void aNewFormOfTheHeaderCanNeedAFullModel() throws Exception {
+        load(CimXmlTest.dataset(id('6'), "BD", "a").replace("<cim:IdentifiedObject.name>", "<cim:IdentifiedObject.name xml:lang=\"en\">"));
+        load(CimXmlTest.full(id('7'), "b", false).replace(NORTH, "http://example.org/border").replace("http://example.org/TestEquipment/1.0", "http://iec.ch/TC57/ns/CIM/EquipmentBoundary-EU/3.0")
+                .replace("</md:FullModel>", "<md:Model.scenarioTime>2026-01-01T00:00:00Z</md:Model.scenarioTime><md:Model.version>2</md:Model.version></md:FullModel>"));
+        var file = bytes("/cimxml?difference=true&base=urn:uuid:" + id('6') + "&graph=cgmes:boundary:EQ&scenarioTime=" + T1);
+        assertThat(file.statusCode()).as(new String(file.body(), StandardCharsets.UTF_8)).isEqualTo(200);
+        assertThat(textOf(file.body())).contains("md:FullModel", ">b<").doesNotContain("dm:DifferenceModel");
     }
 }

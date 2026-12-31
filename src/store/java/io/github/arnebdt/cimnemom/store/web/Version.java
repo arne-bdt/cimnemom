@@ -113,7 +113,7 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
         return "\"" + commit.id() + "\"";
     }
 
-    // [impl->dsn~trial~2]
+    // [impl->dsn~trial~3]
     /** The response for a trial: the changes, and all data that the client needs for the commit. */
     static void write(HttpServletResponse response, String branch, Commit.Info info, Trial trial) throws IOException {
         write(response, branch, info, trial.head(), trial.changes());

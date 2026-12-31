@@ -181,7 +181,7 @@ public class ChangeSets {
                     + ". It must have the status IN_REVIEW before the merge.");
         });
         // A client can also name a commit or a tag. The rules for the branch then apply to it.
-        // [impl->dsn~project-status~2]
+        // [impl->dsn~project-status~3]
         boolean isComplete = request.from() != null && request.into() != null;
         var commit = isComplete ? store.find(dataset, request.from()) : null;
         boolean isBranch = isComplete && !Selector.isId(request.from()) && (isTemporary(request.from()) || store.branches(dataset).containsKey(request.from()));

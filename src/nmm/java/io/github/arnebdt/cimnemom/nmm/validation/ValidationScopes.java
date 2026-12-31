@@ -31,7 +31,7 @@ import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Finds the data that a validation must examine. */
-// [impl->dsn~validation-queue~2]
+// [impl->dsn~validation-queue~3]
 @Component
 public class ValidationScopes {
 
@@ -125,21 +125,7 @@ public class ValidationScopes {
                 own.add(newest);
             }
         }
-        for (var data : deleted) {
-            // Without other data of its authority, there is nothing to examine.
-            if (data.part().kind() == Part.Kind.GRID && data.authority() != null && hasData(grids, slots, data.authority(), null)) {
-                var newest = newest(grids, data.authority());
-                var own = times.computeIfAbsent(data.authority(), name -> new HashSet<>());
-                boolean isUsed = data.start() != null && hasData(grids, slots, data.authority(), data.start());
-                if (isUsed) {
-                    own.add(data.start());
-                }
-                // Newer data can use the equipment of an older time.
-                if (newest != null && (!isUsed || slots.isStructure(data))) {
-                    own.add(newest);
-                }
-            }
-        }
+        addDeleted(times, all, grids, deleted, slots);
         var scopes = new ArrayList<Scope>();
         times.forEach((authority, own) -> {
             if (own.isEmpty()) {
@@ -149,6 +135,42 @@ public class ValidationScopes {
             }
         });
         return scopes;
+    }
+
+    /** Many deleted times can leave the same data, for example only an EQ for all times. Then one validation is sufficient. */
+    // [impl->dsn~validation-queue~3]
+    private static void addDeleted(Map<String, Set<Instant>> times, Map<Node, WorkingData> all, List<WorkingData> grids, Collection<WorkingData> deleted, TimeSlots slots) {
+        var shared = all.values().stream().filter(data -> data.part().kind() != Part.Kind.GRID).toList();
+        var owners = grids.stream().collect(Collectors.groupingBy(WorkingData::authority));
+        // Without other data of its authority, there is nothing to examine.
+        deleted.stream().filter(data -> data.part().kind() == Part.Kind.GRID && data.authority() != null && owners.containsKey(data.authority()))
+                .collect(Collectors.groupingBy(WorkingData::authority)).forEach((authority, lost) -> {
+                    var rest = owners.get(authority);
+                    var newest = newest(rest, authority);
+                    var newestData = usedData(shared, rest, slots, newest);
+                    var own = times.computeIfAbsent(authority, name -> new HashSet<>());
+                    var known = new HashSet<Set<Node>>();
+                    // Newer data can use the equipment of an older time.
+                    boolean needsNewest = lost.stream().anyMatch(slots::isStructure);
+                    for (var time : lost.stream().map(WorkingData::start).filter(Objects::nonNull).collect(Collectors.toCollection(TreeSet::new))) {
+                        var data = hasData(rest, slots, authority, time) ? usedData(shared, rest, slots, time) : newestData;
+                        boolean isInNewest = newestData.containsAll(data);
+                        needsNewest |= isInNewest;
+                        if (!isInNewest && known.add(data)) {
+                            own.add(time);
+                        }
+                    }
+                    if (newest != null && (needsNewest || own.isEmpty())) {
+                        own.add(newest);
+                    }
+                });
+    }
+
+    /** The graphs that apply at a time: of each series the best one, as in a context. */
+    private static Set<Node> usedData(List<WorkingData> shared, List<WorkingData> own, TimeSlots slots, Instant time) {
+        return Stream.concat(shared.stream(), own.stream().filter(data -> slots.covers(data, time)))
+                .collect(Collectors.groupingBy(data -> data.part().series(), Collectors.maxBy(TimeSlots.best(time))))
+                .values().stream().map(data -> data.orElseThrow().part().model()).collect(Collectors.toSet());
     }
 
     /** The graphs of a context, by the profiles whose shapes apply to them. */

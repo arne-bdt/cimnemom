@@ -336,13 +336,13 @@ Covers:
 Needs: impl, utest
 
 ### Queue of Validations
-`dsn~validation-queue~2`
+`dsn~validation-queue~3`
 
 Status: approved
 
 The setting `NMM_VALIDATION_THREADS` contains the number of validations at the same time. After a change, the service finds the authorities and scenario times that the change has an effect on. It starts one validation for each of them. A changed EQ applies to the newest scenario time of its authority. A changed boundary applies to all authorities.
 
-A deleted model is also a change. The service validates the other data of its scenario time. If there is no such data, or if the model was an EQ, it validates the newest time. An authority without data gets no validation.
+A deleted model is also a change. The service validates the other data of its scenario time. If there is no such data, or if the model was an EQ, it validates the newest time. Many deleted times can leave the same data, for example only an EQ for all times. Then one validation is sufficient. If this data also applies to the newest time, the service uses the newest time. An authority without data gets no validation.
 
 In an edit, a new change replaces the validations that a change started and that did not start to operate. The new validations also examine the authorities and times of the replaced ones. The validations that a user started stay. After a restart, the service continues the open validations. An error in the validation has no effect on the change.
 

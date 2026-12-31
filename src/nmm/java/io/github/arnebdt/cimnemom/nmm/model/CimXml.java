@@ -512,19 +512,27 @@ public final class CimXml {
     }
 
     private static void checkStatement(Triple triple, boolean languages) {
+        problemOf(triple, languages).ifPresent(reason -> {
+            throw notPossible(triple, reason);
+        });
+    }
+
+    /** The reason why CIMXML cannot contain a statement. */
+    private static Optional<String> problemOf(Triple triple, boolean languages) {
         var object = triple.getObject();
         if (triple.getSubject().isTripleTerm() || object.isTripleTerm()) {
-            throw notPossible(triple, "CIMXML has no statements about statements");
+            return Optional.of("CIMXML has no statements about statements");
         }
         if (!languages && object.isLiteral() && !object.getLiteralLanguage().isEmpty()) {
-            throw notPossible(triple, "only a document with a dcat:Dataset can have language tags");
+            return Optional.of("only a document with a dcat:Dataset can have language tags");
         }
         if (object.isLiteral() && object.getLiteralLexicalForm().chars().anyMatch(CimXml::isNotXml)) {
-            throw notPossible(triple, "XML cannot contain this character");
+            return Optional.of("XML cannot contain this character");
         }
         if (!isXmlName(triple.getPredicate()) || triple.getPredicate().equals(RDF.type.asNode()) && !isXmlName(object)) {
-            throw notPossible(triple, "the name is not possible in XML");
+            return Optional.of("the name is not possible in XML");
         }
+        return Optional.empty();
     }
 
     private static boolean isNotXml(int c) {
@@ -557,7 +565,7 @@ public final class CimXml {
     }
 
     /** Write the difference between two versions of a part as a difference model. */
-    // [impl->dsn~difference-model-export~6]
+    // [impl->dsn~difference-model-export~7]
     public void writeDifference(Graph oldHeader, Graph from, Graph newHeader, Graph to, OutputStream out) {
         var oldModel = requireModel(oldHeader);
         var newModel = checkHeader(newHeader);
@@ -575,23 +583,28 @@ public final class CimXml {
         write(document, form, List.of(header, forward, reverse), out);
     }
 
-    /** Test if a difference model cannot contain the changes, because a blank node has no identifier that the receiver knows. */
-    // [impl->dsn~difference-model-export~6]
-    public static boolean hasChangedBlankNode(Graph from, Graph to) {
-        return hasBlankNodeWithout(from, to) || hasBlankNodeWithout(to, from);
+    /** Test if a difference model can contain all changes between two versions. Its form is the one of the new version. */
+    // [impl->dsn~difference-model-export~7]
+    public static boolean canWriteDifference(Graph from, Graph newHeader, Graph to) {
+        boolean isDataset = CimHeaderForm.of(newHeader).orElseThrow() == CimHeaderForm.DATASET;
+        return Stream.of(changed(to, from), changed(from, to)).flatMap(changes -> changes).allMatch(triple -> problemInDifference(triple, isDataset).isEmpty());
     }
 
-    private static boolean hasBlankNodeWithout(Graph graph, Graph other) {
-        return graph.stream().anyMatch(triple -> (triple.getSubject().isBlank() || triple.getObject().isBlank()) && !other.contains(triple));
+    private static Stream<Triple> changed(Graph graph, Graph other) {
+        return graph.stream().filter(triple -> !other.contains(triple));
+    }
+
+    private static Optional<String> problemInDifference(Triple triple, boolean languages) {
+        return triple.getSubject().isBlank() || triple.getObject().isBlank() ? Optional.of("a blank node has no identifier that a difference model can use")
+                : problemOf(triple, languages);
     }
 
     private static Graph difference(Graph graph, Graph other, CimHeaderForm form) {
         var difference = GraphMemFactory.createDefaultGraphSameTerm();
         graph.find().filterDrop(other::contains).forEach(t -> {
-            if (t.getSubject().isBlank() || t.getObject().isBlank()) {
-                throw notPossible(t, "a blank node has no identifier that a difference model can use");
-            }
-            checkStatement(t, form == CimHeaderForm.DATASET);
+            problemInDifference(t, form == CimHeaderForm.DATASET).ifPresent(reason -> {
+                throw notPossible(t, reason);
+            });
             difference.add(t);
         });
         return difference;

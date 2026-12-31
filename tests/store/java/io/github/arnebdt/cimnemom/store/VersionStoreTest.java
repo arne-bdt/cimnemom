@@ -382,7 +382,7 @@ class VersionStoreTest {
         assertThat(store.state(Selector.DEFAULT).contains(other)).isTrue();
     }
 
-    // [utest->dsn~trial~2]
+    // [utest->dsn~trial~3]
     @Test
     void aTrialDoesNotChangeTheDataset() {
         var head = put(MAIN, ":a :p 1").orElseThrow();
@@ -1326,7 +1326,7 @@ class VersionStoreTest {
     }
 
     /** A trial changes nothing. Thus it does not wait for a long change of the same dataset. */
-    // [utest->dsn~trial~2]
+    // [utest->dsn~trial~3]
     @Test
     void aTrialDoesNotWaitForAChange() throws Exception {
         var first = put(MAIN, ":a :p 1").orElseThrow();
@@ -1360,5 +1360,95 @@ class VersionStoreTest {
             assertCode(() -> store.commit(MAIN, first.id(), INFO, state -> Changes.replace(state, G, graph(":a :p 4"))), Code.PRECONDITION_FAILED);
             assertThat(store.attempt(MAIN, next.id(), state -> new Changes()).head()).isEqualTo(next);
         }
+    }
+
+    /** Do an action while a change holds the lock of a dataset. The change itself then has no effect. */
+    private static void duringAChange(VersionStore server, Runnable action) throws Exception {
+        var isWriting = new CountDownLatch(1);
+        var end = new CountDownLatch(1);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var change = threads.submit(() -> server.commit(MAIN, null, INFO, state -> {
+                isWriting.countDown();
+                try {
+                    end.await();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                return new Changes();
+            }));
+            try {
+                assertThat(isWriting.await(20, TimeUnit.SECONDS)).isTrue();
+                threads.submit(action).get(20, TimeUnit.SECONDS);
+            } finally {
+                end.countDown();
+            }
+            change.get(20, TimeUnit.SECONDS);
+        }
+    }
+
+    /** The trial does not wait. The commit after it must not wait without end, because the client stops to wait and then does not know the result. */
+    // [utest->dsn~database-setting~3]
+    // [utest->dsn~trial~3]
+    @Test
+    void aChangeBehindASlowChangeHasALimit() throws Exception {
+        var first = put(MAIN, ":a :p 1").orElseThrow();
+        var own = new VersionStore(logs.open("grid"), clock, "", Duration.ofMillis(100));
+        duringAChange(own, () -> {
+            assertThat(own.attempt(MAIN, first.id(), state -> Changes.replace(state, G, graph(":a :p 2"))).head()).isEqualTo(first);
+            assertCode(() -> own.commit(MAIN, first.id(), INFO, state -> Changes.replace(state, G, graph(":a :p 2"))), Code.BUSY);
+            assertCode(() -> own.commit(MAIN, null, INFO, state -> Changes.replace(state, G, graph(":a :p 2"))), Code.BUSY);
+            assertCode(() -> own.createTag("v1", Selector.DEFAULT, "Ada"), Code.BUSY);
+        });
+        own.refresh();
+        assertThat(own.branches()).containsEntry(MAIN, first.id());
+        assertThat(own.tags()).isEmpty();
+        assertThat(own.commit(MAIN, first.id(), INFO, state -> Changes.replace(state, G, graph(":a :p 2")))).isPresent();
+    }
+
+    /** The commit after the trial does not examine the source again. Thus the trial must know its newest commit. */
+    // [utest->dsn~trial~3]
+    // [utest->dsn~more-servers~2]
+    @Test
+    void aTrialOfAMergeSeesTheSourceOfADifferentServer() throws Exception {
+        put(MAIN, ":a :p 1");
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        var other = new VersionStore(logs.open("grid"), Clock.systemUTC());
+        var own = new VersionStore(logs.open("grid"), clock, "", Duration.ofMillis(100));
+        duringAChange(own, () -> {
+            other.commit(MAIN, null, INFO, state -> Changes.replace(state, NodeFactory.createURI("http://example.org/more"), graph(":b :p 1")));
+            // An event about a different name does not stop the trial.
+            assertThat(own.attemptMerge(MAIN, branch("work"), null, List.of()).result()).isEqualTo(MergeResult.NOTHING_TO_DO);
+            other.commit("work", null, INFO, state -> Changes.replace(state, G, graph(":a :p 2")));
+            assertCode(() -> own.attemptMerge(MAIN, branch("work"), null, List.of()), Code.BUSY);
+        });
+        assertThat(own.attemptMerge(MAIN, branch("work"), null, List.of()).from().id()).isEqualTo(other.branches().get("work"));
+    }
+
+    // [utest->dsn~commit-origin~1]
+    @Test
+    void aCommitBelongsToTheFirstBranchWithIt() {
+        var start = put(MAIN, ":a :p 1").orElseThrow();
+        store.createBranch("one", Selector.DEFAULT, "Ada");
+        store.createBranch("two", Selector.DEFAULT, "Ada");
+        assertThat(store.origin(start.id())).contains(MAIN);
+        var first = put("one", ":a :p 2").orElseThrow();
+        var second = put("one", ":a :p 3").orElseThrow();
+        // This merge only moves the branch.
+        assertThat(store.merge("two", branch("one"), null, INFO).result()).isEqualTo(MergeResult.MOVED_BRANCH);
+        store.createBranch("three", branch("one"), "Ada");
+        var next = put("two", ":a :p 4").orElseThrow();
+        // The branch gets this commit some time later than its start.
+        var beside = store.commit("three", null, new VersionStore.NewCommit(Uuid7.create(Instant.now()), null, true), INFO, state -> Changes.replace(state, G, graph(":a :p 5"))).orElseThrow();
+        assertThat(store.origin(beside.id())).isEmpty();
+        store.merge("three", at(beside.id()), null, INFO);
+        store.createBranch("four", branch("three"), "Ada");
+        for (int round = 0; round < 2; round++) {
+            assertThat(store.origin(first.id())).contains("one");
+            assertThat(store.origin(second.id())).contains("one");
+            assertThat(store.origin(next.id())).contains("two");
+            assertThat(store.origin(beside.id())).contains("three");
+            reopen();
+        }
+        assertCode(() -> store.origin(UUID.randomUUID()), Code.NOT_FOUND);
     }
 }

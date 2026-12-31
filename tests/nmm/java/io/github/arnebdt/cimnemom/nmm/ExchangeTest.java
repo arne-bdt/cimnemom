@@ -94,7 +94,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** The receiver missed an exchange. One file must bring it to the newest version, with the same identifier as for all others. */
-    // [utest->dsn~difference-model-export~6]
+    // [utest->dsn~difference-model-export~7]
     // [utest->dsn~model-register~3]
     @Test
     void aDifferenceCanStartFromAnyEarlierVersion() throws Exception {
@@ -188,7 +188,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** A full model can name a lost model as its previous version. */
-    // [utest->dsn~difference-model-export~6]
+    // [utest->dsn~difference-model-export~7]
     @Test
     void aDifferenceDoesNotStartFromUnknownContent() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));

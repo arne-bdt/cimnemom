@@ -213,6 +213,19 @@ public final class VersionStore {
     // [impl->dsn~more-servers~2]
     // [impl->dsn~database-setting~3]
     public void refresh() {
+        acquire();
+        try {
+            for (var event : log.read(lastEvent)) {
+                read(event);
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Wait for the lock of the dataset, but not without end. Without the lock, nothing changed. */
+    // [impl->dsn~database-setting~3]
+    private void acquire() {
         try {
             if (!lock.tryLock(patience.toMillis(), TimeUnit.MILLISECONDS)) {
                 throw new VersionException(Code.BUSY, "A different change of the dataset needs much time. Try again later.");
@@ -220,13 +233,6 @@ public final class VersionStore {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new VersionException(Code.BUSY, "The server stops.");
-        }
-        try {
-            for (var event : log.read(lastEvent)) {
-                read(event);
-            }
-        } finally {
-            lock.unlock();
         }
     }
 
@@ -268,27 +274,41 @@ public final class VersionStore {
         forget(lost.stream().map(entry -> entry.commit().id()).collect(Collectors.toSet()));
     }
 
-    /** Get new events, but do not wait for a change of this server. The change does the same at its start. */
-    public void refreshIfFree() {
-        if (lock.tryLock()) {
-            try {
-                refresh();
-            } finally {
-                lock.unlock();
-            }
+    /**
+     * Get new events, but do not wait for a change of this server. The change does the same at its start.
+     *
+     * @return false if a change stopped this
+     */
+    public boolean refreshIfFree() {
+        if (!lock.tryLock()) {
+            return false;
+        }
+        try {
+            refresh();
+            return true;
+        } finally {
+            lock.unlock();
         }
     }
 
     /**
      * Prepare a trial. It changes nothing, and the later commit examines the newest state again. Thus a trial waits for a change of this server
      * only if it needs a branch or a commit that this server does not know now. A different server possibly made it.
+     *
+     * @param from the source of a merge, or null. The later commit does not examine it. Thus the trial also waits if a different server moved it.
      */
-    // [impl->dsn~trial~2]
-    private void refreshForTrial(String branch, UUID expected) {
-        refreshIfFree();
-        if (!isBranch(branch) || expected != null && !commits.containsKey(expected)) {
+    // [impl->dsn~trial~3]
+    private void refreshForTrial(String branch, UUID expected, Selector from) {
+        boolean isNew = refreshIfFree();
+        if (!isBranch(branch) || expected != null && !commits.containsKey(expected) || !isNew && from != null && hasMoved(from)) {
             refresh();
         }
+    }
+
+    /** Tell if the database has an event about a branch that this server did not read. A tag never moves. */
+    private boolean hasMoved(Selector selector) {
+        var name = selector.branch();
+        return name != null && log.read(lastEvent).stream().anyMatch(event -> name.equals(event.name()));
     }
 
     public long lastEvent() {
@@ -298,7 +318,7 @@ public final class VersionStore {
     /** Do a change on the newest events. If a different server is faster, do it again. */
     // [impl->dsn~more-servers~2]
     private <T> T write(Supplier<T> change) {
-        lock.lock();
+        acquire();
         try {
             return writeAlone(change);
         } finally {
@@ -328,7 +348,7 @@ public final class VersionStore {
 
     /** Do a change after a wait. The wait releases the lock. */
     private <T> T write(Runnable wait, Supplier<T> change) {
-        lock.lock();
+        acquire();
         try {
             wait.run();
             return writeAlone(change);
@@ -1223,9 +1243,9 @@ public final class VersionStore {
     }
 
     /** Calculate the changes of a request, but make no commit. */
-    // [impl->dsn~trial~2]
+    // [impl->dsn~trial~3]
     public Trial attempt(String branch, UUID expected, Function<DatasetState, Changes> edit) {
-        refreshForTrial(branch, expected);
+        refreshForTrial(branch, expected, null);
         var head = head(branch, expected);
         var state = state(head);
         var requested = edit.apply(state);
@@ -1611,9 +1631,9 @@ public final class VersionStore {
      * @param ours the start of graph names. If both sides changed such a graph, the merge keeps the graph of the
      *             branch and reports no conflict. The client must find the correct content.
      */
-    // [impl->dsn~trial~2]
+    // [impl->dsn~trial~3]
     public MergeTrial attemptMerge(String into, Selector from, UUID expected, List<String> ours) {
-        refreshForTrial(into, expected);
+        refreshForTrial(into, expected, from);
         return calculateMerge(into, from, expected, ours);
     }
 
@@ -1660,6 +1680,36 @@ public final class VersionStore {
         return search.contains(List.of(resolve(version).id()), id);
     }
 
+    /**
+     * Find the branch for which somebody made a commit. This is the first branch that had it in its own line of commits. Other branches can get the
+     * same commit later: they start from it, or a merge only moves them.
+     *
+     * @return the branch, or an empty result if no branch that exists now has the commit in its own line
+     */
+    // [impl->dsn~commit-origin~1]
+    public Optional<String> origin(UUID id) {
+        var commit = commit(id);
+        return moves.entrySet().stream().map(entry -> Map.entry(entry.getKey(), firstMove(entry.getValue().tailMap(commit.time(), true), commit)))
+                .filter(entry -> entry.getValue().isPresent())
+                .min(Comparator.<Map.Entry<String, Optional<Instant>>, Instant>comparing(entry -> entry.getValue().orElseThrow()).thenComparing(Map.Entry::getKey)).map(Map.Entry::getKey);
+    }
+
+    /** The first time at which the line of a branch contained a commit. */
+    private Optional<Instant> firstMove(SortedMap<Instant, UUID> moves, Commit commit) {
+        var known = new HashSet<UUID>();
+        for (var move : moves.entrySet()) {
+            for (var next = commits.get(move.getValue()); next != null && known.add(next.id()); next = firstParent(next)) {
+                if (next.id().equals(commit.id())) {
+                    return Optional.of(move.getKey());
+                }
+                if (next.time().isBefore(commit.time())) {
+                    break;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
     /** Test if a commit is in the history of one of the branches. */
     public boolean isInBranch(UUID id) {
         return search.contains(branches.values(), id);
@@ -1695,9 +1745,9 @@ public final class VersionStore {
     }
 
     /** Calculate a revert, but do not change the branch. The parameter "ours" has the same meaning as for a merge. */
-    // [impl->dsn~trial~2]
+    // [impl->dsn~trial~3]
     public MergeTrial attemptRevert(String branch, UUID id, UUID expected, List<String> ours, List<RevertChoice> choices) {
-        refreshForTrial(branch, expected);
+        refreshForTrial(branch, expected, null);
         return calculateRevert(branch, id, expected, ours, choices);
     }
 

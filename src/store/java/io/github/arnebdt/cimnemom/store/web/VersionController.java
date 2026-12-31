@@ -264,6 +264,16 @@ class VersionController {
         return ResponseEntity.ok().eTag(Version.etag(commit)).body(Version.access(request).visible(commit));
     }
 
+    /** @param branch the branch for which somebody made the commit, or null */
+    record Origin(@JsonInclude(JsonInclude.Include.NON_NULL) String branch) {
+    }
+
+    // [impl->dsn~commit-origin~1]
+    @GetMapping("/commits/{id}/origin")
+    Origin origin(@PathVariable String dataset, @PathVariable UUID id) {
+        return new Origin(datasets.get(dataset).origin(id).orElse(null));
+    }
+
     /**
      * Tell if the database contains a commit.
      *
