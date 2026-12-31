@@ -152,7 +152,7 @@ The file `tools/coverage-limits.json` contains one limit for the lines and one f
 The values do not include these parts:
 
 - The browser tests and the container tests. They operate with the finished images, which contain no measurement.
-- The components in `.svelte` and `.vue` files, and `src/ui/main.js`. Only the browser tests execute them.
+- The components in `.svelte` and `.vue` files, and `src/ui/main.js`. The browser tests execute them. The tests in `tests/ui/components` also show some pages without a browser and without a server. There, a test controls each answer, for example its delay. Simple HTML fields replace the components of Carbon.
 - The configuration files of the book, of the web interface and of Vitest, and `src/ui/styles-while-writing.js`.
 - The shell scripts, and the Python programs in `tests/` and `.claude/skills/`.
 

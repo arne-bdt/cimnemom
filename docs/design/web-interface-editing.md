@@ -121,7 +121,7 @@ Covers:
 Needs: impl, utest
 
 ### Page with the Changes
-`dsn~ui-changes~2`
+`dsn~ui-changes~3`
 
 Status: approved
 
@@ -133,6 +133,8 @@ The page finds links to objects that the user deleted, and new links whose targe
 
 "Save" merges the temporary branch and deletes it. The page then shows the new commit. If there are [too many changes](web-interface-history.md#limits-of-the-table) for the table, for example after an import, the user can still save them.
 
+An action applies to the edit that was open at its start. If the user opens a different edit during a save, the page neither saves nor deletes the other one, and stays there.
+
 Covers:
 - `req~ui-save~1`
 - `req~ui-broken-links~1`
@@ -140,17 +142,18 @@ Covers:
 Needs: impl, utest
 
 ### Solution of Conflicts
-`dsn~ui-conflicts~2`
+`dsn~ui-conflicts~3`
 
 Status: approved
 
-The page asks for one side for each property with a conflict. If one side deleted an object, it asks one time for the complete object. The answer applies to all graphs in which this side deleted the object, also to graphs without a conflict. Otherwise, "Keep the object" could keep the values of one time without the object. After that, the page does these steps in the temporary branch:
+The page asks for one side for each property with a conflict. If one side deleted an object, it asks one time for the complete object. The answer applies to all graphs in which this side deleted the object, also to graphs without a conflict. Otherwise, "Keep the object" could keep the values of one time without the object. After that, the page makes a second temporary branch from the edit, and does these steps there:
 
 1. It gives the objects with conflicts, in these graphs, the content of the other side. Thus the merge has no conflict.
-2. It merges the branch of the user into the temporary branch.
+2. It merges the branch of the user.
 3. It brings back the changes of the user, but not for the properties with the other side as the answer.
+4. It gives the result to the edit with one request, and deletes the second branch.
 
-If step 2 fails because the branch changed again, the page cancels step 1. The user then examines the result and saves again.
+If one step fails, the edit does not change, and the answers of the user stay on the page. If the branch changed again, the user saves again to see the new conflicts. After a complete solution, the user examines the result and saves.
 
 This page cannot solve conflicts in the information of a model. It shows the names of these graphs.
 

@@ -97,6 +97,8 @@ export async function discardEdit(dataset, branch) {
 export async function createBranch(dataset, name, from) {
   return change(branches(dataset), { type: 'application/json', body: JSON.stringify({ name, from }) })
 }
+/** A temporary branch for some steps of the page. It is not an edit of the user, thus no list shows it. */
+export const createCopy = async (dataset, from) => (await change(branches(dataset), { type: 'application/json', body: JSON.stringify({ from, temporary: true }) })).name
 export const deleteBranch = (dataset, name) => change(`${branches(dataset)}/${encodeURIComponent(name)}`, { method: 'DELETE' })
 // [impl->dsn~ui-delete-branch~1]
 /**

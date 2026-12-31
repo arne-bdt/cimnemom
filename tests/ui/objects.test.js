@@ -169,7 +169,7 @@ describe('the facts of an object', () => {
   })
 })
 
-// [utest->dsn~ui-changes~2]
+// [utest->dsn~ui-changes~3]
 describe('the page with the changes', () => {
   it('reads the changes since the common commit, and leaves out the information of the server', async () => {
     const patch = `D <urn:a> <${NAME}> "x" <${EQ}:north:t> .\nA <urn:a> <${NAME}> "y" <${EQ}:north:t> .\nA <urn:i> <urn:p> 1 <cgmes:model-info:EQ:north:t> .\n`

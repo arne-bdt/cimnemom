@@ -1,0 +1,13 @@
+/** Simple HTML fields with the names and the events of the components from Carbon that the tested pages use. */
+export { default as Button } from './carbon/Button.svelte'
+export { default as Checkbox } from './carbon/Checkbox.svelte'
+export { default as InlineLoading } from './carbon/InlineLoading.svelte'
+export { default as InlineNotification } from './carbon/InlineNotification.svelte'
+export { default as Modal } from './carbon/Box.svelte'
+export { default as RadioButton } from './carbon/RadioButton.svelte'
+export { default as RadioButtonGroup } from './carbon/RadioButtonGroup.svelte'
+export { default as Search } from './carbon/TextInput.svelte'
+export { default as Select } from './carbon/Select.svelte'
+export { default as SelectItem } from './carbon/SelectItem.svelte'
+export { default as TextArea } from './carbon/TextInput.svelte'
+export { default as TextInput } from './carbon/TextInput.svelte'

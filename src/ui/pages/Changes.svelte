@@ -1,8 +1,9 @@
 <script>
+  import { onDestroy } from 'svelte'
   import { Button, InlineLoading, RadioButton, RadioButtonGroup } from 'carbon-components-svelte'
   import { mayChange } from '../lib/access.js'
   import { changesSince, describeChanges, informationRule, merge, possibleGaps, readVisible, sendChanges } from '../lib/changes.js'
-  import { questions, readConflicts, resolution } from '../lib/conflict.js'
+  import { questions, readConflicts, solveConflicts } from '../lib/conflict.js'
   import { deleteRests, deletionProblem, readRests } from '../lib/deletion.js'
   import { inverse } from '../lib/edit.js'
   import * as model from '../lib/model.js'
@@ -64,79 +65,88 @@
     }
   })
 
+  /**
+   * The edit of an action. The user can open a different edit while the action waits for an answer, and the address then names the other one.
+   * Thus an action reads this only at its start.
+   */
+  const editNow = () => ({ now: data, dataset: data.dataset, base: data.base, branch, into: selection.into })
+  /** If the user is at a different place, the page must not go away from there. */
+  let isOpen = true
+  onDestroy(() => { isOpen = false })
+
   const options = () => ({ author: author.trim(), message: message.trim() })
 
   /** An object can have changes in more than one profile. All of them disappear together. */
   const undo = (object, content) => run('Undo', async () => {
+    const edit = editNow()
     const own = inverse(content.changes.filter((change) => change.subject === object.iri))
-    await sendChanges(data.base, branch, own, { ...options(), message: `Undo the changes of ${nameOfObject(object)}`, expected: content.commit, rule: informationRule(own, content.information) })
+    await sendChanges(edit.base, edit.branch, own, { ...options(), message: `Undo the changes of ${nameOfObject(object)}`, expected: content.commit, rule: informationRule(own, content.information) })
     reload()
   })
   const discard = () => run('Discard', async () => {
-    await discardEdit(selection.dataset, branch)
-    navigate({ ...model.NO_DETAILS, view: 'start', at: `branch=${selection.into}`, into: '' })
+    const { dataset, branch, into } = editNow()
+    await discardEdit(dataset, branch)
+    if (isOpen) navigate({ ...model.NO_DETAILS, view: 'start', at: `branch=${into}`, into: '' })
+    else reload()
   })
   /** @param isKeeping the user wants to keep the values of deleted objects */
   const save = (newBranch, isKeeping = false) => run('Save', async () => {
-    if (!data.session.login) writeAuthor(author)
-    rests = null
-    const found = isKeeping ? null : await readRests(data, { branch, into: selection.into })
-    if (found?.graphs.length) { rests = { ...found, newBranch }; return }
+    const edit = editNow()
+    const { now, dataset, base, branch, into: target } = edit
     // The value must stay the same until the end, also if the server rejects the direct change.
-    const isSameBranch = isDirect
-    const into = isSameBranch ? selection.into : newBranch
+    const [isSameBranch, own] = [isDirect, options()]
+    const into = isSameBranch ? target : newBranch
+    if (!now.session.login) writeAuthor(author)
+    rests = null
+    const found = isKeeping ? null : await readRests(now, { branch, into: target })
+    if (found?.graphs.length) { rests = { ...found, newBranch }; return }
     try {
-      if (!isSameBranch) await createBranch(selection.dataset, into, selection.into)
-      const { commit } = await merge(data.base, into, branch, options()).catch(async (error) => {
+      if (!isSameBranch) await createBranch(dataset, into, target)
+      const { commit } = await merge(base, into, branch, own).catch(async (error) => {
         // After the user solves the problem, the name must be free again.
-        if (!isSameBranch) await deleteBranch(selection.dataset, into).catch(() => {})
+        if (!isSameBranch) await deleteBranch(dataset, into).catch(() => {})
         else if (error.code === 'forbidden') isRejected = true
         throw error
       })
       // The data is safe now. The temporary branch disappears later if this request fails.
-      await discardEdit(selection.dataset, branch).catch(() => forgetEdit(selection.dataset, branch))
-      navigate({ ...model.NO_DETAILS, ...isSameBranch ? { view: 'commit', commit: commit.id } : { view: 'review' }, at: `branch=${into}`, into: '' })
+      await discardEdit(dataset, branch).catch(() => forgetEdit(dataset, branch))
+      if (isOpen) navigate({ ...model.NO_DETAILS, ...isSameBranch ? { view: 'commit', commit: commit.id } : { view: 'review' }, at: `branch=${into}`, into: '' })
       reload()
     } catch (error) {
       if (error.code !== 'merge_conflict') throw error
-      await showConflicts(error)
+      await showConflicts(error, edit)
     }
   })
-  async function showConflicts(error) {
-    const [mine, theirs] = await Promise.all([changesSince(data.base, branch, selection.into), changesSince(data.base, selection.into, branch)])
+  async function showConflicts(error, { now, base, branch, into }) {
+    const [mine, theirs] = await Promise.all([changesSince(base, branch, into), changesSince(base, into, branch)])
     if (!mine.changes || !theirs.changes) throw error
     const found = readConflicts(error.conflicts, mine.changes, theirs.changes)
     const own = found.objects.flatMap((object) => [...object.mine, ...object.theirs])
-    const described = await describeChanges(data, own, { before: mine.common, after: mine.commit })
+    const described = await describeChanges(now, own, { before: mine.common, after: mine.commit })
     if (!described) throw error
     conflicts = { ...found, commit: mine.commit, information: { mine: mine.information, theirs: theirs.information }, names: new Map([...described.names, ...await readVisible(described, own.map(({ value }) => value), described.objects)]) }
     answers = {}
   }
   // [impl->dsn~ui-study-deletion~2]
   const removeRests = () => run('Delete the values', async () => {
-    const wanted = rests
+    const [edit, wanted] = [editNow(), rests]
     rests = null
     try {
-      await deleteRests(data.base, { branch, into: selection.into }, wanted, { author: author.trim() })
+      await deleteRests(edit.base, edit, wanted, { author: author.trim() })
     } catch (error) {
-      if (error.code !== 'merge_conflict') throw deletionProblem(error, data.entries)
-      await showConflicts(error)
+      if (error.code !== 'merge_conflict') throw deletionProblem(error, edit.now.entries)
+      await showConflicts(error, edit)
       return
     }
     reload()
   })
   const solve = () => run('Combine the changes', async () => {
-    const { first, second } = resolution(conflicts.objects, answers)
-    await sendChanges(data.base, branch, first, { ...options(), message: 'Use the values of the other side', expected: conflicts.commit, rule: informationRule(first, conflicts.information.mine) })
     try {
-      await merge(data.base, branch, selection.into, options())
+      await solveConflicts(editNow(), conflicts, answers, options())
     } catch (error) {
-      // The branch changed again. No change of the user must disappear.
-      await sendChanges(data.base, branch, inverse(first), { ...options(), message: 'Use the values of the user again', rule: informationRule(inverse(first), conflicts.information.theirs) })
-      conflicts = null
+      if (error.code === 'precondition_failed' || error.code === 'merge_conflict') conflicts = null
       throw error.code === 'merge_conflict' ? new Error('The branch changed again. Save again to see the new conflicts.') : error
     }
-    await sendChanges(data.base, branch, second, { ...options(), message: 'Use the selected values', rule: informationRule(second, conflicts.information.theirs) })
     conflicts = null
     reload()
   })

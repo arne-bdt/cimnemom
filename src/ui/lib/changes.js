@@ -96,7 +96,7 @@ export function stateOf({ properties }) {
   return type?.after.length && !type.before.length ? 'new' : type?.before.length && !type.after.length ? 'deleted' : 'changed'
 }
 
-// [impl->dsn~ui-changes~2]
+// [impl->dsn~ui-changes~3]
 /**
  * The changed objects with their names, their states and the places of their data.
  * @param changes  the statements. Without them, or with too many of them, the result is null.

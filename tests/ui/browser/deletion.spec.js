@@ -306,7 +306,7 @@ test('new values of a deleted object in the target branch', async ({ page, brows
   for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)
 })
 
-// [utest->dsn~ui-conflicts~2]
+// [utest->dsn~ui-conflicts~3]
 test('a conflict with a deletion at all times', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(180_000)

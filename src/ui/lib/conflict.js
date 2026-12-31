@@ -1,4 +1,6 @@
+import { informationRule, merge, sendChanges } from './changes.js'
 import { inverse } from './edit.js'
+import { createCopy, deleteBranch } from './session.js'
 
 /** Solve the conflicts of a merge. All functions use the changes of the two sides since the same common commit. */
 
@@ -7,7 +9,7 @@ const keyOf = (change) => `${change.graph} ${change.subject}`
 const statementOf = ({ isAdded, value }) => JSON.stringify([isAdded, value.type, value.value, value.datatype ?? '', value['xml:lang'] ?? ''])
 const isDeleted = (changes) => changes.some((c) => c.property === TYPE && !c.isAdded) && !changes.some((c) => c.property === TYPE && c.isAdded)
 
-// [impl->dsn~ui-conflicts~2]
+// [impl->dsn~ui-conflicts~3]
 /**
  * The conflicts for each object. If one side deleted the object, the user selects one side for the complete object.
  * This includes all graphs in which this side deleted it, also graphs without a conflict. Otherwise, a study could keep the values of one time without
@@ -69,4 +71,26 @@ export function resolution(objects, answers) {
     second.push(...inverse(step).filter(({ property }) => isMine(property)))
   }
   return { first, second }
+}
+
+// [impl->dsn~ui-conflicts~3]
+/**
+ * Combine the edit of the user with the newer data of the other side. All steps use a copy of the edit, and the last step gives its result to the
+ * edit. Thus the edit has either all selected values or no change, also if the connection stops between two steps.
+ * @param edit { dataset, base, branch, into }
+ * @param conflicts the result of `readConflicts` with the commit of the edit and the changes of the information
+ */
+export async function solveConflicts({ dataset, base, branch, into }, { objects, commit, information }, answers, options) {
+  const { first, second } = resolution(objects, answers)
+  const copy = await createCopy(dataset, commit)
+  try {
+    await sendChanges(base, copy, first, { ...options, message: 'Use the values of the other side', rule: informationRule(first, information.mine) })
+    await merge(base, copy, into, options)
+    await sendChanges(base, copy, second, { ...options, message: 'Use the selected values', rule: informationRule(second, information.theirs) })
+    // Without a different change in the edit, this only moves it to the last step.
+    await merge(base, branch, copy, { ...options, expected: commit })
+  } finally {
+    // If this request fails, the server deletes the copy later.
+    await deleteBranch(dataset, copy).catch(() => {})
+  }
 }

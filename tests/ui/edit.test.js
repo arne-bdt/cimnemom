@@ -103,7 +103,7 @@ describe('the changes of a form', () => {
   })
 })
 
-// [utest->dsn~ui-conflicts~2]
+// [utest->dsn~ui-conflicts~3]
 describe('a conflict', () => {
   const make = (kind, property, value) => ({ isAdded: kind === 'A', graph: EQ, subject: 'urn:b', property: property === 'type' ? TYPE : CIM + property, value: literal(value) })
   const apply = (state, changes) => {
