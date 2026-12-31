@@ -73,7 +73,7 @@ function start(page, browserName) {
       await page.getByLabel('Name of the new dataset').fill(dataset)
       // [utest->dsn~ui-dataset-types~1]
       await expect(page.getByRole('button', { name: 'New dataset' })).toBeDisabled()
-      await page.getByText(type, { exact: true }).last().click()
+      await page.locator('label').filter({ hasText: new RegExp(`^\\s*${type}`) }).click()
       await page.getByRole('button', { name: 'New dataset' }).click()
       await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
       // The old address of the page "Files" opens the page for the exchange.

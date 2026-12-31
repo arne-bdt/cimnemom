@@ -106,7 +106,7 @@ export const deletionRule = (objects, graphs) => !graphs.length || !objects.leng
   ${inGraphs(graphs, '?object ?property ?value')}
 }`
 
-/** For example "167 other times". Data without a time of its own is also possible, for example an older EQ for all times. */
+/** For example "167 other times". Data without a time of its own is also possible, for example an EQ for all times. */
 const whereText = ({ times, graphs }) => times ? counted(times, 'other time') : counted(graphs.length, 'other model')
 const valuesText = (others) => `${counted(others.values, 'value')} of ${others.data.join(', ')} at ${whereText(others)}`
 /** The end of the message of the commit. If there are too many changes for a table, the user still sees these numbers there. */

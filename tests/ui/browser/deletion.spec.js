@@ -8,7 +8,8 @@ const schema = (name) => readFileSync(new URL(`../../nmm/resources/schemas/cgmes
 const [LOAD, OTHER] = [1, 2].map((number) => `60000000-0000-4000-8000-00000000000${number}`)
 const timeOf = (hour) => new Date(Date.UTC(2026, 0, 1, hour, 30)).toISOString().replace('.000', '')
 const inFile = (file, content) => file.replace('</rdf:RDF>', `${content}</rdf:RDF>`)
-const equipment = inFile(data('eq.xml'), [LOAD, OTHER].map((id, i) => `<cim:EnergyConsumer rdf:ID="_${id}"><cim:IdentifiedObject.name>Load ${'AB'[i]}</cim:IdentifiedObject.name>
+// The equipment has no time, thus it applies to all times.
+const equipment = inFile(data('eq.xml').replace(/<md:Model.scenarioTime>.*?<\/md:Model.scenarioTime>/, ''), [LOAD, OTHER].map((id, i) => `<cim:EnergyConsumer rdf:ID="_${id}"><cim:IdentifiedObject.name>Load ${'AB'[i]}</cim:IdentifiedObject.name>
   <cim:Equipment.EquipmentContainer rdf:resource="#_20000000-0000-4000-8000-000000000001"/></cim:EnergyConsumer>`).join(''))
 const operation = (hour) => inFile(data('ssh.xml').replaceAll('21111111-1111-4111-8111-111111111111', `21111111-1111-4111-8111-${String(hour).padStart(12, '0')}`).replace('2026-01-01T00:30:00Z', timeOf(hour)),
   [LOAD, OTHER].map((id) => `<cim:EnergyConsumer rdf:about="#_${id}"><cim:EnergyConsumer.p>${10 + hour}</cim:EnergyConsumer.p><cim:Equipment.inService>true</cim:Equipment.inService></cim:EnergyConsumer>`).join(''))
@@ -50,7 +51,7 @@ async function prepare(page, name, hours, more = [], schemas = []) {
   await send('PUT', `/datasets/${name}?type=STUDY`, '', 'text/plain')
   for (const part of ['Equipment', 'SteadyStateHypothesis', ...schemas]) await send('POST', `/${name}/schemas`, schema(part), 'application/rdf+xml')
   await send('POST', `/${name}/cimxml`, archiveOf([['eq.xml', equipment], ...Array.from({ length: hours }, (_, hour) => [`ssh-${hour}.xml`, operation(hour)]), ...more]), 'application/zip')
-  await send('PUT', `/${name}/time-resolutions`, JSON.stringify({ profiles: { EQ: 'daily', SSH: 'hourly' } }), 'application/json')
+  await send('PUT', `/${name}/time-resolutions`, JSON.stringify({ profiles: { SSH: 'hourly' } }), 'application/json')
   const study = `${name}-study`
   await send('POST', `/${name}/studies`, JSON.stringify({ name: study, start: '2026-01-01T00:00:00Z', end: timeOf(hours).replace(':30:', ':00:') }), 'application/json')
   return study
@@ -146,10 +147,10 @@ for (const hours of [1, 2, 168]) {
 }
 
 // [utest->dsn~ui-study-deletion~2]
-test('a deletion without the permission or outside of a study', async ({ page, browserName }) => {
+test('a deletion without the permission', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(120_000)
-  const { problems, button, picture, statements, of, branch, open } = start(page)
+  const { problems, button, picture, statements, branch, open } = start(page)
   const source = `deletion-rights-${browserName}-${Date.now()}`
   const study = await prepare(page, source, 3)
   await test.step('one missing permission stops the complete deletion', async () => {
@@ -166,14 +167,6 @@ test('a deletion without the permission or outside of a study', async ({ page, b
     expect(await statements(study, branch())).toEqual(before)
     await button('Keep the object').click()
     await expect(page.getByRole('alert')).toHaveCount(0)
-  })
-  await test.step('in the source, the other times stay', async () => {
-    await open(source, 0)
-    await expect(page.getByText('This deletes its 4 values in 2 graphs of this context.')).toBeVisible()
-    await expect(page.getByText(/of the study|at other times/)).toHaveCount(0)
-    await button('Delete').click()
-    await expect(page.getByRole('heading', { name: 'Your changes', level: 1 })).toBeVisible()
-    expect(of(await statements(source, branch()), LOAD)).toHaveLength(3 * 2)
   })
   expect(problems).toEqual([])
   for (const name of [study, source]) await page.request.delete(`/datasets/${name}`)

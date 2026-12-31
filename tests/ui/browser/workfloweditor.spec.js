@@ -6,14 +6,14 @@ const rules = (id, title, before, more) => ({ id, title, task: 'service/VALIDATE
 const small = { format: 1, name: 'small', title: 'Small workflow', appliesTo: 'STUDY', triggers: [{ type: 'MANUAL' }], steps: [rules('a', 'First'), rules('b', 'Second', 'a'), rules('c', 'Third', 'b')] }
 
 /** These tests need no data and no run, thus only a dataset. */
-async function start(page, browserName, stored = [], address = '') {
+async function start(page, browserName, stored = [], address = '', type = 'STUDY') {
   const problems = []
   page.on('pageerror', (error) => problems.push(error.message))
   page.on('console', (message) => { if (/Content.Security.Policy/i.test(message.text())) problems.push(message.text()) })
   // The tests start at the same time.
   const dataset = `editor-${browserName}-${test.info().workerIndex}-${Date.now()}`
   const save = async (definition) => { const answer = await page.request.put(`/${dataset}/workflows/${definition.name}`, { data: definition }); expect(answer.ok(), await answer.text()).toBe(true) }
-  expect((await page.request.put(`/datasets/${dataset}?type=STUDY`)).ok()).toBe(true)
+  expect((await page.request.put(`/datasets/${dataset}?type=${type}`)).ok()).toBe(true)
   for (const definition of stored) await save(definition)
   const diagram = page.getByRole('group', { name: 'Diagram of the steps' })
   const read = async (name) => (await (await page.request.get(`/${dataset}/workflows`)).json()).workflows.find((item) => item.name === name)
@@ -337,7 +337,7 @@ test('the draft does not change during a save, and it stays after the end of the
 // [utest->dsn~ui-workflow-editor~1]
 test('a check decides which step follows', async ({ page, browserName }) => {
   await withModules(page)
-  const { button, field, box, good, json, tab, diagram, end } = await start(page, browserName, [], '&')
+  const { button, field, box, good, json, tab, diagram, end } = await start(page, browserName, [], '&', 'MASTER_DATA')
   await expect(page.getByText('Checks and calculations are only for studies.')).toBeVisible()
   await expect(button('+ Check')).toHaveCount(0)
   await button('Make the workflow for studies').click()

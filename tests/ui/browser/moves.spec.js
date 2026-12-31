@@ -224,7 +224,7 @@ test('a preview tells if the data changed, and an address without objects has a 
   await question('Sub geographical region').getByText('Leave the link open').first().click()
   await expect(button('Add to your changes')).toBeEnabled()
   const change = await page.request.post(`/${dataset}/update`, { headers: { 'Content-Type': 'application/sparql-update' },
-    data: `PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ:example.org_north:20260101T003000Z> { <urn:uuid:${STATION}> cim:IdentifiedObject.description "new" } }` })
+    data: `PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ:example.org_north> { <urn:uuid:${STATION}> cim:IdentifiedObject.description "new" } }` })
   expect(change.ok(), await change.text()).toBe(true)
   // The data of the page comes after the preview. Until then, a click could get lost, because the preview loads again.
   let isSlow = true
@@ -373,7 +373,7 @@ test('a user makes a new border with boundary points, and removes the old one', 
     await expect(page.getByRole('heading', { name: 'Moved', exact: true })).toBeVisible()
     const work = branch()
     const moved = await all(work)
-    const places = (id) => [...new Set(moved.filter((line) => line.startsWith(`<urn:uuid:${id}>`)).map((line) => /<cgmes:(\w+):\w+:([^:]*)/.exec(line).slice(1).join(' ')))]
+    const places = (id) => [...new Set(moved.filter((line) => line.startsWith(`<urn:uuid:${id}>`)).map((line) => /<cgmes:(\w+):\w+:([^:>]*)/.exec(line).slice(1).join(' ')))]
     expect(places(EAST.node)).toEqual(['boundary example.org_border'])
     expect(places(WEST.node)).toEqual(['model example.org_south'])
     expect(moved.join('\n')).not.toContain('"Injection 60"')
