@@ -7,9 +7,13 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.jena.query.SortCondition;
 import org.apache.jena.sparql.algebra.Op;
 import org.apache.jena.sparql.algebra.OpVars;
+import org.apache.jena.sparql.algebra.OpVisitorBase;
+import org.apache.jena.sparql.algebra.Transform;
 import org.apache.jena.sparql.algebra.TransformCopy;
+import org.apache.jena.sparql.algebra.TransformWrapper;
 import org.apache.jena.sparql.algebra.Transformer;
 import org.apache.jena.sparql.algebra.op.Op1;
 import org.apache.jena.sparql.algebra.op.Op2;
@@ -46,6 +50,7 @@ import org.apache.jena.sparql.expr.E_Bound;
 import org.apache.jena.sparql.expr.Expr;
 import org.apache.jena.sparql.expr.ExprFunctionOp;
 import org.apache.jena.sparql.expr.ExprList;
+import org.apache.jena.sparql.expr.ExprTransform;
 import org.apache.jena.sparql.expr.ExprTransformCopy;
 import org.apache.jena.sparql.expr.ExprTripleTerm;
 import org.apache.jena.sparql.expr.ExprVar;
@@ -153,11 +158,13 @@ final class PatternVariables {
         return result;
     }
 
-    /** All variables in a pattern, also in its expressions and in each EXISTS. */
+    /**
+     * All variables in a pattern, also in its expressions and in each EXISTS. OpVars.mentionedVars of Jena leaves out some of them, for example the
+     * variable that gets its value from BIND.
+     */
     static Set<Var> mentioned(Op op) {
         var result = new HashSet<Var>();
-        OpVars.mentionedVars(op, result);
-        Walker.walk(op, null, new Collector(result));
+        addMentioned(op, result);
         return result;
     }
 
@@ -165,6 +172,30 @@ final class PatternVariables {
         var result = new HashSet<Var>();
         Walker.walk(expression, new Collector(result));
         return result;
+    }
+
+    private static void addMentioned(Op op, Set<Var> variables) {
+        OpVars.mentionedVars(op, variables);
+        Walker.walk(op, new OpVisitorBase() {
+            @Override
+            public void visit(OpExtend extend) {
+                variables.addAll(extend.getVarExprList().getVars());
+            }
+
+            @Override
+            public void visit(OpAssign assign) {
+                variables.addAll(assign.getVarExprList().getVars());
+            }
+
+            @Override
+            public void visit(OpTopN order) {
+                addSorted(order, variables);
+            }
+        }, new Collector(variables));
+    }
+
+    private static void addSorted(OpTopN order, Set<Var> variables) {
+        order.getConditions().forEach(condition -> Walker.walk(condition.getExpression(), new Collector(variables)));
     }
 
     private static final class Collector extends ExprVisitorBase {
@@ -184,10 +215,9 @@ final class PatternVariables {
             variables.addAll(ExprVars.getVarsMentioned(term));
         }
 
-        /** The visitor also gets the expressions in the pattern. */
         @Override
         public void visit(ExprFunctionOp exists) {
-            OpVars.mentionedVars(exists.getGraphPattern(), variables);
+            addMentioned(exists.getGraphPattern(), variables);
         }
     }
 
@@ -205,6 +235,7 @@ final class PatternVariables {
     static Set<Var> expressions(Op op) {
         var result = new HashSet<Var>();
         switch (op) {
+            case OpTopN order -> addSorted(order, result);
             case Op1 one -> Walker.walk(one.copy(OpTable.unit()), null, new Collector(result));
             case Op2 two -> Walker.walk(two.copy(OpTable.unit(), OpTable.unit()), null, new Collector(result));
             default -> { }
@@ -221,22 +252,69 @@ final class PatternVariables {
 
     private static void find(Op op, Set<Var> known, Map<Op, Set<Var>> result) {
         var patterns = new ArrayList<Op>();
-        var plain = Transformer.transform(new TransformCopy(), new ExprTransformCopy() {
+        var plain = change(op, new TransformCopy(), new ExprTransformCopy() {
             @Override
             public Expr transform(ExprFunctionOp exists, ExprList arguments, Op pattern) {
                 patterns.add(exists.getGraphPattern());
                 return NodeValue.TRUE;
             }
-        }, op);
+        });
         if (patterns.isEmpty()) {
             return;
         }
         var variables = new HashSet<>(known);
-        OpVars.mentionedVars(plain, variables);
+        addMentioned(plain, variables);
         // The list also contains the patterns in other patterns. The search in the outer one then adds more variables to them.
         for (var pattern : patterns) {
             result.computeIfAbsent(pattern, key -> new HashSet<>()).addAll(variables);
             find(pattern, variables, result);
         }
+    }
+
+    /** Changes a pattern and its expressions. Jena alone leaves out the expressions in ORDER BY if the query also has a LIMIT. */
+    static Op change(Op pattern, Transform patterns, ExprTransform expressions) {
+        return Transformer.transform(new TransformWrapper(patterns) {
+            @Override
+            public Op transform(OpTopN order, Op part) {
+                var conditions = new ArrayList<SortCondition>();
+                boolean isChanged = false;
+                for (var condition : order.getConditions()) {
+                    var expression = Walker.transform(condition.getExpression(), this, expressions);
+                    isChanged |= expression != condition.getExpression();
+                    conditions.add(new SortCondition(expression, condition.getDirection()));
+                }
+                return super.transform(isChanged ? new OpTopN(order.getSubOp(), order.getLimit(), conditions) : order, part);
+            }
+        }, expressions, pattern);
+    }
+
+    /** Test if a constant can replace a variable everywhere in a pattern, and a filter for this constant is then not necessary. */
+    static boolean isReplaceable(Var variable, Op pattern) {
+        return certain(pattern).contains(variable) && isSameWithConstant(variable, pattern);
+    }
+
+    /** Test if a part that must not know the value, or does not always have it, is not in the pattern. */
+    private static boolean isSameWithConstant(Var variable, Op pattern) {
+        var isUnclear = switch (pattern) {
+            case OpSlice _, OpTopN _ -> mentioned(pattern).contains(variable);
+            // Jena writes no constant into the filter of an OPTIONAL.
+            case OpLeftJoin join -> (certain(join.getLeft()).contains(variable) ? expressions(join) : mentioned(join)).contains(variable);
+            case OpConditional join -> !certain(join.getLeft()).contains(variable) && mentioned(join).contains(variable);
+            default -> uncertain(pattern).contains(variable);
+        };
+        return !isUnclear && parts(pattern).stream().allMatch(part -> isSameWithConstant(variable, part));
+    }
+
+    /** The variables in the expressions of this part that do not always have a value there. */
+    static Set<Var> uncertain(Op op) {
+        var result = expressions(op);
+        if (op instanceof OpGroup group) {
+            result.addAll(group.getGroupVars().getVars());
+            group.getGroupVars().getExprs().keySet().forEach(result::remove);
+        }
+        if (!result.isEmpty()) {
+            parts(op).forEach(part -> result.removeAll(certain(part)));
+        }
+        return result;
     }
 }

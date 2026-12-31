@@ -10,7 +10,6 @@ import org.apache.jena.sparql.algebra.OpVars;
 import org.apache.jena.sparql.algebra.OpVisitor;
 import org.apache.jena.sparql.algebra.Transform;
 import org.apache.jena.sparql.algebra.TransformCopy;
-import org.apache.jena.sparql.algebra.Transformer;
 import org.apache.jena.sparql.algebra.op.OpAntiJoin;
 import org.apache.jena.sparql.algebra.op.OpBGP;
 import org.apache.jena.sparql.algebra.op.OpExt;
@@ -66,13 +65,13 @@ final class ExistsValues {
         if (outside.entrySet().stream().noneMatch(pattern -> isIncomplete(pattern.getKey(), pattern.getValue()))) {
             return query;
         }
-        return Transformer.transform(new TransformCopy(), new ExprTransformCopy() {
+        return PatternVariables.change(query, new TransformCopy(), new ExprTransformCopy() {
             @Override
             public Expr transform(ExprFunctionOp exists, ExprList arguments, Op pattern) {
                 var original = exists.getGraphPattern();
                 return isIncomplete(original, outside.get(original)) ? copy(exists, new WithValues(pattern)) : super.transform(exists, arguments, pattern);
             }
-        }, query);
+        });
     }
 
     /** Jena would make the text of the pattern again for each row, only for error messages, and it cannot do this for our own part. Thus the text is empty. */
@@ -109,13 +108,8 @@ final class ExistsValues {
         if (part instanceof OpSlice || part instanceof OpTopN) {
             return true;
         }
-        var early = PatternVariables.expressions(part);
+        var early = PatternVariables.uncertain(part);
         early.retainAll(used);
-        if (!early.isEmpty()) {
-            for (var inside : PatternVariables.parts(part)) {
-                early.removeAll(PatternVariables.certain(inside));
-            }
-        }
         return !early.isEmpty() || part instanceof OpMinus && isIncomplete(part, used) || PatternVariables.parts(part).stream().anyMatch(inside -> isUsedEarly(inside, used));
     }
 
@@ -183,13 +177,13 @@ final class ExistsValues {
         }
 
         Op in(Op pattern) {
-            return Transformer.transform(this, new ExprTransformCopy() {
+            return PatternVariables.change(pattern, this, new ExprTransformCopy() {
                 @Override
                 public Expr transform(ExprVar variable) {
                     var value = row.get(variable.asVar());
                     return value == null ? variable : NodeValue.makeNode(value);
                 }
-            }, pattern);
+            });
         }
 
         private Op with(Op pattern, Collection<Var> variables) {

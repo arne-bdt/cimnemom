@@ -48,7 +48,7 @@ DEFINITION = re.compile(rf"^`({ITEM_ID})`\s*$", re.M)
 MENTION = re.compile(rf"(?<![\w~])({ITEM_ID})(?![\w~])")
 CODE_TAG = re.compile(rf"\[\s*[a-z]+[^\]\s]*\s*->\s*({ITEM_ID})[^\]]*\]")
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
-WORKAROUND = re.compile(r"JENA-WORKAROUND[ \t]+([\w-]+)")
+WORKAROUND = re.compile(r"JENA-WORKAROUND(?:[ \t]+([a-z][a-z-]*)[ \t\r]*$)?", re.M)
 CONTRACTION = re.compile(r"\b\w+(?:n't|'re|'ve|'ll)\b|\b(?:it|that|there)'s\b", re.I)
 
 
@@ -196,14 +196,18 @@ def check_workarounds():
     """Each workaround for an error of Jena needs a comment in the code, a row in the table and a test that shows the error."""
     table = DOCS / "jena-workarounds.md"
     rows = re.findall(r"^\| `([\w-]+)` \|", read(table), re.M) if table.exists() else []
-    marked, tested = {}, ""
+    marked, tested, errors = {}, "", []
     for path, text in code_files():
         if ROOT / "src" in path.parents:
             for m in WORKAROUND.finditer(text):
-                marked.setdefault(m[1], f"{rel(path)}:{line_of(text, m.start())}")
+                place = f"{rel(path)}:{line_of(text, m.start())}"
+                if m[1]:
+                    marked.setdefault(m[1], place)
+                else:
+                    errors.append(f"{place}: write only the name of the workaround after 'JENA-WORKAROUND', for example 'JENA-WORKAROUND filter-join'")
         elif path.name == "JenaErrorsTest.java":
             tested += text
-    errors = [f"{place}: the workaround {name} is not in the table of {rel(table)}" for name, place in marked.items() if name not in rows]
+    errors += [f"{place}: the workaround {name} is not in the table of {rel(table)}" for name, place in marked.items() if name not in rows]
     for name in rows:
         if name not in marked:
             errors.append(f"{rel(table)}: no code has the comment 'JENA-WORKAROUND {name}'")

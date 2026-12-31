@@ -37,8 +37,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Compares the results with an engine that obeys the specification literally. */
 // [utest->dsn~correct-filters~1]
 // [utest->dsn~exists-values~1]
-// [utest->dsn~inner-query-filters~1]
-// [utest->dsn~index-joins~1]
+// [utest->dsn~filters-with-constants~1]
+// [utest->dsn~inner-query-filters~2]
+// [utest->dsn~index-joins~2]
 class CorrectOptimizerTest {
 
     /** Some objects have no value for :v. Two numbers are equal, but they are different terms. */
@@ -139,6 +140,10 @@ class CorrectOptimizerTest {
         "SELECT * { ?a :v ?b FILTER NOT EXISTS { ?b :k ?c { SELECT ?a { ?d :v ?d FILTER(?a = ?a) } } } }",
         // An OPTIONAL in such a part uses the value.
         "SELECT * { ?s :v ?b FILTER EXISTS { ?x :k ?y { ?y a :B OPTIONAL { ?y :v ?b } } UNION { ?x a :A FILTER(?s = ?x) } } }",
+        // A BIND, a filter with a constant or sameTerm gives the value outside.
+        "SELECT * { ?s :v ?o BIND(?o AS ?z) FILTER EXISTS { ?q a :T { ?a :k ?x FILTER(?x = ?z || ?a = ?q) } } }",
+        "SELECT * { ?s :v ?o FILTER EXISTS { ?q a :T { ?a :k ?x FILTER(?x = ?o) } } FILTER(?o = :o1) }",
+        "SELECT * { ?s :v ?o . ?t :k ?u FILTER(sameTerm(?o, ?u)) FILTER EXISTS { ?q a :T { ?a :k ?x FILTER(?x = ?o && ?a != ?t) } } }",
         // An EXISTS in an EXISTS
         "SELECT * { ?a :v ?b FILTER EXISTS { ?c :k ?d { ?c a ?t FILTER NOT EXISTS { ?x :v ?y FILTER(?x = ?b) } } } }"
     })
@@ -152,6 +157,8 @@ class CorrectOptimizerTest {
     @CsvSource(delimiter = '|', textBlock = """
             SELECT ?s { ?s :v ?o FILTER NOT EXISTS { ?s a ?t MINUS { ?x a ?t ; :k ?o } } }                                       | o2
             SELECT ?s { ?s :v ?o FILTER NOT EXISTS { ?s a ?t MINUS { ?x a ?t FILTER(?x = ?o) } } }                               | s1 o1 o2
+            SELECT ?s { ?s :v ?o FILTER NOT EXISTS { ?a :k :o1 MINUS { ?a :k ?x FILTER(?x = ?o) } } FILTER(?o = :o1) }           | s1
+            SELECT ?s { ?s a :T BIND(:o1 AS ?z) FILTER NOT EXISTS { ?a :k :o1 MINUS { ?a :k ?x FILTER(?x = ?z) } } }             | s1 s2 s3 o1
             SELECT ?s { ?s :v ?o FILTER EXISTS { ?s a :T MINUS { ?s :k ?x } } }                                                  | s1 s3
             SELECT ?s { ?s :v ?o FILTER EXISTS { ?t a :T { SELECT ?o { ?x :k ?o } ORDER BY DESC(STR(?o)) LIMIT 1 } } }           | s1 o2
             SELECT ?s { ?s :v ?o FILTER EXISTS { ?t a :T { ?x :k ?y BIND(?o AS ?z) FILTER(?z = ?y) } } }                         | s1 s3 o2
@@ -221,6 +228,27 @@ class CorrectOptimizerTest {
         assertThat(plan).isEqualTo(other).hasSameHashCodeAs(other).isNotEqualTo(Algebra.optimize(Algebra.compile(parse(query.replace("?x != ?s", "?x = ?s")))));
     }
 
+    /** Jena makes a different step from ORDER BY with LIMIT. */
+    // [utest->dsn~exists-values~1]
+    @Test
+    void anExistsInTheOrderAlsoKnowsTheValuesWithALimit() {
+        var query = "SELECT ?s { ?s :v ?o } ORDER BY (EXISTS { ?a :k :o1 MINUS { ?a :k ?x FILTER(?x = ?o) } }) STR(?s)";
+        assertThat(ordered(query)).isEqualTo(List.of("s1", "o1", "o2", "s3"));
+        assertThat(ordered(query + " LIMIT 1")).isEqualTo(List.of("s1"));
+        assertThat(ordered(query + " LIMIT 3")).isEqualTo(List.of("s1", "o1", "o2"));
+        // The order is a part of a pattern that gets the values.
+        assertThat(names(rows("SELECT ?s { ?s :v ?o FILTER EXISTS { ?s a ?t { SELECT ?x ?o { ?x :k ?y } ORDER BY (?y != ?o) STR(?x) LIMIT 1 } { ?x :k ?o } } }")))
+                .containsExactlyInAnyOrder("s1", "o2");
+    }
+
+    private static List<String> ordered(String query) {
+        var result = new ArrayList<String>();
+        try (var execution = QueryExec.dataset(DATA).query(parse(query)).build()) {
+            execution.select().forEachRemaining(row -> result.add(row.get(Var.alloc("s")).getLocalName()));
+        }
+        return result;
+    }
+
     private static List<String> names(List<String> rows) {
         return rows.stream().map(row -> row.replaceAll("\\{.*=urn:x:|}", "")).toList();
     }
@@ -248,7 +276,11 @@ class CorrectOptimizerTest {
         "SELECT * { ?b :k ?c { SELECT ?b ?c { ?b :k ?a OPTIONAL { ?a :v ?c . ?d :k ?d } } } FILTER(?c = ?c) }",
         "SELECT * { ?b :v ?c { SELECT ?b ?c { ?b :v ?a FILTER(?b = ?a) } } FILTER(?b = ?c) }",
         "SELECT * { { SELECT ?a ?c { ?a a :T OPTIONAL { ?a :k ?c } } } OPTIONAL { ?a :v ?c } FILTER(!BOUND(?c)) }",
-        "SELECT * { ?d :v ?a { SELECT ?a ?d { ?c :v ?a FILTER EXISTS { ?a :v ?d } } } FILTER(?d = ?d) }"
+        "SELECT * { ?d :v ?a { SELECT ?a ?d { ?c :v ?a FILTER EXISTS { ?a :v ?d } } } FILTER(?d = ?d) }",
+        // A BIND outside gives the value.
+        "SELECT * { { ?s :v ?q BIND(?q AS ?o) } { SELECT ?s ?o { ?s a :T OPTIONAL { ?s :k ?o } } } ?a a :A FILTER(BOUND(?o)) }",
+        // The BIND has no result, and a different part gives the value.
+        "SELECT * { ?a :v ?b BIND(?z AS ?d) { ?d :v ?a } FILTER(sameTerm(?d, ?b)) }"
     })
     void aFilterAfterAQueryInsideKnowsAllValues(String query) {
         assertThat(rows(query)).isEqualTo(reference(query));
@@ -259,7 +291,8 @@ class CorrectOptimizerTest {
     @ValueSource(strings = {
         "SELECT * { ?b :v ?c { SELECT ?b { ?b :k ?a } } FILTER(STR(?b) > 'urn:x:c') }",
         "SELECT * { ?b :v ?c { SELECT ?b ?n { ?b a :T OPTIONAL { ?b :k ?n } } } FILTER(STR(?n) > 'urn:x:c') }",
-        "SELECT * { ?b :v ?c { SELECT ?c (COUNT(*) AS ?n) { ?a :k ?c } GROUP BY ?c } FILTER(?n > 1) }"
+        "SELECT * { ?b :v ?c { SELECT ?c (COUNT(*) AS ?n) { ?a :k ?c } GROUP BY ?c } FILTER(?n > 1) }",
+        "SELECT * { ?b :v ?c BIND(STR(?c) AS ?n) OPTIONAL { ?b :k ?d } FILTER(?n > 'urn:x:c') }"
     })
     void aFilterGoesIntoAQueryInsideIfThisIsCorrect(String query) {
         assertThat(Algebra.optimize(Algebra.compile(parse(query))).toString()).doesNotStartWith("(filter").contains("(filter");
@@ -270,7 +303,10 @@ class CorrectOptimizerTest {
         // With the value from outside, the OPTIONAL finds nothing. Without it, it finds a different value.
         "SELECT * { ?a :v ?b { ?x a :A OPTIONAL { ?x :k ?b } ?z :k ?b } }",
         "SELECT * { ?a :v ?b { SELECT ?b { ?x a :A OPTIONAL { ?x :k ?b } ?z :k ?b } } }",
-        "SELECT * { ?a :v ?b OPTIONAL { ?a a :T OPTIONAL { ?r :k ?o OPTIONAL { ?r :v ?a } } } }"
+        "SELECT * { ?a :v ?b OPTIONAL { ?a a :T OPTIONAL { ?r :k ?o OPTIONAL { ?r :v ?a } } } }",
+        "SELECT * { ?s :v ?o { ?a a :A OPTIONAL { ?a :k ?x BIND(?x AS ?o) } ?b :k ?o } }",
+        // The numbers 1 and 1.0 are equal, but they do not agree in a join.
+        "SELECT * { ?s :v ?o OPTIONAL { ?a :k ?x BIND(?x AS ?o) } }"
     })
     void aJoinDoesNotChangeAnOptionalPart(String query) {
         assertThat(rows(query)).isEqualTo(reference(query));
@@ -280,6 +316,72 @@ class CorrectOptimizerTest {
     void aJoinDoesNotChangeTheRowsOfALimit() {
         assertThat(rows("SELECT ?a { ?a :v ?b { { SELECT ?b { ?x :k ?b } ORDER BY DESC(STR(?b)) LIMIT 1 } ?z :k ?b } }")).isEmpty();
         assertThat(rows("SELECT ?a { ?a :v ?b { { SELECT ?b { ?x :k ?b } OFFSET 6 } ?z :k ?b } }")).hasSameSizeAs(rows("SELECT ?a { { { SELECT ?b { ?x :k ?b } OFFSET 6 } ?z :k ?b } ?a :v ?b }"));
+    }
+
+    /** A filter and a BIND in the right part must not know the value from the left part, and a group must have the same rows. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "SELECT * { ?s a :T OPTIONAL { ?q :v ?q { SELECT ?s (COUNT(*) AS ?n) { ?a :k ?b FILTER(!BOUND(?s)) } GROUP BY ?s } } }",
+        "SELECT * { ?s a :T OPTIONAL { ?q :v ?q { SELECT ?s (COUNT(*) AS ?n) { ?a a :T OPTIONAL { ?s :v ?a } } GROUP BY ?s } } }",
+        "SELECT * { ?s :v ?o OPTIONAL { ?q :v ?q { SELECT ?q (COUNT(?s) AS ?n) { ?q :k ?x } GROUP BY ?q } } }",
+        "SELECT * { ?s :v ?o OPTIONAL { ?a :k ?x { ?a a :A BIND(BOUND(?o) AS ?z) } } }"
+    })
+    void aJoinDoesNotGiveAValueToAnExpression(String query) {
+        assertThat(rows(query)).isEqualTo(referenceOfJena(query)).isNotEmpty();
+    }
+
+    /** A property function needs the values from the left part. */
+    @Test
+    void aJoinGivesTheValuesToAPropertyFunction() {
+        assertThat(rows("SELECT ?m { BIND('a b' AS ?t) ?m <http://jena.apache.org/ARQ/property#strSplit> (?t ' ') }")).containsExactly("{m=\"a\"}", "{m=\"b\"}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        // Only one side of the UNION has a value for ?c. Jena gave the constant to the rows of the other side.
+        "SELECT * { ?s a :B { ?c :v ?x } UNION { ?b :k ?s } FILTER(?c = :s1) }",
+        "SELECT * { ?s a :B { ?c :v ?x } UNION { ?b :k ?s } FILTER(:s1 = ?c && ?x = ?x) }",
+        "SELECT * { ?s a :B { ?c :v ?x } UNION { ?b :k ?s } FILTER(?c = :s1 && ?s = :b1) }",
+        // The query failed, because ?s also has a value outside.
+        "SELECT * { ?s a :T OPTIONAL { ?s :v ?o FILTER NOT EXISTS { ?s :k ?y FILTER(?s = :s1) } } }",
+        "SELECT * { ?s a :T OPTIONAL { ?s :v ?o FILTER NOT EXISTS { ?s :k ?y FILTER(?s IN (:s1, :o1)) } } }",
+        // The filter in the group does not know ?s.
+        "SELECT * { ?s :v ?o { ?a :k ?x FILTER(?s = ?s) } UNION { ?a :v ?x } FILTER(?s IN (:s1, :o1)) }",
+        // The filter of the OPTIONAL uses the same variable.
+        "SELECT * { ?a :v ?d OPTIONAL { ?a :k ?c FILTER(sameTerm(?d, :s1)) } FILTER(?d IN (:g1, :s1)) }",
+        // The numbers 1 and 01 are equal, but they do not agree in a join.
+        "SELECT * { ?s :v ?d OPTIONAL { ?x :k ?d FILTER(sameTerm(?d, 01)) } }",
+        // Two or more comparisons are true for the same row.
+        "SELECT * { ?s :v ?o FILTER(?s = :s1 || ?o = :o1) }",
+        "SELECT * { ?s :v ?o FILTER(?s = :s1 || ?o = :o1 || ?s = :o2 || ?o != :s1) }",
+        "SELECT * { ?s :v ?o FILTER(?s IN (:s1, :s1, :o1)) }",
+        "SELECT * { ?s :k ?o FILTER(sameTerm(?o, 01) || ?o = 01) }",
+        "SELECT * { ?s :v ?o FILTER(?s = :s1 || ?o = :o1) FILTER(?s != :o2) FILTER(?o = :o1 || ?s = :o1) }"
+    })
+    void aFilterWithAConstantAgreesWithTheReference(String query) {
+        assertThat(rows(query)).isEqualTo(reference(query)).isNotEmpty();
+    }
+
+    /** The rows of an OPTIONAL at the start and of a LIMIT also stay the same. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "SELECT * { OPTIONAL { ?s :v ?o } OPTIONAL { ?s :k ?p } FILTER(?s = :a1) }",
+        "SELECT * { { SELECT * { ?s :v ?o } ORDER BY STR(?s) LIMIT 1 } FILTER(?s = :s1) }"
+    })
+    void aConstantDoesNotAddRows(String query) {
+        assertThat(rows(query)).isEqualTo(referenceOfJena(query)).isEmpty();
+    }
+
+    /** With the constants in the pattern, the index finds the rows. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            SELECT * { ?s a :T ; :v ?o FILTER(?s = :s1) }                                | (assign ((?s <urn:x:s1>))
+            SELECT * { ?s a :T OPTIONAL { ?s :v ?o FILTER(?o != ?s) } FILTER(?s = :s1) } | (assign ((?s <urn:x:s1>))
+            SELECT * { ?s :v ?o FILTER(?s IN (:s1, :o1)) }                               | (assign ((?s <urn:x:o1>))
+            'SELECT * { ?s :v ?o FILTER(?s = :s1 || ?o = :o1) }'                         | (assign ((?o <urn:x:o1>))
+            """)
+    void aFilterWithAConstantUsesTheIndex(String query, String step) {
+        assertThat(Algebra.optimize(Algebra.compile(parse(query))).toString()).contains(step);
     }
 
     /** Without this step, the server compares each object with each other one. */
@@ -294,19 +396,39 @@ class CorrectOptimizerTest {
         assertThat(rows(query)).isEqualTo(reference(query)).isNotEmpty();
     }
 
-    /** Makes patterns with a random structure. */
-    private record Patterns(Random random) {
+    /**
+     * Makes patterns with a random structure.
+     *
+     * @param level the number of EXISTS that contain the pattern. In each of them, BIND gives a value to a variable of its own, because the specification
+     *              does not tell what occurs if the variable has a value outside.
+     */
+    private record Patterns(Random random, int level) {
 
         private String variable() {
-            return "?" + "abcd".charAt(random.nextInt(4));
+            return "?" + "abcdabcdef".charAt(random.nextInt(level == 0 ? 4 : 8 + level));
+        }
+
+        private String constant() {
+            return List.of(":s1", ":o1", ":a1", ":b1", ":g1", "1", "01", "'x'").get(random.nextInt(8));
+        }
+
+        private String comparison() {
+            return switch (random.nextInt(4)) {
+                case 0 -> "sameTerm(" + variable() + ", " + constant() + ")";
+                case 1 -> variable() + " = " + variable();
+                default -> variable() + " = " + constant();
+            };
         }
 
         private String filter() {
             var a = variable();
             var b = variable();
-            return switch (random.nextInt(4)) {
-                case 0 -> " FILTER(sameTerm(" + a + ", " + b + "))";
-                case 1 -> " FILTER(" + a + " = " + b + " && " + variable() + " = " + variable() + ")";
+            return switch (random.nextInt(9)) {
+                case 0, 1 -> " FILTER(sameTerm(" + a + ", " + b + "))";
+                case 2 -> " FILTER(" + a + " = " + b + " && " + variable() + " = " + variable() + ")";
+                case 3, 4 -> " FILTER(" + comparison() + ")";
+                case 5 -> " FILTER(" + comparison() + " || " + comparison() + ")";
+                case 6 -> " FILTER(" + a + " IN (" + constant() + ", " + constant() + ", " + constant() + "))";
                 default -> " FILTER(" + a + " = " + b + ")";
             };
         }
@@ -319,12 +441,18 @@ class CorrectOptimizerTest {
             return result.toString();
         }
 
+        private String bind(String before) {
+            var variable = level == 0 ? variable() : level == 1 ? "?e" : "?f";
+            return random.nextInt(5) > 0 || before.contains(variable) ? "" : " BIND(" + (random.nextInt(3) > 0 ? variable() : constant()) + " AS " + variable + ")";
+        }
+
         private String group(int depth) {
             var result = new StringBuilder(triples());
+            result.append(bind(result.toString()));
             for (int i = random.nextInt(3); depth > 0 && i > 0; i--) {
                 result.append(switch (random.nextInt(8)) {
                     case 0, 1, 2 -> " OPTIONAL { " + group(depth - 1) + " }";
-                    case 5 -> " FILTER " + (random.nextBoolean() ? "NOT " : "") + "EXISTS { " + group(depth - 1) + " }";
+                    case 5 -> " FILTER " + (random.nextBoolean() ? "NOT " : "") + "EXISTS { " + new Patterns(random, level + 1).group(depth - 1) + " }";
                     case 3 -> " { " + group(depth - 1) + " } UNION { " + group(depth - 1) + " }";
                     case 6 -> " { SELECT " + variable() + " " + variable() + " { " + group(depth - 1) + " } }";
                     case 7 -> " { " + group(depth - 1) + " }";
@@ -338,7 +466,7 @@ class CorrectOptimizerTest {
     @Test
     @Tag("long")
     void randomQueriesAgreeWithTheReference() {
-        var patterns = new Patterns(new Random(4499));
+        var patterns = new Patterns(new Random(4499), 0);
         var queries = Stream.generate(() -> "SELECT * { " + patterns.group(2) + " }").limit(Integer.getInteger("queries", 5000)).toList();
         assertThat(queries.parallelStream().filter(query -> !rows(query).equals(reference(query)))).isEmpty();
         // This examines our own engine.

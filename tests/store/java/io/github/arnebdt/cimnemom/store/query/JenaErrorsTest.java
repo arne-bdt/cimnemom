@@ -35,6 +35,8 @@ class JenaErrorsTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             filter-join        | 2 | SELECT * { ?s a :T OPTIONAL { ?s :v ?v } OPTIONAL { ?a :k ?x FILTER(?a = ?v) } OPTIONAL { ?b :k ?y FILTER(?b = ?v) } }
+            filter-constant    | 2 | SELECT * { ?s a :A { ?c :v ?x } UNION { ?s :k ?y } FILTER(?c = :s1) }
+            filter-or          | 1 | 'SELECT * { ?s :v ?o FILTER(?s = :s1 || ?o = :o1) }'
             exists-values      | 1 | SELECT * { ?s :v ?o FILTER EXISTS { ?s a :T { ?a :k ?x FILTER(?x = ?o && ?a != ?s) } } }
             inner-query-filter | 2 | SELECT * { ?s :v ?o { SELECT ?s ?o { ?s a :T OPTIONAL { ?s :k ?o } } } ?a a :A FILTER(BOUND(?o)) }
             index-join         | 1 | SELECT * { ?s :v ?o { ?a a :A OPTIONAL { ?a :k ?o } ?b :k ?o } }

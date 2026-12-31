@@ -249,6 +249,19 @@ class DocsToolTest(unittest.TestCase):
             "docs/jena-workarounds.md: no code has the comment '" + mark[3:] + "three'",
             "docs/jena-workarounds.md: no JenaErrorsTest contains three"])
 
+    def test_a_comment_for_a_workaround_needs_the_correct_form(self):
+        self.write("docs/jena-workarounds.md", "| `one` | x |\n")
+        self.write("tests/JenaErrorsTest.java", '"one"')
+        mark = "// JENA-" + "WORKAROUND"
+        self.write("src/A.java", f"{mark} one\n")
+        self.assertEqual(docs.check_workarounds(), [])
+        for form in (": one", "", " (one)", " One", " one, two"):
+            with self.subTest(form):
+                self.write("src/B.java", f"\n{mark}{form}\nclass B {{ }}\n")
+                errors = docs.check_workarounds()
+                self.assertEqual(len(errors), 1)
+                self.assertTrue(errors[0].startswith("src/B.java:2: write only the name"), errors)
+
     def test_check_runs_all_checks_also_after_an_error(self):
         self.write("README.md", "# Title\n\n[text](missing.md)\n")
         with self.structurizr(), mock.patch.object(docs, "check_trace", return_value=["trace:\nnot ok"]):

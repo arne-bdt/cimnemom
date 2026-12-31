@@ -13,6 +13,7 @@ import org.apache.jena.query.Query;
 import org.apache.jena.sparql.algebra.Algebra;
 import org.apache.jena.sparql.algebra.Op;
 import org.apache.jena.sparql.algebra.op.OpBGP;
+import org.apache.jena.sparql.algebra.op.OpExtend;
 import org.apache.jena.sparql.algebra.op.OpFilter;
 import org.apache.jena.sparql.algebra.op.OpGraph;
 import org.apache.jena.sparql.algebra.op.OpJoin;
@@ -22,10 +23,12 @@ import org.apache.jena.sparql.algebra.op.OpUnion;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.Var;
 import org.apache.jena.sparql.engine.ExecutionContext;
+import org.apache.jena.sparql.engine.binding.Binding;
 import org.apache.jena.sparql.engine.binding.BindingFactory;
 import org.apache.jena.sparql.expr.E_Exists;
 import org.apache.jena.sparql.expr.E_NotExists;
 import org.apache.jena.sparql.expr.Expr;
+import org.apache.jena.sparql.expr.ExprLib;
 
 /**
  * Calculates the result of a query exactly as the specification of SPARQL describes it, with no regard to the time. The reference engine of Jena is
@@ -83,6 +86,19 @@ record LiteralEngine(DatasetGraph data) {
                 result.addAll(solutions(filter.getSubOp(), graph, outside));
                 result.removeIf(solution -> !agrees(filter.getExprs(), solution, graph, outside));
             }
+            case OpExtend extend -> {
+                for (var solution : solutions(extend.getSubOp(), graph, outside)) {
+                    var both = new HashMap<>(solution);
+                    var row = row(solution, outside);
+                    extend.getVarExprList().forEachVarExpr((variable, value) -> {
+                        var next = ExprLib.evalOrNull(value, row, ExecutionContext.create(data, ARQ.getContext()));
+                        if (next != null) {
+                            both.put(variable, next.asNode());
+                        }
+                    });
+                    result.add(both);
+                }
+            }
             case OpProject query -> solutions(query.getSubOp(), graph, only(outside, Set.copyOf(query.getVars())))
                     .forEach(solution -> result.add(only(solution, Set.copyOf(query.getVars()))));
             default -> throw new IllegalArgumentException("This engine does not know " + op.getName());
@@ -93,9 +109,7 @@ record LiteralEngine(DatasetGraph data) {
     private boolean agrees(Iterable<Expr> expressions, Map<Var, Node> solution, Graph graph, Map<Var, Node> outside) {
         var all = new HashMap<>(outside);
         all.putAll(solution);
-        var row = BindingFactory.builder();
-        all.forEach(row::add);
-        var values = row.build();
+        var values = row(solution, outside);
         for (var expression : expressions) {
             var agrees = switch (expression) {
                 case E_Exists exists -> !solutions(exists.getGraphPattern(), graph, all).isEmpty();
@@ -107,6 +121,14 @@ record LiteralEngine(DatasetGraph data) {
             }
         }
         return true;
+    }
+
+    private static Binding row(Map<Var, Node> solution, Map<Var, Node> outside) {
+        var all = new HashMap<>(outside);
+        all.putAll(solution);
+        var row = BindingFactory.builder();
+        all.forEach(row::add);
+        return row.build();
     }
 
     private static void addMatches(Triple pattern, Graph graph, Map<Var, Node> outside, Map<Var, Node> solution, List<Map<Var, Node>> result) {

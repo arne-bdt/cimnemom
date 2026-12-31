@@ -1,10 +1,12 @@
 package io.github.arnebdt.cimnemom.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import org.apache.jena.graph.Node;
+import org.apache.jena.rdfpatch.PatchException;
 import org.apache.jena.rdfpatch.RDFPatchOps;
 import org.apache.jena.sparql.core.DatasetGraphFactory;
 import org.junit.jupiter.api.Test;
@@ -23,7 +25,13 @@ class JenaErrorsTest {
 
     @Test
     void theReaderOfAPatchStillDoesNotCompleteAShortName() {
-        assertThat(subject("PA \"a\" <http://example.org/> .\nA a:line1 a:p a:o .\n").toString()).as(isCorrected("patch-prefixes")).isNotEqualTo("http://example.org/line1");
+        String subject = null;
+        try {
+            subject = subject("PA \"a\" <http://example.org/> .\nA a:line1 a:p a:o .\n").toString();
+        } catch (PatchException e) {
+            fail("Jena now rejects a short name. PatchTexts must stay, because it completes the names. Change the row \"patch-prefixes\" in docs/jena-workarounds.md, and this test", e);
+        }
+        assertThat(subject).as(isCorrected("patch-prefixes")).isNotEqualTo("http://example.org/line1");
     }
 
     @Test

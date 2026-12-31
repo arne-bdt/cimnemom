@@ -152,6 +152,41 @@ Covers:
 
 Needs: impl, utest
 
+### Comparison with a Constant
+`dsn~filters-with-constants~1`
+
+Status: approved
+
+Jena writes the constant of `FILTER(?a = :c)` into the pattern, and then gives it to the variable. The index then finds the rows directly. But Jena 6.4.0 also does this if the variable has no value. Then a row stays that the filter must delete. In an `EXISTS`, the query fails if the variable also has a value outside.
+
+The store permits this step only if all these conditions are true:
+
+- The variable has a value in each solution.
+- Each filter in the pattern also has this value at its place, and the filter of an `OPTIONAL` does not use the variable.
+- No query inside with `LIMIT` contains the variable.
+- In an `EXISTS` or `NOT EXISTS`, no pattern outside uses the variable.
+- The constant is an IRI or a simple text. For a number, Jena does not see the difference between 1 and 1.0 in a join.
+
+For `FILTER(?a = :c || ?b = :d)`, Jena makes one pattern for each comparison. It returns a row two times if the two comparisons are true. The store also makes these patterns, but each of them leaves out the rows of the patterns before it. For `?a IN (:c, :d)`, this is not necessary, because a row cannot agree with two different constants.
+
+These are queries with the grid Svedala (median, 2026-12-31):
+
+| Query | Before | After |
+|---|---|---|
+| A terminal, `=` with a constant | 0.5 ms | 0.6 ms |
+| Two terminals, `IN` | 0.7 ms | 0.7 ms |
+| A terminal or an equipment, two variables with `\|\|` | 0.6 ms | 0.6 ms |
+| A filter with a constant after `UNION` | 21 ms | 20 ms |
+| `IN`, and the filter of an `OPTIONAL` uses the same variable | 0.8 ms | 2.1 ms |
+
+Only the last query has a different plan because of the workaround.
+
+Covers:
+- `req~sparql-query~1`
+- `req~sparql-update~1`
+
+Needs: impl, utest
+
 ### Values for `EXISTS`
 `dsn~exists-values~1`
 
@@ -176,7 +211,9 @@ These are queries with the grid Svedala (median, 2026-12-31). The errors do not 
 | A filter after a [query inside](#filters-and-queries-inside) with `OPTIONAL` | 0.3 ms, no rows | 0.5 ms, 97 rows |
 | A group with `OPTIONAL` that must not be an [index join](#index-joins) | 690 ms, 454,338 rows | 0.3 ms, no rows |
 
-The plans of all supplied queries and of the SHACL rules of CGMES 3.0 are the same as before. The examination of 315 queries needs less than 20 ms, with the optimizer.
+The store also knows a value from outside that comes from `BIND` or from a filter with a constant. It also corrects an `EXISTS` in `ORDER BY`.
+
+The plans of all supplied queries and of the SHACL rules of CGMES 3.0 are the same as before. Only the sequence of the conditions in one filter is different. The examination of 315 queries needs less than 20 ms, with the optimizer.
 
 Covers:
 - `req~sparql-query~1`
@@ -185,16 +222,18 @@ Covers:
 Needs: impl, utest
 
 ### Filters and Queries Inside
-`dsn~inner-query-filters~1`
+`dsn~inner-query-filters~2`
 
 Status: approved
 
 Jena moves a filter near the pattern that gives its values. It assumes that a query inside gives a value for each variable in its `SELECT`. This is not correct after an `OPTIONAL`, for example. Then the filter examines the row before a different part gives the value, and the result loses rows.
 
-The store does not move such a filter into or directly after the query inside, if these two conditions are true:
+A `BIND` has the same error, because its calculation can fail.
 
-- The query inside does not always give a value for a variable of the filter.
-- A different part of the pattern also contains this variable.
+The store does not move such a filter if these two conditions are true:
+
+- The query inside or the `BIND` does not always give a value for a variable of the filter.
+- A different part of the pattern can also give a value for this variable.
 
 All other filters move as before.
 
@@ -205,7 +244,7 @@ Covers:
 Needs: impl, utest
 
 ### Index Joins
-`dsn~index-joins~1`
+`dsn~index-joins~2`
 
 Status: approved
 
@@ -213,6 +252,8 @@ For most joins, Jena reads the rows of the left part and uses their values to fi
 
 - An `OPTIONAL`, before a different pattern gives a value to this variable.
 - A query with `LIMIT` or `OFFSET`, because the values change which rows it counts.
+- A filter, a `BIND` or a `GROUP BY` at a place where the variable does not always have a value.
+- A `BIND` that gives a value to the variable. Jena then compares two numbers and not two terms, and 1 agrees with 1.0.
 
 Jena 6.4.0 examines only the top of the right part. The store examines all of it, and then calculates the two parts independently. All other joins stay index joins.
 

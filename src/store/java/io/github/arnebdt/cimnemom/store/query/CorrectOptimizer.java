@@ -49,7 +49,7 @@ import org.apache.jena.sparql.util.Context;
  * The optimizer of Jena without the errors in docs/jena-workarounds.md. This class contains the workaround for one of them: Jena replaces FILTER(?a = ?b)
  * with a join, also if one of the variables has no value. Then the result contains rows that the filter must remove. This class permits the step only if
  * the two variables always have a value, and in an EXISTS only if they have no value outside. For the other errors, it starts {@link ExistsValues},
- * {@link FiltersOfInnerQueries} and {@link IndexJoins}.
+ * {@link FiltersOfInnerQueries}, {@link FiltersWithConstants}, {@link FiltersWithOr} and {@link IndexJoins}.
  *
  * <p>The class also gives a limit to the functions that make long texts.
  */
@@ -94,6 +94,16 @@ public final class CorrectOptimizer extends OptimizerStd {
     @Override
     protected Op transformFilterImplicitLeftJoin(Op op) {
         return new Patterns(op).transform(LeftJoins::new);
+    }
+
+    @Override
+    protected Op transformFilterEquality(Op op) {
+        return new Patterns(op).transform(FiltersWithConstants::new);
+    }
+
+    @Override
+    protected Op transformFilterDisjunction(Op op) {
+        return new Patterns(op).transform(FiltersWithOr::new);
     }
 
     /**
@@ -228,7 +238,7 @@ public final class CorrectOptimizer extends OptimizerStd {
             }
             values.unsafe.addAll(others.unsafe);
             // With a different variable, the optional part could have no solution. Then a row stays that must not be in the result.
-            OpVars.mentionedVars(right).stream().filter(variable -> !values.all.contains(variable)).forEach(values.unsafe::add);
+            PatternVariables.mentioned(right).stream().filter(variable -> !values.all.contains(variable)).forEach(values.unsafe::add);
             return values;
         }
 
@@ -296,8 +306,8 @@ public final class CorrectOptimizer extends OptimizerStd {
             if (safe.isEmpty()) {
                 return new TransformCopy().transform(filter, pattern);
             }
-            var joined = super.transform((OpFilter) OpFilter.filterBy(safe, pattern), pattern);
-            return others.isEmpty() ? joined : OpFilter.filterBy(others, joined);
+            var joined = super.transform(OpFilter.filterDirect(safe, pattern), pattern);
+            return others.isEmpty() ? joined : OpFilter.filterDirect(others, joined);
         }
     }
 
