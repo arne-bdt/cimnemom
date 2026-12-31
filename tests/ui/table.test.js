@@ -25,7 +25,7 @@ const choices = new Map([[`${CIM}Kind`, [`${CIM}Kind.oil`, `${CIM}Kind.air`]]])
 const cell = (object, name) => `${object} ${CIM}${name}`
 const short = (changes) => changes.map((c) => `${c.isAdded ? 'A' : 'D'} ${c.graph.split(':')[2]} ${c.property.split('#')[1].replace(/^.*\./, '')} ${c.value.value.replace(CIM, '')}`)
 
-// [utest->dsn~ui-table~5]
+// [utest->dsn~ui-table~6]
 describe('the table', () => {
   it('has one row for each object that exists, and the name first', () => {
     expect(rows.map(({ object }) => object)).toEqual([A, B])
@@ -79,7 +79,7 @@ it('a wide table tells only the changes of its sides, until the page closes', ()
   vi.unstubAllGlobals()
 })
 
-// [utest->dsn~ui-table~5]
+// [utest->dsn~ui-table~6]
 // [utest->dsn~ui-csv~6]
 it('tells why a table does not contain all objects', () => {
   const text = (shown, all, isSearch, isCut) => table.absentText({ shown, all, isSearch, isCut })

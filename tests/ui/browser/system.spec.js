@@ -1146,7 +1146,7 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
 })
 
 // [utest->dsn~page-limits~3]
-// [utest->dsn~ui-table~5]
+// [utest->dsn~ui-table~6]
 // [utest->dsn~ui-findings~3]
 test('a page tells that a limit hides a part of the result', async ({ page, browserName }) => {
   const { problems, dataset, table, files } = start(page, `limits-${browserName}`)

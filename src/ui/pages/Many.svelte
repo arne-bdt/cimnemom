@@ -166,9 +166,10 @@
     ready = `${counted(count, 'object has', 'objects have')} new values in your copy. Other users see them after you save your changes.`
   })
   async function send(result, changes, message, rule = '') {
-    const version = new URLSearchParams(model.versionParameters(selection.at))
+    const [version, sent] = [new URLSearchParams(model.versionParameters(selection.at)), texts]
     await sendChanges(data.base, selection.at.slice('branch='.length), await withInformation(data.base, version, changes, result.context.report.models), { author: readAuthor(), message, expected: result.context.report.commit, rule })
-    texts = new Map()
+    // The user can enter more values during the request.
+    texts = table.withoutSent(texts, sent)
     reload()
   }
   /** While the user examines a file, the page shows only the preview. */
@@ -206,7 +207,7 @@
       <Columns type={selection.type} all={result.columns.map((column) => column.property)} shown={columns.map((column) => column.property)} names={labels} {settings} />
       <div class="row">
         {#if canEdit}
-          <Button size="small" disabled={Boolean(task.text) || !entered.changes.length || entered.problems.size > 0} on:click={() => apply(result, entered.changes)}>Add to your changes</Button>
+          <Button size="small" disabled={Boolean(task.text) || isLoading || !entered.changes.length || entered.problems.size > 0} on:click={() => apply(result, entered.changes)}>Add to your changes</Button>
           <Button size="small" kind="ghost" disabled={Boolean(task.text) || !texts.size} on:click={() => { texts = new Map() }}>Cancel</Button>
           {#if entered.problems.size}<p class="reason missing" role="alert">{counted(entered.problems.size, 'cell has', 'cells have')} an incorrect value. <button type="button" class="plain" onclick={goToProblem}>Go to the first one</button></p>
           {:else if !entered.changes.length}<p class="reason" role="status">You changed no value.</p>{/if}

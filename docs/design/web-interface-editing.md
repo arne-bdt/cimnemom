@@ -234,7 +234,7 @@ Covers:
 Needs: impl, utest
 
 ### Table with Many Objects
-`dsn~ui-table~5`
+`dsn~ui-table~6`
 
 Status: approved
 
@@ -246,7 +246,7 @@ A cell with a link shows the name of the object. The user writes a part of a nam
 
 The reason for an incorrect value is below its cell. A button above the table goes to the first one. Text from a spreadsheet goes to the selected cell and to the cells to the right of it and below it. The user must add or cancel the inputs before the next page.
 
-"Add to your changes" sends all changes of the page as one update to the [temporary branch](#temporary-branch-for-changes).
+"Add to your changes" sends all changes of the page as one update to the [temporary branch](#temporary-branch-for-changes). The user can continue to enter values during this time. Afterwards, the page forgets only the inputs that it sent.
 
 Covers:
 - `req~ui-table~2`

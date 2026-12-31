@@ -29,7 +29,7 @@ export const manyFactsQuery = (objects, graphs) => `SELECT ?object ?graph ?prope
 
 const rowOf = (object, type, list, facts) => ({ object, type, facts, sections: list, cells: new Map(list.flatMap((section) => section.fields.map((field) => [field.property, { key: `${section.graph} ${field.property}`, field }]))) })
 
-// [impl->dsn~ui-table~5]
+// [impl->dsn~ui-table~6]
 /**
  * One row for each object. A row has the same sections as the form of this object, thus the two pages change the same graphs.
  *
@@ -111,6 +111,10 @@ export function tableChanges(rows, texts, choices) {
   })
   return { changes, problems }
 }
+
+// [impl->dsn~ui-table~6]
+/** The inputs that the service did not get: a different cell, or a cell with a newer text. */
+export const withoutSent = (texts, sent) => new Map([...texts].filter(([cell, text]) => sent.get(cell) !== text))
 
 // [impl->dsn~ui-csv~6]
 /**
