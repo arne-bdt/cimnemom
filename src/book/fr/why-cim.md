@@ -1,5 +1,5 @@
 ---
-original: "6f4f0c570bde"
+original: "24ba1ad6e537"
 ---
 
 # Pourquoi CIM existe
@@ -8,7 +8,7 @@ Si la lumière reste allumée chez vous, c’est que de nombreuses entreprises f
 
 Aucune entreprise ne possède le modèle complet. Or l’électricité passe les frontières sans rien demander à personne, et le réseau de votre voisin modifie les flux dans le vôtre. Chacun a donc besoin des données de tous les autres.
 
-Seulement voilà : chacun a son propre logiciel, et chaque logiciel a son propre format de fichier. Avec dix programmes, il faut jusqu’à quatre-vingt-dix convertisseurs, un par paire et par sens. À moins de se mettre d’accord sur un langage commun : chaque programme n’a alors plus que celui-là à apprendre.
+Seulement voilà : chacun a son propre logiciel et, au fil des ans, une poignée de formats de fichier se sont répandus. On peut convertir l’un en l’autre, mais ils ne décrivent pas tous la même chose. Tel format connaît chaque appareil de coupure, tel autre seulement les nœuds qui restent une fois ces appareils fermés. Il se perd donc quelque chose en route, et les partenaires doivent chaque fois se remettre d’accord sur les détails. À moins d’adopter un langage commun qui a des mots pour tout cela : chaque programme n’a alors plus que celui-là à apprendre.
 
 Ce langage, c’est le **modèle d’information commun** (Common Information Model), CIM.
 

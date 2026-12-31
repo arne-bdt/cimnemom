@@ -1,5 +1,5 @@
 ---
-original: "6f4f0c570bde"
+original: "24ba1ad6e537"
 ---
 
 # Waarom CIM bestaat
@@ -8,7 +8,7 @@ Het licht blijft branden doordat veel bedrijven steeds hetzelfde uitrekenen: wat
 
 Geen enkel bedrijf heeft het hele model. Stroom steekt de grens over zonder te vragen of dat mag, dus het net van je buren heeft invloed op de vermogensstromen in het jouwe. Iedereen heeft de data van alle anderen nodig.
 
-Maar iedereen werkt met andere software, en elk pakket heeft zijn eigen bestandsformaat. Met tien programma's heb je dan tot negentig converters nodig: voor elk paar twee, een voor de heenweg en een voor de terugweg. Of je spreekt één taal af, en dan hoeft elk programma alleen die te leren.
+Maar iedereen werkt met zijn eigen software, en in de loop der jaren is een handvol bestandsformaten gangbaar geworden. Je kunt het ene omzetten in het andere, alleen beschrijven ze niet allemaal hetzelfde. Het ene formaat kent elke schakelaar, het andere alleen de knooppunten die overblijven als de schakelaars gesloten zijn. Onderweg gaat er dus iets verloren, en de partners moeten het telkens opnieuw eens worden over de details. Of je spreekt één taal af die voor dat alles woorden heeft, en dan hoeft elk programma alleen die te leren.
 
 Die taal is het **Common Information Model**, CIM.
 

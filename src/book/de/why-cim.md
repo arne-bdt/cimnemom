@@ -1,5 +1,5 @@
 ---
-original: "6f4f0c570bde"
+original: "24ba1ad6e537"
 ---
 
 # Warum es CIM gibt
@@ -8,7 +8,7 @@ Dass das Licht nicht ausgeht, liegt auch daran, dass viele Unternehmen immer wie
 
 Nur hat kein Unternehmen das ganze Modell. Strom fragt nicht um Erlaubnis, bevor er über eine Grenze fließt, und so verändert das Netz des Nachbarn auch die Flüsse im eigenen. Jeder braucht also die Daten aller anderen.
 
-Dummerweise arbeitet jeder mit einer anderen Software, und jede Software hat ihr eigenes Dateiformat. Bei zehn Programmen sind bis zu neunzig Konverter nötig, einer für jedes Paar und jede Richtung. Oder man einigt sich auf eine gemeinsame Sprache. Dann muss jedes Programm nur noch diese eine lernen.
+Nun arbeitet jeder mit seiner eigenen Software, und im Lauf der Jahre haben sich eine Handvoll Dateiformate verbreitet. Man kann das eine ins andere umwandeln, nur beschreiben sie nicht alle dasselbe. Das eine Format kennt jeden Schalter, das andere nur die Knoten, die bei geschlossenen Schaltern übrig bleiben. Unterwegs geht also etwas verloren, und die Partner müssen sich über die Einzelheiten jedes Mal neu verständigen. Oder man einigt sich auf eine gemeinsame Sprache, die für all das Wörter hat. Dann lernt jedes Programm diese eine.
 
 Diese Sprache ist das **Common Information Model**, kurz CIM.
 

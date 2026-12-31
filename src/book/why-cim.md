@@ -4,7 +4,7 @@ The lights stay on because many companies do the same calculation: what happens 
 
 No company has the whole model. Electricity crosses borders without asking, so the grid of your neighbour changes the flows in yours. Everybody needs the data of everybody else.
 
-Each of them uses different software, and each program has its own file format. With ten programs, you need up to ninety converters, one for each pair and direction. Or you agree on one language, and each program learns only that one.
+Each of them has its own software, and over the years a handful of file formats became common. You can convert one into another, but they do not all describe the same things. One format knows every switch, another only the nodes that remain when the switches are closed. So something gets lost on the way, and the partners must agree on the details again. Or you agree on one language that has words for all of it, and each program learns that one.
 
 This language is the **Common Information Model**, CIM.
 
