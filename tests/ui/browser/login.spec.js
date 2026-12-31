@@ -92,7 +92,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(admin.getByText(`There is no dataset "${dataset}x".`)).toBeVisible()
     await admin.getByLabel('Applies to the dataset').fill(dataset)
     for (const name of ['Create', 'Change', 'Delete']) await admin.locator('form label').filter({ hasText: new RegExp(`^${name}$`) }).click()
-    const add = admin.getByRole('button', { name: 'Add the permission' })
+    const add = admin.getByRole('button', { name: 'Add', exact: true })
     await expect(async () => {
       if (await add.isEnabled()) await add.click()
       await expect(all).toContainText(`user ${names.anna}`, { timeout: 2000 })
@@ -106,14 +106,14 @@ test('users with different roles work on the same data', async ({ browser, baseU
       if (!/, delete/.test(await row.innerText())) return
       await row.getByRole('button', { name: 'Change' }).click({ timeout: 1000 })
       await admin.locator('form label').filter({ hasText: /^Delete$/ }).click({ timeout: 1000 })
-      await admin.getByRole('button', { name: 'Save the change' }).click({ timeout: 1000 })
+      await admin.locator('form.editing').first().getByRole('button', { name: 'Save', exact: true }).click({ timeout: 1000 })
       await expect(row).not.toContainText(', delete', { timeout: 2000 })
     }).toPass()
     await expect(async () => {
       if (/, delete/.test(await row.innerText())) return
       await row.getByRole('button', { name: 'Change' }).click({ timeout: 1000 })
       await admin.locator('form label').filter({ hasText: /^Delete$/ }).click({ timeout: 1000 })
-      await admin.getByRole('button', { name: 'Save the change' }).click({ timeout: 1000 })
+      await admin.locator('form.editing').first().getByRole('button', { name: 'Save', exact: true }).click({ timeout: 1000 })
       await expect(row).toContainText(', delete', { timeout: 2000 })
     }).toPass()
     await history.getByRole('button', { name: /^Restore version/ }).first().click()
@@ -169,7 +169,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await anna.getByRole('button', { name: 'Add to your changes' }).click()
     // The page opens the object after the server has the change.
     await expect(anna.getByRole('heading', { name: 'Breaker of Anna', level: 1 })).toBeVisible()
-    // [utest->dsn~ui-own-edits~1]
+    // [utest->dsn~ui-own-edits~2]
     // The user finds the changes in a different browser, and a different user does not see them.
     const other = await open(names.anna, `/?view=start&dataset=${dataset}`)
     await other.getByRole('link', { name: 'Your changes (1)', exact: true }).click()
@@ -192,7 +192,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await anna.getByLabel('Title').fill('Correct the name of a breaker')
     await anna.getByLabel('Comment').fill('The name was <b>incorrect</b>.')
     await anna.getByRole('button', { name: 'Ask for a review' }).click()
-    await expect(history(anna)).toContainText('Status: in review')
+    await expect(anna.locator('.facts strong').first()).toHaveText('in review')
     await expect(anna.getByRole('button', { name: 'Approve and merge' })).toHaveCount(0)
     await expect(anna.getByRole('button', { name: 'Reject' })).toHaveCount(0)
   })
@@ -205,7 +205,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(max.getByRole('button', { name: 'Reject' })).toBeDisabled()
     await max.getByLabel('Comment').fill('Please add the reason.')
     await max.getByRole('button', { name: 'Reject' }).click()
-    await expect(history(max)).toContainText('Status: rejected')
+    await expect(max.locator('.facts strong').first()).toHaveText('rejected')
     await expect(max.getByLabel('Comment')).toHaveValue('')
   })
   await test.step('the modeler asks again', async () => {
@@ -213,7 +213,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(history(anna)).toContainText('Please add the reason.')
     await anna.getByLabel('Comment').fill('The sign on site is different.')
     await anna.getByRole('button', { name: 'Ask for a review' }).click()
-    await expect(history(anna)).toContainText('Status: in review')
+    await expect(anna.locator('.facts strong').first()).toHaveText('in review')
   })
   await test.step('the manager approves it', async () => {
     await max.reload()
@@ -327,7 +327,7 @@ test('an administrator gives the right for the rules to a role, and takes it awa
   await expect.poll(() => sent.map((item) => item.rulesRoles)).toEqual([['model-manager']])
   await expect(section.getByRole('button', { name: 'Save' })).toBeDisabled()
   // The form still changes the entry, and does not add a second one.
-  await both.getByRole('button', { name: 'Save the change' }).click()
+  await both.locator('form.editing').first().getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => sent.length).toBe(2)
   expect(sent[1].rulesRoles).toEqual(['model-manager'])
   expect(sent[1].grants.map((grant) => grant.operations)).toEqual([['READ']])
@@ -456,7 +456,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
   await expect(admin.locator('.bx--inline-notification--success')).toHaveCount(1)
 
   const max = await open(maxName, address)
-  const start = max.getByRole('button', { name: 'Start the workflow', exact: true })
+  const start = max.getByRole('button', { name: 'Start', exact: true })
   await test.step('a new workflow has no permissions, also if the user has them', async () => {
     await expect(max.getByText('This workflow has no permissions.')).toBeVisible()
     await expect(max.getByRole('region', { name: 'Missing permissions' })).toContainText('The workflow check-master-data has no permissions in this dataset.')
@@ -479,7 +479,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
     await expect(admin.getByLabel('Short name of the workflow')).toHaveValue('check-master-data')
     await expect(admin.getByLabel('Applies to the dataset')).toHaveValue(dataset)
     await expect(admin.getByText('Approve own changes')).toHaveCount(0)
-    const add = admin.getByRole('button', { name: 'Add the permission' })
+    const add = admin.getByRole('button', { name: 'Add', exact: true })
     const row = admin.getByRole('region', { name: 'Permissions of all users' }).getByRole('row').filter({ hasText: dataset })
     await expect(async () => {
       if (!await row.count() && await add.isEnabled()) await add.click()
@@ -549,7 +549,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
   })
 })
 
-// [utest->dsn~ui-menu~6]
+// [utest->dsn~ui-menu~7]
 // [utest->dsn~ui-archives~1]
 // [utest->dsn~ui-imports~1]
 // [utest->dsn~ui-uploads~1]
@@ -580,7 +580,7 @@ test('the pages for deliveries show only what the user can do', async ({ browser
   await test.step('an administrator sees who can use a new archive, and makes it', async () => {
     await expect(admin.getByRole('region', { name: 'Permissions for all archives' })).toContainText('role Model user')
     await admin.getByLabel('Name', { exact: true }).fill(archive)
-    await admin.getByRole('button', { name: 'Make the archive' }).click()
+    await admin.getByRole('button', { name: 'New archive', exact: true }).click()
     await expect(admin.getByRole('region', { name: 'Archives', exact: true })).toContainText(archive)
     await admin.goto('/?view=permissions')
     await admin.getByLabel('Type', { exact: true }).selectOption('user')
@@ -588,7 +588,7 @@ test('the pages for deliveries show only what the user can do', async ({ browser
     await admin.getByLabel('Type of the data').selectOption('archive')
     await admin.getByLabel('Applies to the archive').selectOption(archive)
     await admin.locator('form label').filter({ hasText: /^Create$/ }).click()
-    const add = admin.getByRole('button', { name: 'Add the permission' })
+    const add = admin.getByRole('button', { name: 'Add', exact: true })
     // The tests of the other browsers change the same permissions at the same time.
     await expect(async () => {
       if (await add.isEnabled()) await add.click()

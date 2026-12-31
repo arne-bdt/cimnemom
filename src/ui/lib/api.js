@@ -1,4 +1,4 @@
-import { isUnsaved } from './unsaved.js'
+import { isUnsaved } from './unsaved.svelte.js'
 
 /** An error with the message and the code of the service. */
 export class ServiceError extends Error {

@@ -367,7 +367,7 @@ Correct the data and select "Continue". The steps that were complete stay comple
 
 "Continue" keeps what you entered at the start. If you chose the wrong authority, select "Start a new run with different inputs" instead. The form still contains your old values, and the study stays the same.
 
-"All runs" shows the runs of all datasets that you can see. You can cancel your own runs there. The data of the complete steps stays.
+"Runs" shows the runs of all datasets that you can see. You can cancel your own runs there. The data of the complete steps stays.
 
 ## Send it to somebody
 

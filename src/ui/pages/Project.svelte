@@ -9,6 +9,7 @@
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { useTerms } from '../lib/terms.svelte.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import ProjectFindings from '../parts/ProjectFindings.svelte'
@@ -23,6 +24,9 @@
   let newParent = $state(null)
   let isDeleting = $state(false)
   let answers = $state({})
+  // [impl->dsn~ui-unsaved~3]
+  // The radio buttons also write the empty answer of each question.
+  $effect(() => guard(() => Boolean(comment.trim()) || Object.values(answers).some(Boolean)))
   const MAX_SHOWN = 200
   const task = new Task(() => reload(), 'The project changed in the meantime. The page shows the newest version now. Read it, and try again.')
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })

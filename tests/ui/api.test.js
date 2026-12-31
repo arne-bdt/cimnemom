@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logout, readPermissions, writePermissions } from '../../src/ui/lib/access.js'
 import * as api from '../../src/ui/lib/api.js'
-import { guard } from '../../src/ui/lib/unsaved.js'
+import { guard } from '../../src/ui/lib/unsaved.svelte.js'
 
 afterEach(() => vi.unstubAllGlobals())
 const answer = (body, status = 200, headers = {}) => new Response(typeof body === 'string' || body === null ? body : JSON.stringify(body), { status, headers })

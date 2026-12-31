@@ -18,6 +18,8 @@
   import { NO_GAPS, openContext, readBrokenLinks } from '../lib/view.js'
   import BrokenLinks from '../parts/BrokenLinks.svelte'
   import { joinMoves, rowsOf } from '../lib/changetable.js'
+  import { guard } from '../lib/unsaved.svelte.js'
+  import { keyOf } from '../lib/views.js'
   import ChangeTable from '../parts/ChangeTable.svelte'
   import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -45,6 +47,8 @@
   const run = (text, action) => task.run(text, action)
   let conflicts = $state.raw(null)
   let answers = $state({})
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => Boolean(message.trim()) || Boolean(conflicts) && Object.values(answers).some(Boolean), (next) => keyOf(next) === keyOf(selection)))
   /** Values of deleted objects that would stay after saving, and the name of the new branch that the user entered */
   let rests = $state.raw(null)
   let isDiscarding = $state(false)

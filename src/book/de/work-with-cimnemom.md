@@ -1,5 +1,5 @@
 ---
-original: "de9854005ffa"
+original: "1f5c140d7039"
 ---
 
 # Arbeiten mit cimnemom
@@ -375,7 +375,7 @@ Korrigieren Sie die Daten und klicken Sie auf „Continue“. Was schon fertig i
 
 „Continue“ behält, was Sie am Anfang eingegeben haben. Wenn Sie den falschen Modellverantwortlichen gewählt haben, nehmen Sie stattdessen „Start a new run with different inputs“. Das Formular enthält noch Ihre alten Werte, und die Studie bleibt dieselbe.
 
-„All runs“ zeigt die Läufe aller Datasets, die Sie sehen können. Ihre eigenen Läufe können Sie dort abbrechen. Die Daten der fertigen Schritte bleiben.
+„Runs“ zeigt die Läufe aller Datasets, die Sie sehen können. Ihre eigenen Läufe können Sie dort abbrechen. Die Daten der fertigen Schritte bleiben.
 
 ## Modelle versenden {#send-it-to-somebody}
 

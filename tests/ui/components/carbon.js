@@ -1,7 +1,7 @@
 /** Simple HTML fields with the names and the events of the components from Carbon that the tested pages use. */
 export { default as Button } from './carbon/Button.svelte'
 export { default as Checkbox } from './carbon/Checkbox.svelte'
-export { default as Content } from './carbon/Box.svelte'
+export { default as Content } from './carbon/Main.svelte'
 export { default as Header } from './carbon/Header.svelte'
 export { default as HeaderUtilities } from './carbon/Box.svelte'
 export { default as InlineLoading } from './carbon/InlineLoading.svelte'

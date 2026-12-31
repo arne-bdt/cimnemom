@@ -165,7 +165,7 @@ describe('the table of the pages', () => {
     expect(names(['READ'], 'rules')).toContain('rules')
     expect(names(['READ', 'EDIT'], 'calculations')).toContain('calculation')
   })
-  // [utest->dsn~ui-menu~6]
+  // [utest->dsn~ui-menu~7]
   // [utest->dsn~ui-archives~1]
   it('shows the deliveries only to a user who can see an archive or make one', () => {
     const has = (rights, archives, view = 'start') => menuFor(rights, view, [], archives).flatMap(([, views]) => views).includes('deliveries')

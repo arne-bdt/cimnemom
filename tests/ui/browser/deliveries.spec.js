@@ -192,7 +192,7 @@ test('a user sends files, sees a problem, and deletes the import', async ({ page
     await page.locator('#deliveries').setInputFiles([{ name: 'cut.xml', mimeType: 'text/xml', buffer: Buffer.from(equipment.text.slice(0, 300)) }])
     await expect(region(page, 'Files with a problem')).toContainText('cut.xml')
     await upload.getByRole('link', { name: 'Show the import' }).click()
-    await expect(heading(page, 'Import')).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Import \d{4}-\d\d-\d\d/, level: 1 })).toBeVisible()
     await expect(page.getByLabel('Only files with a message (1)')).toBeChecked()
     await expect(region(page, 'Files of the import').getByRole('row').nth(1)).toContainText(/cut\.xml\s*Not readable/)
     // The import started today, thus the message is in the present week.
@@ -252,11 +252,11 @@ test('an administrator makes, changes and deletes an archive', async ({ page, br
   await page.getByLabel('Longest period of a delivery (min)').fill('0')
   await expect(page.getByText('Enter the longest period of a delivery in minutes.')).toBeVisible()
   await page.getByLabel('Longest period of a delivery (min)').fill('60')
-  await page.getByRole('button', { name: 'Make the archive' }).click()
+  await page.getByRole('button', { name: 'New archive', exact: true }).click()
   await expect(row).toContainText('EQ, SSH, TP')
   await row.getByRole('button', { name: `Change the archive ${name}` }).click()
   await page.getByLabel('A complete delivery needs these profiles').fill('SSH')
-  await page.getByRole('button', { name: 'Save the change' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText(`The archive ${name} is changed.`)).toBeVisible()
   await expect(row.getByRole('cell').first()).toHaveText('SSH')
   await test.step('the page for permissions offers its name', async () => {

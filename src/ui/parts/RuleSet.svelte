@@ -3,7 +3,7 @@
   import { counted } from '../lib/names.js'
   import * as rules from '../lib/rules.js'
   import { changedRules, messageOf, problemOfSeverities } from '../lib/severities.js'
-  import { guard } from '../lib/unsaved.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import RuleList from './RuleList.svelte'
   /**
    * One rule set: its settings, and the severities of its rules. The user changes a copy, and one commit contains all changes.
@@ -38,7 +38,6 @@
   const message = () => !old ? `Add the rule set ${rules.nameOfRule(rule)}` : hasNewSettings ? `Change the rule set ${rules.nameOfRule(rule)}` : messageOf(changed, rules.nameOfRule(rule))
 </script>
 
-<svelte:window onbeforeunload={(event) => { if (hasInput) event.preventDefault() }} />
 
 <!-- [impl->dsn~ui-rules~2] -->
 {#if lost.length}<div class="problem" role="status"><p>The dataset does not contain {lost.length === 1 ? 'this set' : 'these sets'} of shapes now: {lost.join(', ')}. Thus each validation with this rule set gives an error.{canEdit ? ' If a new version has a different name, also select it in the settings.' : ''}</p>

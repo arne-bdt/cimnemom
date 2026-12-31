@@ -5,6 +5,7 @@
   import * as rulelist from '../lib/rulelist.js'
   import * as severities from '../lib/severities.js'
   import { keep } from '../lib/way.svelte.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import Loader from './Loader.svelte'
   import Pages from './Pages.svelte'
   import Reason from './Reason.svelte'
@@ -26,6 +27,8 @@
   let severity = $state('WARNING')
   let reason = $state('')
   let done = $state('')
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => chosen.size > 0 && Boolean(reason.trim())))
   const load = $derived.by(() => { const [path, version] = [base, at]; return (signal) => rulelist.loadRules(path, version, signal) })
   const own = $derived(new Map(rule.severities.map((entry) => [entry.shape, entry])))
   const changed = $derived(new Set(severities.changedRules(before, rule.severities)))

@@ -8,7 +8,7 @@ import { areaOf, keyOf } from './views.js'
  * remembers the position, the line with the focus, the open parts and the choices that are not in the address. Thus the button
  * "Back", and a link to the list from which the user came, show the page as the user left it.
  */
-// [impl->dsn~ui-way-back~1]
+// [impl->dsn~ui-way-back~2]
 
 const KEY = 'cimnemom.way'
 /** The step before this one, its address, its place on the page, and its choices */
@@ -36,18 +36,34 @@ const root = () => document.querySelector('main')
 /** The areas that move inside of the page */
 const AREAS = '.scroll, nav, .projects-line, .workflow-diagram'
 const digits = /[\d.,\s]+/g
+/** The version and the context of a link. The user can change them before the way back. */
+const CONTEXT = ['at', 'into', 'scenarioTime', 'mas', 'start', 'version']
+function withoutContext(name) {
+  const [start, search] = name.split('?')
+  if (search === undefined) return name
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- only this function reads it
+  const parameters = new URLSearchParams(search)
+  for (const part of CONTEXT) parameters.delete(part)
+  return `${start}?${parameters}`
+}
 /** An element has the same name after the page shows it again: its identifier, its address or its text. */
 function nameOf(element) {
   if (element.id && !/^ccs-/.test(element.id)) return `#${element.id}`
   return `${element.localName} ${element.getAttribute('href') ?? element.getAttribute('aria-label') ?? (element.localName === 'summary' ? element.textContent.replace(digits, ' ') : element.textContent).trim()}`
 }
-const allOf = (tag, name, main) => [...main.querySelectorAll(tag)].filter((element) => nameOf(element) === name)
-/** The name of an element, and its number between the elements with the same name */
+const allOf = (tag, name, main, change = (text) => text) => [...main.querySelectorAll(tag)].filter((element) => change(nameOf(element)) === name)
+/** The name of an element, and its number between the elements with the same name: first the complete name, then the name without the context */
 function signOf(element, main) {
   const [tag, name] = [element.localName, nameOf(element)]
-  return { tag, name, number: allOf(tag, name, main).indexOf(element) }
+  const short = withoutContext(name)
+  return { tag, name, number: allOf(tag, name, main).indexOf(element), short, shortNumber: short === name ? 0 : allOf(tag, short, main, withoutContext).indexOf(element) }
 }
-const find = ({ tag, name, number }, main) => { const found = allOf(tag, name, main); return found[number] ?? found[0] }
+function find({ tag, name, number, short, shortNumber }, main) {
+  const same = allOf(tag, name, main)
+  if (same.length || short === name) return same[number] ?? same[0]
+  const similar = allOf(tag, short, main, withoutContext)
+  return similar[shortNumber] ?? similar[0]
+}
 /** The parts that the user opened or closed. The page itself decides about all others. */
 let touched = new WeakSet()
 const touch = (event) => { const summary = event.target.closest?.('summary'); if (summary) touched.add(summary) }
@@ -170,7 +186,8 @@ export function enterStep(isBusy) {
 
 /** These parameters only change which part of a list is visible, and in which sequence. */
 const VIEW_OF_LIST = ['page', 'sort', 'profile', 'property', 'state', 'day', 'days']
-const listOf = (selection) => writeSelection({ ...selection, ...Object.fromEntries(VIEW_OF_LIST.map((name) => [name, ''])), scenarioTime: '', mas: [], start: '', version: '' })
+/** The same list in a different version is still the same list, because the first change of an object makes a copy of the branch. */
+const listOf = (selection) => writeSelection({ ...selection, ...Object.fromEntries(VIEW_OF_LIST.map((name) => [name, ''])), at: '', into: '', scenarioTime: '', mas: [], start: '', version: '' })
 /**
  * A link in a page can lead to the list from which the user came, for example from an object to all objects of its type.
  * @returns the address with the filter, the sequence and the page of the list, and its step. It is null for all other links.
@@ -193,7 +210,7 @@ export function returnTo({ step, address }, element, isBusy) {
   return () => showPlace(isBusy)
 }
 
-// [impl->dsn~ui-way-back~1]
+// [impl->dsn~ui-way-back~2]
 /** A choice on a page that is not in the address, for example the text of a filter. It is there again if the user comes back to this step. */
 export const keep = (name, initial) => ({
   get value() { return Object.hasOwn(current.kept, name) ? current.kept[name] : initial },

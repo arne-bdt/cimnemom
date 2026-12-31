@@ -17,6 +17,7 @@
   import * as connected from '../lib/seriesform.js'
   import { homes, localName, withSubclasses } from '@cimnemom/cim'
   import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import { openContext, readNames, readProfileNames } from '../lib/view.js'
   import FormField from '../parts/FormField.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -39,6 +40,8 @@
   let entered = $state.raw(new Map())
   /** What the user changed at the targets of time series: a map from the target to its inputs */
   let ofTargets = $state.raw(new Map())
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => entered.size > 0 || ofTargets.size > 0))
   let isWithTargets = $state(true)
   /** A new part already has the link to its object, and a new target also its property. */
   const given = $derived(selection.object ? [] : edit.readGiven(selection.with))
@@ -149,8 +152,6 @@
 </script>
 
 <svelte:head><title>{title} – {selection.dataset} – cimnemom</title></svelte:head>
-<!-- The browser asks before it closes a page with values that the server does not have. -->
-<svelte:window onbeforeunload={(event) => { if (entered.size || ofTargets.size) event.preventDefault() }} />
 
 {#if !isEdit(selection)}
   <h1>{title}</h1>

@@ -19,6 +19,7 @@
   import Profile from '../parts/Profile.svelte'
   import SeriesGaps from '../parts/SeriesGaps.svelte'
   import StartEdit from '../parts/StartEdit.svelte'
+  import Hint from '../parts/Hint.svelte'
   import Table from '../parts/Table.svelte'
   import Term from '../parts/Term.svelte'
   let { selection, data, navigate } = $props()
@@ -86,7 +87,8 @@
       </div>
       {#if result.rows.length}
 
-        <Table label="Coverage" columns={['Type and property', 'Profile', { text: 'With a series', isNumber: true }, { text: 'Without', isNumber: true }, { text: 'Power without a series', isNumber: true }, 'Unit']}>
+        {#snippet powerHeader()}Power without a series <Hint about="the power without a series">The sum of the absolute values at the selected time. Thus generation and load do not cancel each other.</Hint>{/snippet}
+        <Table label="Coverage" columns={['Type and property', 'Profile', { text: 'With a series', isNumber: true }, { text: 'Without', isNumber: true }, { header: powerHeader, isNumber: true }, 'Unit']}>
           {#each result.rows as row (series.keyOf(row))}
             {const unit = $derived(terms.get(row.property)?.unit)}
             {const scale = $derived(scaleOf([String(row.sum)], unit))}

@@ -110,13 +110,13 @@ Covers:
 Needs: dsn
 
 ### Keep Unsaved Changes of the Rules
-`req~ui-unsaved~1`
+`req~ui-unsaved~2`
 
 Status: approved
 
-A user can change severities or settings of a rule set and not save them. The web interface must ask before it deletes these changes.
+A user can enter values, texts or settings into a form and not save them. The web interface must ask before it deletes this input.
 
-Rationale: A user can change many rules together, and one incorrect click must not delete this work.
+Rationale: A user can change many values or rules together, and one incorrect click must not delete this work.
 
 Covers:
 - `feat~web-interface~1`

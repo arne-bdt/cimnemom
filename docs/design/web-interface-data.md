@@ -363,7 +363,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~12`
+`dsn~ui-calculation~13`
 
 Status: approved
 
@@ -379,7 +379,7 @@ The page waits for each new status, and it shows the values of the result before
 - Adopt the result into the selected branch, or into the changes that nobody saved. If the user cannot change the branch, the page offers a new branch.
 - Discard the result.
 
-The heading of the result tells the function and the start of the calculation. The form for the next calculation is closed above it, with the name "New calculation". It is open if there is no result. After the start, it closes and the focus moves to the result. At first, the form shows the function of the result. The user can then select a different function.
+The heading of the result tells the function. The line below it always shows the data, the authorities, the scenario times and the start of the calculation. The bar of the page belongs to the next calculation. If the bar shows a different version, selection of authorities or scenario time, this line tells it. The form for the next calculation is closed above it, with the name "New calculation". It is open if there is no result. After the start, it closes and the focus moves to the result. At first, the form shows the function of the result. The user can then select a different function.
 
 The key figures are large and come first:
 
@@ -389,7 +389,7 @@ The key figures are large and come first:
 | Outages | Outages with a problem, without a solution, with violated limits, and with lost load |
 | Capacity | Places without capacity, and places with the largest power |
 
-A module can also tell how many generators or tap changers do not reach their voltage. This number is a key figure too. For many times, a key figure shows its largest value and the time of this value. A power flow for many times has [other key figures](#critical-times). All other values are in closed details, together with the data, the module, the parameters and the duration of each step.
+A module can also tell how many generators or tap changers do not reach their voltage. This number is a key figure too. For many times, a key figure shows its largest value and the time of this value. A power flow for many times has [other key figures](#critical-times). All other values are in closed details, together with the commit, the module, the parameters and the duration of each step.
 
 While a calculation operates, the page shows a bar if it knows two numbers. For many times, these are the complete times and all times. For one time, the numbers come from the message of the module, for example "63 of 182 outages". Without such a message, the page shows only the step.
 
@@ -403,7 +403,7 @@ Each row has a link to a [drawing](web-interface-diagrams.md#drawing-of-an-objec
 
 For outages, the page shows a table with the element that fails, the problem, the object with the worst violation and the lost load. The links go to the inputs, because there is no stored result. For many times, each element has one row with its worst time.
 
-For the capacity, the page shows a table with the voltage level, the free capacity, and the object with the first violated limit. The table also tells why more power is not possible. The user can find a place by its name, and change the sequence. For many times, each place has one row with its smallest capacity.
+For the capacity, the page shows a table with the voltage level, the free capacity, and the object with the first violated limit. The table also tells why more power is not possible. The text "Without outages (N-0), one new connection at a time" is always visible above the table. The free capacity can be a promise to a customer, thus its limit must not be in closed details. The user can find a place by its name, and change the sequence. For many times, each place has one row with its smallest capacity.
 
 The list of calculations contains no reports, because they can be large. The page reads a report when the user looks at it.
 
@@ -427,7 +427,7 @@ Covers:
 Needs: impl, utest
 
 ### Critical Times
-`dsn~ui-critical-times~2`
+`dsn~ui-critical-times~3`
 
 Status: approved
 
@@ -458,7 +458,7 @@ The calculation uses UTC. Thus a day with a change of the clocks has 23 or 25 ho
 | The time has more violated limits than its [list](power-flow.md#interface-of-a-module) | An area with the sign "?" for each object that is not in the list. The numbers have the sign "≥", and a text tells that the bars are not complete |
 | No loading in the result | A text in place of the line |
 
-A text next to the bars tells that no bar means no violated limit. The help tells that this does not mean a low loading. One line tells how many times have no result, and its details contain the periods and the reasons.
+A text next to the bars tells that no bar means no violated limit. The help tells that this does not mean a low loading. The heading of the diagram tells that it does not contain voltages. One line tells how many times have no result, and its details contain the periods and the reasons.
 
 **Table of the times:** after the end of the calculation, it starts with the worst time. Overloads come first, then the number of violated limits, then the loading. Times without a result are at the end. The user can select the sequence by time.
 

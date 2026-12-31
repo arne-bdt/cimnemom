@@ -34,7 +34,7 @@ export function rememberEdit(edit, storage = localStorage) {
   storage.setItem(EDITS, JSON.stringify([...readEdits(storage), edit]))
 }
 
-// [impl->dsn~ui-own-edits~1]
+// [impl->dsn~ui-own-edits~2]
 /** With a login, the list of the server replaces the list of the browser. Thus the user finds the edits of a different browser, and not those of a different user. */
 export async function syncEdits(dataset, signal, storage = localStorage) {
   if (!getSession().login) return

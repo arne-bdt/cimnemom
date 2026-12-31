@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import * as model from '../lib/model.js'
   import { MENU_GROUPS, settingOf, toggled } from '../lib/settings.js'
   import { CLOSED_GROUPS, VIEWS, areaOf, menuFor } from '../lib/views.js'
@@ -6,17 +7,25 @@
   let { selection, session, settings, profiles = [], archives = [], isOpen, close, logout } = $props()
   const area = $derived(areaOf(selection.view))
   const setting = $derived(settingOf(settings.list, MENU_GROUPS))
-  // [impl->dsn~ui-menu~6]
-  /** The groups that the user opened. An administrator can prohibit a change of the setting. Then the choice applies until the page loads again. */
-  let opened = $derived(setting.value)
+  // [impl->dsn~ui-menu~7]
+  /**
+   * What the user opened or closed and the setting does not contain. The settings can load later than the menu, and an administrator can prohibit a change
+   * of the setting. Then the choice applies until the page loads again.
+   */
+  let choices = $state.raw({})
+  const opened = $derived(Object.entries(choices).reduce((list, [group, isOpen]) => toggled(list, group, isOpen), setting.value))
+  $effect(() => {
+    if (!setting.canChange || !Object.keys(choices).length) return
+    const wanted = opened
+    untrack(() => { choices = {}; settings.save(MENU_GROUPS, wanted) })
+  })
   const inside = $derived(CLOSED_GROUPS.find((group) => menuFor([], selection.view).some(([name, views]) => name === group && views.includes(area))) ?? '')
   /** The user closed the group of the present page. This applies until the user leaves the group. */
   let isShut = $derived(!inside)
   const isShown = (group) => !CLOSED_GROUPS.includes(group) || (group === inside ? !isShut : opened.includes(group))
   function toggle(group) {
     if (group === inside) { isShut = !isShut; return }
-    opened = toggled(opened, group, !opened.includes(group))
-    if (setting.canChange) settings.save(MENU_GROUPS, opened)
+    choices = { ...choices, [group]: !opened.includes(group) }
   }
 </script>
 

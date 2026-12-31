@@ -5,6 +5,7 @@
   import * as deliveries from '../lib/deliveries.js'
   import * as model from '../lib/model.js'
   import { Task } from '../lib/task.svelte.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import Loader from '../parts/Loader.svelte'
   import PageParts from '../parts/PageParts.svelte'
   import Problem from '../parts/Problem.svelte'
@@ -21,6 +22,8 @@
   const problem = $derived(deliveries.problemOfArchive(form, data.archives, changed))
   const start = $derived(changed ? deliveries.formOfArchive(changed) : deliveries.newArchive())
   const isTouched = $derived(JSON.stringify(form) !== JSON.stringify(start))
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => isTouched))
   const edit = (archive) => { changed = archive; form = archive ? deliveries.formOfArchive(archive) : deliveries.newArchive(); result = '' }
   const link = (archive) => model.writeSelection({ ...selection, ...model.NO_DETAILS, archive, view: 'deliveries' })
   function save() {

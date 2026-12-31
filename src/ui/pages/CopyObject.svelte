@@ -9,6 +9,7 @@
   import * as parts from '../lib/parts.js'
   import { isEdit, newIdentifier, readAuthor } from '../lib/session.js'
   import { useTerms } from '../lib/terms.svelte.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import { openContext, readNames } from '../lib/view.js'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
@@ -24,6 +25,8 @@
   /** The choice of the user for a part. Without one, the copy contains all parts that no other object uses. */
   let chosen = $state.raw({})
   let isForAll = $state(true)
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => entered !== null || Object.keys(chosen).length > 0 || !isForAll))
   let problem = $state.raw(null)
   let isBusy = $state(false)
 

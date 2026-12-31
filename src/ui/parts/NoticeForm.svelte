@@ -1,18 +1,23 @@
 <script>
   import { Button, TextArea } from 'carbon-components-svelte'
   import { readNotice, saveNotice } from '../lib/access.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import Loader from './Loader.svelte'
   import Problem from './Problem.svelte'
   /** An administrator writes the text that each user must confirm after a login. */
   let changes = $state(0)
   let text = $state('')
+  let last = $state('')
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => text !== last))
   let message = $state('')
   let problem = $state.raw(null)
-  const load = $derived.by(() => { void changes; return async (signal) => { const saved = await readNotice(signal); text = saved; return { saved } } })
+  const load = $derived.by(() => { void changes; return async (signal) => { const saved = await readNotice(signal); text = saved; last = saved; return { saved } } })
   async function save() {
     problem = null
     try {
       await saveNotice(text)
+      last = text
       message = text.trim() ? 'All users must confirm this text, also the users who work now.' : 'There is no notice.'
       changes++
     } catch (error) { problem = error }

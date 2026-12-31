@@ -76,7 +76,7 @@ export const addDescriptions = (base, branch, name, body, author) => change(inBr
 /** One text for the needs of a set, for example "EQ (names), TP (subclasses)". */
 export const showNeeds = (needs) => needs.map(({ profile, kind }) => `${profile} (${kind === 'hierarchy' ? 'subclasses' : 'names'})`).join(', ')
 
-// [impl->dsn~ui-validation~3]
+// [impl->dsn~ui-validation~4]
 export function startValidation(base, selection, data, rules, author) {
   const { mas, scenarioTime } = scopeOf(selection, data)
   const parameters = new URLSearchParams([['rules', rules], ...versionParameters(selection.at), ...mas.map((authority) => ['mas', authority]), ...scenarioTime ? [['scenarioTime', scenarioTime]] : []])
@@ -111,14 +111,23 @@ export const severityParameters = (rules, at) => rules ? `?${new URLSearchParams
 
 export const isDone = (report) => !['QUEUED', 'RUNNING'].includes(report.status)
 
-const STATUS = { QUEUED: 'waits', RUNNING: 'operates', CONFORMS: '✔ Passed', VIOLATIONS: '✖ Not passed', INCOMPLETE: 'not complete', FAILED: 'failed', NOTHING: 'no shapes apply', REPLACED: 'replaced by a newer change' }
-const SENTENCES = { CONFORMS: '✔ Passed', VIOLATIONS: '✖ Not passed', INCOMPLETE: 'The validation is not complete', FAILED: 'The validation failed',
+// "Passed" is the word for a quality gate. A report without a violation does not tell that a gate is passed.
+const STATUS = { QUEUED: 'waits', RUNNING: 'operates', CONFORMS: '✔ No violations', VIOLATIONS: '✖ Not passed', INCOMPLETE: 'not complete', FAILED: 'failed', NOTHING: 'no shapes apply', REPLACED: 'replaced by a newer change' }
+const SENTENCES = { CONFORMS: '✔ No violations', VIOLATIONS: '✖ Not passed', INCOMPLETE: 'The validation is not complete', FAILED: 'The validation failed',
   NOTHING: 'No rules apply to this data', REPLACED: 'A newer change replaced this validation', QUEUED: 'The validation waits', RUNNING: 'The validation operates' }
-/** The result with the words of the quality gates, or as a sentence if there is no result. */
-export const statusSentence = (report) => SENTENCES[report.status] ?? report.status
-export const statusText = (report) => STATUS[report.status] ?? report.status
+/**
+ * The necessary profiles of a quality gate whose data no set of shapes examined. The service does not tell that such a gate is passed, and the report must
+ * not look better than the gate. If the gate names its sets, its author knows which profiles they examine.
+ */
+// [impl->dsn~ui-validation~4]
+export const notExamined = ({ status, steps }, rule) => status !== 'CONFORMS' || !rule?.gate || !rule.profiles ? []
+  : (rule.needs ?? []).filter((profile) => !steps?.some((step) => step.results !== null && step.profiles.includes(profile)))
+const gapText = (report, rule) => { const profiles = notExamined(report, rule); return profiles.length ? `○ Not examined: ${profiles.join(', ')}` : '' }
+/** The result as a sentence. @param rule the rule set of the report, if the page knows it */
+export const statusSentence = (report, rule = null) => gapText(report, rule) || (SENTENCES[report.status] ?? report.status)
+export const statusText = (report, rule = null) => gapText(report, rule) || (STATUS[report.status] ?? report.status)
 /** The class for the color. The text always tells the same. */
-export const statusKind = (report) => ({ CONFORMS: 'good', VIOLATIONS: 'missing', FAILED: 'missing', INCOMPLETE: 'outdated' })[report.status] ?? 'quiet'
+export const statusKind = (report, rule = null) => notExamined(report, rule).length ? 'outdated' : ({ CONFORMS: 'good', VIOLATIONS: 'missing', FAILED: 'missing', INCOMPLETE: 'outdated' })[report.status] ?? 'quiet'
 const TRIGGER = { EDIT: 'edit', COMMIT: 'commit', BRANCH: 'new branch', MERGE: 'merge', MANUAL: 'request of a user' }
 export const triggerText = (report) => TRIGGER[report.trigger] ?? report.trigger
 export const countText = ({ violations, warnings, infos }) => [[violations, 'violation'], [warnings, 'warning'], [infos, 'info']].filter(([count]) => count).map(([count, name]) => `${count.toLocaleString('en')} ${name}${count === 1 ? '' : 's'}`).join(', ') || 'no results'

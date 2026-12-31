@@ -244,34 +244,37 @@ summary { cursor: pointer; }
 .account button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -1px; }
 .user:hover { background: var(--cds-layer-01); color: var(--cds-text-primary); }
 .user:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
-.bar { flex-wrap: nowrap; align-items: center; gap: 0 .5rem; margin: 0 -.5rem .5rem; min-height: 2rem; }
+.bar { align-items: center; gap: 0 .5rem; margin: 0 -.5rem .5rem; min-height: 2rem; }
 .bar > * { flex: none; }
-.bar .bx--form-item { min-width: 7rem; position: relative; }
+.bar .bx--form-item { min-width: 0; max-width: 100%; position: relative; }
 .bar .bx--select--inline { display: flex; }
-.bar .bx--select-input { max-width: 20rem; field-sizing: content; padding-left: .5rem; text-overflow: ellipsis; }
+.bar .bx--select-input { width: auto; min-width: 5rem; max-width: 100%; field-sizing: content; padding-left: .5rem; text-overflow: ellipsis; }
+.bar :is(.bx--select, .bx--select-input--inline__wrapper, .bx--select-input__wrapper) { min-width: 0; max-width: 100%; }
 .bar .problem { margin: 0; padding: .1rem .5rem; }
-/* A long name gets less space if the bar is full. The selection shows the complete name. */
-.bar > :is(.versions, .chooser) { flex: 0 1 auto; min-width: 7rem; }
-.versions .bx--form-item { min-width: 0; width: 100%; }
+/* The names of the dataset and of the version use the free space of the bar. If the bar is full, only they get shorter, and the tooltip shows them completely. All other values always stay complete, and the bar uses a second line if necessary. */
+.bar > .named { position: relative; display: flex; flex: 1 1 11rem; min-width: 0; max-width: max-content; }
+.bar > .versions { flex-basis: 14rem; }
+.bar > .named > .tip-text { max-width: min(40rem, calc(100vw - 3rem)); }
+.bar > .named:is(:hover, :has(:focus-visible)) > .tip-text { white-space: normal; }
 /* Not the usual version: a line and the name tell it. */
 .versions.other { box-shadow: inset 0 -2px var(--edited); }
 /* The names of the fields in the bar are not visible all the time, because the values explain themselves. They appear below the pointer and with the focus of the keyboard. A screen reader always tells them. */
 /* The names of the signs without a word (menu, copy) use the same form. */
 :is(.opener, .copy, .icon) { position: relative; }
 .bar .bx--label, .tip-text { position: absolute; z-index: 4500; top: 100%; left: 0; margin: 0; width: 1px; overflow: hidden; opacity: 0; pointer-events: none; white-space: nowrap; font-size: .75rem; line-height: 1rem; color: var(--cds-text-inverse); background: var(--cds-background-inverse); }
-:is(.opener, .copy, .icon):is(:hover, :focus-visible) > .tip-text, .bar :is(.zone, .help, .reloads):hover > .tip-text, .bar :is(.bx--form-item, .chooser:not(:has([aria-expanded='true']))):is(:hover, :has(:focus-visible)) > .bx--label, .bar .bx--form-item:is(:hover, :has(:focus-visible)) .bx--select .bx--label, .bar :is(.help, .reloads):focus-visible > .tip-text { width: max-content; padding: .25rem .5rem; opacity: 1; }
+:is(.opener, .copy, .icon):is(:hover, :focus-visible) > .tip-text, .bar :is(.zone, .help, .reloads, .named):hover > .tip-text, .bar .named:has(:focus-visible) > .tip-text, .bar > :is(.bx--form-item, .chooser:not(:has([aria-expanded='true']))):is(:hover, :has(:focus-visible)) > .bx--label, .bar > .bx--form-item:is(:hover, :has(:focus-visible)) .bx--select .bx--label, .bar :is(.help, .reloads):focus-visible > .tip-text { width: max-content; padding: .25rem .5rem; opacity: 1; }
 .bar .choice-list .bx--checkbox-label { position: relative; }
 .zone, .reloads { position: relative; }
 /* The authorities in the bar look like the lists of Carbon next to them. */
 .chooser { position: relative; display: flex; align-items: center; }
-.chooser > button { height: 2rem; width: 100%; max-width: 22rem; padding: 0 2rem 0 .5rem; border: 0; background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 1.05rem center / .3rem .3rem no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right .8rem center / .3rem .3rem no-repeat;
+.chooser > button { height: 2rem; width: 100%; max-width: calc(100vw - 2rem); padding: 0 2rem 0 .5rem; border: 0; background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 1.05rem center / .3rem .3rem no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right .8rem center / .3rem .3rem no-repeat;
   color: var(--cds-text-primary); font: inherit; font-size: .875rem; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .chooser > button:hover { background-color: var(--cds-layer-hover-01); }
 .chooser > button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
 .choice-list { position: absolute; z-index: 4000; top: 100%; left: 0; width: max-content; min-width: 100%; max-width: calc(100vw - 2rem); max-height: 60vh; overflow: auto; padding: .5rem 1rem; background: var(--cds-layer-01); border: 1px solid var(--cds-border-strong-01); box-shadow: 0 2px 8px rgb(0 0 0 / 30%); }
 .choice-list .bx--checkbox-wrapper { margin: 0; }
 .special { display: flex; gap: .25rem; min-width: 0; font-size: .875rem; }
-.zone { white-space: nowrap; }
+.zone { padding-left: .5rem; white-space: nowrap; }
 .reloads { white-space: nowrap; font-size: .75rem; }
 .bar > .end { display: flex; align-items: center; gap: .75rem; margin-left: auto; padding-right: .5rem; }
 .bar .help { position: relative; width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid var(--cds-border-strong-01); border-radius: 50%; font-weight: 600; text-align: center; }
@@ -412,11 +415,9 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
   .scroll .text { min-width: 9rem; }
   :is(form.row, form.context) > .bx--form-item ~ :is(.bx--btn, .reason, .missing, .bx--checkbox-wrapper) { margin-top: 0; }
   /* The bar uses more lines. Each value stays complete, because the user must always see which data the page shows. */
-  .bar { flex-wrap: wrap; gap: 0 .25rem; }
-  .bar .bx--form-item, .bar > :is(.versions, .chooser) { min-width: 0; max-width: 100%; }
-  .bar .bx--select-input { max-width: calc(100vw - 2rem); }
+  .bar { gap: 0 .25rem; }
+  .bar > .named { flex: 0 1 auto; max-width: 100%; }
   .filter .bx--select-input { max-width: calc(100vw - 8rem); text-overflow: ellipsis; }
-  .chooser > button { max-width: calc(100vw - 2rem); }
   /* The object and its values are more important than its type. */
   .changes .scroll :is(th, td:not([colspan])):nth-child(2) { display: none; }
   .changes .scroll .bx--data-table :is(tbody, thead) > tr > :is(td, th) { padding-left: .25rem; padding-right: .25rem; }
@@ -440,7 +441,9 @@ h2 > code.quiet { overflow-wrap: anywhere; font-size: .75rem; }
 /* The type of the data in the selected dataset */
 .content { border: 1px solid; border-radius: 1rem; padding: .1rem .6rem; font-size: .75rem; }
 .content.official { font-weight: 600; border-width: 2px; }
-.content.edits { color: var(--edited); font-weight: 600; white-space: nowrap; }
+/* The two texts of this mark have the same width, thus nothing in the bar moves after the first change. */
+.content.edits { min-width: 7rem; color: var(--edited); font-weight: 600; text-align: center; white-space: nowrap; }
+.content.edits.unchanged { color: var(--cds-text-secondary); font-weight: 400; }
 .content.study { color: var(--cds-text-inverse); background: var(--cds-background-inverse); border-color: transparent; }
 .notice { white-space: pre-line; max-width: 45rem; margin: 1rem 0; }
 

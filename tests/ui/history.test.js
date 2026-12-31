@@ -189,7 +189,7 @@ describe('the state of a changed object', () => {
 describe('the changes of a version', () => {
   const patch = (...lines) => answer(lines.map((line) => `${line} .\n`).join(''), 200, { ETag: '"c2"', 'SPARQL-VC-Bases': 'c1' })
   const statement = (id, graph, sign = 'A') => `${sign} <${id}> <${P}> 1 <${graph}>`
-  // [utest->dsn~ui-own-edits~1]
+  // [utest->dsn~ui-own-edits~2]
   it('count each object one time, and do not hide that only other data changed', async () => {
     const counted = async (response) => { vi.stubGlobal('fetch', vi.fn(async () => response)); return changes.countChanges('/g', { branch: 'temporary-1', into: 'main' }) }
     expect(await counted(patch(statement('a', EQ), statement('a', EQ, 'D'), statement('b', EQ), statement('c', 'cgmes:model-info:EQ:north')))).toBe(2)

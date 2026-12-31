@@ -12,6 +12,8 @@
   import { readProjects } from '../lib/projects.js'
   import { branchOf, readAuthor } from '../lib/session.js'
   import { readSteps } from '../lib/undo.js'
+  import { guard } from '../lib/unsaved.svelte.js'
+  import { keyOf } from '../lib/views.js'
   import ChangeTable from '../parts/ChangeTable.svelte'
   import ChangeSet from '../parts/ChangeSet.svelte'
   import ChangeSets from '../parts/ChangeSets.svelte'
@@ -31,6 +33,8 @@
   /** The proposal applies until the user enters a title. */
   let enteredTitle = $state(null)
   let comment = $state('')
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => enteredTitle !== null || Boolean(comment.trim()), (next) => keyOf(next) === keyOf(selection)))
   let isBusy = $state(false)
   let problem = $state.raw(null)
   /** The gates that the part of the page read, for the text at the decision */
@@ -123,7 +127,7 @@
       <Reports {selection} {data} commit={content.commit} isShort />
       <!-- The facts are above the buttons, because a merge changes the data of all users. -->
       {const warning = $derived(gates?.overview?.gates.length === 0 ? '' : openText(gates?.overview, gates?.error))}
-      {#if !isNew}<ChangeSet set={content.set} {warning} {isBusy} run={(wanted, text) => step(content, wanted, text)} />{/if}
+      {#if !isNew}<ChangeSet set={content.set} {warning} {isBusy} isKept={(next) => keyOf(next) === keyOf(selection)} run={(wanted, text) => step(content, wanted, text)} />{/if}
       {#if !isEmpty(content)}
         {#if isNew && may('EDIT')}
           {const title = $derived(enteredTitle ?? titleFrom(content.commits))}

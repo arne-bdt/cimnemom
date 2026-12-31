@@ -162,7 +162,7 @@ export async function readVisible({ base, names, sides, classes, graphs }, value
 /** The changes of a branch since its newest common commit with a different branch. If there are too many, the list is null. */
 export const changesSince = (base, branch, since, signal) => changesOf(base, [['branch', branch]], since, signal)
 
-// [impl->dsn~ui-own-edits~1]
+// [impl->dsn~ui-own-edits~2]
 /** The number of the changed objects, or null if there are too many of them or if only other data changed. */
 export async function countChanges(base, { branch, into }, signal) {
   const { changes, others } = await changesSince(base, branch, into, signal)

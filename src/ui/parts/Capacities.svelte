@@ -3,6 +3,7 @@
   import * as calculations from '../lib/calculations.js'
   import { showNumber } from '../lib/units.js'
   import { keep } from '../lib/way.svelte.js'
+  import Hint from './Hint.svelte'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   /** The free capacity of each place, the smallest one first. The texts in "absent" tell why places are missing. The function linkOf gives the address of an object. */
@@ -17,6 +18,8 @@
 </script>
 
 <h3>Free capacity</h3>
+<!-- The result promises power to a customer. Thus the limit of the method is always visible. -->
+<p><strong class="outdated"><span aria-hidden="true">▲</span> Without outages (N-0), one new connection at a time</strong> <Hint about="this result">The calculation adds a new connection at one voltage level only, and then at the next one. It does not examine the failure of an element. Thus the free capacity can be smaller with an outage, or with two new connections.</Hint></p>
 {#each absent as text (text)}<p class="problem">{text}</p>{/each}
 {#if places.length > FIRST}<div class="row"><TextInput size="sm" labelText="Find a place" bind:value={search.value} /></div>{/if}
 <Table label="Free capacity" sort="capacity" isDown={isDown.value} onsort={(name, next) => { isDown.value = next }}

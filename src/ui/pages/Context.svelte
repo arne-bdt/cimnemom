@@ -80,7 +80,7 @@
     {#if notes.length}
       <section>
         <h2>Notes about boundaries and common data</h2>
-        <p>No error: these headers name a different version.</p>
+        <p>No error: these headers name a different version, and the scenario time selects the version.</p>
         <ul>{#each notes as { data: user, named, text }}<li>{user} names {named}{text.startsWith('with') ? ' ' : '. '}{text}</li>{/each}</ul>
       </section>
     {/if}

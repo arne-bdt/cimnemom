@@ -4,7 +4,7 @@ import * as gates from '../../src/ui/lib/gates.js'
 import * as rulelist from '../../src/ui/lib/rulelist.js'
 import { newRule } from '../../src/ui/lib/rules.js'
 import * as severities from '../../src/ui/lib/severities.js'
-import { guard, isUnsaved } from '../../src/ui/lib/unsaved.js'
+import { guard, isUnsaved } from '../../src/ui/lib/unsaved.svelte.js'
 
 const SH = 'http://www.w3.org/ns/shacl#'
 const uri = (value) => ({ type: 'uri', value })
@@ -220,7 +220,7 @@ describe('the results on the page "Start"', () => {
   })
 })
 
-// [utest->dsn~ui-unsaved~2]
+// [utest->dsn~ui-unsaved~3]
 describe('input that is not saved', () => {
   it('belongs to the part of the page that is open', () => {
     let hasInput = false

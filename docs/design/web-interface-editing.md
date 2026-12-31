@@ -365,11 +365,13 @@ Covers:
 Needs: impl, utest
 
 ### Link to the Unsaved Changes
-`dsn~ui-own-edits~1`
+`dsn~ui-own-edits~2`
 
 Status: approved
 
 The header of each page has the link "Your changes" while the user has unsaved changes in the dataset. It shows the number of the changed objects. If there are [too many changes](web-interface-history.md#limits-of-the-table), or if only other data changed, it shows no number. If the user has changes for more than one branch, the link opens a list of them.
+
+While a page shows the changes of the user, the bar has the mark "Editing". After the first change, or with input in a form, the mark is "Not saved". It is also "Not saved" if the page does not know the number of the changes. The two texts use the same space.
 
 With a login, the page reads the [edits of the user](versions.md#edits-of-a-user) each time when it loads a version. This list replaces the list of the browser. Thus the user finds the changes in a different browser, and does not see the changes of the user before in the same browser. If the request fails, the list of the browser applies.
 

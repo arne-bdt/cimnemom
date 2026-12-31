@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../../src/ui/App.svelte'
-import { guard } from '../../../src/ui/lib/unsaved.js'
+import { guard } from '../../../src/ui/lib/unsaved.svelte.js'
 import { close, json, open, press, rows, serve } from './page.svelte.js'
 
 const session = { login: false, user: null, rights: ['READ', 'EDIT'], roles: [], grants: [], protectedBranches: [], internalProfiles: [], content: null }

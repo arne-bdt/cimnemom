@@ -31,7 +31,7 @@ describe('a list that is not complete', () => {
   })
 })
 
-// [utest->dsn~ui-critical-times~2]
+// [utest->dsn~ui-critical-times~3]
 describe('the length of each time', () => {
   it('is the distance to the next time', () => {
     expect(lengths(0, 60, 120)).toEqual([60, 60, 60])
@@ -71,7 +71,7 @@ describe('the length of each time', () => {
   })
 })
 
-// [utest->dsn~ui-critical-times~2]
+// [utest->dsn~ui-critical-times~3]
 describe('the critical times', () => {
   it('do not exist for one time or without a result', () => {
     expect([[run(0, [], 80)], [run(0, 'x'), run(60, null)], []].map(critical.criticalTimes)).toEqual([null, null, null])
@@ -137,7 +137,7 @@ describe('the critical times', () => {
   })
 })
 
-// [utest->dsn~ui-critical-times~2]
+// [utest->dsn~ui-critical-times~3]
 describe('the axis of the times', () => {
   const times = (count, step) => critical.criticalTimes(Array.from({ length: count }, (_, i) => run(i * step, [], 80))).times
   it('has a small number of labels', () => {

@@ -2,6 +2,7 @@
   import { Button, Checkbox, Modal, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import * as access from '../lib/access.js'
   import * as model from '../lib/model.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import Hint from '../parts/Hint.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
@@ -16,13 +17,15 @@
   // The page of a workflow opens this page with its name.
   const first = () => selection?.group ? access.grantOfWorkflow(selection.group, selection.dataset) : access.newGrant()
   let form = $state(first())
+  /** The content of the form before the first input of the user */
+  let untouched = JSON.stringify(first())
   /** The entry that the form changes, or null for a new one. */
   let changed = $state.raw(null)
   /** The open question before "Delete" and "Restore". */
   let question = $state.raw(null)
   // An untouched form has no problem that the user must read.
   const isTouched = $derived(JSON.stringify(form) !== JSON.stringify(changed ? access.formOfGrant(changed) : access.newGrant()))
-  const edit = (grant) => { changed = grant; form = grant ? access.formOfGrant(grant) : access.newGrant() }
+  const edit = (grant) => { changed = grant; form = grant ? access.formOfGrant(grant) : access.newGrant(); untouched = JSON.stringify(form) }
   const authorities = $derived([...new Set(data.entries.map((entry) => entry.data.mas).filter(Boolean))].sort())
   /** The archives of deliveries. An administrator can see all of them. */
   const archives = $derived(data.archives.map(({ name }) => name))
@@ -35,6 +38,8 @@
   })
   /** Each role that gets the right "Rules" (true) or loses it (false) with the next change. */
   let choices = $state.raw({})
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => Object.keys(choices).length > 0 || JSON.stringify(form) !== untouched))
   /** @param next the entries, or the roles with the right "Rules", or both. The other part stays the same. */
   async function write(version, next) {
     isBusy = true

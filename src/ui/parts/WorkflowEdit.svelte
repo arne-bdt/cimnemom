@@ -5,7 +5,7 @@
   import { counted } from '../lib/names.js'
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
-  import { guard } from '../lib/unsaved.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import * as draft from '../lib/workflowdraft.js'
   import { stepText, titleOf, TYPES } from '../lib/workflows.js'
   import Problem from './Problem.svelte'
@@ -225,7 +225,7 @@
   if (!old && !from) focusForm(true)
 </script>
 
-<svelte:window onbeforeunload={(event) => { if (hasInput) event.preventDefault() }} {onkeydown} onfocus={examineAgain} />
+<svelte:window {onkeydown} onfocus={examineAgain} />
 
 <!-- During a save, the draft must not change. Otherwise the last input would be lost after the save. -->
 <div inert={isSaving}>

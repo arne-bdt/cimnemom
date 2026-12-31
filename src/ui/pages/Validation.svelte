@@ -14,7 +14,7 @@
   import { counted, readable } from '../lib/names.js'
   import { query } from '../lib/api.js'
   import { NO_UNITS, useTerms } from '../lib/terms.svelte.js'
-  import { guard } from '../lib/unsaved.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import { openContext, readNames } from '../lib/view.js'
   import { keep } from '../lib/way.svelte.js'
   import Gaps from '../parts/Gaps.svelte'
@@ -87,7 +87,7 @@
       const [judged, current] = await Promise.all([ruleOf(base, report.rulesCommit && `commit=${report.rulesCommit}`, wanted.name || report.ruleSet, signal), may('RULES') && !isEdit(wanted) && branchOf(wanted) ? ruleOf(base, wanted.at, wanted.name || report.ruleSet, signal) : null])
       if (!signal.aborted) shown = { id, title: judged ? rules.nameOfRule(judged) : wanted.name || report.ruleSet }
       const own = new Map((judged?.severities ?? []).map((entry) => [entry.shape, entry]))
-      const facts = { report, own, current, title: judged ? rules.nameOfRule(judged) : wanted.name || report.ruleSet, off: [...own.values()].filter((entry) => entry.severity === 'OFF') }
+      const facts = { report, own, current, rule: judged, title: judged ? rules.nameOfRule(judged) : wanted.name || report.ruleSet, off: [...own.values()].filter((entry) => entry.severity === 'OFF') }
       const read = async (item) => item ? shapes.withOwnSeverities(shapes.readReport(await readResults(`${base}/validations/${item.id}/report`, signal)), item.rules) : []
       // The page shows the names of the objects in the version of the report.
       const at = `commit=${report.commit}`
@@ -180,7 +180,6 @@
 <svelte:head><title>Validation – {selection.dataset} – cimnemom</title></svelte:head>
 
 {#if problem}<Problem error={problem} title={problem.title ?? (problem.action ? 'The severities are not saved' : 'The validation did not start')} />{/if}
-<svelte:window onbeforeunload={(event) => { if (drafts.size) event.preventDefault() }} />
 {#if selection.report}
   <h1>{reportTitle || 'Report'}</h1>
   <p><a href={link({ view: 'validation' })}>Back to the validation</a></p>
@@ -191,7 +190,7 @@
       {const steps = $derived(rules.splitSteps(report.steps))}
       {const visible = $derived((group) => content.hasOld && isOnlyNew.value ? group.results.filter((item) => item.isNew) : group.results)}
       {#if report.id !== reportId}<InlineLoading description="Validation …" />{/if}
-      <p role="status"><strong class={rules.statusKind(report)}>{rules.statusSentence(report)}</strong>{report.status === 'NOTHING' ? '. Add shapes for the profiles of this data' : ` · ${rules.countText(report)} from ${counted(steps.used.length, 'set', 'sets')} of shapes`}{content.hasOld ? `. Your changes cause ${content.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
+      <p role="status"><strong class={rules.statusKind(report, content.rule)}>{rules.statusSentence(report, content.rule)}</strong>{report.status === 'NOTHING' ? '. Add shapes for the profiles of this data' : ` · ${rules.countText(report)} from ${counted(steps.used.length, 'set', 'sets')} of shapes${steps.skipped.length ? `, ${steps.skipped.length} not used` : ''}`}{content.hasOld ? `. Your changes cause ${content.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
       <dl class="facts">
         <div><dt>Rule set</dt><dd><a href={link({ view: 'rules', group: applied || report.ruleSet })}>{content.title}</a>{#if applied}{' '}<span class="quiet">with its severities in the selected version{applied === report.ruleSet ? '' : `. The rule set ${report.ruleSet} started the validation`}</span>{/if}</dd></div>
         <div><dt>Commit</dt><dd><a href={link({ view: 'commit', commit: report.commit })}><code>{report.commit.slice(-8)}</code></a></dd></div>

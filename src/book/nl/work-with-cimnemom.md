@@ -1,5 +1,5 @@
 ---
-original: "de9854005ffa"
+original: "1f5c140d7039"
 ---
 
 # Werken met cimnemom
@@ -373,7 +373,7 @@ Corrigeer de data en klik op "Continue" (doorgaan). De stappen die klaar waren, 
 
 Bij "Continue" blijft staan wat je aan het begin hebt ingevuld. Had je de verkeerde modelverantwoordelijke gekozen, klik dan op "Start a new run with different inputs". Je oude waarden staan nog in het formulier, en de studie blijft dezelfde.
 
-"All runs" toont de runs van alle datasets die je kunt zien. Je eigen runs kun je daar annuleren. De data van de stappen die klaar zijn, blijft bewaard.
+"Runs" toont de runs van alle datasets die je kunt zien. Je eigen runs kun je daar annuleren. De data van de stappen die klaar zijn, blijft bewaard.
 
 ## Het resultaat naar iemand sturen {#send-it-to-somebody}
 

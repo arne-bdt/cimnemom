@@ -184,7 +184,7 @@ describe('the changes that the user did not save', () => {
     own.setItem('cimnemom.edits', '{"no":"list"}')
     expect(session.readEdits(own)).toEqual([])
   })
-  // [utest->dsn~ui-own-edits~1]
+  // [utest->dsn~ui-own-edits~2]
   it('come from the service after a login, thus a different browser finds them', async () => {
     const own = storage()
     session.rememberEdit({ dataset: 'g', branch: 'temporary-of-another-user', into: 'main' }, own)

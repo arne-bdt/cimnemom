@@ -24,6 +24,7 @@
   import Parameters from '../parts/Parameters.svelte'
   import PageParts from '../parts/PageParts.svelte'
   import Problem from '../parts/Problem.svelte'
+  import Time from '../parts/Time.svelte'
   import TimeResults from '../parts/TimeResults.svelte'
   import Violations from '../parts/Violations.svelte'
   let { selection, data, navigate, reload, settings } = $props()
@@ -255,7 +256,9 @@
   {const linkOfResult = $derived((item) => calculations.isReport(shown) ? inputs(item) : isStored ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : '')}
   {const drawing = $derived((item) => link(drawingOf(shown, run, item)))}
   <section aria-label="Result">
-    <h2 bind:this={resultTitle} tabindex="-1">{calculations.titleOf(shown.request.function, shown.created)}</h2>
+    <h2 bind:this={resultTitle} tabindex="-1">{calculations.functionText(shown.request.function)}</h2>
+    {const different = $derived(calculations.differentInputs(shown, selection, data))}
+    <p class="inputs">Data: {isEdit ? 'your changes' : target ?? 'a fixed version'}, {calculations.inputsText(shown)} <span class="quiet">· Started <Time time={shown.created} /></span>{#if different.length}<br /><strong class="outdated"><span aria-hidden="true">▲</span> The bar shows a different {different.join(', ')}</strong>{/if}</p>
     <!-- A screen reader reads each change here. Thus the progress is next to it. -->
     <div class="row centered">
       <div role="status">{#if !calculations.isDone(shown)}<InlineLoading description={shown.status === 'WAITING' ? 'Waiting' : 'Running'} />
@@ -292,7 +295,7 @@
     <details>
       <summary>Details</summary>
       <dl class="facts">
-        <div><dt>Data</dt><dd>{isEdit ? 'your changes' : target ?? 'a fixed version'}, <a href={link({ view: 'commit', commit: shown.commit })}><code>{shown.commit.slice(-8)}</code></a>, {calculations.inputsText(shown)}</dd></div>
+        <div><dt>Commit</dt><dd><a href={link({ view: 'commit', commit: shown.commit })}><code>{shown.commit.slice(-8)}</code></a></dd></div>
         <div><dt>Module</dt><dd>{shown.request.module}</dd></div>
         <div><dt>Parameters</dt><dd>{calculations.parametersText(shown)}</dd></div>
         {#each calculations.detailsOf(progress.all === 1 ? run.result?.values ?? [] : values.same, figures) as { name, value, unit }, index (index)}<div><dt>{calculations.titleOfValue(name)}</dt><dd>{value}{unit ? ` ${unit}` : ''}</dd></div>{/each}

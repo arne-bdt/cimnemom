@@ -6,7 +6,7 @@ import { contextOfPage, scenarioTimes, withTime } from './times.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~12]
+// [impl->dsn~ui-calculation~13]
 /** A check is a step of a workflow. Thus a module with only this function has nothing for the form. A module without an answer has no functions. */
 // [impl->dsn~workflow-checks~1]
 export const forCalculations = (modules) => modules.map((module) => module.functions ? { ...module, functions: module.functions.filter((name) => name !== 'CHECK') } : module).filter(({ functions }) => !functions || functions.length)
@@ -90,6 +90,18 @@ export const statusText = ({ status }) => STATUS[status] ?? status
 export const statusKind = ({ status }) => ({ DONE: 'good', FAILED: 'missing' })[status] ?? 'outdated'
 const timesText = (times) => times.length > 1 ? `${times.length} times from ${showTime(times[0])} to ${showTime(times.at(-1))}` : times[0] && showTime(times[0])
 export const inputsText = ({ request }) => [request.authorities.map(showAuthority).join(', ') || 'all authorities', timesText(request.scenarioTimes)].filter(Boolean).join(', ')
+/**
+ * What the bar of the page shows differently from the inputs of a result. The bar belongs to the next calculation, but it is directly above the result.
+ * @param selection the selection with the real scenario time
+ */
+// [impl->dsn~ui-calculation~13]
+export function differentInputs({ from, commit, request }, selection, data) {
+  const branch = !selection.at ? 'main' : selection.at.startsWith('branch=') ? selection.at.slice(7) : null
+  const setOf = (list) => list.toSorted().join('\n')
+  const { scenarioTimes: times } = request
+  return [from !== branch && commit !== data.commit && 'version', setOf(request.authorities) !== setOf(selection.mas) && 'selection of authorities',
+    selection.scenarioTime && times.length && !times.some((time) => Date.parse(time) === Date.parse(selection.scenarioTime)) && 'scenario time'].filter(Boolean)
+}
 /** How many runs ended, and how many of them have no result. */
 export function progressOf({ runs }) {
   const failed = runs.filter((run) => run.status === 'FAILED').length

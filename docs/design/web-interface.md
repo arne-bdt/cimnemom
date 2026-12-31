@@ -49,7 +49,7 @@ Covers:
 Needs: impl, utest
 
 ### Way Back
-`dsn~ui-way-back~1`
+`dsn~ui-way-back~2`
 
 Status: approved
 
@@ -62,11 +62,11 @@ Each entry in the history of the browser is one step. The web interface remember
 
 **Return:** the page shows its data first. During this time, it goes to the position again after each change. Then the same link has the same height in the window as before, also if the list has more lines now. The link gets the focus, and its line has a mark until the next action of the user. The mark is a line at the side and a color. Each input of the user stops the return immediately.
 
-**Link to the list:** a link inside a page can lead to the list from which the user came. An example is the link from an object to all objects of its type. Then the filter, the sequence, the page and the position are also the same. The authorities and the time come from the link, because the user possibly changed them. The entries of the menu open a page from its start.
+**Link to the list:** a link inside a page can lead to the list from which the user came. An example is the link from an object to all objects of its type. Then the filter, the sequence, the page and the position are also the same. The version, the authorities and the time come from the link, because the user possibly changed them. The first change of an object makes a new version with the changes of the user, and the list is still the same one. The link with the focus is also the same if only its version or its context changed. The entries of the menu open a page from its start.
 
 **Storage:** the steps are in the memory of the page. When the page unloads, the browser window keeps them in its session storage. Thus they also survive a reload. No other window and no service gets them.
 
-A page with unsaved input [asks](web-interface-validation.md) before the user leaves it. The step stays the same if the user stays.
+A page with unsaved input [asks](web-interface-validation.md#question-before-the-user-leaves-a-page) before the user leaves it. The step stays the same if the user stays.
 
 Covers:
 - `req~ui-way-back~1`
@@ -233,17 +233,17 @@ Covers:
 Needs: impl, utest
 
 ### Bar with the Selected Data
-`dsn~ui-context-bar~3`
+`dsn~ui-context-bar~4`
 
 Status: approved
 
 The bar above each page contains the dataset and the version. On a page with data of a [context](contexts.md), it also contains the authorities and the scenario time. The list of the pages tells which pages these are.
 
-The bar has one line. On a small screen, it uses more lines. It always shows the values. The names of the fields are visible with the pointer or the focus, and a screen reader always tells them.
+The bar has one line. If the values do not fit, it uses more lines. No field covers a different one. The names of the fields are visible with the pointer or the focus, and a screen reader always tells them.
 
 - The type of the data is always next to the dataset. The mark of a study is filled. Thus a user sees that a [study](studies.md) is not the official data.
 - If the version is not the branch main, its field has a colored line. The name tells the version, also without the color.
-- A long name gets shorter if the bar is full. On a small screen, all names are complete.
+- Only the names of the dataset and of the version get shorter, and only if they do not fit. They use the free space of the bar. With the pointer or the focus, the complete name is visible. The type of the data, the mark of the changes, the authorities and the time are always complete.
 - The button "?" opens the help.
 
 - Without a selected authority, all authorities apply. The list stays open while the user selects more than one.
@@ -458,7 +458,7 @@ Covers:
 Needs: impl, utest
 
 ### Entries of the Menu
-`dsn~ui-menu~6`
+`dsn~ui-menu~7`
 
 Status: approved
 
@@ -472,14 +472,14 @@ The [list of the pages](#menu-help-and-search) contains the rights for which a p
 
 The page "Time series" is visible only if the dataset contains the [profile for the mapping](web-interface-series.md). The page "Deliveries" has its [own rule](web-interface-deliveries.md#page-of-the-archives). All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
 
-**Closed group:** the group "Manage" shows only its title until the user opens it, because most users seldom need its pages. The web interface remembers this choice as a [setting](settings.md#settings-in-the-service). On a page of this group, the group is always open. If the user closes it there, this applies only until the user goes to a different group.
+**Closed group:** the group "Manage" shows only its title until the user opens it, because most users seldom need its pages. The web interface remembers this choice as a [setting](settings.md#settings-in-the-service). If the user opens the group before the settings load, the choice stays, and the page saves it after the load. On a page of this group, the group is always open. If the user closes it there, this applies only until the user goes to a different group.
 
 Some entries have more than one page. Links above the content connect these pages:
 
 | Entry | Pages |
 |---|---|
 | Data | All types, grid structure |
-| Calculations | New calculation, your calculations |
+| Calculations | Calculation, your calculations |
 | Compare | Versions and times, studies |
 | Deliveries | Week, imports, archives |
 

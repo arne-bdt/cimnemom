@@ -33,7 +33,7 @@ GROUP BY ?graph
 ORDER BY ?graph`
 export const readShapes = (rows) => rows.filter((row) => row.graph).map((row) => ({ graph: row.graph.value, name: shapesName(row.graph.value), title: row.title?.value ?? '', version: row.version?.value ?? '', count: Number(row.count.value) }))
 
-// [impl->dsn~ui-validation~3]
+// [impl->dsn~ui-validation~4]
 /** The results of a report in the format N-Triples. */
 export function readReport(text) {
   const nodes = new Map()

@@ -60,7 +60,7 @@ function start(page, browserName) {
   const done = (text) => expect(page.locator('.bx--inline-notification--success').or(saved).filter({ hasText: text }).first()).toBeVisible()
   const menu = page.getByRole('navigation', { name: 'Pages', exact: true })
   const area = async (name) => {
-    // [utest->dsn~ui-menu~6]
+    // [utest->dsn~ui-menu~7]
     const group = menu.getByRole('button', { name: 'Manage' })
     if (['Datasets', 'Rules', 'Permissions', 'Settings'].includes(name) && await group.getAttribute('aria-expanded') === 'false') await group.click()
     await menu.getByRole('link', { name, exact: true }).click()
@@ -362,7 +362,7 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
   })
   await test.step('continue after the page was closed', async () => {
     await open('view=objects')
-    // [utest->dsn~ui-own-edits~1]
+    // [utest->dsn~ui-own-edits~2]
     await page.getByRole('link', { name: 'Your changes (2)', exact: true }).click()
     await expect(table('Changes').getByRole('row').nth(1)).toHaveText(/^Line 1\s*AC line segment\s*r\s*EQ\s*Ω\s*1\.5\s*2\.5\s*1/)
   })
@@ -782,7 +782,7 @@ test('a user can validate data before saving', async ({ page, browserName }) => 
   const { problems, dataset, heading, table, done, area, files } = start(page, `validate-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
   await files()
-  const status = (text) => expect(page.getByRole('status').filter({ hasText: /^(✖ Not passed|✔ Passed)/ })).toHaveText(text)
+  const status = (text) => expect(page.getByRole('status').filter({ hasText: /^(✖ Not passed|✔ No violations)/ })).toHaveText(text)
   await test.step('add shapes and validate', async () => {
     await area('Validation')
     await page.getByRole('link', { name: 'Rules', exact: true }).last().click()
@@ -844,7 +844,7 @@ test('a user can validate data before saving', async ({ page, browserName }) => 
     await button('Save the severities').click()
     await expect(page.locator('main')).toContainText('The brackets are correct')
     await button('Validate the data again').click()
-    await status('✔ Passed · no results from 1 set of shapes.')
+    await status('✔ No violations · no results from 1 set of shapes.')
     await expect(page.getByText('1 rule was off')).toBeVisible()
   })
   expect(problems).toEqual([])
@@ -949,7 +949,7 @@ test('an administrator can make a quality gate from a draft and change its sever
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-unsaved~2]
+// [utest->dsn~ui-unsaved~3]
 // [utest->dsn~ui-severities~1]
 // [utest->dsn~ui-gates~3]
 // [utest->dsn~ui-rules~2]
@@ -1648,8 +1648,8 @@ test('a user sees that the data changed, and can let the view reload automatical
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-way-back~1]
-// [utest->dsn~ui-context-bar~3]
+// [utest->dsn~ui-way-back~2]
+// [utest->dsn~ui-context-bar~4]
 test('a user comes back to the same line, and the bar uses one line', async ({ page, browserName }) => {
   const { problems, dataset, heading, files } = start(page, `back-${browserName}`)
   await files()
@@ -1688,10 +1688,89 @@ test('a user comes back to the same line, and the bar uses one line', async ({ p
     await expect(page.getByLabel('Scenario time', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Help', exact: true }).click()
     await expect(page.getByRole('region', { name: 'Help' })).toContainText('Select a type to see its objects')
-    // On a small screen, all values stay complete.
+    // A small screen needs no movement to the side.
     await page.setViewportSize({ width: 320, height: 640 })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   })
+  expect(problems).toEqual([])
+})
+
+const BREAKERS = encodeURIComponent('http://iec.ch/TC57/CIM100#Breaker')
+// [utest->dsn~ui-way-back~2]
+// [utest->dsn~ui-unsaved~3]
+// [utest->dsn~ui-own-edits~2]
+test('a user keeps the input and the place in the list during a change', async ({ page, browserName }) => {
+  const { problems, dataset, heading, files } = start(page, `change-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const question = page.getByRole('dialog', { name: 'Leave this page?' })
+  const mark = page.locator('.bar .edits')
+  await files()
+  await page.goto(`/?dataset=${dataset}&view=objects&type=${BREAKERS}`)
+  const line = page.getByRole('region', { name: 'Objects', exact: true }).getByRole('link', { name: 'Breaker <b>1</b>', exact: true })
+  await line.click()
+  await button('Edit').click()
+  const name = page.getByLabel(/^Name/).first()
+  await expect(name).toHaveValue('Breaker <b>1</b>')
+  await expect(mark).toContainText('Editing')
+  const width = async () => Math.round((await mark.boundingBox()).width)
+  const before = await width()
+  await name.fill('Breaker 2')
+  await expect(mark).toContainText('Not saved')
+  expect(await width()).toBe(before)
+  await test.step('"Back" and an entry of the menu ask first', async () => {
+    await page.goBack()
+    await question.getByRole('button', { name: 'Stay', exact: true }).click()
+    await expect(name).toHaveValue('Breaker 2')
+    await page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'History', exact: true }).click()
+    await question.getByRole('button', { name: 'Stay', exact: true }).click()
+    await expect(name).toHaveValue('Breaker 2')
+    expect(page.url()).toContain('view=edit')
+  })
+  await test.step('the link to the list goes back to the line, although the version is a different one', async () => {
+    await name.fill('Breaker <b>1</b> new')
+    await button('Add to your changes').click()
+    await expect(heading('Breaker <b>1</b> new')).toBeVisible()
+    await expect(mark).toContainText('Not saved')
+    await page.getByRole('main').getByRole('link', { name: 'Breaker', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Objects', exact: true }).getByRole('link', { name: 'Breaker <b>1</b> new', exact: true })).toBeFocused()
+  })
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-context-bar~4]
+test('no field of the bar covers a different one, and the facts for a decision are always complete', async ({ page, browserName }) => {
+  const { problems, dataset, files } = start(page, `a-long-name-of-a-study-for-the-year-2030-${browserName}`)
+  await files()
+  const branch = 'a-long-name-of-a-branch-for-a-project'
+  expect((await page.request.post(`/${dataset}/version/branches`, { data: { name: branch, from: 'main' } })).ok()).toBe(true)
+  const answer = await page.request.post(`/${dataset}/projects`, { data: { title: 'A second transformer in the substation with a long name', target: '2030-01-01', branch, parent: 'main' } })
+  expect(answer.ok(), await answer.text()).toBe(true)
+  const bar = page.locator('.bar')
+  /** The fields that cover a different one or are not complete */
+  const wrong = () => bar.evaluate((element) => {
+    const fields = [...element.querySelectorAll(':scope > *, .bx--select-input, .chooser > button')].filter((item) => item.getBoundingClientRect().width > 1)
+    const boxes = fields.map((item) => [item, item.getBoundingClientRect()])
+    const covered = boxes.flatMap(([a, x], i) => boxes.slice(i + 1).filter(([b, y]) => !a.contains(b) && !b.contains(a) && Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1).map(([b]) => `${a.textContent.trim().slice(0, 30)} / ${b.textContent.trim().slice(0, 30)}`))
+    const cut = fields.filter((item) => !item.closest('.named') && item.scrollWidth > item.clientWidth + 1).map((item) => `cut: ${item.className}`)
+    const outside = boxes.filter(([, box]) => box.right > innerWidth + 1).map(([item]) => `outside: ${item.className}`)
+    return [...covered, ...cut, ...outside]
+  })
+  const edit = page.waitForURL(/at=branch%3Dtemporary-/)
+  await page.goto(`/?dataset=${dataset}&view=edit&at=branch%3D${branch}&object=${encodeURIComponent(BREAKER)}`)
+  await edit
+  const changed = new URL(page.url())
+  for (const [width, search] of [1280, 1100, 1024, 800, 375].flatMap((width) => [[width, `?dataset=${dataset}&view=objects&at=branch%3D${branch}`], [width, changed.search.replace('view=edit', 'view=objects')]])) {
+    await page.setViewportSize({ width, height: 700 })
+    await page.goto(`/${search}`)
+    await expect(page.getByLabel('Scenario time', { exact: true })).toBeVisible()
+    if (search.includes('temporary-')) await expect(bar.locator('.edits')).toBeVisible()
+    await expect.poll(wrong, { message: `${width} ${search}` }).toEqual([])
+  }
+  // The tooltip has the complete name.
+  await page.goto(`/?dataset=${dataset}&view=objects&at=branch%3D${branch}`)
+  await page.getByLabel('Version', { exact: true }).focus()
+  await expect(bar.locator('.versions > .tip-text')).toContainText('A second transformer in the substation with a long name')
+  await expect(bar.locator('.versions > .tip-text')).toHaveCSS('opacity', '1')
   expect(problems).toEqual([])
 })
 
@@ -1860,7 +1939,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~12]
+// [utest->dsn~ui-calculation~13]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(150_000)
@@ -1906,7 +1985,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     const name = await limits.getByRole('rowheader').first().textContent()
     await limits.getByRole('link', { name: `Show ${name} on a diagram` }).click()
     // The data contains no diagram, thus the page draws the substation.
-    await expect(page.getByText('No diagram of the data shows this object.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('No diagram in the data shows this object.')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByLabel('Colors', { exact: true })).toHaveValue('loading')
     await expect(page.locator('section[aria-live]').getByRole('heading', { name })).toBeVisible()
     await expect(page.locator('.drawing .chosen .ring').first()).toBeVisible()
@@ -1960,7 +2039,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     const objects = page.getByRole('region', { name: 'Energy consumer: p' })
     await expect(objects.getByRole('row')).toHaveCount(74)
     await expect(objects.getByRole('row').nth(1)).toContainText('Conform load')
-    await page.getByLabel('and the scenario time').selectOption({ index: 2 })
+    await page.getByLabel('Scenario time', { exact: true }).last().selectOption({ index: 2 })
     await expect(page.getByText('These are the same data.')).toBeVisible()
   })
   // [utest->dsn~ui-per-unit~1]
@@ -2075,8 +2154,9 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await row.getByRole('link').click()
     await expect(page.getByRole('region', { name: 'Free capacity' })).toBeVisible()
     // The form agrees with the result.
-    await expect(page.getByLabel('Calculation', { exact: true })).toHaveValue('CAPACITY')
-    await expect(page.getByRole('heading', { name: /^Result: Capacity for connections of \d{4}-/ })).toBeVisible()
+    await expect(page.getByLabel('Calculation', { exact: true, includeHidden: true })).toHaveValue('CAPACITY')
+    await expect(page.getByRole('heading', { name: 'Capacity for connections', exact: true })).toBeVisible()
+    await expect(page.getByText('Without outages (N-0), one new connection at a time')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Result', exact: true })).toContainText(/Module\s*powsybl/)
     await expect(page.getByText('with the most capacity')).toHaveCount(0)
     // The two limits have an effect only on a very large grid.
@@ -2110,7 +2190,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
 })
 
 // [utest->dsn~ui-calculation-overview~1]
-// [utest->dsn~ui-calculation~12]
+// [utest->dsn~ui-calculation~13]
 test('a user can stop and discard calculations in the overview', async ({ page }) => {
   const { problems, heading, table } = start(page, 'overview')
   const times = { all: 1000, waiting: 688, active: 0, done: 312, failed: 0, stopped: 0, first: '2026-01-01T00:30:00Z', last: '2026-02-11T15:30:00Z' }
@@ -2151,7 +2231,7 @@ test('a user can stop and discard calculations in the overview', async ({ page }
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-// [utest->dsn~ui-critical-times~2]
+// [utest->dsn~ui-critical-times~3]
 test('a user can find the critical times of a calculation', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(180_000)
@@ -2181,7 +2261,7 @@ test('a user can find the critical times of a calculation', async ({ page, brows
   })
   await test.step('see the worst time and the duration', async () => {
     // 01:00 to 02:30 and one hour from 06:00. The solved times are 2.75 h and 2 h.
-    await expect(result.locator('.figures').first()).toContainText(/Highest loading \(%\)\s*1\d\d.*Violated for \(h\)\s*[\d.]+ of 4.75/)
+    await expect(result.locator('.figures').first()).toContainText(/Highest loading \(%\)\s*1\d\d.*Violated for \(h\).*[\d.]+ of 4.75/)
     await expect(result.getByText(/^No result: 03:45 to 04:00\./)).toBeVisible()
     await expect(result.getByText(/^The calculation contains no times for: 04:00 to 07:00\./)).toBeVisible()
     await expect(result.getByText(/^Worst time 2030-01-01 03:00: highest loading 1\d\d\.\d %/)).toBeVisible()
@@ -2245,7 +2325,7 @@ test('the context shows a different boundary as a note, and its missing objects 
   await expect(missing.getByRole('listitem')).toHaveText(`EQ of example.org/north (urn:uuid:1) uses urn:uuid:9. The data, or data that it uses, names ${OLD}.`)
 })
 
-// [utest->dsn~ui-critical-times~2]
+// [utest->dsn~ui-critical-times~3]
 test('the critical times of invented results', async ({ page }) => {
   const { problems, table } = start(page, 'invented')
   const id = '01234567-89ab-7def-8123-456789abcdef'
@@ -2364,7 +2444,7 @@ test('a user sees the loadings and voltages of an imported result', async ({ pag
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-calculation~12]
+// [utest->dsn~ui-calculation~13]
 test('a calculation of a branch that is not loaded tells the reason', async ({ page }) => {
   await page.route('**/datasets', (route) => route.fulfill({ json: ['asleep'] }))
   await page.route('**/asleep/version/refs', (route) => route.fulfill({ json: [{ type: 'branch', name: 'main', loaded: false }] }))

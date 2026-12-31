@@ -33,11 +33,13 @@ Covers:
 Needs: impl, utest
 
 ### Report on the Validation Page
-`dsn~ui-validation~3`
+`dsn~ui-validation~4`
 
 Status: approved
 
 The user selects a rule set and a context. The service [validates](validation.md#queue-of-validations) in the background, and the page asks for the status. The address of the page contains the identifier of the report. The pages of a commit and of the unsaved changes list all reports about this version.
+
+"Passed" is a word for a quality gate. Thus a report without a violation has the text "No violations". A gate with "all shapes that apply" is not examined if no set of shapes examined one of its necessary profiles. The report then has the text "Not examined" with these profiles, and does not look better than the gate. The first line of the report also tells how many sets of shapes the service did not use.
 
 If the user edits, the page also starts a validation of the branch without the changes. A result is new if this second report does not contain it. The page shows only the new results first.
 
@@ -171,15 +173,24 @@ Covers:
 Needs: impl, utest
 
 ### Question before the User Leaves a Page
-`dsn~ui-unsaved~2`
+`dsn~ui-unsaved~3`
 
 Status: approved
 
-A report, the page of a rule set and the [table with many objects](web-interface-editing.md#table-with-many-objects) can contain changes that are not saved. If the user then selects a link, a different dataset, version, authority or scenario time, or "Back" of the browser, a window asks. "Stay" keeps the changes and the address. "Leave without saving" deletes the changes. The browser itself asks before it closes or loads the page.
+These pages can contain input that is not saved:
 
-A new rule set or a draft without a change by the user needs no question. The next page of a table also needs none, because the table keeps the input. The input of a table belongs to one context. Thus a value for one scenario time never goes into the data of a different one.
+- the form of an object, and the copy of an object
+- the [table with many objects](web-interface-editing.md#table-with-many-objects)
+- the message and the answers to conflicts on the page "Your changes", and the comments and titles of a review
+- the form and the comments of a project
+- a report, the page of a rule set, and the reason for a severity
+- the forms for a workflow, a permission, an archive and the notice
+
+If the user then selects a link, a different dataset, version, authority or scenario time, or "Back" of the browser, a window asks. "Stay" keeps the input and the address. "Leave without saving" deletes the input. The browser itself asks before it closes or loads the page.
+
+Filters, the parameters of a calculation and forms with only one name need no question. A new rule set or a draft without a change by the user needs no question. The next page of a table also needs none, because the table keeps the input. The input of a table belongs to one context. Thus a value for one scenario time never goes into the data of a different one.
 
 Covers:
-- `req~ui-unsaved~1`
+- `req~ui-unsaved~2`
 
 Needs: impl, utest

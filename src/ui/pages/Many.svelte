@@ -18,7 +18,7 @@
   import { isEdit, readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { inParallel } from '../lib/tasks.js'
-  import { guard } from '../lib/unsaved.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import * as table from '../lib/table.js'
   import { readNames } from '../lib/view.js'
   import { keyOf } from '../lib/views.js'
@@ -45,7 +45,7 @@
   const page = $derived(Math.max(0, Number.parseInt(selection.page, 10) || 0))
   const canEdit = $derived(isEdit(selection))
   let texts = $state.raw(new Map())
-  // [impl->dsn~ui-unsaved~2]
+  // [impl->dsn~ui-unsaved~3]
   // The next page of the table keeps the input. A different time or authority does not, because the input is for the data of one context.
   $effect(() => guard(() => texts.size > 0, (next) => keyOf(next) === keyOf(selection)))
   let search = $state('')
@@ -184,7 +184,6 @@
 </script>
 
 <svelte:head><title>{title} as a table – {selection.dataset} – cimnemom</title></svelte:head>
-<svelte:window onbeforeunload={(event) => { if (texts.size) event.preventDefault() }} />
 
 {#snippet columnHeader({ property, title, scale, source })}<Term iri={property} name={title} unit={scale.text} profile={source} />{/snippet}
 

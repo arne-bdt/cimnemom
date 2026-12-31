@@ -29,7 +29,7 @@
   import { gridName, readProjects } from './lib/projects.js'
   import { readChangeSets } from './lib/reviews.js'
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
-  import { isUnsaved } from './lib/unsaved.js'
+  import { isUnsaved } from './lib/unsaved.svelte.js'
   import { enterStep, pushStep, repeatStep, replaceStep, returnTo, startWay, wayBack } from './lib/way.svelte.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { authoritiesAt, lastTime, rememberTime, withTime } from './lib/times.js'
@@ -99,7 +99,7 @@
     address = location.search
   }
 
-  // [impl->dsn~ui-way-back~1]
+  // [impl->dsn~ui-way-back~2]
   $effect(() => untrack(() => startWay(() => isBusy)))
   /** A different page starts at its top. */
   const toTop = (before) => { if (keyOf(model.readSelection(location.search)) !== before) scrollTo(0, 0) }
@@ -117,7 +117,7 @@
     terms.close()
   }
 
-  // [impl->dsn~ui-unsaved~2]
+  // [impl->dsn~ui-unsaved~3]
   /** The action that waits for the answer of the user, because it leaves a page with input that is not saved. */
   let waiting = $state.raw(null)
   let isAsking = $state(false)
@@ -246,7 +246,7 @@
   $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
   /** The name of a calculated grid of the future, or null. */
   const grid = $derived(!isEdit(selection) && selection.at.startsWith('branch=temporary-') ? gridName(selection.at.slice(7)) : null)
-  // [impl->dsn~ui-own-edits~1]
+  // [impl->dsn~ui-own-edits~2]
   /** The changes that the user did not save. The user can also open the address of an edit that this browser does not know. */
   const edits = $derived.by(() => {
     if (!data?.dataset) return []
@@ -268,6 +268,9 @@
   })
   const shownEdits = $derived(isEdit(selection) ? edits.slice(0, 1) : edits)
   const editCount = $derived(shownEdits.length && shownEdits.every(({ branch }) => typeof counts.get(branch) === 'number') ? shownEdits.reduce((sum, { branch }) => sum + counts.get(branch), 0) : null)
+  // [impl->dsn~ui-own-edits~2]
+  /** Without a change, a warning would be incorrect. If the number did not load, the page warns. */
+  const hasChanges = $derived(isUnsaved() || counts.has(shownEdits[0]?.branch) && counts.get(shownEdits[0].branch) !== 0)
   const editLink = $derived(shownEdits.length === 1 ? { at: `branch=${shownEdits[0].branch}`, into: shownEdits[0].into } : { at: selection.at, into: selection.into })
   /** While the data of a different version loads, the messages would not agree with the page. */
   const events = $derived(data?.commit && !isEmpty && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(current, data) : null)
@@ -343,7 +346,8 @@
   }
 </script>
 
-<svelte:window {onpopstate} {onkeydown} />
+<!-- The browser itself asks before it closes or loads a page with input. -->
+<svelte:window {onpopstate} {onkeydown} onbeforeunload={(event) => { if (isUnsaved()) event.preventDefault() }} />
 <svelte:document onclick={follow} />
 
 <Header platformName="cimnemom" href="?" expansionBreakpoint={0} uiShellAriaLabel="cimnemom">
@@ -370,15 +374,15 @@
   <div class="bar">
     {#if data?.datasets.length}
       {#key answers}
-      <Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && leave(() => navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets', 'workflows', 'runs'].includes(selection.view) || areaOf(selection.view) === 'deliveries' ? selection.view : FIRST }))}>
+      <div class="named"><Select inline size="sm" labelText="Dataset" selected={data.dataset} on:update={(event) => event.detail !== data.dataset && leave(() => navigate({ ...model.NO_DETAILS, dataset: event.detail, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', view: ['files', 'datasets', 'workflows', 'runs'].includes(selection.view) || areaOf(selection.view) === 'deliveries' ? selection.view : FIRST }))}>
         {#each data.datasets as name (name)}<SelectItem value={name} text={name} />{/each}
-      </Select>
+      </Select><span class="tip-text" aria-hidden="true">Dataset: {data.dataset}</span></div>
       {#if data.session?.type === 'MASTER_DATA'}<span class="quiet" title={TYPES.MASTER_DATA[1]}>{TYPES.MASTER_DATA[0]}</span>{/if}
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
-      <div class={['versions', selection.at && selection.at !== 'branch=main' && 'other']}><Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
+      <div class={['named', 'versions', selection.at && selection.at !== 'branch=main' && 'other']}><Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
-      </Select></div>
-      {#if isEdit(selection) && !isGone}<span class="content edits" title={EDIT_TEXT}><span aria-hidden="true">✎</span> Not saved<span class="hidden">. {EDIT_TEXT}</span></span>{/if}
+      </Select><span class="tip-text" aria-hidden="true">Version: {versions.find(({ key }) => key === (selection.at || 'branch=main'))?.text}</span></div>
+      {#if isEdit(selection) && !isGone}<span class={['content', 'edits', !hasChanges && 'unchanged']} title={EDIT_TEXT}><span aria-hidden="true">✎</span> {hasChanges ? 'Not saved' : 'Editing'}<span class="hidden">. {EDIT_TEXT}</span></span>{/if}
       {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} navigate={changeContext} />{/if}
       {/key}
     {/if}
@@ -434,6 +438,6 @@
 </Content>
 <Card />
 <Modal size="xs" bind:open={isAsking} modalHeading="Leave this page?" selectorPrimaryFocus=".bx--btn--secondary" primaryButtonText="Leave without saving" secondaryButtonText="Stay" on:click:button--secondary={() => answer(false)} on:submit={() => answer(true)} on:close={() => { if (waiting) answer(false) }}>
-  <p>This page has changes that are not saved. They are lost if you leave it.</p>
+  <p>This page has input that is not saved. It is lost if you leave the page.</p>
 </Modal>
 {/if}

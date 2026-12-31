@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~12]
+// [utest->dsn~ui-calculation~13]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -20,6 +20,15 @@ describe('the calculations', () => {
     const [both, check, absent] = [{ name: 'a', functions: ['CHECK', 'POWER_FLOW'] }, { name: 'b', functions: ['CHECK'] }, { name: 'c', available: false }]
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([both, check, absent]))))
     expect(await calculations.readModules()).toEqual([{ name: 'a', functions: ['POWER_FLOW'] }, absent])
+  })
+  // [utest->dsn~ui-calculation~13]
+  it('tell what the bar shows differently from a result', () => {
+    const item = { from: 'main', commit: 'c1', request: { authorities: ['b', 'a'], scenarioTimes: ['2030-01-01T00:00:00Z', '2030-01-01T01:00:00Z'] } }
+    const bar = { at: '', mas: ['a', 'b'], scenarioTime: '2030-01-01T01:00:00.000Z' }
+    const different = (selection, data = { commit: 'c2' }, change = {}) => calculations.differentInputs({ ...item, ...change }, { ...bar, ...selection }, data)
+    expect([different({}), different({ at: 'branch=main' }), different({ scenarioTime: '' }), different({ at: 'commit=c1' }, { commit: 'c1' })]).toEqual([[], [], [], []])
+    expect(different({ at: 'branch=plan', mas: [], scenarioTime: '2030-01-01T02:00:00Z' })).toEqual(['version', 'selection of authorities', 'scenario time'])
+    expect(different({}, undefined, { from: 'plan' })).toEqual(['version'])
   })
   it('keep only the changed parameters', () => {
     const setting = { module: 'a', parameters: { a: { steps: '20', old: 'x' }, b: { y: '1' } } }

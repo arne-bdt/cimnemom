@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as access from '../../../src/ui/lib/access.js'
 import { readSelection } from '../../../src/ui/lib/model.js'
 import { NO_UNITS } from '../../../src/ui/lib/terms.svelte.js'
-import { isUnsaved } from '../../../src/ui/lib/unsaved.js'
+import { isUnsaved } from '../../../src/ui/lib/unsaved.svelte.js'
 import Many from '../../../src/ui/pages/Many.svelte'
 import { close, enter, gate, json, press, rows, serve, show } from './page.svelte.js'
 
@@ -85,7 +85,7 @@ describe('the editable table', () => {
   })
 })
 
-// [utest->dsn~ui-unsaved~2]
+// [utest->dsn~ui-unsaved~3]
 describe('the input of the table', () => {
   const HOURS = [14, 15].map((hour) => `2026-03-01T${hour}:30:00Z`)
   it('belongs to one scenario time and to the selected authorities', async () => {

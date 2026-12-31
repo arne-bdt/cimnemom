@@ -70,7 +70,7 @@
   </ul>
 {/if}
 
-<h3>Highest loading over time (%){#if day}{' '}<span class="quiet">{day}</span>{/if}</h3>
+<h3>Highest loading over time (%), without voltages{#if day}{' '}<span class="quiet">{day}</span>{/if}</h3>
 {#if !hasLoading}<p>The result contains no loading. Possibly no equipment has a flow and a limit.</p>
 {:else}
 

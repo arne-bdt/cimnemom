@@ -8,7 +8,7 @@ const HOUR = 3600 * 1000
 export const LOADING = 'Highest loading'
 const COUNT = 'Violated limits'
 
-// [impl->dsn~ui-critical-times~2]
+// [impl->dsn~ui-critical-times~3]
 /**
  * How long each time counts, in milliseconds. A time counts until the next one, but for one hour at most, because a value for operation never
  * has a longer unit of time. A distance that is longer than the ones next to it is a gap: some times are missing there. The time before a gap,

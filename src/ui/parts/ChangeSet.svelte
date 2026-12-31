@@ -1,13 +1,17 @@
 <script>
   import { Button, TextArea } from 'carbon-components-svelte'
   import { entryText, stepsOf } from '../lib/reviews.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   import Time from './Time.svelte'
   /**
    * The comments of one change set and the steps that are possible.
    * @param warning what the user must know at the decision, for example gates without a status
+   * @param isKept  tells if the comment stays at a different selection
    */
-  let { set, warning = '', isBusy, run } = $props()
+  let { set, warning = '', isBusy, isKept, run } = $props()
   let comment = $state('')
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => Boolean(comment.trim()), isKept))
   const steps = $derived(stepsOf(set))
 </script>
 

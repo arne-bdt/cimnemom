@@ -2,6 +2,7 @@
   import { Button, Checkbox, Select, SelectItem, TextArea, TextInput } from 'carbon-components-svelte'
   import { isProtected } from '../lib/access.js'
   import { formOf, isOpen, problemOf, stepFrom } from '../lib/projects.js'
+  import { guard } from '../lib/unsaved.svelte.js'
   /**
    * The description of a new or an existing project.
    * @param parent the form proposes this branch as the new parent
@@ -10,6 +11,9 @@
   // The page makes a new form for each project. Thus the form reads the project only one time.
   // svelte-ignore state_referenced_locally
   let form = $state({ ...formOf(project ?? {}), ...parent && { parent } })
+  const first = JSON.stringify(form)
+  // [impl->dsn~ui-unsaved~3]
+  $effect(() => guard(() => JSON.stringify(form) !== first))
   const problem = $derived(problemOf(form))
   const step = $derived(stepFrom(form, project))
   const groups = $derived([...new Set(others.map((other) => other.group).filter(Boolean))].sort())
