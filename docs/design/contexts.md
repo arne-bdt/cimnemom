@@ -29,11 +29,13 @@ Covers:
 Needs: impl, utest
 
 ### Update of the Revision
-`dsn~revision-update~2`
+`dsn~revision-update~3`
 
 Status: approved
 
 If a change has an effect on working data or on its information, the NMM service sets the new commit as the revision. The links of this data then refer to the newest commits of the used data. The links of other data stay. Thus the server knows for which content that data was made.
+
+A link to a boundary or to common data also stays, because [the scenario time selects the version](#versions-of-boundaries-and-common-data) and not the link. Thus the server can still find [missing objects](#missing-objects-of-a-boundary) after an edit.
 
 New data needs information with the class `md:FullModel` or `dcat:Dataset`. If a client deletes all objects, the information also disappears. A change that makes the information unreadable is an error, for example an incorrect time.
 
@@ -145,18 +147,18 @@ Needs: impl, utest
 
 Status: approved
 
-A link to a boundary or to common data tells that this data is necessary. It does not select the version. The context contains the newest content of the version that is valid at the scenario time, also with `start` and `version`. This is the version with the last start before or at the scenario time. The first version also applies before its start. A version whose period ended is not valid.
+A link to a boundary or to common data tells that this data is necessary. It does not select the version. The context contains the newest content of the version that is valid at the scenario time, also with `start` and `version`. This is the version with the last start before or at the scenario time. The first version also applies before its start. After the end of the period of this version, no version is valid until the next one starts. An earlier version never applies again.
 
 - **A different version in the header:** this is a note in the [report](#report). The version is not missing, no data is `outdated` because of it, and a gate can pass.
-- **No valid version:** the boundary is missing, as each other model.
+- **No valid version:** the boundary is missing, as each other model. This also applies to a gap between two versions.
 - **Results:** a link to a different version of a boundary does not cause the service to leave out a result.
-- **Explicit models:** with `model`, a boundary that the client selects has priority. If all selected models name the same known version, the context contains this version. If they name different ones, the scenario time decides.
+- **Explicit models:** with `model`, a boundary that the client selects has priority. If all selected models name the same known version, the context contains this version, also after its end. For an exported model, the version in the header of the export counts. If they name different ones, the scenario time decides.
 
 A header can also name a model that the server does not know. Nobody can then read its purpose. The service uses the valid boundaries and the valid common data in its place in these cases:
 
 - The header of a known boundary or of known common data names the unknown model as superseded.
 - A boundary needs the unknown model.
-- Grid data with a profile in the setting [`nmm.boundary-users`](../server-settings.md#nmm-service) needs the unknown model. In addition, there is a valid boundary that this data does not name. Headers of these profiles usually name only boundaries and common data.
+- Grid data with a profile in the setting [`nmm.boundary-users`](../server-settings.md#nmm-service) needs the unknown model. In addition, there must be a valid boundary that this data does not name. Common data alone is not sufficient. Headers of these profiles usually name only boundaries and common data.
 
 In all other cases, the unknown model is missing. For example, this applies to an unknown EQ of an SSH.
 
@@ -168,18 +170,22 @@ Covers:
 Needs: impl, utest
 
 ### Missing Objects of a Boundary
-`dsn~missing-shared-objects~1`
+`dsn~missing-shared-objects~2`
 
 Status: approved
 
-Only data with a note can use an object that the selected version does not contain. For this data, the service compares the objects:
+The service examines a context if the links of its data name a different version than the context contains. These links stay after an edit and after an export. Thus an object stays in the report until the data does not use it, or until the boundary contains it.
 
-- **The server knows the named version:** the service finds the objects of this version that the context does not contain. An object is missing if the data refers to it.
-- **The server does not know the named version, or its content is not available:** the service examines all links of the data. If the context does not contain the object of a link, this object is missing. The schemas tell which properties are links.
+- **The server knows the named version:** the service finds the objects of this version that the context does not contain. Such an object is missing if data of the context has a link to it or a statement about it. This applies to all data of the context, also if its own header does not name the boundary. An example is a TP that reaches the boundary only through SSH and EQ.
+- **The server does not have the content of the named version:** the service examines the data with this link, and all data above it. Each link to an object that the context does not contain counts. A statement about such an object counts only if the valid boundaries contain objects of the same class. The schemas tell which properties are links.
 
-An object counts as present if a boundary, common data or grid data with the same profile contains it. If the user cannot read all data, the service does not examine unknown versions, because the hidden data can contain the objects.
+An object counts as present if a boundary, common data or grid data with the same profile as the named version creates it. For an unknown version, the profiles of the examined data and of the data that it uses apply. A profile does not create an object if its schema has the stereotype `Description` for the class. For example, TP only describes connectivity nodes.
 
-The service examines the objects only for the report and for a [quality gate](validation.md#quality-gates), and not for each query. The answers stay in memory, because a version never changes. The settings [`nmm.missing-objects`](../server-settings.md#nmm-service) and [`nmm.cache.missing-objects`](../server-settings.md#caches-of-the-nmm-service) limit the answer and the memory.
+If the user cannot read all data, the service does not examine unknown versions, because the hidden data can contain the objects.
+
+A [study](studies.md) does not contain the earlier commits of its source. If a boundary got a new content after the header of its user, the study examines this user as for an unknown version.
+
+The service examines the objects only for the report and for a [quality gate](validation.md#quality-gates), and not for each query. The answers stay in memory, because a version never changes. New schemas give new answers. The settings [`nmm.missing-objects`](../server-settings.md#nmm-service) and [`nmm.cache.missing-objects`](../server-settings.md#caches-of-the-nmm-service) limit the answer and the memory.
 
 Covers:
 - `req~shared-versions~1`
@@ -274,7 +280,7 @@ The report contains five lists: the selected data, the data that was left out, t
 
 A link can hide newer data. For example, an ER refers to an EQ, and an EQ for a later time arrives without a new ER. The context then contains the older EQ, because somebody made the ER for it. The entry for the newer EQ is in the list of the data that was left out. It has the member `newer` with the value `true`. The reason names the data with the link, and tells the user to import a version of it that refers to the newer data.
 
-The list `notes` contains each header that names a [different version of a boundary or of common data](#versions-of-boundaries-and-common-data). Its members are the data with the header (`neededBy`), the named version or the unknown model (`named`), the data in the context (`used`), and a text. The list `missingObjects` contains the [missing objects](#missing-objects-of-a-boundary) (`object`), the data that uses them (`neededBy`), its exchanged model (`model`), and the version in its header (`named`).
+The list `notes` contains each header that names a [different version of a boundary or of common data](#versions-of-boundaries-and-common-data). Its members are the data with the header (`neededBy`), the named version or the unknown model (`named`), the data in the context (`used`), and a text. The list `missingObjects` contains the [missing objects](#missing-objects-of-a-boundary) (`object`), the data that uses them (`neededBy`), its exchanged model (`model`), and the version that contained the object or the unknown model (`named`).
 
 A query can read the same facts from the graph `cgmes:context`, but not the member `newer` and not the missing objects. There, the property `names` contains the notes. The names of its properties are in the namespace of the [working data](#working-data).
 

@@ -49,7 +49,7 @@ public final class ModelHeaders {
      * @param commit    the identifier of the commit that will contain the changes
      * @param unchanged working data that comes from a different commit without a change. It keeps its revision.
      */
-    // [impl->dsn~revision-update~2]
+    // [impl->dsn~revision-update~3]
     public static void update(State state, Changes changes, UUID commit, Collection<Part> unchanged) {
         var parts = new HashSet<Part>();
         changes.graphs().forEach((graph, change) -> {
@@ -125,7 +125,8 @@ public final class ModelHeaders {
         info.add(subject, WorkingData.REVISION, WorkingData.commit(commit));
         var used = new ArrayList<Part>();
         next.find(subject, WorkingData.USES, Node.ANY).mapWith(t -> WorkingData.Link.of(t.getObject())).toList().forEach(link -> {
-            var revision = revisions.apply(link.part());
+            // The time selects a boundary, and not the link. The link tells for which content somebody made the data, thus an edit keeps it.
+            var revision = link.revision() != null && isByTime(state, link.part()) ? Optional.of(link.revision()) : revisions.apply(link.part());
             if (revision.isEmpty() && link.revision() == null) {
                 throw new VersionException(Code.NOT_FOUND, "There is no working data " + link.graph() + " for the link from " + subject);
             }
@@ -136,6 +137,11 @@ public final class ModelHeaders {
         // An incorrect value must not enter the store, because then nobody could read this commit.
         WorkingData.of(part, info);
         changes.graphs().putAll(Changes.replace(state, part.info(), info).graphs());
+    }
+
+    /** Test if some data is a boundary or common data for all grids. */
+    private static boolean isByTime(State state, Part part) {
+        return part.kind() != Part.Kind.GRID && WorkingData.in(state, part).stream().flatMap(data -> data.links().stream()).noneMatch(link -> link.part().kind() == Part.Kind.GRID);
     }
 
     /**

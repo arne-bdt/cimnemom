@@ -6,7 +6,9 @@ import io.github.arnebdt.cimnemom.nmm.model.WorkingData.Link;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
@@ -34,6 +36,8 @@ public final class SharedVersions {
     private final Map<Node, String> linked = new HashMap<>();
     private final Map<Valid, Optional<WorkingData>> valid = new HashMap<>();
     private final Map<WorkingData, Map<Instant, List<WorkingData>>> used = new IdentityHashMap<>();
+    /** The versions that the client selected, by their series. The time does not select these. */
+    private final Map<String, WorkingData> requested = new HashMap<>();
     private final Dependencies dependencies;
     private final Collection<String> users;
 
@@ -62,10 +66,28 @@ public final class SharedVersions {
         return linked.computeIfAbsent(link.graph(), graph -> link.part().kind() != Kind.GRID && series.containsKey(link.part().series()) ? link.part().series() : "");
     }
 
-    /** The version of a series that is valid at a time, or null. The first version also applies to all times before its start. */
+    /** Use a version for all times, because the client selected it. Call this before all questions about versions. */
+    void request(WorkingData data) {
+        requested.put(data.part().series(), data);
+    }
+
+    /** The version of a series that is valid at a time, or null. A version that the client selected is always valid. */
     public WorkingData at(String name, Instant time) {
-        return valid.computeIfAbsent(new Valid(name, time), key -> series.getOrDefault(name, List.of()).stream()
-                .filter(data -> time == null || data.end() == null || data.end().isAfter(time)).max(TimeSlots.best(time))).orElse(null);
+        var selected = requested.get(name);
+        return selected != null ? selected : valid.computeIfAbsent(new Valid(name, time), key -> valid(series.getOrDefault(name, List.of()), time)).orElse(null);
+    }
+
+    /**
+     * The version of one series that is valid at a time. This is the version with the last start. The first version also applies to all times
+     * before its start. After the end of a version, no earlier or later version takes its place.
+     */
+    public static Optional<WorkingData> valid(Collection<WorkingData> versions, Instant time) {
+        return versions.stream().max(TimeSlots.best(time)).filter(data -> time == null || data.end() == null || data.end().isAfter(time));
+    }
+
+    /** The times at which a version starts or ends. */
+    Stream<Instant> changes() {
+        return series.values().stream().flatMap(List::stream).flatMap(data -> Stream.of(Optional.ofNullable(data.start()), Optional.ofNullable(data.end()))).flatMap(Optional::stream);
     }
 
     /** The valid version of each series. */
@@ -75,7 +97,8 @@ public final class SharedVersions {
 
     /**
      * The valid data that takes the place of a model that the server does not know. Nobody can read the purpose of such a model. But a known
-     * version can tell that it replaces the model. For all other models, the user of the model decides.
+     * version can tell that it replaces the model. For all other models, the user of the model decides. Grid data then also needs a valid
+     * boundary that it does not name.
      *
      * @return an empty list if the model is missing
      */
@@ -89,7 +112,7 @@ public final class SharedVersions {
         }
         var named = named(user, time);
         var others = at(time).stream().filter(data -> !named.contains(data) && !data.part().series().equals(user.part().series())).toList();
-        boolean hasBoundary = user.part().kind() == Kind.BOUNDARY || Stream.concat(named.stream(), others.stream()).anyMatch(data -> data.part().kind() == Kind.BOUNDARY);
+        boolean hasBoundary = user.part().kind() == Kind.BOUNDARY || others.stream().anyMatch(data -> data.part().kind() == Kind.BOUNDARY);
         return hasBoundary ? others : List.of();
     }
 
@@ -105,6 +128,27 @@ public final class SharedVersions {
             dependencies.unknown(user).forEach(model -> found.addAll(inPlaceOf(user, model, at)));
             return List.copyOf(found);
         });
+    }
+
+    /**
+     * The boundaries and the common data that some data uses at a time, directly or through other data.
+     *
+     * @param newest all working data of the commit
+     */
+    Collection<WorkingData> below(Collection<WorkingData> users, Map<Node, WorkingData> newest, Instant time) {
+        var found = new LinkedHashSet<WorkingData>();
+        var done = Collections.<WorkingData>newSetFromMap(new IdentityHashMap<>());
+        var next = new ArrayDeque<>(users);
+        while (!next.isEmpty()) {
+            var data = next.pop();
+            if (done.add(data)) {
+                var others = usedBy(data, time);
+                found.addAll(others);
+                next.addAll(others);
+                dependencies.links(data).stream().filter(link -> !contains(link)).map(link -> newest.get(link.graph())).filter(Objects::nonNull).forEach(next::add);
+            }
+        }
+        return found;
     }
 
     private List<WorkingData> named(WorkingData user, Instant time) {

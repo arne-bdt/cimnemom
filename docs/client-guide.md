@@ -38,7 +38,7 @@ The start page `http://localhost:8080/` is the web interface. On the page "Datas
 
 The server follows the dependencies between the models. `/{dataset}/context` shows which data it selected, which data it left out, and why. The same parameters apply to updates, validations and exports.
 
-For a boundary and for common data, the scenario time selects the version, and not the header of a model. If a header names a different or an unknown version, the report has an entry in `notes`. This is no error. If a model uses an object that the selected version does not contain, the report names it in `missingObjects`. Then a quality gate does not pass, and a power flow stops. All other references are exact. The [design](design/contexts.md#versions-of-boundaries-and-common-data) contains all cases.
+For a boundary and for common data, the scenario time selects the version, and not the header of a model. If a header names a different or an unknown version, the report has an entry in `notes`. This is no error. If a model uses an object that the selected version does not contain, the report names it in `missingObjects`. This includes a model that reaches the boundary only through other models, for example a TP. Then a quality gate does not pass, and a power flow stops. All other references are exact. The [design](design/contexts.md#versions-of-boundaries-and-common-data) contains all cases.
 
 A change makes a new commit. Only an export makes a new model identifier and a new version. If nothing changed, the export contains the same models again.
 

@@ -37,7 +37,7 @@ import org.springframework.util.unit.DataSize;
  * @param maxValidations     the number of open validations that one user started
  * @param maxCheckSize       the size of a query for the vocabulary check
  * @param calculationEntries the number of entries in the reports of all calculations together
- * @param missingObjects    the largest number of missing objects of a boundary that one answer names for each model
+ * @param missingObjects    the largest number of missing objects of a boundary that one answer names for each data and version
  * @param projectReferences the largest number of objects for which the service examines the links of a project
  * @param maxQueries        the number of queries and validations of one user at the same time
  * @param workflowThreads   the number of steps of workflows that this server does at the same time

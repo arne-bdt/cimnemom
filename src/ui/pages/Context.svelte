@@ -53,7 +53,7 @@
       <section class="problem">
         <h2>Missing objects of a boundary</h2>
         <p>The version that is valid at the scenario time does not contain these objects. Import a boundary that contains them, or a grid model without them.</p>
-        <ul>{#each lost as { data: user, model: id, named, objects, more }}<li>{user}{#if id}{' '}(<code>{id}</code>){/if} uses {#each objects as object, i}{i ? ', ' : ''}<code>{object}</code>{/each}{more ? ` and ${more} more` : ''}. Its header names {#each named as name, i}{i ? ', ' : ''}<code>{name}</code>{/each}.</li>{/each}</ul>
+        <ul>{#each lost as { data: user, model: id, named, objects, more }}<li>{user}{#if id}{' '}(<code>{id}</code>){/if} uses {#each objects as object, i}{i ? ', ' : ''}<code>{object}</code>{/each}{more ? ` and ${more} more` : ''}. The data, or data that it uses, names {#each named as name, i}{i ? ', ' : ''}<code>{name}</code>{/each}.</li>{/each}</ul>
       </section>
     {/if}
     {#if report.missing.length}

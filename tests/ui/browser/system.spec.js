@@ -2143,7 +2143,7 @@ test('the context shows a different boundary as a note, and its missing objects 
   report.missingObjects = [{ object: 'urn:uuid:9', neededBy: EQ, model: 'urn:uuid:1', named: OLD }]
   await page.reload()
   const missing = page.locator('section.problem').filter({ has: page.getByRole('heading', { name: 'Missing objects of a boundary' }) })
-  await expect(missing.getByRole('listitem')).toHaveText(`EQ of example.org/north (urn:uuid:1) uses urn:uuid:9. Its header names ${OLD}.`)
+  await expect(missing.getByRole('listitem')).toHaveText(`EQ of example.org/north (urn:uuid:1) uses urn:uuid:9. The data, or data that it uses, names ${OLD}.`)
 })
 
 // [utest->dsn~ui-critical-times~1]

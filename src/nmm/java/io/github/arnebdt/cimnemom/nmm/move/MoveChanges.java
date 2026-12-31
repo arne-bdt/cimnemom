@@ -304,7 +304,7 @@ final class MoveChanges {
                 if (created.contains(to) && !changes.graphs().containsKey(to.info())) {
                     var info = header(from, to);
                     info.find().forEach(changes.in(to.info())::add);
-                    info.find(to.model(), WorkingData.USES, Node.ANY).forEach(t -> links(to).add(t.getObject()));
+                    info.find(to.model(), WorkingData.USES, Node.ANY).forEach(t -> links(to).add(WorkingData.Link.of(t.getObject()).graph()));
                 }
                 if (created.contains(to) || scope.inputs().containsKey(to.model())) {
                     var near = scope.near().getOrDefault(to, Set.of());
@@ -362,7 +362,8 @@ final class MoveChanges {
             own.stream().filter(other -> near.contains(other.model()) && (created.contains(other) || scope.inputs().containsKey(other.model())))
                     .max(Comparator.comparing((Part other) -> other.time().equals(to.time())).thenComparing(Part::time)).ifPresent(other -> info.add(to.model(), WorkingData.USES, other.model()));
             if (own.isEmpty() && link.part().kind() != Part.Kind.GRID) {
-                info.add(to.model(), WorkingData.USES, link.graph());
+                // The moved objects can need the content for which somebody made them.
+                info.add(to.model(), WorkingData.USES, link.node());
             }
         }
         return info;

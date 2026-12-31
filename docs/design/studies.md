@@ -85,7 +85,7 @@ Status: approved
 
 The study contains the data of all [contexts](contexts.md#resolution-of-a-context) in the period. The service calculates a context for each time at which the selection can change. Thus results that do not agree with their inputs are not in the study. The service also copies the schemas, the [sets of shapes](web-interface-validation.md#sets-of-shapes-on-the-rules-page), the time resolutions, the [workflows](workflows.md#definitions-of-workflows) and the entries of the [register](model-exchange.md#register-of-the-exchanged-models) for this content. It also copies the [external names](external-names.md) of the selected authorities, if the user can read them. It does not copy other graphs.
 
-The commits of the source do not exist in the study. Thus the first commit of the study becomes the revision of all data, and all links refer to it. If a client omits data that other data uses, the contexts of the study show it as missing.
+The commits of the source do not exist in the study. Thus the first commit of the study becomes the revision of all data, and all links refer to it. One exception is a link to a boundary or to common data that got a new content later. It keeps its commit, because the study can then find [missing objects](contexts.md#missing-objects-of-a-boundary). If a client omits data that other data uses, the contexts of the study show it as missing.
 
 The graph `cgmes:study` contains the origin, and `GET /{dataset}/study` returns it. After this, the study is a usual dataset with branches and merges. The service does not transfer changes between a study and its source.
 

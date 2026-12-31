@@ -333,7 +333,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     // [utest->dsn~model-import~5]
-    // [utest->dsn~revision-update~2]
+    // [utest->dsn~revision-update~3]
     @Test
     void anIncorrectTimeDoesNotEnterTheDataset() throws Exception {
         var data = CimXmlTest.dataset(id('6'), "DL", "diagram");
@@ -372,7 +372,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&start=SV").body()).contains("new eq");
     }
 
-    // [utest->dsn~revision-update~2]
+    // [utest->dsn~revision-update~3]
     // [utest->dsn~exact-dependencies~2]
     @Test
     void aChangeOfAResultUsesTheNewestVersionsOfAllItsInputs() throws Exception {

@@ -221,7 +221,8 @@ public class Transfer {
                     var next = t.getPredicate().equals(WorkingData.USES) ? moved.get(WorkingData.Link.of(t.getObject()).graph()) : null;
                     if (next != null) {
                         change.additions().remove(t);
-                        change.add(Triple.create(t.getSubject(), t.getPredicate(), new WorkingData.Link(next, project.base()).node()));
+                        change.add(Triple.create(t.getSubject(), t.getPredicate(), // The commit of a boundary stays in later changes. Thus the service must find it.
+                                Part.of(next).orElseThrow().kind() == Part.Kind.GRID ? new WorkingData.Link(next, project.base()).node() : next));
                         // The service finds the commit for the link when it makes the revision.
                         Part.of(graph).ifPresent(unchanged::remove);
                     }

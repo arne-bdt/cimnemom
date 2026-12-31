@@ -162,7 +162,7 @@ class SvedalaMoveTest extends GridTestBase {
     }
 
     /** The header of a real grid names a boundary that nobody imported. All its links to the known data must stay without a message. */
-    // [utest->dsn~missing-shared-objects~1]
+    // [utest->dsn~missing-shared-objects~2]
     @Test
     void onlyTheObjectThatNoBoundaryContainsIsMissing() throws Exception {
         String equipment;

@@ -329,8 +329,10 @@ The store ends [a query that needs too much memory](design/sparql-access.md#memo
 Import a new boundary or new common data with its own start of validity. From this time, all contexts use the new version, also if the authorities still name the old one. Before this time, the old version applies. You do not need new models of the authorities.
 
 - **Notes:** the page "Context" shows which headers name a different version.
-- **Missing objects:** a grid can use an object that the new version does not contain. The page "Context" and the quality gates then name the object and the grid. Import a boundary that contains the object, or ask the authority for a new model.
+- **Missing objects:** a grid can use an object that the new version does not contain. The page "Context" and the quality gates then name the object and the grid. The names stay after an edit, until the grid does not use the object. Import a boundary that contains the object, or ask the authority for a new model.
 - **Same start:** if the new file has the same start as the old one, it replaces the content of the old version for all times.
+- **End:** a boundary with an end does not apply after it, also if there is an older version. Then the boundary is missing until the next version starts.
+- **Workflows:** a workflow calculates again at the start of the new version, also if no other input changes.
 - **Results:** a stored power flow stays in the context after a change of the boundary. Calculate it again if the change has an effect on it.
 - **Unknown boundaries:** a header can name a boundary that nobody imported. For the profiles in the setting [`nmm.boundary-users`](server-settings.md#nmm-service), the valid boundary takes its place.
 

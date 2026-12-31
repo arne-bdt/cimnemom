@@ -184,7 +184,7 @@ class ModelHeadersTest {
         assertThatThrownBy(action).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(code));
     }
 
-    // [utest->dsn~revision-update~2]
+    // [utest->dsn~revision-update~3]
     // [utest->dsn~working-data~2]
     @Test
     void aChangeGivesTheDataANewRevisionAndNoIdentifier() {
@@ -203,7 +203,7 @@ class ModelHeadersTest {
         assertThat(data(MAIN, PART).revision()).isEqualTo(edit.id());
     }
 
-    // [utest->dsn~revision-update~2]
+    // [utest->dsn~revision-update~3]
     @Test
     void aChangedLinkRefersToTheNewestCommit() {
         var one = putModel(MAIN, "d", ":a :p 1");
@@ -220,7 +220,7 @@ class ModelHeadersTest {
         assertCode(() -> put(MAIN, ssh, "cim:uses :x .", ":a :q 3"), Code.INVALID);
     }
 
-    // [utest->dsn~revision-update~2]
+    // [utest->dsn~revision-update~3]
     @Test
     void dataNeedsADescription() {
         assertCode(() -> commit(MAIN, state -> addition(":a :p 1")), Code.INVALID);

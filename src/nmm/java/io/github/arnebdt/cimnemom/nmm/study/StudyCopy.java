@@ -195,9 +195,13 @@ public class StudyCopy {
         var info = GraphFactory.createDefaultGraph();
         data.info().find().filterDrop(t -> t.getSubject().equals(subject) && replaced.contains(t.getPredicate())).forEach(info::add);
         info.add(subject, WorkingData.REVISION, WorkingData.commit(id));
-        // Data that the study does not contain keeps its old commit. The contexts of the study show it as missing.
-        selected.dependencies().links(data).forEach(link -> info.add(subject, WorkingData.USES,
-                (selected.data().containsKey(link.graph()) ? new WorkingData.Link(link.graph(), id) : link).node()));
+        // Data that the study does not contain keeps its old commit. The contexts of the study show it as missing. A boundary with a new
+        // content also keeps it. Thus the study can tell that somebody made the data for a different content.
+        selected.dependencies().links(data).forEach(link -> {
+            var used = selected.data().get(link.graph());
+            boolean isOld = used == null || used.part().kind() != Part.Kind.GRID && !selected.dependencies().isForGrids(used) && !used.revision().equals(link.revision());
+            info.add(subject, WorkingData.USES, (isOld ? link : new WorkingData.Link(link.graph(), id)).node());
+        });
         selected.dependencies().unknown(data).forEach(model -> info.add(subject, WorkingData.MISSING, NodeFactory.createURI(model)));
         return info;
     }

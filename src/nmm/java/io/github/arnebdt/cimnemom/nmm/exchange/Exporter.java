@@ -5,10 +5,10 @@ import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
+import io.github.arnebdt.cimnemom.nmm.context.SharedVersions;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
-import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
@@ -116,15 +116,13 @@ class Exporter {
             var uses = new LinkedHashSet<Node>();
             // A model that was missing during the import is possibly a part of the context now.
             var links = register.links(data);
-            links.stream().map(WorkingData.Link::graph).filter(models::containsKey).forEach(uses::add);
             var replaced = context.notes().stream().filter(note -> note.user() == data && note.revision() == null).collect(Collectors.toMap(Context.Note::named, Context.Note::used, (one, other) -> one));
             // A new model names the version of a boundary and of common data that its context contains.
-            links.stream().filter(link -> !models.containsKey(link.graph())).map(link -> valid(link.part(), data, models)).filter(Objects::nonNull).forEach(uses::add);
-            replaced.values().stream().flatMap(List::stream).map(other -> other.part().model()).filter(models::containsKey).forEach(uses::add);
+            links.stream().map(link -> used(link, data, models, register)).filter(Objects::nonNull).forEach(uses::add);
+            replaced.values().stream().flatMap(List::stream).map(other -> valid(other.part(), data, models)).filter(Objects::nonNull).forEach(uses::add);
             uses.forEach(other -> dependencies.add(models.get(other).entry().model()));
             data.missing().stream().filter(id -> !register.isHidden(data, id) && !replaced.containsKey(id))
-                    .filter(id -> register.model(id) == null || !uses.contains(Dependencies.link(register.model(id)).graph())
-                            && valid(Dependencies.link(register.model(id)).part(), data, models) == null).forEach(dependencies::add);
+                    .filter(id -> register.model(id) == null || used(Dependencies.link(register.model(id)), data, models, register) == null).forEach(dependencies::add);
             var exact = exact(dependencies, register, replaced.keySet());
             var old = history.getOrDefault(graph.getURI(), List.of());
             boolean isFromFirst = differences == Differences.FROM_FIRST;
@@ -154,8 +152,15 @@ class Exporter {
     /** The version of a boundary or of common data in an export. An export of a period can contain more than one. Then the start of the user decides. */
     // [impl->dsn~shared-versions~1]
     private static Node valid(Part named, WorkingData user, Map<Node, Exported> models) {
-        return named.kind() == Part.Kind.GRID ? null : models.values().stream().map(model -> model.item().data()).filter(data -> data.part().series().equals(named.series()))
-                .max(TimeSlots.best(user.start())).map(data -> data.part().model()).orElse(null);
+        var versions = models.values().stream().map(model -> model.item().data()).filter(data -> data.part().series().equals(named.series())).toList();
+        return (versions.size() < 2 ? versions.stream().findFirst() : SharedVersions.valid(versions, user.start())).map(data -> data.part().model()).orElse(null);
+    }
+
+    /** The data in the export for a link, or null. A link to a boundary does not select its version, also if the export contains the named one. */
+    // [impl->dsn~shared-versions~1]
+    private static Node used(WorkingData.Link link, WorkingData user, Map<Node, Exported> models, Dependencies register) {
+        var named = models.get(link.graph());
+        return link.part().kind() == Part.Kind.GRID || named != null && register.isForGrids(named.item().data()) ? named == null ? null : link.graph() : valid(link.part(), user, models);
     }
 
     /**

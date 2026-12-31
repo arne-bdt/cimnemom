@@ -18,12 +18,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -137,6 +139,11 @@ public class Contexts {
      */
     // [impl->dsn~study-copy~5]
     public Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
+        return between(dataset, selector, commit, authorities, start, end, context -> { });
+    }
+
+    /** @param action gets the context of each time */
+    private Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end, Consumer<ContextResolution> action) {
         var access = users.forReading(dataset);
         var newest = sources.cache().of(dataset, commit);
         var slots = sources.cache().slots(dataset, commit);
@@ -145,13 +152,15 @@ public class Contexts {
         var selection = new Selection(new LinkedHashMap<>(), newest, dependencies(dataset, selector));
         for (var time : times) {
             var request = new ContextRequest(selector, authorities, time, null, null, List.of());
-            for (var data : new ContextResolution(sources, dataset, request, commit, selection.dependencies(), true, access, NONE).select()) {
+            var context = new ContextResolution(sources, dataset, request, commit, selection.dependencies(), true, access, NONE);
+            for (var data : context.select()) {
                 var other = selection.data().putIfAbsent(data.part().model(), data);
                 if (other != null && !other.revision().equals(data.revision())) {
                     throw new VersionException(Code.MODEL_CONFLICT, "The study needs two versions of the same data: " + data.part().model()
                             + " from the commits " + other.revision() + " and " + data.revision() + ".");
                 }
             }
+            action.accept(context);
         }
         selection.data().values().removeIf(data -> !access.canRead(data.part().model()));
         var found = selection.data().values().stream().filter(data -> data.part().kind() == Kind.GRID).toList();
@@ -176,14 +185,21 @@ public class Contexts {
     public List<Instant> inputTimes(String dataset, UUID commit, List<String> authorities, Instant start, Instant end) {
         var access = internal.hide(users.forReading(dataset), List.of());
         var slots = sources.cache().slots(dataset, commit);
-        var inputs = sources.cache().of(dataset, commit).values().stream().filter(data -> data.part().kind() == Kind.GRID && (authorities.isEmpty() || authorities.contains(data.authority()))
+        var newest = sources.cache().of(dataset, commit);
+        var inputs = newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && (authorities.isEmpty() || authorities.contains(data.authority()))
                 && access.canRead(data.part().model()) && !sources.roles().isResult(dataset, commit, data)).toList();
         // The equipment alone does not make a time. For example, a calculation is not possible in a gap of the hourly data.
         var operation = inputs.stream().filter(data -> !slots.isStructure(data)).toList();
         // Equipment without a resolution and without a period applies because of the links of the other data, and not because of its time.
         var selected = inputs.stream().filter(data -> !slots.isStructure(data) || data.hasPeriod() || slots.of(data) != null).toList();
+        // The time selects the boundaries and the common data. Thus a new version is a change of the inputs.
+        // [impl->dsn~shared-versions~1]
+        var shared = new SharedVersions(newest.values(), dependencies(dataset, new Selector(null, commit, null, null)), sources.boundaryUsers());
+        var others = shared.changes().filter(time -> time.isAfter(start) && time.isBefore(end)).collect(Collectors.toCollection(TreeSet::new));
+        var series = Stream.concat(Stream.of(start), others.stream()).flatMap(time -> (authorities.isEmpty() ? shared.at(time) : shared.below(inputs, newest, time)).stream())
+                .filter(data -> access.canRead(data.part().model())).map(data -> data.part().series()).collect(Collectors.toSet());
         var starts = operation.stream().map(WorkingData::start).filter(Objects::nonNull).collect(Collectors.toSet());
-        var changes = Stream.concat(Stream.of(start), selected.stream().flatMap(slots::changes)).filter(time -> !time.isBefore(start) && time.isBefore(end)).distinct().sorted().toList();
+        var changes = Stream.concat(Stream.of(start), Stream.concat(selected.stream().flatMap(slots::changes), others.stream())).filter(time -> !time.isBefore(start) && time.isBefore(end)).distinct().sorted().toList();
         var result = new ArrayList<Instant>();
         Set<Node> before = Set.of();
         for (var time : changes) {
@@ -192,6 +208,7 @@ public class Contexts {
                 before = Set.of();
                 continue;
             }
+            series.stream().map(name -> shared.at(name, time)).filter(Objects::nonNull).forEach(data -> now.add(data.part().model()));
             if (!now.equals(before)) {
                 result.add(time);
             } else if (starts.contains(time) && !starts.contains(result.getLast())) {
@@ -206,9 +223,14 @@ public class Contexts {
     /** All data of a period as one context. It can contain the same data for more than one time. */
     // [impl->dsn~study-export~3]
     public Context period(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
-        var selection = between(dataset, selector, commit, authorities, start, end);
+        // The versions of a boundary for all times. Different times can use different ones.
+        var used = new LinkedHashMap<Context.Note, Set<WorkingData>>();
+        var selection = between(dataset, selector, commit, authorities, start, end, context -> context.notes()
+                .forEach(note -> used.computeIfAbsent(new Context.Note(note.user(), note.named(), note.revision(), List.of()), key -> new LinkedHashSet<>()).addAll(note.used())));
+        var notes = used.entrySet().stream().filter(item -> selection.data().containsKey(item.getKey().user().part().model())).map(item -> new Context.Note(
+                selection.data().get(item.getKey().user().part().model()), item.getKey().named(), item.getKey().revision(), List.copyOf(item.getValue()))).toList();
         return new Context(commit, null, selection.data().values().stream()
-                .map(data -> new Chosen(data, selection.isNewest(data), sources.roles().isResult(dataset, commit, data), "a part of the period", null, null)).toList(), List.of(), List.of(), List.of(), false);
+                .map(data -> new Chosen(data, selection.isNewest(data), sources.roles().isResult(dataset, commit, data), "a part of the period", null, null)).toList(), List.of(), List.of(), notes, List.of(), false);
     }
 
     private Dependencies dependencies(String dataset, Selector selector) {

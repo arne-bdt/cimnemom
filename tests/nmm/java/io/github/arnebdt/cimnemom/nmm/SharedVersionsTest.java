@@ -5,9 +5,14 @@ import static io.github.arnebdt.cimnemom.nmm.MoveTestGrid.iri;
 import static io.github.arnebdt.cimnemom.nmm.MoveTestGrid.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 /** Grids that name different versions of one boundary. */
@@ -19,6 +24,10 @@ class SharedVersionsTest extends ValidationTestBase {
     private static final String OLD_ID = uuid("EquipmentBoundary" + BORDER + T0);
     private static final String NEW_ID = uuid("EquipmentBoundary" + BORDER + T1);
     private static final String UNKNOWN = id('7');
+    private static final String JSON = "application/json";
+
+    @Autowired
+    private Contexts contexts;
 
     /** One boundary point with its line. */
     private static String point(String name) {
@@ -58,6 +67,43 @@ class SharedVersionsTest extends ValidationTestBase {
     private void change(String text) throws Exception {
         var response = send("POST", "/" + dataset + "/update", "PREFIX cim: <http://iec.ch/TC57/CIM100#> " + text, "Content-Type", "application/sparql-update");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+    }
+
+    private void describe(String authority, String text) throws Exception {
+        change("INSERT DATA { GRAPH <cgmes:model:EQ:example.org_" + authority + ":20260101T003000Z> { <" + iri(authority) + "> cim:IdentifiedObject.description '" + text + "' } }");
+    }
+
+    /** A boundary that applies only for a period. */
+    private static String period(String start, String end, String... points) {
+        var id = uuid("period" + start);
+        var objects = new StringBuilder();
+        for (var point : points) {
+            objects.append(point(point));
+        }
+        var document = CimXmlTest.dataset(id, "BD", "b").replace("2026-01-01T00:00:00Z</dcat:startDate>", start + "</dcat:startDate>" + (end == null ? "" : "<dcat:endDate>" + end + "</dcat:endDate>"));
+        return document.substring(0, document.indexOf("<cim:Breaker")) + objects + "</rdf:RDF>";
+    }
+
+    /** The objects that the report misses, each with the profile of the data that uses it. */
+    private List<String> missingObjects(String parameters) throws Exception {
+        return context(parameters).get("missingObjects").valueStream().map(item -> item.get("neededBy").asString().split(":")[2] + " " + item.get("object").asString()).sorted().toList();
+    }
+
+    private void resolutions(String profiles) throws Exception {
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{" + profiles + "}}", "Content-Type", JSON).statusCode()).isBetween(200, 201);
+    }
+
+    /** The file of an authority in an export, without the files of the boundaries. */
+    private String exported(String authority, String parameters) throws Exception {
+        var response = client.send(request("GET", "/" + dataset + "/cimxml?scenarioTime=" + T1 + mas(authority) + parameters, new byte[0]), java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return java.util.stream.Stream.of(textOf(response.body()).split("</rdf:RDF>")).filter(file -> file.contains(authority + "<")).findFirst().orElseThrow();
+    }
+
+    private static String identifier(String file) {
+        var found = Pattern.compile("FullModel rdf:about=\"urn:uuid:([^\"]*)").matcher(file);
+        assertThat(found.find()).isTrue();
+        return found.group(1);
     }
 
     private JsonNode item(JsonNode context, String start) {
@@ -148,7 +194,7 @@ class SharedVersionsTest extends ValidationTestBase {
         assertThat(texts(context.get("notes"), "named")).containsExactly("urn:uuid:" + UNKNOWN);
     }
 
-    // [utest->dsn~missing-shared-objects~1]
+    // [utest->dsn~missing-shared-objects~2]
     @Test
     void theReportNamesAnObjectThatTheValidVersionDoesNotContain() throws Exception {
         load(border(T0, "p1", "p3"), equipment(NORTH, "p3", OLD_ID), border(T1, "p1"), equipment(SOUTH, "p4", UNKNOWN));
@@ -252,5 +298,164 @@ class SharedVersionsTest extends ValidationTestBase {
         var border = CimXmlTest.dataset(uuid("dcat"), "BD", "b");
         load(border.replace("</dcat:Dataset>", "<dcat:endDate>2026-01-01T00:10:00Z</dcat:endDate></dcat:Dataset>"), equipment(NORTH, "p1", uuid("dcat")));
         assertThat(texts(context(mas(NORTH)).get("missing"), "model")).singleElement().asString().startsWith("cgmes:boundary:EQ:example.org_border");
+    }
+
+    // [utest->dsn~missing-shared-objects~2]
+    // [utest->dsn~revision-update~3]
+    @Test
+    void aMissingObjectStaysInTheReportAfterAnEdit() throws Exception {
+        load(border(T0, "p1", "p3"), equipment(NORTH, "p3", OLD_ID));
+        // The same boundary gets a new content.
+        load(border(T0, "p1").replace(OLD_ID, id('a')).replace("<md:Model.version>1<", "<md:Model.version>2<"));
+        assertThat(missingObjects("")).containsExactly("EQ " + iri("p3"));
+        describe("north", "one");
+        assertThat(missingObjects("")).containsExactly("EQ " + iri("p3"));
+        // The header of an export names the new content, but the objects stay the same.
+        exported(NORTH, "");
+        assertThat(missingObjects("")).containsExactly("EQ " + iri("p3"));
+        describe("north", "two");
+        assertThat(missingObjects("")).containsExactly("EQ " + iri("p3"));
+        // A study does not contain the earlier content.
+        var name = "study-" + dataset;
+        assertThat(send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"" + T1 + "\",\"end\":\"" + T2 + "\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        var source = dataset;
+        dataset = name;
+        assertThat(missingObjects("")).containsExactly("EQ " + iri("p3"));
+        dataset = source;
+        change("DELETE { GRAPH ?g { ?t ?p <" + iri("p3") + "> } } INSERT { GRAPH ?g { ?t ?p <" + iri("p1") + "> } } WHERE { VALUES ?g { <cgmes:model:EQ:example.org_north:20260101T003000Z> } GRAPH ?g { ?t ?p <" + iri("p3") + "> } }");
+        assertThat(missingObjects("")).isEmpty();
+    }
+
+    // [utest->dsn~missing-shared-objects~2]
+    @Test
+    void theReportNamesAnObjectOfDataThatDoesNotNameTheBoundary() throws Exception {
+        var topology = MoveTestGrid.named("TopologicalNode", "node") + MoveTestGrid.about("ConnectivityNode", "p3", "ConnectivityNode.TopologicalNode>node");
+        var ssh = model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", eqId(NORTH));
+        var tp = MoveTestGrid.model("Topology", NORTH, T1, topology, SSH1);
+        load(border(T0, "p1", "p3"), equipment(NORTH, "p1", OLD_ID), ssh, tp);
+        assertThat(missingObjects("")).isEmpty();
+        load(border(T1, "p1"));
+        var context = context(mas(NORTH));
+        assertThat(versions(context.get("models"))).containsExactly("EQ 1", "EQ 1", "SSH 1", "TP 1");
+        assertThat(context.get("notes")).hasSize(1);
+        assertThat(missingObjects(mas(NORTH))).containsExactly("TP " + iri("p3"));
+        var item = context.get("missingObjects").get(0);
+        assertThat(item.get("model").asString()).isEqualTo("urn:uuid:" + uuid("Topology" + NORTH + T1));
+        assertThat(item.get("named").asString()).isEqualTo(OLD);
+    }
+
+    // [utest->dsn~missing-shared-objects~2]
+    @Test
+    void anUnknownBoundaryAlsoAppliesToTheTopologyAboveTheEquipment() throws Exception {
+        var topology = MoveTestGrid.named("TopologicalNode", "node") + MoveTestGrid.about("ConnectivityNode", "p1", "ConnectivityNode.TopologicalNode>node")
+                + MoveTestGrid.about("ConnectivityNode", "p3", "ConnectivityNode.TopologicalNode>node");
+        load(border(T0, "p1"), equipment(NORTH, "p1", UNKNOWN), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", eqId(NORTH)), MoveTestGrid.model("Topology", NORTH, T1, topology, SSH1));
+        // The breaker of the SSH is not in the EQ. This has no relation to the boundary.
+        assertThat(missingObjects("")).containsExactly("TP " + iri("p3"));
+    }
+
+    // [utest->dsn~missing-shared-objects~2]
+    @Test
+    void newSchemasGiveANewAnswer() throws Exception {
+        var inverse = "<http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#inverseRoleName>";
+        var rename = "DELETE { GRAPH ?g { ?p %1$s ?o } } INSERT { GRAPH ?g { ?p %2$s ?o } } WHERE { GRAPH ?g { ?p %1$s ?o } }";
+        load(border(T0, "p1"), equipment(NORTH, "p4", UNKNOWN));
+        change(rename.formatted(inverse, "<urn:x:absent>"));
+        assertThat(missingObjects("")).isEmpty();
+        change(rename.formatted("<urn:x:absent>", inverse));
+        assertThat(missingObjects("")).containsExactly("EQ " + iri("p4"));
+    }
+
+    // [utest->dsn~shared-versions~1]
+    @Test
+    void anExplicitModelGetsItsBoundaryAlsoAfterTheEnd() throws Exception {
+        load(period("2026-01-01T00:00:00Z", "2026-01-01T00:10:00Z", "p1"), equipment(NORTH, "p1", uuid("period2026-01-01T00:00:00Z")));
+        assertThat(context(mas(NORTH)).get("missing")).hasSize(1);
+        var context = context("model=" + eqId(NORTH));
+        assertThat(versions(context.get("models"))).containsExactly("EQ 1", "EQ 1.0.0");
+        assertThat(context.get("missing")).isEmpty();
+        assertThat(context.get("notes")).isEmpty();
+    }
+
+    // [utest->dsn~shared-versions~1]
+    @Test
+    void anExportedModelGetsTheBoundaryOfItsNewHeader() throws Exception {
+        loadBoth();
+        describe("north", "new");
+        var id = identifier(exported(NORTH, "&graph=cgmes:model:EQ"));
+        assertThat(id).isNotEqualTo(eqId(NORTH));
+        assertThat(texts(context("model=" + id).get("models"), "data")).contains(NEW).doesNotContain(OLD);
+        assertThat(texts(context("model=" + eqId(NORTH)).get("models"), "data")).contains(OLD).doesNotContain(NEW);
+    }
+
+    // [utest->dsn~shared-versions~1]
+    @Test
+    void noOtherVersionAppliesAfterTheEndOfAVersion() throws Exception {
+        // A gap before the next version
+        load(period("2026-01-01T00:00:00Z", "2026-01-01T00:10:00Z"), period("2026-01-01T12:00:00Z", null), equipment(NORTH, "p1", uuid("period2026-01-01T00:00:00Z")));
+        var context = context(mas(NORTH));
+        assertThat(context.get("missing")).hasSize(1);
+        assertThat(versions(context.get("models"))).containsExactly("EQ 1");
+        // The later version replaced the earlier one, also after its own end.
+        createDataset();
+        load(border(T0, "p1"), period("2026-01-01T00:00:00Z", "2026-01-01T00:10:00Z"), equipment(NORTH, "p1", OLD_ID));
+        context = context(mas(NORTH));
+        assertThat(texts(context.get("missing"), "model")).containsExactly(OLD);
+        assertThat(versions(context.get("models"))).containsExactly("EQ 1");
+    }
+
+    // [utest->dsn~shared-versions~1]
+    @Test
+    void onlyABoundaryTakesThePlaceOfASecondUnknownModel() throws Exception {
+        load(border(T0, "p1"), equipment(NORTH, "p1", OLD_ID, UNKNOWN));
+        assertThat(load(MoveTestGrid.model("CoreEquipment", MoveTestGrid.COMMON, T0, MoveTestGrid.named("BaseVoltage", "base")).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                "application/xml", "&kind=common").statusCode()).isEqualTo(201);
+        assertThat(texts(context(mas(NORTH)).get("missing"), "model")).containsExactly("urn:uuid:" + UNKNOWN);
+        load(MoveTestGrid.model("EquipmentBoundary", "http://example.org/second", T0, point("p2")));
+        assertThat(context(mas(NORTH)).get("missing")).isEmpty();
+    }
+
+    private List<String> times(String authority) throws Exception {
+        return contexts.inputTimes(dataset, UUID.fromString(head()), authority == null ? List.of() : List.of(authority), Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-02T00:00:00Z"))
+                .stream().map(Instant::toString).toList();
+    }
+
+    // [utest->dsn~shared-versions~1]
+    // [utest->dsn~workflow-tasks~3]
+    @Test
+    void aNewBoundaryIsANewScenarioTimeOfAWorkflow() throws Exception {
+        var noon = "2026-01-01T12:00:00Z";
+        load(border(T0, "p1"), equipment(NORTH, "p1", OLD_ID), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", eqId(NORTH)));
+        resolutions("\"EQ\":\"global\",\"SSH\":\"daily\"");
+        assertThat(times(NORTH)).containsExactly(T1);
+        load(border(noon, "p1", "p2"));
+        assertThat(times(NORTH)).containsExactly(T1, noon);
+        assertThat(times(null)).containsExactly(T1, noon);
+        // A boundary that the authority does not use, and a boundary without operating data
+        load(MoveTestGrid.model("EquipmentBoundary", "http://example.org/second", T0, point("p5")), MoveTestGrid.model("EquipmentBoundary", "http://example.org/second", "2026-01-01T15:00:00Z", point("p6")));
+        assertThat(times(NORTH)).containsExactly(T1, noon);
+        resolutions("\"EQ\":\"global\",\"SSH\":\"hourly\"");
+        assertThat(times(NORTH)).containsExactly(T1);
+    }
+
+    // [utest->dsn~model-export~6]
+    @Test
+    void anExportOfAPeriodNamesTheSameBoundaryAsAnExportOfOneTime() throws Exception {
+        loadBoth();
+        // The archive also contains the old version, because a different grid needs it.
+        var before = "2025-12-31T12:30:00Z";
+        load(MoveTestGrid.model("CoreEquipment", NORTH, before, MoveTestGrid.named("Line", "l"), OLD_ID),
+                MoveTestGrid.model("CoreEquipment", "http://example.org/west", T1, MoveTestGrid.named("Line", "west"), UNKNOWN));
+        describe("north", "new");
+        describe("west", "new");
+        var archive = client.send(request("GET", "/" + dataset + "/cimxml?scenarioTime=" + before + "&until=" + T1, new byte[0]), java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+        var files = java.util.stream.Stream.of(textOf(archive.body()).split("</rdf:RDF>")).filter(file -> file.contains(">" + T1 + "<") && file.contains(">new<")).toList();
+        assertThat(files).hasSize(2).allSatisfy(file -> assertThat(file).contains("DependentOn rdf:resource=\"urn:uuid:" + NEW_ID).doesNotContain(OLD_ID, UNKNOWN));
+        for (var authority : List.of(NORTH, "http://example.org/west")) {
+            // The next exports find the same model.
+            var id = identifier(files.stream().filter(file -> file.contains(authority + "<")).findFirst().orElseThrow());
+            assertThat(identifier(exported(authority, "&graph=cgmes:model:EQ"))).isEqualTo(id);
+            assertThat(identifier(exported(authority, "&until=" + T1))).isEqualTo(id);
+        }
     }
 }

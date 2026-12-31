@@ -132,7 +132,7 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.calculation-timeout` | NMM | The time limit for one calculation. It must not be shorter than `nmm.store-timeout`. | `30m` | 1ms to 30d |
 | `nmm.calculation-entries` | NMM | The number of entries in the reports of all [calculations](design/power-flow.md#calculations-in-the-nmm-service) in memory together. One entry is a violated limit, an outage or a place, and needs less than 1 KB. All times of one calculation share this number, and the browser reads one complete calculation. | `200000` | 1000 to 100000000 |
 | `nmm.project-references` | NMM | The number of objects for which the service searches the [links between a project and its parent](design/projects.md#transfer-of-changes). With more objects, the project gets a warning and no search. | `20000` | 1 to 10000000 |
-| `nmm.missing-objects` | NMM | The number of [missing objects of a boundary](design/contexts.md#missing-objects-of-a-boundary) that one answer names for each header | `100` | 1 to 1000000 |
+| `nmm.missing-objects` | NMM | The number of [missing objects of a boundary](design/contexts.md#missing-objects-of-a-boundary) that one answer names for each data and version | `100` | 1 to 1000000 |
 | `nmm.ui.max-found` | NMM | The number of objects that a [page](design/operation.md#limits-of-the-pages) reads for one search. A large number needs memory in the browser. | `10000` | 1 to 1000000 |
 | `nmm.ui.max-findings` | NMM | The page of an object does not read a report of a validation with more results. | `5000` | 1 to 1000000 |
 | `nmm.ui.max-reports` | NMM | The number of reports that the page of an object reads | `20` | 1 to 1000 |

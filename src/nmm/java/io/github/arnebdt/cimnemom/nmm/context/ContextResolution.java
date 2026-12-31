@@ -63,8 +63,6 @@ final class ContextResolution {
     private final Map<Node, WorkingData> newest;
     private final TimeSlots slots;
     private final SharedVersions shared;
-    /** The versions of boundaries and of common data that the requested models themselves name, by the series. */
-    private final Map<String, WorkingData> requested = new HashMap<>();
     private final Dependencies dependencies;
     /** If true, the context is a part of a longer period. An authority can then have no data. */
     private final boolean isPart;
@@ -117,7 +115,7 @@ final class ContextResolution {
     Context resolve() {
         select();
         var chosen = chosen();
-        return new Context(commit, time, chosen, List.copyOf(leftOut.values()), List.copyOf(missing), notes(chosen), false);
+        return new Context(commit, time, chosen, List.copyOf(leftOut.values()), List.copyOf(missing), notes(chosen), bases(chosen), false);
     }
 
     /** Select the data, without the information about the exchanged models. */
@@ -375,26 +373,33 @@ final class ContextResolution {
     // [impl->dsn~shared-versions~1]
     private void requested(Map<Register.Entry, WorkingData> models) {
         var named = new HashMap<String, Set<Link>>();
-        models.forEach((entry, data) -> named(data, dependencies.exact(List.of(entry)), named, new HashSet<>()));
+        models.forEach((entry, data) -> {
+            var exact = dependencies.exact(List.of(entry));
+            // An export writes the valid version into the header. The links of the data can still name the version before it.
+            var exported = exact.entrySet().stream().map(item -> new Link(item.getKey(), item.getValue())).filter(shared::contains).collect(Collectors.groupingBy(link -> link.part().series(), Collectors.toSet()));
+            exported.forEach((series, links) -> named.computeIfAbsent(series, name -> new HashSet<>()).addAll(links));
+            named(data, exact, exported.keySet(), named, new HashSet<>());
+        });
         named.values().stream().filter(links -> links.size() == 1).map(links -> at(links.iterator().next())).filter(Objects::nonNull)
-                .forEach(data -> requested.put(data.part().series(), data));
+                .forEach(shared::request);
         // The client can also select the version itself.
-        models.values().stream().filter(data -> shared.contains(new Link(data.part().model(), data.revision()))).forEach(data -> requested.put(data.part().series(), data));
+        models.values().stream().filter(data -> shared.contains(new Link(data.part().model(), data.revision()))).forEach(shared::request);
     }
 
-    private void named(WorkingData data, Map<Node, UUID> fromUser, Map<String, Set<Link>> named, Set<Node> done) {
+    /** @param exported the series whose version the headers of the exports give */
+    private void named(WorkingData data, Map<Node, UUID> fromUser, Set<String> exported, Map<String, Set<Link>> named, Set<Node> done) {
         if (!done.add(data.part().model())) {
             return;
         }
         var exact = Dependencies.exact(data, fromUser);
         for (var used : dependencies.links(data)) {
             var link = Dependencies.exact(used, exact);
-            if (shared.contains(link)) {
+            if (shared.contains(link) && !exported.contains(link.part().series())) {
                 named.computeIfAbsent(link.part().series(), series -> new HashSet<>()).add(link);
             }
             var target = at(link);
             if (target != null) {
-                named(target, exact, named, done);
+                named(target, exact, exported, named, done);
             }
         }
     }
@@ -447,13 +452,12 @@ final class ContextResolution {
     /** The version of a boundary or of common data in this context, or null if none is valid. */
     // [impl->dsn~shared-versions~1]
     private WorkingData version(String series) {
-        var data = requested.get(series);
-        return data != null ? data : shared.at(series, time);
+        return shared.at(series, time);
     }
 
     /** The boundaries and the common data for some data, whatever version its header names. */
     private List<WorkingData> sharedBy(WorkingData data) {
-        return shared.usedBy(data, time).stream().map(item -> version(item.part().series())).toList();
+        return shared.usedBy(data, time);
     }
 
     /** The references to a different version of a boundary or of common data. */
@@ -470,13 +474,35 @@ final class ContextResolution {
                 }
             });
             for (var model : dependencies.unknown(data)) {
-                var used = shared.inPlaceOf(data, model, time).stream().map(other -> version(other.part().series())).toList();
+                var used = shared.inPlaceOf(data, model, time);
                 if (!used.isEmpty()) {
                     notes.add(new Context.Note(data, model, null, used));
                 }
             }
         }
         return List.copyOf(notes);
+    }
+
+    /** The notes for the selected data, without the information about the exchanged models. */
+    List<Context.Note> notes() {
+        return notes(List.copyOf(chosen.values()));
+    }
+
+    /** The versions for which somebody made the selected data, if the context contains different ones. */
+    // [impl->dsn~missing-shared-objects~2]
+    private List<Context.Basis> bases(List<Chosen> chosen) {
+        var bases = new ArrayList<Context.Basis>();
+        for (var item : chosen) {
+            var data = item.data();
+            dependencies.links(data).stream().filter(shared::contains).forEach(link -> {
+                var used = version(link.part().series());
+                if (used != null && !(used.part().model().equals(link.graph()) && used.revision().equals(link.revision()))) {
+                    bases.add(new Context.Basis(data, link.graph().getURI(), link.revision()));
+                }
+            });
+            dependencies.unknown(data).stream().filter(model -> !shared.inPlaceOf(data, model, time).isEmpty()).forEach(model -> bases.add(new Context.Basis(data, model, null)));
+        }
+        return List.copyOf(bases);
     }
 
     /**

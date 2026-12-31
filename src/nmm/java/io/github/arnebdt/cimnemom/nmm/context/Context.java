@@ -40,10 +40,11 @@ import org.apache.jena.vocabulary.RDF;
  * @param leftOut working data for the same authorities and time that the context does not contain
  * @param missing models that the selected data needs and that the server does not know
  * @param notes   the references to a different version of a boundary or of common data. They are not a problem.
+ * @param bases   the other versions of boundaries and of common data for which somebody made the selected data
  * @param isLimited true if there is more data that the user cannot read
  */
 // [impl->dsn~context-report~3]
-public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<LeftOut> leftOut, List<Missing> missing, List<Note> notes, boolean isLimited) {
+public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<LeftOut> leftOut, List<Missing> missing, List<Note> notes, List<Basis> bases, boolean isLimited) {
 
     /**
      * Selected working data.
@@ -109,6 +110,20 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
         }
     }
 
+    /**
+     * The version of a boundary or of common data for which somebody made some data. An export can give a header with a newer version to this
+     * data, but its objects stay the same. Thus this is not always the version of the note.
+     *
+     * @param revision the commit of the named data, or null for an unknown model
+     */
+    // [impl->dsn~missing-shared-objects~2]
+    record Basis(WorkingData user, String named, UUID revision) {
+
+        boolean isVisible(Access access) {
+            return access.canRead(user.part().model()) && (revision == null || access.canRead(named));
+        }
+    }
+
     /** The context without the data that the user cannot read. */
     // [impl->dsn~permission-enforcement~1]
     public Context visible(Access access) {
@@ -123,7 +138,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
                 leftOut.stream().filter(item -> access.canRead(item.data().part().model()))
                         .map(item -> new LeftOut(item.data(), Users.visible(access, item.reason()), item.isResult(), item.isNewer(), item.model(), item.links().visible(access))).toList(),
                 known.stream().filter(item -> access.canRead(item.user().part().model())).toList(),
-                notes.stream().map(note -> note.visible(access)).filter(Objects::nonNull).toList(),
+                notes.stream().map(note -> note.visible(access)).filter(Objects::nonNull).toList(), bases.stream().filter(basis -> basis.isVisible(access)).toList(),
                 readable.size() < chosen.size() || known.size() < missing.size());
     }
 
@@ -133,7 +148,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
         return new Context(commit, scenarioTime, chosen.stream().map(item -> {
             var model = item.model() == null || !dependencies.hidesLinks(item.data()) ? item.model() : item.model().withoutLinks(id -> dependencies.isHidden(item.data(), id));
             return new Chosen(item.data(), item.isNewest(), item.isResult(), item.reason().replace(Users.HIDDEN, "(internal data)"), model, item.links());
-        }).toList(), leftOut, missing.stream().filter(item -> !dependencies.isHidden(item.user(), item.model())).toList(), notes, isLimited);
+        }).toList(), leftOut, missing.stream().filter(item -> !dependencies.isHidden(item.user(), item.model())).toList(), notes, bases, isLimited);
     }
 
     /** The short names of the profiles of all data that the context found. */
