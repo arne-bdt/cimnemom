@@ -850,6 +850,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1249 | 2026-12-31 | The link from a terminal to its node never tells an owner. A control area does not move because only moved objects use it. | In CGMES 2.4.15, a terminal needs its node. The service then found the node as the owner, and never offered a boundary point. The control area went to the target with the last tie flow. | `dsn~move-content~2` |
 | R1262 | 2026-12-31 | The service examines the variables of a template at its start, and the result after each use. | SPARQL gives no message for an incorrect name. The move then wrote incorrect data without a problem. | `dsn~move-border-templates~2` |
 | R1263 | 2026-12-31 | The tests use four RDFS files of CGMES 2.4.15 and one file with ENTSO-E rules for boundaries. Their license is next to them. | A test with the real profiles found the error with the owner of a terminal. The license permits a copy. | `dsn~move-border-templates~2` |
+| R1264 | 2026-12-31 | The master data without times comes before the automatic archive. | The project owner decided this. | [Present order](studies/next-steps.md#present-order) |
 
 ## Questions
 

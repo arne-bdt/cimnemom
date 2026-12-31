@@ -41,15 +41,15 @@ The blocks A to F are in their order, with one exception that the project owner 
 
 ### Present order
 
-The project owner decided this order on 2026-12-30. If a table below shows a different place, this table applies.
+The project owner decided this order on 2026-12-30 and changed it on 2026-12-31. If a table below shows a different place, this table applies.
 
 | Place | Work | Steps |
 |---|---|---|
 | 1 | Basic workflow for studies with two small modules | Part of WF1 and WF4 |
 | 2 | Move objects and substations. At the same time, the names test after the quicker test suite, and the versions of boundaries | F1a, F1c, SD1, BV1 |
 | 3 | Diagram of a workflow and of its progress, then the editor for workflows | WF2, WF5 |
-| 4 | Archive: get deliveries automatically and delete old files | D2 |
-| 5 | Master data without times | TY1, TY2, TY3 |
+| 4 | Master data without times | TY1, TY2, TY3 |
+| 5 | Archive: get deliveries automatically and delete old files | D2 |
 | 6 | Converter in the import and export, prepared deliveries, studies from deliveries | C2, D8, D3 |
 | 7 | Test use cases of ReliCapGrid | UC1, UC2 |
 | 8 | Public demo: limits for the total size, access for guests and reset | PD5, PD6, PD7 |
