@@ -14,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
@@ -51,14 +50,18 @@ class RandomStopsTest extends EngineTestBase {
      * @param interrupted the steps that failed after their third interruption. If a different step does its work after this failure, the run
      *                    continues, and it can have a different end than without a stop.
      */
-    static String expected(Definition definition, Set<String> interrupted) {
+    static String expected(Definition definition, Map<String, RunLog.Step> interrupted) {
         var rows = Progress.start(definition);
         var progress = new Progress(definition, rows);
         progress.advance();
         while (progress.end == null) {
             var row = rows.stream().filter(item -> item.status == Status.READY).findFirst().orElseThrow();
             var step = definition.steps().get(row.position);
-            if (isFailure(step.id()) || interrupted.contains(step.id())) {
+            var end = interrupted.get(step.id());
+            if (end != null) {
+                // The remark of a run contains this reason only if each user of the run can read it.
+                progress.failed(row, null, end.error(), end.isErrorOpen());
+            } else if (isFailure(step.id())) {
                 progress.failed(row, null, "bad", false);
             } else if (step.isCheck()) {
                 progress.done(row, answer(step).result(), null);
@@ -218,7 +221,7 @@ class RandomStopsTest extends EngineTestBase {
         int handled = 0;
         for (var entry : runs.entrySet()) {
             var run = get(entry.getKey());
-            var interrupted = run.steps().stream().filter(step -> step.error() != null && step.error().startsWith("Programs stopped")).map(RunLog.Step::id).collect(Collectors.toSet());
+            var interrupted = run.steps().stream().filter(step -> step.error() != null && step.error().startsWith("Programs stopped")).collect(Collectors.toMap(RunLog.Step::id, step -> step));
             handled += interrupted.size();
             var allowed = new HashSet<String>();
             if (canceled.contains(run.id())) {
