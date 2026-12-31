@@ -151,7 +151,7 @@ Covers:
 Needs: impl, utest
 
 ### Scenario Time of a Page
-`dsn~ui-scenario-time~1`
+`dsn~ui-scenario-time~2`
 
 Status: approved
 
@@ -163,11 +163,13 @@ If the address contains a scenario time, this time applies. If not, the page sel
 
 The period of a time comes from the member `applies` of the [models](contexts.md#interface-for-contexts), thus from the [time slots](studies.md#time-slots) of the service. A time without a time resolution is only valid for exactly this time. For the rule 1, it stands for its hour. If more than one period contains the present moment, the shortest one applies. Of equal periods, the last time that is not after now applies, and otherwise the first one. Data for all times has no time of now.
 
-The list offers the time of now first, as "Now (HH:MM)". All other times have their date. Data with a period only gives a time if there is no other data, as in the [service](contexts.md#resolution-of-a-context).
+All data at the time of now must also apply at the present moment. If not, this time is not the time of now. For example, a daily EQ belongs to 00:00. Without the SSH of the present hour, "Now" would show the switches of midnight.
 
-**Address:** the page puts the real time and the dataset into the address. This makes no new step for the button "Back". Thus a link shows the same time tomorrow. An address without a time stays valid.
+The list offers the time of now first, as "Now (HH:MM)". If its period is a day or longer, or if it is on a different day, the text also contains the date. All other times have their date. Data with a period only gives a time if there is no other data, as in the [service](contexts.md#resolution-of-a-context).
 
-**Next period:** if the page shows the time of now and the next period starts, the page does not change. A short notice offers the new time.
+**Address:** the page puts the real time and the dataset into the address. This makes no new step for the button "Back". Thus a link shows the same time tomorrow. An address without a time stays valid. This applies to each page with data of one time. Some of them have no time in the bar, for example "Start" and "Models".
+
+**Next period:** if the page shows the time of now and the next period starts, the page does not change. A short notice offers the new time. The two times in it have their date if one of them is on a different day.
 
 **One function:** `contextParameters` makes the parameters of a context for all pages, exports, queries and messages about changes. It needs the data of the page and always adds the time. Thus a page cannot forget it. The default of the HTTP interface applies only to other programs.
 
@@ -177,7 +179,7 @@ Covers:
 Needs: impl, utest
 
 ### Authorities without Data at a Time
-`dsn~ui-absent-authorities~1`
+`dsn~ui-absent-authorities~2`
 
 Status: approved
 
@@ -187,6 +189,9 @@ An authority has data at a time if the member `applies` of one of its models con
 - An empty list or an empty search names the authorities without data. For each one, a link leads to its nearest time.
 - If no selected authority has data, the page shows only these names and links, and sends no request.
 - The service rejects a request with an authority without data. Thus the requests contain only the other selected authorities.
+- An export of a period contains each selected authority with data at one of its times. The page names the others.
+- A comparison names the authorities without data for each of the two states. Without this, their data looks like new or missing equipment.
+- A validation of an edit also examines the branch before the edit. This second request contains only the authorities with data in the branch. If there are none, the page does not send it.
 
 Covers:
 - `req~ui-absent-authorities~1`

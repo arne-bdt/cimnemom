@@ -55,7 +55,7 @@
   const causes = (gate) => gate.scopes.filter((scope) => scope.status === gate.status)
 </script>
 
-<!-- [impl->dsn~ui-gates~2] -->
+<!-- [impl->dsn~ui-gates~3] -->
 {#snippet limited()}{#if overview.isLimited}<p class="quiet">You cannot read all data of this version. Thus the page cannot tell that a gate is passed.</p>{/if}{/snippet}
 
 {#if problem && (overview?.gates.length || mode === 'page')}<Problem error={problem} title="The quality gates are not complete" retry={() => { tries++ }} />{/if}

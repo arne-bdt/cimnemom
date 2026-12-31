@@ -141,7 +141,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(anna.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
     await expect(anna.getByRole('button', { name: 'Make a dataset' })).toHaveCount(0)
   })
-  // [utest->dsn~ui-gates~2]
+  // [utest->dsn~ui-gates~3]
   // [utest->dsn~ui-rules~2]
   await test.step('only an administrator can change a quality gate, and a modeler with hidden data does not see its result', async () => {
     await admin.goto(`/?view=rules&mode=new&dataset=${dataset}`)

@@ -1,4 +1,4 @@
-import { contextOfPage, nearestTime } from './times.js'
+import { contextOfPage, contextOfPeriod, nearestTime } from './times.js'
 import { FIRST, OLD_VIEWS, VIEWS } from './views.js'
 
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
@@ -35,14 +35,15 @@ export function versionParameters(at) {
   return ['branch', 'tag', 'commit', 'asOf'].includes(type) ? [[type, name.join('=')]] : []
 }
 
-// [impl->dsn~ui-scenario-time~1]
+// [impl->dsn~ui-scenario-time~2]
 /**
  * The parameters that select the context of a request. All pages, exports and queries use this function. They always contain a real time.
- * @param data the data of the page, or a different version with its entries
+ * @param data  the data of the page, or a different version with its entries
+ * @param times the times of a request about a period. With an empty list, the request is about the scenario time.
  */
-export function contextParameters(selection, data) {
+export function contextParameters(selection, data, times = []) {
   if (!data?.entries) throw new TypeError('A context needs the data of its version, because this data gives the scenario time.')
-  const context = contextOfPage(selection, data)
+  const context = times.length ? contextOfPeriod(selection, data, times).context : contextOfPage(selection, data)
   const parameters = new URLSearchParams(versionParameters(context.at))
   for (const authority of context.mas) parameters.append('mas', authority)
   for (const name of ['scenarioTime', 'start', 'version']) if (context[name]) parameters.set(name, context[name])
@@ -82,6 +83,7 @@ function clockOf(time, zone) {
   const isRepeated = [-HOUR, HOUR].some((step) => partsOf(Date.parse(time) + step, zone).clock === clock)
   return isRepeated ? `${clock} ${offset}` : clock
 }
+export const isSameDay = (one, other, zone = zoneOfBrowser()) => partsOf(one, zone).day === partsOf(other, zone).day
 export const showClock = (time, zone = zoneOfBrowser()) => clockOf(time, zone)
 /** A time in the time zone of the user. */
 export const showTime = (time, zone = zoneOfBrowser()) => time ? `${partsOf(time, zone).day} ${clockOf(time, zone)}` : ''

@@ -4,6 +4,7 @@
   import { readResults, download } from '../lib/api.js'
   import { save } from '../lib/files.js'
   import { internalOf, may } from '../lib/access.js'
+  import { readEntries } from '../lib/differences.js'
   import * as model from '../lib/model.js'
   import * as rules from '../lib/rules.js'
   import * as severities from '../lib/severities.js'
@@ -49,7 +50,9 @@
     problem = null
     try {
       const name = list.some((rule) => rule.name === wanted) ? wanted : list[0].name
-      const [report, old] = await Promise.all([selection.at, ...isEdit(selection) ? [`branch=${selection.into}`] : []].map((at) => rules.startValidation(data.base, { ...selection, at }, data, name, readAuthor())))
+      const before = isEdit(selection) ? { at: `branch=${selection.into}`, entries: await readEntries(data.base, `branch=${selection.into}`) } : null
+      const compared = before && rules.selectionBefore(selection, data, before)
+      const [report, old] = await Promise.all([[selection, data], ...compared ? [[compared, before]] : []].map(([wanted, now]) => rules.startValidation(data.base, wanted, now, name, readAuthor())))
       navigate({ report: report.id, with: old?.id ?? '' })
     } catch (error) {
       problem = error

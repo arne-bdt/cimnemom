@@ -17,7 +17,7 @@ const ownOf = (entries, mas) => entries.filter((entry) => isGrid(entry) && (!mas
 /** The times of the selected authorities. If they have none, the times of the dataset. */
 const timesFor = (entries, mas) => { const own = ownOf(entries, mas); return scenarioTimes(own).length ? own : entries.filter(isGrid) }
 
-// [impl->dsn~ui-scenario-time~1]
+// [impl->dsn~ui-scenario-time~2]
 /** The period to which a scenario time belongs, or null. Without a time resolution, a time stands for its hour. */
 function periodOf({ applies, data }) {
   const [from, until] = [applies?.from, applies?.until]
@@ -27,21 +27,44 @@ function periodOf({ applies, data }) {
   return !applies || from === until ? [hour, hour + HOUR] : [start, until ? Date.parse(until) : Infinity]
 }
 
+/** The same rule as in the service: the last data that is not after the moment, and otherwise the first one. */
+function isBetter(entry, other, moment) {
+  const [one, two] = [entry, other].map(({ data }) => data.scenarioTime ? Date.parse(data.scenarioTime) : -Infinity)
+  return one > moment === two > moment ? one > moment ? one < two : one > two : two > moment
+}
+/** The data that a context contains at a moment: one version for each profile of each authority. */
+function chosenAt(entries, moment) {
+  const chosen = new Map()
+  for (const entry of entries) {
+    const series = `${entry.kind} ${entry.data.profile} ${entry.data.mas}`
+    if (!chosen.has(series) || isBetter(entry, chosen.get(series), moment)) chosen.set(series, entry)
+  }
+  return new Set(chosen.values())
+}
+const contextAt = (entries, time) => chosenAt(entries.filter((entry) => isAt(entry, time)), Date.parse(time))
+
+const LONG = 23 * HOUR
 /**
- * The scenario time whose period contains the present moment, or an empty text. The shortest period applies.
+ * The scenario time whose period contains the present moment, or null. The shortest period applies.
  * Of equal periods, the last one that started applies, and otherwise the first one.
+ * All data at this time must also apply now. Without this rule, a daily EQ would show the operation of midnight with the name "Now".
  * @param now the present moment in milliseconds
+ * @returns the time, and whether its period is a day or longer
  */
-export function timeOfNow(entries, mas = [], now = Date.now()) {
+export function nowOf(entries, mas = [], now = Date.now()) {
   const own = timesFor(entries, mas)
   const times = new Set(scenarioTimes(own))
-  const found = own.filter(({ data }) => times.has(data.scenarioTime)).map((entry) => ({ time: entry.data.scenarioTime, period: periodOf(entry) }))
-    .filter(({ period }) => period && period[0] <= now && now < period[1])
-  if (!found.length) return ''
-  const length = Math.min(...found.map(({ period: [from, until] }) => until - from))
-  const best = found.filter(({ period: [from, until] }) => until - from === length).map(({ time }) => time).sort()
-  return best.findLast((time) => Date.parse(time) <= now) ?? best[0]
+  const isNow = (period) => period[0] <= now && now < period[1]
+  const found = own.filter(({ data }) => times.has(data.scenarioTime)).map((entry) => ({ time: entry.data.scenarioTime, start: Date.parse(entry.data.scenarioTime), period: periodOf(entry) })).filter(({ period }) => period && isNow(period))
+    .map(({ period: [from, until], ...item }) => ({ ...item, length: until - from }))
+    .sort((a, b) => a.length - b.length || (a.start > now) - (b.start > now) || (a.start > now ? a.start - b.start : b.start - a.start))
+  if (!found.length) return null
+  const present = chosenAt(own.filter((entry) => { const period = periodOf(entry); return !period || isNow(period) }), now)
+  const best = found.find(({ time }, i) => found.findIndex((item) => item.time === time) === i && contextAt(own, time).isSubsetOf(present))
+  return best ? { time: best.time, isLong: best.length >= LONG } : null
 }
+/** The scenario time of now, or an empty text. */
+export const timeOfNow = (entries, mas, now) => nowOf(entries, mas, now)?.time ?? ''
 
 /**
  * The selection with a real time. Without a time in the address, this is the time of now, then the time that the user looked at last, then the first time.
@@ -64,7 +87,7 @@ function isAt({ applies, data }, time) {
   return (from === null || from <= now) && (until === null || now < until)
 }
 
-// [impl->dsn~ui-absent-authorities~1]
+// [impl->dsn~ui-absent-authorities~2]
 /**
  * Which of the selected authorities have data at the time of the selection.
  * @returns the authorities that the dataset contains, and those without data at this time, each with its nearest time
@@ -73,6 +96,22 @@ export function authoritiesAt(entries, { mas, scenarioTime }) {
   const groups = Map.groupBy(ownOf(entries, mas).filter((entry) => entry.data.mas), (entry) => entry.data.mas)
   const absent = scenarioTime ? [...groups].filter(([, own]) => !own.some((entry) => isAt(entry, scenarioTime))) : []
   return { all: [...groups.keys()], absent: absent.map(([name, own]) => ({ mas: name, time: nearestTime(startsOf(own), scenarioTime) })) }
+}
+
+/**
+ * The scenario time of each authority with the same data as at a different time. For example, the data of 14:30 applies to the complete hour.
+ * @returns for each authority with data at this time its own scenario time, or an empty text if no scenario time has exactly this data
+ */
+export function ownTimesAt(entries, time) {
+  const shared = entries.filter((entry) => !isGrid(entry))
+  const groups = Map.groupBy(entries.filter((entry) => isGrid(entry) && entry.data.mas), (entry) => entry.data.mas)
+  return new Map([...groups].filter(([, own]) => own.some((entry) => isAt(entry, time))).map(([mas, own]) => {
+    const [all, times] = [[...own, ...shared], new Set(scenarioTimes(own))]
+    const wanted = contextAt(all, time)
+    const starts = [...new Set([...wanted].filter(isGrid).map((entry) => entry.data.scenarioTime))].filter((start) => times.has(start)).sort().reverse()
+    const isSame = (start) => { const found = contextAt(all, start); return found.size === wanted.size && found.isSubsetOf(wanted) }
+    return [mas, starts.find((start) => Date.parse(start) === Date.parse(time)) ?? starts.find(isSame) ?? '']
+  }))
 }
 
 /**
@@ -85,6 +124,24 @@ export function contextOfPage(selection, data) {
   const { absent } = authoritiesAt(data.entries, wanted)
   const mas = wanted.mas.filter((name) => !absent.some((item) => item.mas === name))
   return mas.length && absent.length ? { ...wanted, mas } : wanted
+}
+
+/**
+ * The same for a request about a period: an authority without data at the first time can have data at the others.
+ * @param times the times of the period, from old to new
+ * @returns the context, and the names of the selected authorities without data in the complete period
+ */
+export function contextOfPeriod(selection, data, times) {
+  const wanted = withTime(selection, data)
+  const [first, last] = [times[0], times.at(-1)].map((time) => Date.parse(time))
+  const isIn = ({ applies, data: { scenarioTime } }) => {
+    const [from, until] = [applies ? applies.from : scenarioTime, applies ? applies.until : scenarioTime].map((time) => time ? Date.parse(time) : null)
+    return (from === null || from <= last) && (until === null || until > first || from === until && from === first)
+  }
+  const groups = Map.groupBy(ownOf(data.entries, wanted.mas).filter((entry) => entry.data.mas), (entry) => entry.data.mas)
+  const absent = [...groups].filter(([, own]) => !own.some(isIn)).map(([mas]) => mas)
+  const mas = wanted.mas.filter((name) => !absent.includes(name))
+  return { context: mas.length ? { ...wanted, mas } : wanted, absent }
 }
 
 const LAST = 'cimnemom.times'

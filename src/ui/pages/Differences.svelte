@@ -11,6 +11,7 @@
   import { scaleOf, showNumber } from '../lib/units.js'
   import { versionName } from '../lib/versions.js'
   import { openContext, readNames } from '../lib/view.js'
+  import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import PageParts from '../parts/PageParts.svelte'
@@ -37,7 +38,7 @@
       const here = current
       const there = differences.selectionOf(here, wanted, entries)
       const results = calculations.filter((item) => item.branch && item.status === 'DONE').map((item) => ({ at: `branch=${item.branch}`, text: `the power flow of ${model.showTime(item.created)}` }))
-      const facts = { here, there, times: scenarioTimes(entries.filter((entry) => !there.mas.length || there.mas.includes(entry.data.mas))), results }
+      const facts = { here, there, entries, times: scenarioTimes(entries.filter((entry) => !there.mas.length || there.mas.includes(entry.data.mas))), results }
       if (differences.isSameState(here, there)) return { ...facts, report: null }
       const report = await differences.readDifferences(now.base, { selection: here, entries: now.entries }, { selection: there, entries }, group, at, signal)
       if (!report.items) return { ...facts, report }
@@ -62,7 +63,7 @@
 <h1>Compare</h1>
 <PageParts {selection} />
 <Loader {load} title="The comparison did not load">
-  {#snippet children({ here, there, times, results, report, names, known })}
+  {#snippet children({ here, there, entries, times, results, report, names, known })}
     {const [hereName, thereName] = $derived(differences.namesOfStates(here, there, (at) => nameOfVersion(at, results), model.showAuthority))}
     <div class="row">
       <Select size="sm" labelText="Compare with the version" selected={other.at} on:update={(event) => event.detail !== other.at && change({ at: event.detail, scenarioTime: '' })}>
@@ -83,6 +84,11 @@
         </Select>
       {/if}
     </div>
+    <!-- Without this, the data of such an authority looks like new or missing equipment. -->
+    <AbsentAuthorities selection={here} entries={data.entries} />
+    {#if there.at !== here.at || there.scenarioTime !== here.scenarioTime || `${there.mas}` !== `${here.mas}`}
+      <AbsentAuthorities selection={there} {entries} link={(scenarioTime) => model.writeSelection({ ...selection, with: differences.writeOther({ ...other, scenarioTime }), page: '' })} />
+    {/if}
     {#if !report}
       <p role="status">These are the same data. Select a different version, time or authority.</p>
     {:else}

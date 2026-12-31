@@ -26,7 +26,7 @@ export const VIEWS = {
   objects: { page: 'Objects', title: 'Data', context: () => true, reload: 'Types and search', help: 'Select a type to see its objects, or select "Grid structure" to go from a region to its substations and lines. A star replaces each text in a search, for example T1*. Move the pointer to a name with a dotted line to see its description, or select it.', book: 'objects' },
   structure: { page: 'Structure', title: 'Grid structure', context: () => true, area: 'objects', reload: 'Grid structure', key: ['dataset', 'at'], help: 'Open a region, a substation or a voltage level to see what it contains. This view needs data with the classes of CGMES 3.0.', book: 'topology' },
   object: { page: 'Object', title: 'Object', context: () => true, area: 'objects', reload: 'One object', key: ['object'], help: 'The first table shows the values from the profile that creates the object. The other tables show more values from other profiles. A keyword such as EQ or SSH names the profile of each value. Names with a dotted line have a description.', book: 'profiles' },
-  table: { page: 'Many', title: 'Table', context: () => true, area: 'objects', reload: 'Table of objects', key: ['type', 'at'], help: 'Select the columns that you need. The page remembers them for each type. To change values, select "Edit the table". You can paste cells from a spreadsheet. A CSV file can also add and delete objects.', book: 'work-with-cimnemom#work-with-a-spreadsheet' },
+  table: { page: 'Many', title: 'Table', context: () => true, area: 'objects', reload: 'Table of objects', key: ['type', 'at', 'mas', 'scenarioTime', 'start', 'version'], help: 'Select the columns that you need. The page remembers them for each type. To change values, select "Edit the table". You can paste cells from a spreadsheet. A CSV file can also add and delete objects.', book: 'work-with-cimnemom#work-with-a-spreadsheet' },
   edit: { page: 'Edit', title: 'Edit', context: ({ object, type }) => !object && !type, area: 'objects', key: ['object', 'type', 'at'], help: 'You change a copy of the data. A changed field shows its old value. If you delete an object in a study, its values at all other times disappear too. Other users see your changes only after you save them.', book: 'objects' },
   copy: { page: 'CopyObject', title: 'Copy an object', area: 'objects', key: ['object', 'at'], help: 'The copy gets new identifiers and contains the parts that you select. Its terminals have the same connections as the original.', book: 'objects' },
   move: { page: 'Move', title: 'Move objects', area: 'objects', key: ['dataset', 'from', 'to', 'objects', 'commit'], help: 'The page shows what a move to a different authority, a boundary or the common data does. Decide what happens to each link that the move cuts. The move is a part of your changes, and you can undo it.', book: 'work-with-cimnemom' },
@@ -70,6 +70,11 @@ export const FIRST = 'start'
 // [impl->dsn~study-names~1]
 export const OLD_VIEWS = new Map([['scenarios', 'studies']])
 // [impl->dsn~ui-context-bar~2]
+// [impl->dsn~ui-scenario-time~2]
+/** These pages have no context in the bar, but they show or change the data of one scenario time. */
+const WITH_TIME = ['start', 'overview', 'copy', 'move', 'review', 'changes', 'commit', 'files']
+/** The address of such a page must contain the scenario time. */
+export const hasTime = (selection) => hasContext(selection) || WITH_TIME.includes(selection.view)
 export const hasContext = (selection) => Boolean(VIEWS[selection.view].context?.(selection))
 export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
 

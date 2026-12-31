@@ -15,7 +15,7 @@ describe('the address', () => {
     expect(model.readSelection(model.writeSelection(selection))).toEqual(selection)
     expect(`${model.contextParameters(selection, { entries: [] })}`).toBe('branch=work&mas=a&mas=b&scenarioTime=2026-01-01T00%3A30%3A00Z&start=SV')
   })
-  // [utest->dsn~ui-scenario-time~1]
+  // [utest->dsn~ui-scenario-time~2]
   it('gives no request without a time', () => {
     const entries = ['2026-01-01T01:30:00Z', '2026-01-01T00:30:00Z'].map((time) => entry('SSH', time))
     expect(`${model.contextParameters(model.readSelection('?mas=http://example.org/north'), { entries })}`).toContain('scenarioTime=2026-01-01T00%3A30%3A00Z')

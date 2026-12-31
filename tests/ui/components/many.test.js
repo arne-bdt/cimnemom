@@ -2,7 +2,9 @@
 import { readClasses } from '@cimnemom/cim'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as access from '../../../src/ui/lib/access.js'
+import { readSelection } from '../../../src/ui/lib/model.js'
 import { NO_UNITS } from '../../../src/ui/lib/terms.svelte.js'
+import { isUnsaved } from '../../../src/ui/lib/unsaved.js'
 import Many from '../../../src/ui/pages/Many.svelte'
 import { close, enter, gate, json, press, rows, serve, show } from './page.svelte.js'
 
@@ -80,6 +82,29 @@ describe('the editable table', () => {
     await press('Add to your changes')
     await vi.waitFor(() => expect(document.body.textContent).toContain('Not successful'))
     expect(valuesOf()).toEqual(['11', '20'])
+  })
+})
+
+// [utest->dsn~ui-unsaved~2]
+describe('the input of the table', () => {
+  const HOURS = [14, 15].map((hour) => `2026-03-01T${hour}:30:00Z`)
+  it('belongs to one scenario time and to the selected authorities', async () => {
+    service()
+    const page = await showTable()
+    for (const more of [`&scenarioTime=${HOURS[1]}`, `&scenarioTime=${HOURS[1]}&mas=a`]) {
+      enter(cells()[0], '11')
+      page.change({ search: search + more })
+      await vi.waitFor(() => expect(valuesOf()).toEqual(['10', '20']))
+    }
+  })
+  it('needs a question before the user leaves, but not for the next page of the table', async () => {
+    service()
+    await showTable()
+    expect(isUnsaved()).toBe(false)
+    enter(cells()[0], '11')
+    expect([isUnsaved(), isUnsaved(readSelection(`${search}&page=1`)), isUnsaved(readSelection(`${search}&scenarioTime=${HOURS[0]}`)), isUnsaved(readSelection('?dataset=grid'))]).toEqual([true, false, true, true])
+    close()
+    expect(isUnsaved()).toBe(false)
   })
 })
 

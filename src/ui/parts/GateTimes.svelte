@@ -31,7 +31,7 @@
   }
 </script>
 
-<!-- [impl->dsn~ui-gates~2] -->
+<!-- [impl->dsn~ui-gates~3] -->
 <details class="spaced" bind:open={isOpen}>
   <summary>All authorities and times</summary>
   {#if isOpen}

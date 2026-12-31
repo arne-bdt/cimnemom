@@ -32,7 +32,7 @@
   import { isUnsaved } from './lib/unsaved.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { authoritiesAt, lastTime, rememberTime, withTime } from './lib/times.js'
-  import { FIRST, VIEWS, areaOf, bookOf, hasContext, keyOf } from './lib/views.js'
+  import { FIRST, VIEWS, areaOf, bookOf, hasContext, hasTime, keyOf } from './lib/views.js'
 
   const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
   const terms = makeTerms()
@@ -84,8 +84,7 @@
   let isBusy = $state(true)
   const selection = $derived(model.readSelection(address))
 
-  // [impl->dsn~ui-scenario-time~1]
-  const hasTime = (wanted) => hasContext(wanted) || wanted.view === 'files'
+  // [impl->dsn~ui-scenario-time~2]
   /** The dataset that the page added to the address. It is loaded already. */
   let named = ''
   /** Use the address of the browser. On a page with a scenario time, it gets the real time and dataset. Thus a link shows the same data tomorrow. */
@@ -107,15 +106,16 @@
     terms.close()
   }
 
-  // [impl->dsn~ui-unsaved~1]
+  // [impl->dsn~ui-unsaved~2]
   /** The action that waits for the answer of the user, because it leaves a page with input that is not saved. */
   let waiting = $state.raw(null)
   let isAsking = $state(false)
   let isLeaving = false
   /** The fields for the dataset and the version show the old value again if the user stays. */
   let answers = $state(0)
-  function leave(action) {
-    if (!isUnsaved()) { action(); return }
+  /** @param next the selection after the action, if it is known */
+  function leave(action, next = undefined) {
+    if (!isUnsaved(next)) { action(); return }
     waiting = action
     isAsking = true
   }
@@ -127,7 +127,7 @@
     if (isYes) action?.()
   }
   function onpopstate() {
-    if (isUnsaved() && !isLeaving) {
+    if (isUnsaved(model.readSelection(location.search)) && !isLeaving) {
       // The browser is at the other address already. Show the present one again, and ask.
       history.pushState(null, '', address || location.pathname)
       leave(() => { isLeaving = true; history.back() })
@@ -148,8 +148,10 @@
       useAddress()
       terms.close()
       scrollTo(0, 0)
-    })
+    }, model.readSelection(anchor.getAttribute('href')))
   }
+  /** A change of the authorities or the time in the bar */
+  const changeContext = (change) => leave(() => navigate(change), { ...selection, ...change })
 
   // The data that all pages of one version use. It loads again only if the dataset or the version changes, or after a change.
   const dataset = $derived(selection.dataset)
@@ -354,14 +356,14 @@
       <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select>
+      {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} navigate={changeContext} />{/if}
       {/key}
-      {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} {navigate} />{/if}
     {/if}
     {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} reload={() => reloads++} />{/if}
     <span class="zone quiet">Times: {model.zoneName()}</span>
     <button type="button" class="help" aria-expanded={hasHelp} aria-controls="help" onclick={() => { hasHelp = !hasHelp }}>Help</button>
   </div>
-  {#if data?.entries.length && hasContext(selection)}<NextPeriod entries={data.entries} selection={current} show={(scenarioTime) => leave(() => navigate({ scenarioTime, page: '' }))} />{/if}
+  {#if data?.entries.length && (hasContext(selection) || ['start', 'overview'].includes(selection.view))}<NextPeriod entries={data.entries} selection={current} show={(scenarioTime) => changeContext({ scenarioTime, page: '' })} />{/if}
   {#if hasHelp}
     <section class="editing" id="help" aria-label="Help"><p>{view.help}</p>
       <p class="quiet">Names with a dotted line have a description. The key / starts a search.{#if bookOf(selection.view)}{' '}<a href={bookOf(selection.view)} target="_blank" rel="noreferrer">Read more in the book</a>{/if}</p></section>

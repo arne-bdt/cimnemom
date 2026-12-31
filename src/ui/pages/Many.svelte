@@ -18,8 +18,10 @@
   import { isEdit, readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { inParallel } from '../lib/tasks.js'
+  import { guard } from '../lib/unsaved.js'
   import * as table from '../lib/table.js'
   import { readNames } from '../lib/view.js'
+  import { keyOf } from '../lib/views.js'
   import Columns from '../parts/Columns.svelte'
   import CsvFiles from '../parts/CsvFiles.svelte'
   import Gaps from '../parts/Gaps.svelte'
@@ -42,6 +44,9 @@
   const page = $derived(Math.max(0, Number.parseInt(selection.page, 10) || 0))
   const canEdit = $derived(isEdit(selection))
   let texts = $state.raw(new Map())
+  // [impl->dsn~ui-unsaved~2]
+  // The next page of the table keeps the input. A different time or authority does not, because the input is for the data of one context.
+  $effect(() => guard(() => texts.size > 0, (next) => keyOf(next) === keyOf(selection)))
   let search = $state('')
   // A reload gives a new selection with the same content. The text of the user must stay.
   const searched = $derived(selection.search)

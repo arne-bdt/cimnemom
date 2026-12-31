@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../../src/ui/App.svelte'
+import { guard } from '../../../src/ui/lib/unsaved.js'
 import { close, json, open, press, rows, serve } from './page.svelte.js'
 
 const session = { login: false, user: null, rights: ['READ', 'EDIT'], roles: [], grants: [], protectedBranches: [], internalProfiles: [], content: null }
@@ -36,8 +37,23 @@ const timeOfAddress = () => new URLSearchParams(location.search).get('scenarioTi
 const chosen = () => field()?.selectedOptions[0]?.textContent
 const linesOf = (requests, part) => requests.map(({ line }) => decodeURIComponent(line)).filter((line) => line.includes(part))
 
-// [utest->dsn~ui-scenario-time~1]
+// [utest->dsn~ui-scenario-time~2]
 describe('the scenario time', () => {
+  it('is in the address of the start page and of the list of models', async () => {
+    for (const view of ['', '&view=overview', '&view=changes']) {
+      serviceWith(times)
+      open(App, `?dataset=grid${view}`)
+      await vi.waitFor(() => expect(timeOfAddress()).toBe(at('14:30')))
+    }
+    open(App, '?dataset=grid')
+    await vi.waitFor(() => expect(text()).toMatch(/Scenario time: Now \(\d\d:30\)/))
+    vi.setSystemTime(Date.parse(at('15:00')))
+    vi.advanceTimersByTime(10_000)
+    await vi.waitFor(() => expect(text()).toContain('This page shows'))
+    open(App, '?dataset=grid&view=settings')
+    await vi.waitFor(() => expect(text()).toContain('Settings'))
+    expect(timeOfAddress()).toBeNull()
+  })
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.parse(at('14:40')) }) })
   afterEach(() => { vi.useRealTimers() })
 
@@ -81,6 +97,22 @@ describe('the scenario time', () => {
     expect(timeOfAddress()).toBe(at('15:30'))
     await vi.waitFor(() => expect(text()).not.toContain('This page shows'))
   })
+  it('does not change below the input of the user without a question', async () => {
+    serviceWith(times)
+    open(App, '?dataset=grid&view=objects')
+    await vi.waitFor(() => expect(timeOfAddress()).toBe(at('14:30')))
+    const end = guard(() => true)
+    try {
+      const select = async () => { field().value = at('13:30'); field().dispatchEvent(new Event('change', { bubbles: true })); await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).toBeTruthy()) }
+      await select()
+      expect(timeOfAddress()).toBe(at('14:30'))
+      await press('Stay')
+      await vi.waitFor(() => expect(field().value).toBe(at('14:30')))
+      await select()
+      await press('Leave without saving')
+      expect(timeOfAddress()).toBe(at('13:30'))
+    } finally { end() }
+  })
   it('has no notice after "Not now", and none for a time that the user selected', async () => {
     serviceWith(times)
     open(App, `?dataset=grid&view=objects&scenarioTime=${at('13:30')}`)
@@ -100,7 +132,7 @@ describe('the scenario time', () => {
   })
 })
 
-// [utest->dsn~ui-absent-authorities~1]
+// [utest->dsn~ui-absent-authorities~2]
 describe('authorities without data at the scenario time', () => {
   it('are in the bar, and an empty search names their nearest time', async () => {
     serviceWith(times)
@@ -120,5 +152,45 @@ describe('authorities without data at the scenario time', () => {
     await vi.waitFor(() => expect(text()).toContain('Nearest time:'))
     expect(linesOf(requests, 'POST /grid/sparql?').filter((line) => line.includes('mas='))).toEqual([])
     expect(text()).toContain('south.example (no data)')
+  })
+})
+
+// [utest->dsn~ui-scenario-time~2]
+// [utest->dsn~ui-absent-authorities~2]
+describe('a request about more than one state', () => {
+  const search = (view, more = '') => `?dataset=grid&view=${view}&mas=${NORTH}&mas=${SOUTH}&scenarioTime=${at('14:30')}${more}`
+  it('exports all selected authorities of a period', async () => {
+    const requests = serviceWith(times, (line) => line.includes('/cimxml?') ? new Response(null, { status: 204 }) : undefined)
+    open(App, search('files'))
+    const field = () => [...document.querySelectorAll('label')].find((label) => label.textContent.startsWith('Times'))?.querySelector('select')
+    await vi.waitFor(() => expect(field()).toBeTruthy())
+    expect(text()).toContain('Nearest time:')
+    field().value = 'All 3 times'
+    field().dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(text()).not.toContain('Nearest time:'))
+    await press('Export models')
+    await vi.waitFor(() => expect(linesOf(requests, '/cimxml?')).toHaveLength(1))
+    for (const part of [`mas=${NORTH}`, `mas=${SOUTH}`, `scenarioTime=${at('13:30')}`, `until=${at('15:30')}`]) expect(linesOf(requests, '/cimxml?')[0]).toContain(part)
+  })
+  it('names the authorities without data on each side of a comparison', async () => {
+    serviceWith(times, (line) => line.includes('/context/differences?') ? json({ groups: [], graphs: [], limited: false }) : undefined)
+    open(App, `?dataset=grid&view=differences&mas=${NORTH}&mas=${SOUTH}&scenarioTime=${at('13:30')}&with=${encodeURIComponent(`scenarioTime=${at('14:30')}`)}`)
+    await vi.waitFor(() => expect(text()).toContain('south.example. Nearest time:'))
+    const link = [...document.querySelectorAll('a')].find((item) => item.closest('li')?.textContent.includes('Nearest time:'))
+    const wanted = new URLSearchParams(link.getAttribute('href'))
+    expect([wanted.get('scenarioTime'), new URLSearchParams(wanted.get('with')).get('scenarioTime')]).toEqual([at('13:30'), at('13:30')])
+  })
+  it.each([[times, `mas=${NORTH}`], [[entry(SOUTH, at('13:30'))], null]])('validates an edit and its branch only with the authorities that have data', async (before, expected) => {
+    const requests = serviceWith(times, (line, body) => line.includes('/models?branch=main') ? json(before, { headers: { ETag: '"c0"' } })
+      : line.includes('/rule-sets') ? json({ rules: [{ name: 'ready', shapes: [], off: [], needs: [], severities: [] }] }, { headers: { ETag: '"c1"' } })
+        : line.includes('POST /grid/validations?') ? json({ id: line.includes('branch=main') ? 'old' : 'new', status: 'QUEUED' }) : /\/gates\?/.test(line) ? json({ gates: [] }) : line.includes('GET /grid/validations/') ? json({}, { status: 404 })
+          : /\/sparql/.test(line) && body.includes('sh:NodeShape') ? rows([{ graph: { type: 'uri', value: 'cgmes:shapes:x' }, shape: { type: 'uri', value: 'urn:x' }, count: { type: 'literal', value: '1' } }]) : undefined)
+    open(App, search('validation', '&at=branch%3Dtemporary-1&into=main'))
+    await press('Validate the data')
+    await vi.waitFor(() => expect(new URLSearchParams(location.search).get('report')).toBe('new'))
+    const lines = linesOf(requests, 'POST /grid/validations?')
+    expect(lines).toHaveLength(expected ? 2 : 1)
+    for (const line of lines) expect([line.includes(`mas=${NORTH}`), line.includes(SOUTH)]).toEqual([true, false])
+    expect(new URLSearchParams(location.search).get('with') ?? '').toBe(expected ? 'old' : '')
   })
 })

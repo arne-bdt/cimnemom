@@ -80,7 +80,7 @@ describe('the list of all rules', () => {
   })
 })
 
-// [utest->dsn~ui-gates~2]
+// [utest->dsn~ui-gates~3]
 describe('the status of a quality gate', () => {
   const scope = (status, more = {}) => ({ mas: ['urn:a'], scenarioTime: 't1', status, cause: null, missing: [], report: null, message: null, violations: null, warnings: null, infos: null, changed: null, sets: null, skipped: null, ...more })
   it('has a text and a symbol, and not only a color', () => {
@@ -122,18 +122,18 @@ describe('the status of a quality gate', () => {
     vi.stubGlobal('fetch', async (path) => {
       asked.push(decodeURIComponent(path))
       if (path.includes('scenarioTime') && !isPossible) return new Response('{"code":"conflict","detail":"two versions"}', { status: 409 })
-      const scopes = path.includes('scenarioTime') ? [scope('PASSED', { mas: [] })] : [scope('PASSED', { scenarioTime: t1 }), scope('NOT_PASSED', { mas: ['urn:b'], scenarioTime: t2 })]
+      const scopes = path.includes('scenarioTime') ? [scope('PASSED', { mas: [] })] : [scope('PASSED', { scenarioTime: t1 }), scope('PASSED', { mas: ['urn:b'], scenarioTime: t1 }), scope('NOT_PASSED', { mas: ['urn:b'], scenarioTime: t2 })]
       return new Response(JSON.stringify({ gates: [{ name: 'g', status: 'NOT_PASSED', scopes }] }))
     })
     const read = async (context, more = { isTogether: true }, list = entries) => (await gates.readForContext('/d', '', context, { entries: list }, more)).gates[0]
     const authorities = async (...context) => (await read(...context)).scopes.map(({ mas }) => mas.join())
     const [first, second] = [t1, t2].map((scenarioTime) => ({ mas: [], scenarioTime }))
-    expect(await authorities(first)).toEqual(['urn:a', ''])
+    expect(await authorities(first)).toEqual(['urn:a', 'urn:b', ''])
     expect(await authorities(second)).toEqual(['urn:b', ''])
     expect(asked).toEqual([`/d/gates?times=all&from=${t1}`, `/d/gates?scenarioTime=${t1}`, `/d/gates?times=all&from=${t2}`, `/d/gates?scenarioTime=${t2}`])
     asked.length = 0
     // Only the page "Validation" can validate all authorities together.
-    expect(await authorities(first, { more: [gates.ALL_RULE_SETS] })).toEqual(['urn:a'])
+    expect(await authorities(first, { more: [gates.ALL_RULE_SETS] })).toEqual(['urn:a', 'urn:b'])
     expect(asked).toEqual([`/d/gates?times=all&from=${t1}&ruleSets=all`])
     // The status is about the selected time, and not about the later times in the answer.
     expect([(await read(first)).status, (await read(second)).status]).toEqual(['PASSED', 'NOT_PASSED'])
@@ -143,7 +143,32 @@ describe('the status of a quality gate', () => {
     expect(asked).toEqual([`/d/gates?mas=urn:a&scenarioTime=${t1}`, `/d/gates?mas=urn:a&scenarioTime=${t1}`])
     // The data of two authorities can need different versions of a boundary.
     isPossible = false
-    expect(await authorities(first)).toEqual(['urn:a'])
+    expect(await authorities(first)).toEqual(['urn:a', 'urn:b'])
+  })
+  it('is about each authority with data at the time, also if its own scenario time is different', async () => {
+    const at = (clock) => `2026-01-01T${clock}:00Z`
+    const data = (mas, profile, clock, from, until) => ({ kind: 'grid', applies: { from: at(from), until: at(until) }, data: { mas, profile, scenarioTime: at(clock) } })
+    // The SSH of the north applies from 14:00 to 15:00. The east changes its SV each quarter of an hour, thus no scenario time has the same data as 14:30.
+    const entries = [data('north', 'SSH', '14:00', '14:00', '15:00'), data('south', 'SSH', '14:30', '14:00', '15:00'), data('east', 'SSH', '14:10', '14:10', '16:00'), data('east', 'SV', '14:15', '14:15', '14:25'), data('west', 'SSH', '10:00', '10:00', '11:00')]
+    entries.push(data('east', 'TP', '14:20', '14:20', '14:28'))
+    entries[2].data.scenarioTime = at('14:15')
+    const asked = []
+    let isDown = false
+    vi.stubGlobal('fetch', async (path) => {
+      asked.push(decodeURIComponent(path))
+      const from = new URLSearchParams(path.split('?')[1]).get('from')
+      if (!from && isDown) return new Response('{}', { status: 503 })
+      const all = [scope('NOT_PASSED', { mas: ['north'], scenarioTime: at('14:00') }), scope('NOT_PASSED', { mas: ['east'], scenarioTime: at('14:15') }), scope('PASSED', { mas: ['south'], scenarioTime: at('14:30') })]
+      return new Response(JSON.stringify({ gates: [{ name: 'g', status: 'NOT_PASSED', scopes: from ? all.filter((item) => item.scenarioTime >= from) : [scope('PASSED', { mas: ['east'], scenarioTime: at('14:30') })] }] }))
+    })
+    const read = async () => (await gates.readForContext('/d', '', { mas: [], scenarioTime: at('14:30') }, { entries })).gates[0]
+    const found = await read()
+    expect(found.status).toBe('NOT_PASSED')
+    expect(found.scopes.map(({ mas, scenarioTime, status }) => [mas[0], scenarioTime, status]).sort()).toEqual([['east', at('14:30'), 'PASSED'], ['north', at('14:00'), 'NOT_PASSED'], ['south', at('14:30'), 'PASSED']])
+    expect(asked).toEqual([`/d/gates?times=all&from=${at('14:00')}`, `/d/gates?times=all&from=${at('14:30')}`, `/d/gates?mas=east&scenarioTime=${at('14:30')}`])
+    // Without an answer, the gate must not look passed.
+    isDown = true
+    expect((await read()).scopes.find(({ mas }) => mas[0] === 'east').status).toBe('NOT_EXAMINED')
   })
   it('is open only if a validation can change it', () => {
     const list = [scope('PASSED'), scope('OUT_OF_DATE'), scope('NOT_EXAMINED'), scope('NOT_EXAMINED', { cause: 'NO_SHAPES' }), scope('LIMITED'), scope('RUNNING')]
@@ -181,7 +206,7 @@ describe('the results on the page "Start"', () => {
   })
 })
 
-// [utest->dsn~ui-unsaved~1]
+// [utest->dsn~ui-unsaved~2]
 describe('input that is not saved', () => {
   it('belongs to the part of the page that is open', () => {
     let hasInput = false

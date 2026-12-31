@@ -2,6 +2,8 @@
   import { Button } from 'carbon-components-svelte'
   import { CONTENTS, getSession, may, mayMerge } from '../lib/access.js'
   import { read } from '../lib/api.js'
+  import { clock } from '../lib/clock.svelte.js'
+  import { textOfTime } from '../lib/contextbar.js'
   import { readContext } from '../lib/find.js'
   import * as model from '../lib/model.js'
   import { authoritiesAt } from '../lib/times.js'
@@ -110,7 +112,7 @@
       <h2>Grids</h2>
       <ul>{#each authorities.slice(0, 10) as authority (authority)}<li><a href={link({ view: 'objects', mas: [authority], ...timeOf.has(authority) ? { scenarioTime: timeOf.get(authority) } : {} })}>{model.showAuthority(authority)}</a></li>{/each}</ul>
       <p><a href={link({ view: 'structure', mas: [], start: '', version: '' })}>Grid structure</a>{' '}<a href={link({ view: 'objects', mas: [], start: '', version: '' })}>All types</a>{' '}<a href={link({ view: 'diagrams', mas: [], start: '', version: '' })}>Diagrams and map</a>{' '}<a href={link({ view: 'overview' })}>All models</a></p>
-      {#if selection.scenarioTime}<p class="quiet">Scenario time: <Time time={selection.scenarioTime} /></p>{/if}
+      {#if selection.scenarioTime}<p class="quiet">Scenario time: {textOfTime(data.entries, selection, clock.now)}</p>{/if}
     </section>
     <section class="tile">
       <h2>Last changes</h2>

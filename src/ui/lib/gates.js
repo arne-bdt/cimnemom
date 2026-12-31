@@ -2,10 +2,12 @@ import { read } from './api.js'
 import { versionParameters } from './model.js'
 import { counted } from './names.js'
 import { countText, freeName, newRule, scopeOf } from './rules.js'
+import { inParallel } from './tasks.js'
+import { ownTimesAt } from './times.js'
 
 /** Quality gates: rule sets that tell if data is ready for one task. */
 
-// [impl->dsn~ui-gates~2]
+// [impl->dsn~ui-gates~3]
 /** The texts, and a symbol for each status. Thus the color is never the only difference. */
 const STATUS = { PASSED: ['✔', 'Passed', 'good'], NOT_PASSED: ['✖', 'Not passed', 'missing'], OUT_OF_DATE: ['▲', 'Out of date', 'outdated'], NOT_EXAMINED: ['○', 'Not examined', 'quiet'], RUNNING: ['…', 'Running', 'edited'],
   LIMITED: ['–', 'You cannot read all data of this gate', 'quiet'] }
@@ -52,16 +54,32 @@ export async function readForContext(base, at, context, data, { isTogether = fal
   const authorities = new Set(data.entries.filter((entry) => entry.kind === 'grid' && entry.data.mas).map((entry) => entry.data.mas))
   if (scope.mas.length || authorities.size < 2) return readGates(base, at, [...contextOfGate(scope), ...more], signal)
   const time = scope.scenarioTime
-  const [each, together] = await Promise.all([readGates(base, at, [...time ? [['times', 'all'], ['from', time]] : [], ...more], signal), isTogether && time ? readGates(base, at, contextOfGate(scope), signal).catch((error) => {
+  const [each, together] = await Promise.all([time ? readEach(base, at, time, data, more, signal) : readGates(base, at, more, signal), isTogether && time ? readGates(base, at, contextOfGate(scope), signal).catch((error) => {
     if (signal?.aborted) throw error
     // The data of the authorities does not always agree. Then only the status of each authority exists.
     return null
   }) : null])
-  const isWanted = (item) => !time || Date.parse(item.scenarioTime) === Date.parse(time)
   return { ...each, next: null, gates: each.gates.map((gate) => {
-    const scopes = [...gate.scopes.filter(isWanted), ...together?.gates.find(({ name }) => name === gate.name)?.scopes ?? []]
+    const scopes = [...gate.scopes, ...together?.gates.find(({ name }) => name === gate.name)?.scopes ?? []]
     return { ...gate, scopes, status: statusOfScopes(scopes, each.isLimited) }
   }) }
+}
+/**
+ * The gates of each authority with data at one time. The report of an authority belongs to its own scenario time, for example 14:00 for a page at 14:30.
+ * The status of an authority must never be absent, because the gate would then look passed.
+ */
+async function readEach(base, at, time, data, more, signal) {
+  const own = ownTimesAt(data.entries, time)
+  const isSame = (one, other) => Date.parse(one) === Date.parse(other)
+  const starts = [...new Set([...own.values()].filter(Boolean))]
+  const lists = await Promise.all((starts.length ? starts : [time]).map((start) => readGates(base, at, [['times', 'all'], ['from', start], ...more], signal)))
+  const scopesOf = (name) => lists.flatMap((list) => list.gates.find((gate) => gate.name === name)?.scopes ?? []).filter((scope) => scope.mas.length === 1 && isSame(scope.scenarioTime, own.get(scope.mas[0])))
+  const isKnown = (mas) => lists[0].gates.every((gate) => scopesOf(gate.name).some((scope) => scope.mas[0] === mas))
+  // No scenario time of these authorities has the same data. Thus the service must examine this time.
+  const others = lists[0].gates.length ? [...own.keys()].filter((mas) => !isKnown(mas)) : []
+  const answers = await inParallel(others.map((mas) => () => readGates(base, at, [...contextOfGate({ mas: [mas], scenarioTime: time }), ...more], signal)))
+  return { ...lists[0], isLimited: [...lists, ...answers.map(({ value }) => value)].some((list) => list?.isLimited), gates: lists[0].gates.map((gate) => ({ ...gate, scopes: [...scopesOf(gate.name).filter((scope, i, all) => !others.includes(scope.mas[0]) && all.findIndex((item) => item.mas[0] === scope.mas[0]) === i),
+    ...others.flatMap((mas, i) => answers[i].value?.gates.find(({ name }) => name === gate.name)?.scopes ?? [{ mas: [mas], scenarioTime: time, status: 'NOT_EXAMINED', cause: null, missing: [], report: null }])] })) }
 }
 /** The rule sets that are no quality gate, with the scope that has the worst result. Rule sets without a result are not in the list. */
 export const resultsOf = (overview) => overview.gates.filter((gate) => !gate.isGate).flatMap((gate) => {

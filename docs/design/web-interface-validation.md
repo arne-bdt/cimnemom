@@ -115,7 +115,7 @@ Covers:
 Needs: impl, utest
 
 ### Overview of the Quality Gates
-`dsn~ui-gates~2`
+`dsn~ui-gates~3`
 
 Status: approved
 
@@ -132,7 +132,7 @@ One component shows the [status of the gates](validation.md#interface-for-qualit
 
 With "Passed", the page tells the number of sets that operated, of rules that are off, and of results with an own severity. If warnings or all results also stop the gate, the page tells this. Thus the user sees what the word means.
 
-All pages show each gate for each authority at the [scenario time of the page](web-interface.md#scenario-time-of-a-page). If the user selects an authority on "Validation", this page shows only the gates for this context. Without a selected authority, it adds a line for all authorities together, because "Validate the data" examines them in this way. On "Validation", a second table has one row for each authority and time, and one column for each gate. A page of the table contains the times of one answer of the service. The page reads it after the user opens it.
+All pages show each gate for each authority with data at the [scenario time of the page](web-interface.md#scenario-time-of-a-page). The own scenario time of an authority can be different, for example 14:00 for a page at 14:30. The page then shows the status at the own time, if the data is the same at the two times. If not, it asks the service for the status at the time of the page. An authority without an answer is "Not examined". Thus a gate is never passed while the status of an authority is absent. If the user selects an authority on "Validation", this page shows only the gates for this context. Without a selected authority, it adds a line for all authorities together, because "Validate the data" examines them in this way. On "Validation", a second table has one row for each authority and time, and one column for each gate. A page of the table contains the times of one answer of the service. The page reads it after the user opens it.
 
 "Validate the data" always names the time in the request. If the data has only one authority, it also names this one. The report then has the same scope as the gate.
 
@@ -171,13 +171,13 @@ Covers:
 Needs: impl, utest
 
 ### Question before the User Leaves a Page
-`dsn~ui-unsaved~1`
+`dsn~ui-unsaved~2`
 
 Status: approved
 
-A report and the page of a rule set can contain changes that are not saved. If the user then selects a link, a different dataset or version, or "Back" of the browser, a window asks. "Stay" keeps the changes and the address. "Leave without saving" deletes the changes. The browser itself asks before it closes or loads the page.
+A report, the page of a rule set and the [table with many objects](web-interface-editing.md#table-with-many-objects) can contain changes that are not saved. If the user then selects a link, a different dataset, version, authority or scenario time, or "Back" of the browser, a window asks. "Stay" keeps the changes and the address. "Leave without saving" deletes the changes. The browser itself asks before it closes or loads the page.
 
-A new rule set or a draft without a change by the user needs no question.
+A new rule set or a draft without a change by the user needs no question. The next page of a table also needs none, because the table keeps the input. The input of a table belongs to one context. Thus a value for one scenario time never goes into the data of a different one.
 
 Covers:
 - `req~ui-unsaved~1`

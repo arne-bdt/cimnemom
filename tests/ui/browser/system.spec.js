@@ -837,7 +837,7 @@ test('a user can validate data before saving', async ({ page, browserName }) => 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-gates~2]
+// [utest->dsn~ui-gates~3]
 // [utest->dsn~ui-gate-drafts~2]
 // [utest->dsn~ui-severities~1]
 // [utest->dsn~ui-rule-list~1]
@@ -936,9 +936,9 @@ test('an administrator can make a quality gate from a draft and change its sever
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-unsaved~1]
+// [utest->dsn~ui-unsaved~2]
 // [utest->dsn~ui-severities~1]
-// [utest->dsn~ui-gates~2]
+// [utest->dsn~ui-gates~3]
 // [utest->dsn~ui-rules~2]
 test('unsaved severities stay in their rule set, and a deleted set of shapes stops nobody', async ({ page, browserName }) => {
   const { problems, dataset, table, done, area, files } = start(page, `unsaved-${browserName}`)

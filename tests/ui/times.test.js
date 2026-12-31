@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { authoritiesText, choicesOfTime } from '../../src/ui/lib/contextbar.js'
-import { showClock } from '../../src/ui/lib/model.js'
-import { authoritiesAt, contextOfPage, lastTime, nearestTime, rememberTime, scenarioTimes, timeOfNow, withTime } from '../../src/ui/lib/times.js'
+import { authoritiesText, choicesOfTime, textsNearNow } from '../../src/ui/lib/contextbar.js'
+import { contextParameters, showClock, showTime } from '../../src/ui/lib/model.js'
+import { authoritiesAt, contextOfPage, contextOfPeriod, lastTime, nearestTime, rememberTime, scenarioTimes, timeOfNow, withTime } from '../../src/ui/lib/times.js'
 
 const at = (clock, day = '01') => `2026-03-${day}T${clock}:00Z`
 const now = Date.parse(at('14:40'))
@@ -11,7 +11,7 @@ const entry = (mas, scenarioTime, applies = { from: scenarioTime, until: scenari
 const slot = (mas, time, from, until) => entry(mas, time, { from, until })
 const selection = { at: '', mas: [], scenarioTime: '' }
 
-// [utest->dsn~ui-scenario-time~1]
+// [utest->dsn~ui-scenario-time~2]
 describe('the scenario time of a page', () => {
   it('is the time whose period contains the present moment', () => {
     const hours = ['12', '13', '14', '15'].map((hour) => slot('a', at(`${hour}:30`), at(`${hour}:00`), at(`${Number(hour) + 1}:00`)))
@@ -32,6 +32,17 @@ describe('the scenario time of a page', () => {
     expect(timeOfNow(quarters, [], now)).toBe(at('14:30'))
     expect(timeOfNow(quarters.slice(3), [], now)).toBe(at('14:45'))
     expect(timeOfNow([entry('a', at('13:59'))], [], now)).toBe('')
+  })
+  it('is not a time with data that does not apply now', () => {
+    const more = (entry, profile) => ({ ...entry, data: { ...entry.data, profile } })
+    const ssh = ['00', '01', '09'].map((hour) => more(slot('a', at(`${hour}:30`), at(`${hour}:00`), at(`${hour.slice(0, 1)}${Number(hour.slice(1)) + 1}:00`.replace('010', '10'))), 'SSH'))
+    ssh[2].applies.until = at('10:00')
+    const entries = [more(slot('a', at('00:00'), at('00:00'), at('00:00', '02')), 'EQ'), ...ssh]
+    // At midnight, the service adds the SSH of the first hour to the EQ of the day.
+    expect(timeOfNow(entries, [], now)).toBe('')
+    expect(withTime(selection, { entries, lastTime: at('09:30') }, now).scenarioTime).toBe(at('09:30'))
+    expect(timeOfNow(entries, [], Date.parse(at('09:50')))).toBe(at('09:30'))
+    expect(timeOfNow(entries.slice(0, 1), [], now)).toBe(at('00:00'))
   })
   it('is without data for now the last time of the user, and at the first visit the first time', () => {
     const entries = [entry('a', at('10:30')), entry('a', at('08:30')), entry('a', at('09:30')), entry('b', at('20:30'))]
@@ -61,6 +72,15 @@ describe('the scenario time of a page', () => {
     expect(list({ scenarioTime: at('01:00') }, 0).map(({ time }) => time)).toEqual([at('01:00'), at('13:30'), at('14:30'), at('15:30')])
     expect(JSON.stringify([list({}, now), list({}, 0)])).not.toMatch(/newest|automatic/i)
   })
+  it('has a date if the clock alone is not clear', () => {
+    const days = ['14', '15', '16'].map((day) => slot('a', at('00:00', day), at('00:00', day), at('00:00', `${Number(day) + 1}`)))
+    expect(choicesOfTime(days, selection, Date.parse(at('08:00', '16')))[0]).toEqual({ time: at('00:00', '16'), text: `Now (${showTime(at('00:00', '16'))})` })
+    const texts = (one, other, isLong, moment) => textsNearNow([one, other], isLong, Date.parse(moment))
+    expect(texts(at('00:00', '16'), at('00:00', '15'), true, at('00:01', '16'))).toEqual([at('00:00', '16'), at('00:00', '15')].map((time) => showTime(time)))
+    // A page with hours that stays open for one day
+    expect(texts(at('14:30', '16'), at('14:30', '15'), false, at('14:31', '16'))).toEqual([at('14:30', '16'), at('14:30', '15')].map((time) => showTime(time)))
+    expect(texts(at('15:30'), at('14:30'), false, at('15:01'))).toEqual([at('15:30'), at('14:30')].map((time) => showClock(time)))
+  })
   it('belongs to a user and a dataset in the memory of the browser', () => {
     const values = new Map()
     const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) }
@@ -75,7 +95,7 @@ describe('the scenario time of a page', () => {
   })
 })
 
-// [utest->dsn~ui-absent-authorities~1]
+// [utest->dsn~ui-absent-authorities~2]
 describe('the authorities without data at a time', () => {
   const entries = [entry('a', at('08:30')), entry('b', at('09:30')), entry('b', at('12:30')), entry('c', at('00:00'), {}, { period: true })]
   it('have their nearest time', () => {
@@ -101,9 +121,16 @@ describe('the authorities without data at a time', () => {
     expect(contextOfPage({ ...wanted, mas: ['b'] }, { at: '', entries }).mas).toEqual(['b'])
     expect(contextOfPage(wanted, { at: 'branch=x', entries }).mas).toEqual(wanted.mas)
   })
+  it('are in a request about a period if they have data at one of its times', () => {
+    const [data, wanted] = [{ at: '', entries: entries.slice(0, 3) }, { ...selection, mas: ['a', 'b'], scenarioTime: at('08:30') }]
+    const authoritiesOf = (...times) => contextParameters(wanted, data, times).getAll('mas')
+    expect([authoritiesOf(), authoritiesOf(at('08:30'), at('09:30')), authoritiesOf(at('08:30'), at('12:30'))]).toEqual([['a'], ['a', 'b'], ['a', 'b']])
+    expect(contextOfPeriod(wanted, data, [at('09:30'), at('12:30')])).toEqual({ context: { ...wanted, mas: ['b'] }, absent: ['a'] })
+    expect(contextOfPeriod({ ...wanted, mas: [] }, data, [at('09:30'), at('12:30')])).toEqual({ context: { ...wanted, mas: [] }, absent: ['a'] })
+  })
 })
 
-// [utest->dsn~ui-scenario-time~1]
+// [utest->dsn~ui-scenario-time~2]
 it('no page makes the parameters of a context itself', () => {
   const files = ['pages', 'parts'].flatMap((folder) => readdirSync(`src/ui/${folder}`).filter((name) => name.endsWith('.svelte')).map((name) => `src/ui/${folder}/${name}`))
   expect(files.length).toBeGreaterThan(50)

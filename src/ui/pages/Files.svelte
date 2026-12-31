@@ -7,6 +7,7 @@
   import * as model from '../lib/model.js'
   import { imports } from '../lib/imports.svelte.js'
   import { Steps } from '../lib/steps.svelte.js'
+  import { contextOfPeriod } from '../lib/times.js'
   import { openContext } from '../lib/view.js'
   import { readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
@@ -33,7 +34,7 @@
   const branch = $derived(selection.at.startsWith('branch=') ? selection.at.slice(7) : 'main')
   const isBranch = $derived(!selection.at || selection.at.startsWith('branch='))
   const isLoaded = $derived(!data.refs.some((ref) => ref.loaded === false && ref.type === 'branch' && ref.name === branch && isBranch))
-  const parameters = $derived(model.contextParameters(selection, data))
+  const parameters = $derived(model.contextParameters(selection, data, period))
 
   const isBusy = $derived(Boolean(steps.text) || imports.isSending)
   /** After each action, some lists must load again. */
@@ -65,6 +66,9 @@
   let timeChoice = $state('')
   const choices = $derived(timeChoices(selection, data))
   const times = $derived(choices.find(({ text }) => text === timeChoice) ?? choices[0])
+  /** The times of an export of a period, or an empty list */
+  const period = $derived(format === 'cimxml' ? times?.times ?? [] : [])
+  const absentInPeriod = $derived(period.length ? contextOfPeriod(selection, data, period).absent : [])
   /** The state of the receiver, for an export of differences. */
   let start = $state('')
   let starts = $state.raw([])
@@ -89,7 +93,7 @@
   let choice = $state.raw({ dataset: '', names: [] })
   const internal = $derived(choice.dataset === data.dataset ? choice.names.filter((name) => internalProfiles.includes(name)) : [])
   const exportFiles = () => run([['Export', async () => {
-    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, times?.times, start, receiver, internal) : viewPath(data.base, parameters, format, internal))
+    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, period, start, receiver, internal) : viewPath(data.base, parameters, format, internal))
     if (!file) return 'There is no difference. The receiver has all data.'
     save(file.name, file.content)
     choice = { dataset: '', names: [] }
@@ -174,7 +178,7 @@
       <p>The export contains all models of the context. A result that does not agree with newer data is not in it.
         {format === 'cimxml' ? 'Changed data gets a new version and a new model identifier.' : 'Each profile is one named graph, with the same names as in the queries here.'}</p>
       <ContextForm entries={data.entries} {selection} {navigate} isComplete />
-      <AbsentAuthorities {selection} entries={data.entries} />
+      {#if !period.length}<AbsentAuthorities {selection} entries={data.entries} />{:else if absentInPeriod.length}<p>No data at these times: {absentInPeriod.map(model.showAuthority).join(', ')}</p>{/if}
       <Select size="sm" labelText="Format" bind:selected={format}>
         {#each FORMATS as [value, text] (value)}<SelectItem {value} {text} />{/each}
       </Select>

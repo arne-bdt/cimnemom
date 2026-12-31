@@ -1,6 +1,6 @@
 import { ServiceError, change, read, readWithCommit } from './api.js'
 import { versionParameters } from './model.js'
-import { contextOfPage } from './times.js'
+import { authoritiesAt, contextOfPage } from './times.js'
 import { shapesName } from './shapes.js'
 
 /** Rule sets, descriptions of profiles, and the validations that the service does. */
@@ -92,6 +92,18 @@ export function scopeOf(selection, data) {
   const mas = selection.mas.length || authorities.length !== 1 ? selection.mas : authorities
   const context = contextOfPage({ ...selection, mas }, data)
   return { mas: context.mas, scenarioTime: context.scenarioTime }
+}
+
+/**
+ * The same context in the version before an edit. This version can have less data.
+ * @param before the version with its entries
+ * @returns the selection, or null if this version has no data of the authorities at this time
+ */
+export function selectionBefore(selection, data, before) {
+  const { mas, scenarioTime } = scopeOf(selection, data)
+  const { all, absent } = authoritiesAt(before.entries, { mas, scenarioTime })
+  if (all.length === absent.length && (all.length || mas.length)) return null
+  return { ...selection, at: before.at, mas: mas.filter((name) => all.includes(name) && !absent.some((item) => item.mas === name)), scenarioTime }
 }
 
 /** The parameters for a report with the severities of a rule set in the selected version. */
