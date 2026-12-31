@@ -67,7 +67,17 @@ if [ "$services" != "nmm store" ]; then
   login="$(content login-database keycloak)"
   sql login-database keycloak "UPDATE realm SET name = 'wrong' WHERE name = 'cimnemom'"
 fi
+# The automatic cleaning of PostgreSQL operates during the restore. It is not a service, thus it must not stop the restore.
+cleaning() { sql database cimnemom "SELECT count(*) FROM pg_stat_activity WHERE datname = 'cimnemom' AND backend_type = 'autovacuum worker'"; }
+sql database cimnemom "CREATE TABLE public.backup_cleaning WITH (autovacuum_vacuum_threshold = 10, autovacuum_vacuum_cost_delay = 100, autovacuum_vacuum_cost_limit = 1) AS SELECT n, repeat('x', 500) AS value FROM generate_series(1, 200000) n" > /dev/null
+sql database cimnemom "DELETE FROM public.backup_cleaning WHERE n % 2 = 0" > /dev/null
+sql database cimnemom "ALTER SYSTEM SET autovacuum_naptime = '1s'" > /dev/null
+sql database cimnemom "SELECT pg_reload_conf()" > /dev/null
+seconds=0
+until [ "$(cleaning)" != 0 ]; do seconds=$((seconds + 1)); test "$seconds" -lt 90; sleep 1; done
 docker compose run --rm restore "$last" < /dev/null
+sql database cimnemom "ALTER SYSTEM RESET autovacuum_naptime" > /dev/null
+sql database cimnemom "SELECT pg_reload_conf()" > /dev/null
 test "$saved" = "$(content database cimnemom)"
 if [ "$services" != "nmm store" ]; then
   test "$(sql login-database keycloak "SELECT count(*) FROM realm WHERE name = 'cimnemom'")" = 1

@@ -883,6 +883,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1306 | 2026-12-31 | Very many conditions get fewer turns of the calculation. The picture then has some more crossings. | 50 steps with 1225 conditions stopped the page for more than 5 seconds. Nobody can follow single arrows in such a picture, thus the time is more important. | `dsn~ui-workflow-diagram~1` |
 | R1307 | 2026-12-31 | A message about a stopped or interrupted step contains no commit. Only `STEP_DONE` contains one. | A program must be able to use each commit in a message as a complete result. The history of the run still names the other commits. | `dsn~workflow-events~1` |
 | R1308 | 2026-12-31 | The service ends a subscription in a separate thread. This also corrects the messages about changes. | The end waits for the last message to a client that does not read. This stopped the messages for all other clients. | `dsn~workflow-events~1`, `dsn~context-events~3` |
+| R1309 | 2026-12-31 | The restore does not count the automatic cleaning of PostgreSQL as a service. | It stopped a restore although all services were off. PostgreSQL ends the cleaning itself before the database gets a different name. | `dsn~restore~1` |
 
 ## Questions
 

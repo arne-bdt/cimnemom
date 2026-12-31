@@ -15,7 +15,8 @@ from="$directory/$name"
 (cd "$from" && sha256sum -c -s SHA256SUMS) || fail "The backup $name is damaged. The data did not change."
 
 must_be_free() {
-  used=$(psql -d postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname = '$1'")
+  # The automatic cleaning of PostgreSQL is not a service. PostgreSQL stops it itself when a database gets a different name.
+  used=$(psql -d postgres -Atc "SELECT count(*) FROM pg_stat_activity WHERE datname = '$1' AND backend_type IS DISTINCT FROM 'autovacuum worker'")
   [ "$used" = 0 ] || fail "A service uses the database $1. Stop the services first. The data did not change."
 }
 
