@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.arnebdt.cimnemom.nmm.exchange.FileReading;
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -16,9 +17,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** With a login, each user and each workflow has its own places for imports. */
@@ -31,6 +34,9 @@ class ImportPlacesTest extends PermissionTestBase {
     private static final String OTHER = LOGIN.token("mia", List.of("model-manager"));
     private static final String WORKFLOW = "{\"format\":1,\"name\":\"w\",\"title\":\"Prepare\",\"appliesTo\":\"STUDY\",\"triggers\":[{\"type\":\"NEW_STUDY\"}],\"steps\":["
             + "{\"id\":\"copy\",\"title\":\"Copy\",\"task\":\"service/COPY\"},{\"id\":\"flow\",\"title\":\"Power flow\",\"task\":\"test/POWER_FLOW\",\"after\":[{\"step\":\"copy\"}]}]}";
+
+    @Autowired
+    private FileReading reading;
 
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) {
@@ -66,6 +72,11 @@ class ImportPlacesTest extends PermissionTestBase {
             answer = HttpClient.newHttpClient().sendAsync(HttpRequest.newBuilder(uri("/" + dataset + "/cimxml")).header("Authorization", "Bearer " + user)
                     .header("Content-Type", "application/xml").POST(HttpRequest.BodyPublishers.ofInputStream(() -> body)).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(isStarted.await(20, TimeUnit.SECONDS)).isTrue();
+            // The client can send the first bytes before the service gives a place to this import.
+            for (int i = 0; (Integer) ReflectionTestUtils.invokeMethod(reading, "freePlaces") != 3; i++) {
+                assertThat(i).as("The service does not start the import.").isLessThan(400);
+                Thread.sleep(50);
+            }
         }
 
         private HttpResponse<String> end() throws Exception {
