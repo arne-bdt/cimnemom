@@ -8,6 +8,8 @@
                           The parts are docs, python, lint, javascript, java, jena, book and spotbugs.
   heavy [PART..]          load, long random tests and very large grids. The parts are java (the usual one), containers and local.
   needs-heavy COMMIT      print the parts of the heavy stage that the changes since COMMIT need, or "no" (tools/heavy-paths.txt)
+  names [DIRECTORY..]     compare the names in our files with the profiles, or with the RDFS files of a new version in these directories.
+                          It prints each place that needs a change.
   times                   write the times of the test classes of the last complete run into tools/test-times.json
 
 The documentation is in docs/arc42/08-concepts.md, chapter "Stages of the tests".
@@ -30,6 +32,7 @@ import coverage_report  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / "dist" / "stage"
 TIMES = ROOT / "tools" / "test-times.json"
+NAMES = ROOT / "dist" / "profile-names.txt"
 HEAVY_PATHS = ROOT / "tools" / "heavy-paths.txt"
 # The parts that GitHub can execute. Each one is a job of the workflow "heavy".
 HEAVY_PARTS = ("java", "containers")
@@ -315,6 +318,8 @@ def quick(arguments):
     for text in [*absent, *(f"the part {name}, because no file of it changed" for name in ("javascript", "python", "docs") if name not in parts),
                  "the browser tests, the tests of the containers and the limits of the coverage"]:
         print(f"- {text}")
+    if not any(name.endswith(".ProfileNamesTest") for name in chosen):
+        print("- the comparison of the names with the profiles: python tools/stage.py names")
     print(f"\n{'FAILED: ' + ', '.join(failed) if failed else 'Passed'} in {time.monotonic() - begin:.0f} s. Before a merge: python tools/stage.py complete")
     return 1 if failed else 0
 
@@ -419,13 +424,32 @@ def heavy(arguments):
     return 1 if failed else 0
 
 
+# Names of the profiles
+
+
+def names(directories):
+    """The test is a part of the complete stage. This command shows the whole list of the places."""
+    for directory in directories:
+        if not any(Path(directory).rglob("*.rdf")):
+            raise Problem(f"This directory contains no file with the ending .rdf: {directory}")
+    NAMES.unlink(missing_ok=True)
+    code = run(["mvn", "-B", "-q", "test", "-Dtest=ProfileNamesTest#theProfilesContainEachName", "-Dsurefire.failIfNoSpecifiedTests=false", "-Dtest.processes=1",
+                f"-Dnames.profiles={os.pathsep.join(str(Path(directory).resolve()) for directory in directories)}"], LOGS / "names.log")
+    if not NAMES.is_file():
+        # The test did not start, or it cannot read the profiles.
+        print(errors_of((LOGS / "names.log").read_text(encoding="utf-8", errors="replace")))
+        return 1
+    print(NAMES.read_text(encoding="utf-8"), end="")
+    return 1 if code else 0
+
+
 def main(arguments):
     command, *rest = arguments or [""]
     try:
-        if command in ("quick", "complete", "heavy"):
+        if command in ("quick", "complete", "heavy", "names"):
             shutil.rmtree(LOGS, ignore_errors=True)
             LOGS.mkdir(parents=True)
-            return {"quick": quick, "complete": complete, "heavy": heavy}[command](rest)
+            return {"quick": quick, "complete": complete, "heavy": heavy, "names": names}[command](rest)
         if command == "needs-heavy" and len(rest) == 1:
             return needs_heavy(rest[0])
         if command == "times" and not rest:

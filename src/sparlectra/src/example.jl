@@ -39,7 +39,7 @@ const EQUIPMENT = [
     ("Tap control", "TapChangerControl", "RegulatingControl.Terminal" => Symbol("Transformer 2"), "RegulatingControl.mode" => "RegulatingControlModeKind#voltage"),
     ("Load", "ConformLoad", "Equipment.EquipmentContainer" => :B20),
     ("Capacitor", "LinearShuntCompensator", "Equipment.EquipmentContainer" => :B20, "ShuntCompensator.nomU" => 20, "ShuntCompensator.maximumSections" => 4, "ShuntCompensator.normalSections" => 1, "LinearShuntCompensator.bPerSection" => 0.005, "LinearShuntCompensator.gPerSection" => 0),
-    (("$unit", "ThermalGeneratingUnit", "Equipment.EquipmentContainer" => station, "GeneratingUnit.minOperatingP" => 0, "GeneratingUnit.maxOperatingP" => power, "GeneratingUnit.initialP" => 10) for (unit, station, power) in (("Unit A", :A, 200), ("Unit B", :B, 50)))...,
+    (("$unit", "ThermalGeneratingUnit", "Equipment.EquipmentContainer" => station, "GeneratingUnit.minOperatingP" => 0, "GeneratingUnit.maxOperatingP" => power) for (unit, station, power) in (("Unit A", :A, 200), ("Unit B", :B, 50)))...,
     ("Generator A", "SynchronousMachine", "Equipment.EquipmentContainer" => :A110, "RotatingMachine.GeneratingUnit" => Symbol("Unit A"), "RotatingMachine.ratedS" => 250, "SynchronousMachine.minQ" => -100, "SynchronousMachine.maxQ" => 100,
         "RegulatingCondEq.RegulatingControl" => Symbol("Control A"), "SynchronousMachine.type" => "SynchronousMachineKind#generator"),
     ("Generator B", "SynchronousMachine", "Equipment.EquipmentContainer" => :B110, "RotatingMachine.GeneratingUnit" => Symbol("Unit B"), "RotatingMachine.ratedS" => 60, "SynchronousMachine.minQ" => 0, "SynchronousMachine.maxQ" => 5,

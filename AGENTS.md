@@ -3,6 +3,7 @@
 ## Commands
 
 - `python tools/stage.py quick`: test the changed files in less than 2 minutes. Use it during the work. `complete` runs all tests and checks before a merge, and `heavy` the long tests. [Stages of the tests](docs/arc42/08-concepts.md#stages-of-the-tests) contains the rules.
+- `python tools/stage.py names [FOLDER..]`: compare the names of classes and properties in all files with the profiles, or with a [new version](docs/arc42/08-concepts.md#names-of-the-profiles) of them.
 - `python tools/docs.py check`: run all documentation checks. Run this command before each commit.
 - `python tools/docs.py show ID`: print one item and each place that refers to it.
 - `python tools/docs.py c4`: update the diagrams after you change the C4 model.

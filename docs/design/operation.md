@@ -368,17 +368,17 @@ Covers:
 Needs: impl, utest
 
 ### Growth of Names
-`dsn~name-growth~2`
+`dsn~name-growth~3`
 
 Status: approved
 
 A prefix or a base can make a short name very long. While a service reads a text, it adds the lengths of all names. If the sum is more than 32 times the size of the text (`access.max-name-growth`), the answer has the status 400 and the code `invalid`. A text of less than one megabyte counts as one megabyte, thus a small query can have a few long names.
 
-- **Texts:** queries, updates, RDF files, CIMXML files with their headers, Jelly files, and the queries in shapes. The vocabulary check also examines this.
+- **Texts:** queries, updates, RDF files, CIMXML files with their headers, Jelly files, patches, and the queries in shapes. The vocabulary check also examines this.
 - **Statements:** a format such as Turtle does not repeat a subject or a predicate. Then the service counts it one time.
 - **Bases in XML:** each different `xml:base` counts as 65,536 characters, because a reader makes a table for each one.
 - **Values with XML in them:** a reader repeats the namespaces in such a value. The service counts each repetition.
-- **Patches:** a reader of patches does not replace a prefix, thus the names cannot grow.
+- **Patches:** the service counts each [short name](versions.md#names-in-a-patch) in RDF Patch that it completes. In the binary format, Jelly divides each name into two parts. Thus the service counts these names also. All graphs of a request share the limit.
 - **Datatypes:** Jena keeps the name of each unknown datatype until the end of the process. The services replace this list with one that forgets the unused names.
 
 Covers:

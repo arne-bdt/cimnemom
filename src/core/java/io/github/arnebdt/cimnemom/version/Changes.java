@@ -1,7 +1,6 @@
 package io.github.arnebdt.cimnemom.version;
 
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,9 +17,7 @@ import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
-import org.apache.jena.rdfpatch.RDFPatch;
 import org.apache.jena.rdfpatch.RDFPatchOps;
-import org.apache.jena.rdfpatch.changes.RDFChangesBase;
 import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.sparql.util.NodeCmp;
 
@@ -353,39 +350,6 @@ public final class Changes {
         current.stream().filter(triple -> !content.contains(triple)).forEach(change::delete);
         content.stream().filter(triple -> !current.contains(triple)).forEach(change::add);
         return changes;
-    }
-
-    /** Read RDF Patch. Transactions in the patch have no effect: a commit is always complete. */
-    public static Changes read(InputStream patch) {
-        return of(RDFPatchOps.read(patch));
-    }
-
-    static Changes of(RDFPatch patch) {
-        var changes = new Changes();
-        patch.apply(new RDFChangesBase() {
-            @Override
-            public void add(Node g, Node s, Node p, Node o) {
-                changes.in(g).add(triple(s, p, o));
-            }
-
-            @Override
-            public void delete(Node g, Node s, Node p, Node o) {
-                changes.in(g).delete(triple(s, p, o));
-            }
-
-            @Override
-            public void txnAbort() {
-                throw new VersionException(Code.INVALID, "The patch contains an aborted transaction (TA).");
-            }
-        });
-        return changes;
-    }
-
-    private static Triple triple(Node s, Node p, Node o) {
-        if (!(s.isURI() || s.isBlank()) || !p.isURI()) {
-            throw new VersionException(Code.INVALID, "This is not an RDF statement: " + s + " " + p + " " + o);
-        }
-        return Triple.create(s, p, o);
     }
 
     /** Write RDF Patch. The result can be much larger than the memory. */

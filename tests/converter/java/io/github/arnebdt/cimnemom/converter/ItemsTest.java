@@ -78,6 +78,23 @@ class ItemsTest {
         assertThat(Items.properties()).hasSizeGreaterThan(500);
     }
 
+    /** The European namespace has a different IRI in each version. */
+    @Test
+    void version2ContainsItsItems() throws Exception {
+        var all = new TreeSet<String>();
+        try (var files = Files.newDirectoryStream(Path.of("tests/nmm/resources/schemas/cgmes-2.4.15"), "*.rdf")) {
+            for (var file : files) {
+                var graph = GraphMemFactory.createDefaultGraph();
+                RDFParser.source(file).lang(Lang.RDFXML).base("http://example.org/").parse(graph);
+                graph.stream().map(triple -> triple.getSubject()).filter(Node::isURI).map(Node::getURI)
+                        .map(iri -> iri.replace(CgmesVersion.V2_4_15.cim, "cim:").replace(CgmesVersion.V2_4_15.european, "eu:")).forEach(all::add);
+            }
+        }
+        for (var item : Items.all()) {
+            assertThat(all.contains(item.name())).as(item.name()).isEqualTo(!item.in24().isEmpty());
+        }
+    }
+
     /** docs/conversion-rules.md is the only place for the text of the rules. */
     @Test
     void theDocumentContainsEachRule() throws Exception {

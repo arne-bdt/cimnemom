@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.github.luben.zstd.ZstdOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
+import io.github.arnebdt.cimnemom.text.TextLimits;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.GraphContent;
@@ -15,6 +16,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -216,6 +218,30 @@ class BlobsTest {
         assertThat(received.isReference(A)).isFalse();
         assertThat(received.hasReferences()).isFalse();
         assertThat(Blobs.readChanges(new ByteArrayInputStream(written(received))).graphs().get(A).additions()).hasSize(3);
+    }
+
+    // [utest->dsn~name-growth~3]
+    @Test
+    void allGraphsOfARequestShareTheLimitForNames() {
+        var normal = TextLimits.current();
+        TextLimits.configure(new TextLimits(10, 30_000, 3, 200_000, 20_000, 10, 100, Duration.ofSeconds(30), 1 << 20));
+        try {
+            assertThat(read(written(longNames(1))).additions()).isEqualTo(15);
+            var many = written(longNames(40));
+            assertInvalid(() -> read(many), "access.max-name-growth");
+            // The changes of the store have no limit, because it accepted them already.
+            assertThat(Blobs.readChanges(new ByteArrayInputStream(many)).additions()).isEqualTo(600);
+        } finally {
+            TextLimits.configure(normal);
+        }
+    }
+
+    private static Changes longNames(int graphs) {
+        var changes = new Changes();
+        for (int i = 0; i < 15 * graphs; i++) {
+            changes.in(NodeFactory.createURI("urn:g" + i / 15)).add(Triple.create(NodeFactory.createURI("urn:" + "x".repeat(2000) + "#" + i), A, A));
+        }
+        return changes;
     }
 
     // [utest->dsn~graph-references~2]

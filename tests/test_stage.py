@@ -221,6 +221,29 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual((1, ["-Dtest=a.OneTest", "-Dtest=a.TwoTest"]), (code, [command[5] for command in commands]))
         self.assertIn("It failed.", text)
 
+    def test_the_names_of_a_new_version(self):
+        self.write("new/a.rdf", "")
+        self.write("empty/a.txt", "")
+        self.write("names.txt", "an old list")
+        commands = []
+
+        def run(command, log):
+            commands.append(command[-1])
+            log.write_text("[ERROR] The test did not start.", encoding="utf-8")
+            if commands[1:]:
+                self.write("names.txt", "a.rq:1: cim:Swich\n")
+            return 1
+        with mock.patch.object(tool, "run", run), mock.patch.object(tool, "NAMES", self.root / "names.txt"):
+            code, text = self.main("names")
+            self.assertEqual((1, "-Dnames.profiles="), (code, commands[0]))
+            self.assertIn("The test did not start.", text)
+            self.assertNotIn("an old list", text)
+            code, text = self.main("names", str(self.root / "new"))
+            self.assertEqual((1, f"-Dnames.profiles={(self.root / 'new').resolve()}"), (code, commands[1]))
+            self.assertIn("a.rq:1: cim:Swich", text)
+            self.assertIn("no file with the ending .rdf", self.main("names", str(self.root / "empty"))[1])
+        self.assertEqual(2, len(commands))
+
     def test_private_tests(self):
         self.assertIn("local.txt is absent", self.main("heavy", "local")[1])
         commands = []

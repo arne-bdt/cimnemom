@@ -90,7 +90,7 @@ final class Validation {
     }
 
     /** Jena reads the queries in the shapes without the limit for their names. */
-    // [impl->dsn~name-growth~2]
+    // [impl->dsn~name-growth~3]
     private static void examineQueries(Graph rules) {
         for (var kind : List.of(SHACL.select, SHACL.ask)) {
             rules.find(Node.ANY, kind, Node.ANY).filterKeep(query -> query.getObject().isLiteral()).forEachRemaining(query ->

@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.io.ByteArrayOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
 import eu.neverblink.jelly.convert.jena.sparql.JellySparqlLanguage;
+import io.github.arnebdt.cimnemom.text.PatchTexts;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,8 +31,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
-import org.apache.jena.rdfpatch.RDFPatchOps;
-import org.apache.jena.rdfpatch.changes.RDFChangesBase;
 import org.apache.jena.riot.rowset.RowSetReaderRegistry;
 import org.apache.jena.sparql.exec.RowSet;
 import org.apache.jena.sparql.util.Context;
@@ -246,16 +245,9 @@ public final class NmmClient {
                 return Optional.empty();
             }
             var result = new Differences(new HashSet<>(), new HashSet<>());
-            RDFPatchOps.read(body).apply(new RDFChangesBase() {
-                @Override
-                public void add(Node g, Node s, Node p, Node o) {
-                    result.additions().add(Triple.create(s, p, o));
-                }
-
-                @Override
-                public void delete(Node g, Node s, Node p, Node o) {
-                    result.deletions().add(Triple.create(s, p, o));
-                }
+            PatchTexts.read(body).graphs().values().forEach(change -> {
+                result.additions().addAll(change.additions());
+                result.deletions().addAll(change.deletions());
             });
             return Optional.of(result);
         } catch (IOException e) {

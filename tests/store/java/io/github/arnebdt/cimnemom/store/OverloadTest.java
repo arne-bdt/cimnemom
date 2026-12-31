@@ -199,7 +199,7 @@ class OverloadTest {
         assertProblem(query(text.append(" }").toString()), 400, "invalid");
     }
 
-    // [utest->dsn~name-growth~2]
+    // [utest->dsn~name-growth~3]
     @Test
     void doesNotReadShortNamesWithAVeryLongPrefix() throws Exception {
         var prefix = "PREFIX a: <urn:" + "x".repeat(300_000) + "> ";

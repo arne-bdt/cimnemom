@@ -7,7 +7,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Locale;
 import org.apache.jena.query.QueryCancelledException;
 import org.apache.jena.query.QueryException;
-import org.apache.jena.rdfpatch.PatchException;
 import org.apache.jena.riot.RiotException;
 import org.apache.jena.update.UpdateException;
 import org.slf4j.Logger;
@@ -73,7 +72,7 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
                 response, e);
     }
 
-    @ExceptionHandler({QueryException.class, RiotException.class, PatchException.class, UpdateException.class})
+    @ExceptionHandler({QueryException.class, RiotException.class, UpdateException.class})
     ResponseEntity<Object> syntax(RuntimeException e, HttpServletResponse response) {
         return send(problem(HttpStatus.BAD_REQUEST, "invalid", e.getMessage()), response, e);
     }

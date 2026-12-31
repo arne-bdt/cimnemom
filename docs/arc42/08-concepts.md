@@ -93,6 +93,43 @@ Each push starts the workflows of the complete stage. Their jobs operate at the 
 - **Number of jobs:** GitHub executes a maximum of [20 jobs at the same time](https://docs.github.com/en/actions/reference/limits) for a free account. One push starts approximately 20. Thus a new job must save more time than it adds.
 - **Caches:** the libraries of Maven and npm, the tools of the documentation, and the compiled Julia libraries. The key of each cache contains a checksum of the files with the versions. No workflow writes a cache for `main` from a pull request.
 
+## Names of the profiles
+
+Our files contain many names of classes, properties and values from the profiles. If a name is incorrect, most programs give an empty result and no error. Thus the test `ProfileNamesTest` in the complete stage compares the names in all files with the profiles in `tests/nmm/resources/schemas`. It needs no network and approximately 10 seconds. A failure shows the file, the line and the name.
+
+The test examines each text file that Git knows, and each new file that Git does not ignore. Thus nobody must register a new file or a new type of file. It uses two methods:
+
+- **OpenCGMES** examines the SPARQL files, the SHACL files, and the blocks `sparql` and `turtle` in the documents. It also finds a property in the position of a class. For a block that is only a part of a query, the second method is sufficient.
+- **A search in the text** finds names in all files, also in queries that a program contains:
+
+| Form | Example | When it is a name |
+|---|---|---|
+| IRI | `http://iec.ch/TC57/CIM100#Switch` | Always, in the namespaces of CIM, of ENTSO-E, of the network codes and of our own profiles |
+| Prefix | `cim:Switch.open` | Always. The definition of the prefix in the file applies. Without one, the prefixes in the profiles apply |
+| Class and property | `Switch.open`, `LimitKind#patl` | In quotation marks. In a file with settings, also without them. In a text, also without them if the class exists |
+| One word, or only the part after the point | `"Switch"`, `".normalValue"` | If a known profile contains it. An unknown word counts if most words of its line are classes. It also counts in a function that usually gets names, for example `cim("Switch")`, and after the sign `#`, for example `"#Switch"` |
+
+The search has these limits. It does not find a typing error in a word that stands alone, for example `if (type === 'Swich')`. It does not find a name that a program puts together from parts. It also does not find a name that is only an identifier of the code. It does not examine the content of ZIP files and of other files that are not text.
+
+The file `tests/nmm/resources/names/rules.txt` contains the exceptions. Each one needs a path, a name and a reason. The test also fails if nothing uses an exception. There are four kinds:
+
+- `skip`: files that the test does not examine. These include the folder `tests`, because many tests need incorrect names.
+- `old`: places where the names of CGMES 2.4.15 are also correct. Use single names in code. Then a name of CGMES 2.4.15 that a file for CGMES 3.0 did not contain before is an error. If a file already has a rule for a name, the test cannot see if the code reads or writes it.
+- `permit`: single names that no profile contains. This kind does not apply to queries.
+- `query`: the same for queries, thus for the files and blocks with SPARQL or Turtle. A page can tell that a name does not exist, but a query on this page cannot use it.
+
+### Test a new version of a profile
+
+Put the RDFS files of all profiles into one or more folders. Use the new version of the changed profiles, and the present version of the others. The profile for the header of CGMES also belongs to them. Then use this command:
+
+```sh
+python tools/stage.py names FOLDER [FOLDER..]
+```
+
+It prints each file and line with a name that the new version does not contain. This includes removed names that only a single word in our code uses. It also includes the names that CGMES 2.4.15 contains, although a rule of the kind `old` applies. These lines end with "a name of CGMES 2.4.15". Code that reads or writes only CGMES 2.4.15 needs no change there. If the namespace changed, the command prints one line for each file with the old namespace. It also prints each name that is absent in the new namespace. If OpenCGMES cannot read a file, the list starts with the cause. The names in queries are then only compared with the text search. The list is also in `dist/profile-names.txt`. Without a folder, the command uses the present profiles.
+
+A removed name can also be a normal word, for example "Status" in a title. A symbol of Julia, for example `:Terminal`, can be a class or the ending of a property. If only the class is removed, the list contains each of these symbols. Thus a person must examine the list. A property with a new meaning and the same name is not in the list. After the change of our files, replace the files in `tests/nmm/resources/schemas`.
+
 ## Test coverage
 
 CI measures which lines and branches the tests execute. The command in [AGENTS.md](../../AGENTS.md#commands) does the same on your computer.

@@ -8,7 +8,7 @@ import java.util.function.LongSupplier;
  * Counts the characters of the names in one text. A prefix or a base makes each name longer than its form in the text. The memory for the names must stay in
  * a relation to the size of the text.
  */
-// [impl->dsn~name-growth~2]
+// [impl->dsn~name-growth~3]
 public final class NameLimit {
 
     /** For each base, a reader makes a table for the names that it already completed. This table needs approximately the same memory as this number of characters. */

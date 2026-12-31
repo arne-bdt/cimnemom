@@ -6,6 +6,7 @@ import eu.neverblink.jelly.convert.jena.sparql.JellySparqlLanguage;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
+import io.github.arnebdt.cimnemom.text.PatchTexts;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.GraphState;
@@ -384,7 +385,7 @@ public class StoreClient {
 
     public Since changesSince(String dataset, UUID version, UUID other) {
         try (var answer = send(HttpMethod.GET, path(dataset, "/version/changes?commit=" + version + "&since=" + other), new HttpHeaders(), null)) {
-            return new Since(version, UUID.fromString(answer.header(VersionHeaders.BASES)), Changes.read(answer.body()));
+            return new Since(version, UUID.fromString(answer.header(VersionHeaders.BASES)), PatchTexts.read(answer.body()));
         }
     }
 

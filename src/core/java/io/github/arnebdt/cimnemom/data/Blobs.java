@@ -3,6 +3,8 @@ package io.github.arnebdt.cimnemom.data;
 import com.github.luben.zstd.ZstdInputStream;
 import com.github.luben.zstd.ZstdOutputStream;
 import eu.neverblink.jelly.convert.jena.riot.JellyLanguage;
+import io.github.arnebdt.cimnemom.text.CountedInput;
+import io.github.arnebdt.cimnemom.text.NameLimit;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
 import io.github.arnebdt.cimnemom.version.GraphContent;
@@ -30,7 +32,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -116,7 +120,8 @@ public final class Blobs {
 
     public static void read(byte[] blob, NodePool pool, Consumer<Triple> target) {
         try (var in = new ZstdInputStream(new ByteArrayInputStream(blob))) {
-            JellyTriples.read(in, pool, target);
+            JellyTriples.read(in, pool, length -> {
+            }, target);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -130,6 +135,41 @@ public final class Blobs {
         var triples = new HashSet<Triple>();
         read(blob, pool, triples::add);
         return triples;
+    }
+
+    /** Counts the names in all blobs of a request. Jelly also divides a name into a prefix and a short part. The database reads its own blobs without this limit. */
+    // [impl->dsn~name-growth~3]
+    private static final class Names {
+
+        /** A thread adds this number of characters or bytes in one step. Thus the threads do not wait for each other. */
+        private static final int STEP = 1 << 16;
+
+        private final AtomicLong bytes = new AtomicLong();
+        private final NameLimit limit = new NameLimit(bytes::get);
+
+        private synchronized void add(long read, long names) {
+            bytes.addAndGet(read);
+            limit.add(names);
+        }
+
+        Set<Triple> readTriples(byte[] blob) {
+            var triples = new HashSet<Triple>();
+            // The bytes and the characters since the last step
+            var counted = new long[2];
+            try (var in = new CountedInput(new ZstdInputStream(new ByteArrayInputStream(blob)), number -> counted[0] += number)) {
+                JellyTriples.read(in, new NodePool(), length -> {
+                    counted[1] += length;
+                    if (counted[1] >= STEP) {
+                        add(counted[0], counted[1]);
+                        Arrays.fill(counted, 0);
+                    }
+                }, triples::add);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            add(counted[0], counted[1]);
+            return triples;
+        }
     }
 
     /** Write all changes for the transfer to a different service. */
@@ -216,7 +256,7 @@ public final class Blobs {
         if (entries.stream().anyMatch(entry -> entry.kind() == NEW || entry.kind() == NEW_WITH_BASE)) {
             throw new VersionException(Code.INVALID, "Only a commit can contain new graphs in the binary format.");
         }
-        var sets = readAll(blobs);
+        var sets = readAll(blobs, Blobs::readTriples);
         var changes = new Changes();
         for (int i = 0; i < entries.size(); i++) {
             if (entries.get(i).kind() == REFERENCE) {
@@ -248,7 +288,8 @@ public final class Blobs {
     public static Changes readFinalChanges(InputStream source, References<GraphContent> references) {
         var entries = new ArrayList<GraphEntry>();
         var blobs = readBlobs(source, entries, references != null);
-        var sets = readAll(blobs);
+        var names = new Names();
+        var sets = readAll(blobs, names::readTriples);
         var changes = new Changes();
         var created = new LinkedHashMap<Node, Changes.Created>();
         var bytes = new HashMap<Node, byte[]>();
@@ -285,10 +326,10 @@ public final class Blobs {
         return changes;
     }
 
-    private static List<Set<Triple>> readAll(List<byte[]> blobs) {
+    private static List<Set<Triple>> readAll(List<byte[]> blobs, Function<byte[], Set<Triple>> reader) {
         var sets = new ArrayList<Set<Triple>>(Collections.nCopies(blobs.size(), null));
         try {
-            forEach(blobs.size(), blobs.stream().mapToLong(blob -> blob.length).sum() > 50_000, i -> sets.set(i, blobs.get(i) == NOTHING ? new HashSet<>() : readTriples(blobs.get(i))));
+            forEach(blobs.size(), blobs.stream().mapToLong(blob -> blob.length).sum() > 50_000, i -> sets.set(i, blobs.get(i) == NOTHING ? new HashSet<>() : reader.apply(blobs.get(i))));
         } catch (UncheckedIOException | RiotException e) {
             throw new VersionException(Code.INVALID, "The changes in the binary format are not complete: " + e.getMessage());
         }

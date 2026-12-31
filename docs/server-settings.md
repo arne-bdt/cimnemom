@@ -288,7 +288,7 @@ The [design](design/delivery-archive.md) describes the archives for delivered gr
 | Setting | Service | Meaning | Default | Permitted |
 |---|---|---|---|---|
 | `access.max-body-size` | store, NMM | The size limit for a query, for shapes and for JSON. Use the same value for the two services. | `1MB` | 1B to 2147483647B |
-| `access.max-name-growth` | store, NMM | How many times longer than their text the [names](design/operation.md#growth-of-names) of a query or a file can be | `32` | 1 to 10000 |
+| `access.max-name-growth` | store, NMM | How many times longer than their text the [names](design/operation.md#growth-of-names) of a query, a file or a patch can be | `32` | 1 to 10000 |
 | `access.max-warnings` | store, NMM | The number of [warnings about all texts of one request](design/operation.md#warnings-in-the-log) in the log | `100` | 1 to 10000 |
 | `access.max-value-size` | store, NMM | The size of [one value in a file](design/operation.md#limits-for-the-content-of-a-file) | `16MB` | 256KB to 1GB |
 | `access.max-xml-element-size` | store, NMM | The size of one start element of a CIMXML file, with its attributes | `64KB` | 16KB to 16MB |

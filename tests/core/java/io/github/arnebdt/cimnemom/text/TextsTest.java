@@ -3,10 +3,8 @@ package io.github.arnebdt.cimnemom.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -61,7 +59,7 @@ class TextsTest {
         return graph;
     }
 
-    // [utest->dsn~name-growth~2]
+    // [utest->dsn~name-growth~3]
     @ParameterizedTest
     @ValueSource(strings = {"SELECT * { VALUES ?v { NAMES } }", "SELECT * { SELECT * { VALUES ?v { NAMES } } }", "SELECT * { ?s ?p ?o FILTER(?o IN (NAMES)) }", "DESCRIBE NAMES"})
     void doesNotReadAQueryWithNamesThatGrow(String query) {
@@ -73,7 +71,7 @@ class TextsTest {
         assertThatThrownBy(() -> SparqlTexts.query(text, null)).isInstanceOf(QueryException.class).hasMessageContaining("more than 10 times longer").hasMessageContaining("access.max-name-growth");
     }
 
-    // [utest->dsn~name-growth~2]
+    // [utest->dsn~name-growth~3]
     @Test
     void doesNotReadOtherTextsWithNamesThatGrow() {
         assertThatThrownBy(() -> SparqlTexts.query("BASE <http://" + "x".repeat(1000) + "/> SELECT * { VALUES ?v { " + "<b> ".repeat(30) + "} }", null)).isInstanceOf(QueryException.class);
@@ -85,7 +83,7 @@ class TextsTest {
                 + "<a:b>1</a:b>".repeat(60) + "</rdf:Description></rdf:RDF>", Lang.RDFXML)).isInstanceOf(VersionException.class);
     }
 
-    // [utest->dsn~name-growth~2]
+    // [utest->dsn~name-growth~3]
     @Test
     void readsNormalTextsAsBefore() {
         // Many names of a usual length, and one long prefix that a few names use.
@@ -121,16 +119,6 @@ class TextsTest {
         assertThat(output.getOut().lines().filter(line -> line.contains("the archive"))).singleElement().asString().contains(" 97 more warnings are not in the log");
     }
 
-    // [utest->dsn~name-growth~2]
-    @Test
-    void theNamesOfAPatchDoNotGrow() {
-        var patch = Changes.read(stream("PA \"a\" <urn:" + "x".repeat(5000) + "> .\nTX .\n" + IntStream.range(0, 100).mapToObj(i -> "A a:s" + i + " a:p a:o .\n").collect(Collectors.joining()) + "TC .\n"));
-        var out = new ByteArrayOutputStream();
-        patch.write(out);
-        // The reader of patches does not use the address of a prefix.
-        assertThat(out.toString(StandardCharsets.UTF_8)).contains("TX .").doesNotContain("xxxxx");
-    }
-
     // [utest->dsn~file-limits~2]
     @Test
     void aValueHasALimit() {
@@ -145,7 +133,7 @@ class TextsTest {
         assertThat(read("<urn:s> <urn:p> 1 . ".repeat(30_000), Lang.TURTLE).size()).isEqualTo(1);
     }
 
-    // [utest->dsn~name-growth~2]
+    // [utest->dsn~name-growth~3]
     @ParameterizedTest
     @ValueSource(strings = {"UTF-8", "UTF-16", "UTF-32"})
     void manyBasesCountAsLongNames(String encoding) {
@@ -212,7 +200,7 @@ class TextsTest {
         assertThatThrownBy(() -> read("<urn:s> <urn:p> .", Lang.TURTLE)).isInstanceOf(RiotException.class);
     }
 
-    // [utest->dsn~name-growth~2]
+    // [utest->dsn~name-growth~3]
     @Test
     void forgetsUnknownDatatypes() throws InterruptedException {
         Datatypes.install();

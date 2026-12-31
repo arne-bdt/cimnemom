@@ -72,6 +72,20 @@ Covers:
 
 Needs: dsn
 
+### Correct Names in Changes
+`req~patch-names~1`
+
+Status: approved
+
+If a client sends changes with short names, the server must save the complete names. If the server does not know a complete name, it must reject the change and tell the cause. Two different names must never become the same name.
+
+Rationale: If two objects get the same name, the network model is incorrect, and nobody sees an error.
+
+Covers:
+- `feat~versions~1`
+
+Needs: dsn
+
 ### Read Each Version
 `req~read-version~1`
 

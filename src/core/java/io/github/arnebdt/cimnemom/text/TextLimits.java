@@ -15,7 +15,7 @@ import java.time.Duration;
  * @param readTime    the processor time to read and compare all files of one request
  * @param readSpeed   for this number of bytes, the request gets one second more
  */
-// [impl->dsn~name-growth~2]
+// [impl->dsn~name-growth~3]
 // [impl->dsn~log-warnings~2]
 // [impl->dsn~file-limits~2]
 public record TextLimits(int nameGrowth, long smallText, int warnings, long valueSize, long elementSize, int xmlDepth, int xmlNames, Duration readTime,

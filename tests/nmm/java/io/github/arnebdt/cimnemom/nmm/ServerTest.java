@@ -477,6 +477,19 @@ class ServerTest extends ServerTestBase {
         assertProblem(send("POST", "/" + dataset + "/version/commits", "X y", "Content-Type", "text/rdf-patch"), 400, "invalid");
     }
 
+    // [utest->dsn~patch-names~1]
+    @Test
+    void aPatchCanUseShortNames() throws Exception {
+        var commits = "/" + dataset + "/version/commits";
+        var patch = "TX .\nPA \"e\" <http://example.org/> .\nA e:s1 e:p 1 e:g .\nA e:s2 e:p 2 e:g .\nTC .\n";
+        assertThat(send("POST", commits, patch, "Content-Type", "text/rdf-patch").statusCode()).isEqualTo(201);
+        assertThat(query("SELECT ?s ?o { GRAPH :g { ?s :p ?o } } ORDER BY ?o", "")).isEqualTo("s,o\nhttp://example.org/s1,1\nhttp://example.org/s2,2\n");
+        var rejected = send("POST", commits, "TX .\nA <urn:s> <urn:p> 3 <urn:g> .\nA e:s3 <urn:p> 3 <urn:g> .\nTC .\n", "Content-Type", "text/rdf-patch");
+        assertProblem(rejected, 400, "invalid");
+        assertThat(rejected.body()).contains("line: 3", "no row PA");
+        assertThat(query("SELECT ?s { GRAPH <urn:g> { ?s ?p ?o } }", "")).isEqualTo("s\n");
+    }
+
     // [utest->dsn~cimxml-interface~15]
     @Test
     void importsAndExportsModels() throws Exception {

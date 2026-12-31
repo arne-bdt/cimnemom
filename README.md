@@ -121,7 +121,7 @@ java -Dserver.port=8090 -jar tools/.cache/structurizr.war local docs/architectur
 ## Third-party software
 
 - `.claude/skills/asd-ste100/` is a copy of [asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill), version 0.4.1, commit `d0840dc`, MIT license.
-- `tests/nmm/resources/schemas/` contains RDFS files for the tests, from the [application-profiles-library](https://github.com/entsoe/application-profiles-library) of ENTSO-E, Apache License 2.0. These are CGMES 3.0 and the network codes, release 2.5.0. The license and the notice are in the same directories.
+- `tests/nmm/resources/schemas/` contains RDFS files for the tests, from the [application-profiles-library](https://github.com/entsoe/application-profiles-library) of ENTSO-E, Apache License 2.0. These are CGMES 3.0, the network codes of release 2.5.0, and CGMES 2.4.15 of 4 September 2020 (commit `cd8a7d2`). The license and the notice are in the same directories.
 - `tests/nmm/resources/profiles/` and `tests/nmm/resources/shapes/` contain descriptions of profiles and SHACL files for the tests, from the [CGMES-AP](https://github.com/entsoe/CGMES-AP) of ENTSO-E, Apache License 2.0. The license and the notice are in the same directories.
 - `lib/` contains a changed build of [OpenCGMES](https://github.com/SOPTIM/OpenCGMES), Apache License 2.0. [Its README](lib/README.md) contains the source and the changes.
 - `setup` downloads [OpenFastTrace](https://github.com/itsallcode/openfasttrace), GPL-3.0 license, and [Structurizr](https://structurizr.com/). They are not part of this repository.

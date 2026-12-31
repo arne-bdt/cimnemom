@@ -117,7 +117,7 @@ The project owner decided this order on 2026-12-30. If a table below shows a dif
 | Step | Content | Size | Needs | Benefit for the user |
 |---|---|:-:|---|---|
 | MI1 | [Compare two versions](schema-migration.md#compare-two-versions) and show the effect on the data | M | – | Know the work before a new version arrives |
-| SD1 | A test compares all supplied queries, rules and names in our code with the profiles. `cimvocabcheck` does this for SPARQL and SHACL. A list contains the permitted exceptions with their reasons | M | – | A new version of a profile shows immediately which parts of cimnemom need a change |
+| SD1 | Complete: [a test](../arc42/08-concepts.md#names-of-the-profiles) compares all supplied queries, rules and names in our code with the profiles. A list contains the permitted exceptions with their reasons | M | – | A new version of a profile shows immediately which parts of cimnemom need a change |
 | MI2 | Migration package with the two rule sets and correction steps | L | MI1 | Migrate a dataset with one commit, after a preview |
 | SD2 | Each module and the web interface declare the names that they need. After an import of profiles, the administrator sees which functions do not operate with them | M | SD1, AD1 | Know the effect of new profiles on the functions |
 | SD3 | The same comparison for the stored queries, workflows and rule sets of the users | M | MI1 | Know which own contents need a change |

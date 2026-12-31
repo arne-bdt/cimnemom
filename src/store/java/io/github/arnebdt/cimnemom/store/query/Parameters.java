@@ -38,7 +38,7 @@ public record Parameters(Map<Var, List<Node>> values) {
 
     public static final Parameters NONE = new Parameters(Map.of());
     /** A short value for the search of a variable. The text of a query with a long value at many places would need much memory. */
-    // [impl->dsn~name-growth~2]
+    // [impl->dsn~name-growth~3]
     private static final Node MARK = NodeFactory.createURI("urn:cimnemom:value");
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 

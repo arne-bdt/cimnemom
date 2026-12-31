@@ -3,20 +3,27 @@ package io.github.arnebdt.cimnemom.nmm;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.web.ServiceKey;
 import io.github.arnebdt.cimnemom.web.Slots;
+import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.URI;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.apache.jena.graph.NodeFactory;
+import org.apache.jena.graph.Triple;
+import org.apache.jena.vocabulary.RDF;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -123,7 +130,7 @@ class LimitTest extends ServerTestBase {
         assertThat(rejected.body()).contains("102400 characters", "nmm.max-check-size");
     }
 
-    // [utest->dsn~name-growth~2]
+    // [utest->dsn~name-growth~3]
     @Test
     void doesNotReadShortNamesWithAVeryLongPrefix() throws Exception {
         var prefix = "PREFIX a: <urn:" + "x".repeat(50_000) + "> ";
@@ -134,6 +141,21 @@ class LimitTest extends ServerTestBase {
         }
         assertProblem(update(prefix + "INSERT DATA { " + "a:b a:b a:b . ".repeat(500) + "}"), 400, "invalid");
         assertProblem(put(prefix + "a:b a:b a:b . ".repeat(500)), 400, "invalid");
+        var patch = "PA \"a\" <urn:" + "x".repeat(50_000) + "> .\n" + "A a:b a:b a:b <urn:g> .\n".repeat(500);
+        // Jelly divides each name into a prefix and a short part.
+        var changes = new Changes();
+        var name = "urn:" + "x".repeat(50_000) + "#";
+        IntStream.range(0, 1000).forEach(i -> changes.in(NodeFactory.createURI("urn:g")).add(Triple.create(NodeFactory.createURI(name + i), RDF.Nodes.type, NodeFactory.createURI(name + "b"))));
+        var binary = new ByteArrayOutputStream();
+        Blobs.writeChanges(changes, binary);
+        for (var parameter : List.of("", "?trial=true")) {
+            for (var rejected : List.of(send("POST", "/" + dataset + "/version/commits" + parameter, patch, "Content-Type", VersionHeaders.PATCH),
+                    client.send(request("POST", "/" + dataset + "/version/commits" + parameter, binary.toByteArray(), "Content-Type", VersionHeaders.CHANGES),
+                            HttpResponse.BodyHandlers.ofString()))) {
+                assertProblem(rejected, 400, "invalid");
+                assertThat(rejected.body()).contains("access.max-name-growth");
+            }
+        }
     }
 
     // [utest->dsn~concurrent-queries~2]

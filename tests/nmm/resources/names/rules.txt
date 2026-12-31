@@ -1,0 +1,55 @@
+# The rules for the test ProfileNamesTest. The concept is in docs/arc42/08-concepts.md, chapter "Names of the profiles".
+# Each line has a kind, a path with stars, a name and a reason. The test fails if nothing uses a line.
+#   skip    the test does not examine these files. The name is *.
+#   old     the names of CGMES 2.4.15 are also correct here. A star permits all of them.
+#           If a new version of the profiles removes a name, the test shows it in spite of this rule.
+#   permit  this name is not in a profile, and this is correct. It does not apply to queries and shapes.
+#   query   the same for the files and blocks with SPARQL or Turtle
+
+skip   tests/**                                           *  the tests invent names for incorrect data, and their results show an incorrect name
+skip   src/book/public/data/{schema,profiles}.trig.txt    *  copies of the profiles
+skip   docs/generated/**                                  *  output from the C4 model
+
+old    src/converter/**/items.tsv                         *                                the table has one column for each version. ItemsTest compares each column
+old    src/converter/java/**/{BoundaryTo2,BoundaryTo3,EquipmentTo2,EquipmentTo3,Items}.java EnergySchedulingType             the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/{EquipmentTo2,EquipmentTo3}.java EnergySource.EnergySchedulingType  the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/{BoundaryTo2,BoundaryTo3}.java ConnectivityNode                 the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/{BoundaryTo3,Rules}.java     ConnectivityNode.boundaryPoint   the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/{BoundaryTo3,BoundaryTopologyTo2,TopologyTo3}.java TopologicalNode                  the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/{EquipmentTo2,EquipmentTo3,FileIndex}.java OperationalLimitType.limitType   the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/EquipmentTo2.java            LimitTypeKind                    the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/EquipmentTo2.java            GeneratingUnit.initialP          the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/{EquipmentTo2,EquipmentTo3}.java RatioTapChanger.tculControlMode  the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/EquipmentTo3.java            TransformerControlMode.reactive  the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/EquipmentTo3.java            TransformerControlMode.volt      the converter reads and writes this name of CGMES 2.4.15
+old    src/converter/java/**/VariablesTo2.java            VsConverter.uf                   the converter reads and writes this name of CGMES 2.4.15
+old    docs/conversion-rules.md                           *  the rules of the converter
+old    docs/studies/frames-and-conversion.md              *  the study about the converter
+old    src/ui/packages/drawing/{contract.json,*.js}       OperationalLimitType.limitType  the web interface also shows the limits of CGMES 2.4.15
+old    src/sparlectra/src/limits.jl                       limitType                       the module also calculates with CGMES 2.4.15
+old    docs/entsoe-findings.md                            AccumulatorValue.value          an error in a published file
+
+permit docs/conversion-rules.md                           SeriesCompensator.varistor      the text has a star here, for three properties
+permit docs/entsoe-findings.md                            SvVoltage.ToplogicalNode        an error in a published file
+permit docs/entsoe-findings.md                            ToplogicalNode.BaseVoltage      an error in a published file
+permit docs/entsoe-findings.md                            CSCDynamics.CsConverter         an error in a published file
+permit docs/entsoe-findings.md                            CrossCompoundTurbineGovernorDyanmics.SynchronousMachineDynamics  an error in a published file
+permit docs/entsoe-findings.md                            CrossCompoundTurbineGovernorDynamics.SynchronousMachineDynamics  an error in a published file
+permit docs/entsoe-findings.md                            GenICompensationForGenJ.VCompIEEEType2       an error in a published file
+permit docs/entsoe-findings.md                            WindTurbineType3or4IEC.WindContQIEC          an error in a published file
+permit docs/entsoe-findings.md                            ExcDC1A.edfmax                  an error in a published file
+permit docs/entsoe-findings.md                            GovHydroIEEE.pmax               an error in a published file
+permit docs/entsoe-findings.md                            PVFArType1IEEEVArController.vvtmax           an error in a published file
+permit docs/entsoe-findings.md                            PssIEEE4V.vhmax                 an error in a published file
+permit docs/entsoe-findings.md                            SchemeRemedialAction            an error in a published file
+permit docs/server-settings.md                            Class.property                  the form of a name, and not a name
+permit docs/studies/time-series.md                        SynchronousMachine.activePower  the text tells that this property does not exist
+permit src/book/{,*/}classes.md                           Breaker.open                    the text tells that this property does not exist
+permit src/book/{,*/}cookbook.md                          Switch.opne                     an example of a typing error
+permit src/book/{,*/}validate-the-breakers.md             Switch.opne                     an example of a typing error
+permit src/book/{,*/}validate-the-breakers.md             Braker                          an example of a typing error
+permit src/book/{,*/}differences.md                       reverseDifferences              IEC 61970-552 has this name in files. The profile of the header writes DifferenceModel.reverseDifferences
+permit src/book/{,*/}differences.md                       forwardDifferences              IEC 61970-552 has this name in files. The profile of the header writes DifferenceModel.forwardDifferences
+permit src/nmm/java/**/model/Part.java                    HHmmss.SSSSSSSSS                a pattern for a time
+permit src/nmm/java/**/model/CimXml.java                  http://iec.ch/TC57/CIM100-EuropeanExtensions/1/0#  only the prefix for an older namespace, without a name
+permit src/book/public/data/svedala.trig.txt              https://cim4.eu/ns/nc/2.4#      the name of a version in the original file of ReliCapGrid

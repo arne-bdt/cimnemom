@@ -59,7 +59,7 @@ public record AccessSettings(
     }
 
     /** The limits for the readers of texts */
-    // [impl->dsn~name-growth~2]
+    // [impl->dsn~name-growth~3]
     // [impl->dsn~log-warnings~2]
     // [impl->dsn~file-limits~2]
     public TextLimits texts() {

@@ -119,7 +119,7 @@ class FileLimitsTest {
         rejects(many(150, i -> "<cim:A xmlns:a" + i + "=\"urn:a\"/>"), "access.max-xml-names");
     }
 
-    // [utest->dsn~name-growth~2]
+    // [utest->dsn~name-growth~3]
     @Test
     void theBasesAndTheNamespacesOfAValueCountAsLongNames() {
         accepts(many(100, i -> "<cim:A xml:base=\"urn:a\"/>"));

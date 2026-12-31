@@ -10,9 +10,11 @@ import eu.neverblink.jelly.core.RdfHandler;
 import eu.neverblink.jelly.core.proto.v1.RdfStreamFrame;
 import eu.neverblink.jelly.core.utils.IoUtils;
 import io.github.arnebdt.cimnemom.version.NodePool;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import org.apache.jena.datatypes.RDFDatatype;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
@@ -25,8 +27,9 @@ final class JellyTriples {
     private JellyTriples() {
     }
 
-    static void read(InputStream in, NodePool pool, Consumer<Triple> target) throws IOException {
-        var decoder = new Factory(new Converter(pool)).anyStatementDecoder(new RdfHandler.AnyStatementHandler<>() {
+    /** @param names gets the length of each name that the reader puts together from its two parts. It does this again if the prefix changed. */
+    static void read(InputStream in, NodePool pool, IntConsumer names, Consumer<Triple> target) throws IOException {
+        var decoder = new Factory(new Converter(pool, names)).anyStatementDecoder(new RdfHandler.AnyStatementHandler<>() {
             @Override
             public void handleTriple(Node subject, Node predicate, Node object) {
                 target.accept(Triple.create(subject, predicate, object));
@@ -39,7 +42,7 @@ final class JellyTriples {
         }, JellyOptions.DEFAULT_SUPPORTED_OPTIONS);
         try {
             IoUtils.readStream(in, RdfStreamFrame.getFactory(), decoder::ingestFrame);
-        } catch (IOException | RiotException e) {
+        } catch (IOException | RiotException | VersionException e) {
             throw e;
         } catch (RuntimeException e) {
             throw new RiotException(e);
@@ -66,14 +69,15 @@ final class JellyTriples {
     }
 
     /** The converter of Jelly is final. Thus this class calls it. */
-    private record Converter(NodePool pool, JenaDecoderConverter jena) implements ProtoDecoderConverter<Node, RDFDatatype> {
+    private record Converter(NodePool pool, IntConsumer names, JenaDecoderConverter jena) implements ProtoDecoderConverter<Node, RDFDatatype> {
 
-        private Converter(NodePool pool) {
-            this(pool, new JenaDecoderConverter());
+        private Converter(NodePool pool, IntConsumer names) {
+            this(pool, names, new JenaDecoderConverter());
         }
 
         @Override
         public Node makeIriNode(String iri) {
+            names.accept(iri.length());
             return pool.iri(iri);
         }
 

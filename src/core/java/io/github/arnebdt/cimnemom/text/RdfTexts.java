@@ -22,7 +22,7 @@ import org.apache.jena.riot.system.StreamRDFWrapper;
 import org.apache.jena.sparql.core.Quad;
 
 /** Reads RDF of a client with the limits for its names, for its parts and for the warnings in the log. */
-// [impl->dsn~name-growth~2]
+// [impl->dsn~name-growth~3]
 // [impl->dsn~file-limits~2]
 public final class RdfTexts {
 

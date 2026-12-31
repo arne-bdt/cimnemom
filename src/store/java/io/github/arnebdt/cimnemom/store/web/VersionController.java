@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.store.Datasets;
 import io.github.arnebdt.cimnemom.store.StoreSettings;
 import io.github.arnebdt.cimnemom.store.query.QueryWatch;
+import io.github.arnebdt.cimnemom.text.PatchTexts;
 import io.github.arnebdt.cimnemom.version.DatasetState;
 import io.github.arnebdt.cimnemom.version.GraphContent;
 import io.github.arnebdt.cimnemom.version.Operation;
@@ -359,7 +360,7 @@ class VersionController {
         }
         boolean binary = request.getContentType().startsWith(VersionHeaders.CHANGES);
         Changes changes = binary ? Blobs.readFinalChanges(request.getInputStream(), Version.hasReferences(request) && merged != null ? references(store, version, merged) : null)
-                : Changes.read(request.getInputStream());
+                : PatchTexts.read(request.getInputStream());
         // Statements without an effect disappear later. Without this examination, the answer tells if a hidden statement exists.
         Version.access(request).requireRead(changes);
         Function<DatasetState, Changes> edit = state -> {

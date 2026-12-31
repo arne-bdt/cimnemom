@@ -12,7 +12,7 @@ import org.apache.jena.datatypes.TypeMapper;
  * The datatypes of all literals in this process. Jena keeps each unknown datatype until the end of the process. Thus the memory would grow with each request that contains a
  * new name. This class forgets an unknown datatype when no literal uses it.
  */
-// [impl->dsn~name-growth~2]
+// [impl->dsn~name-growth~3]
 public final class Datatypes extends TypeMapper {
 
     /** An unknown datatype that a literal possibly still uses. */

@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
 import io.github.arnebdt.cimnemom.store.VersionStore.TemporaryLimits;
 import io.github.arnebdt.cimnemom.store.log.UnsavedContents.Limits;
+import io.github.arnebdt.cimnemom.text.PatchTexts;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
@@ -331,7 +332,7 @@ class ReplacedGraphsTest extends UnsavedTestBase {
         calculate(store, branch, 0, 1);
         var out = new ByteArrayOutputStream();
         store.changesSince(branch(branch), Selector.DEFAULT, graph -> true).changes().write(out);
-        var read = Changes.read(new ByteArrayInputStream(out.toByteArray())).graphs().get(name(0));
+        var read = PatchTexts.read(new ByteArrayInputStream(out.toByteArray())).graphs().get(name(0));
         assertThat(out.toString(StandardCharsets.UTF_8)).startsWith("TX .").endsWith("TC .\n");
         assertThat(read.additions()).hasSize(STATEMENTS - EQUAL).allMatch(values(0, 1)::contains);
         assertThat(read.deletions()).hasSize(STATEMENTS - EQUAL).allMatch(values(0, 0)::contains);

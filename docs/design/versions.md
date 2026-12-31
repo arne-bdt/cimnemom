@@ -813,7 +813,7 @@ Needs: impl, utest
 
 Status: approved
 
-The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `reverts`, `copies`, `history`, `contains`, `operations`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `reverts` returns the [reverted commits](#reverted-commit). `branches/{name}/commits/{id}` permits only the [deletion of steps](#deletion-of-steps). `revert` accepts [choices](#choices-for-a-revert). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. With `anyBranch=true`, it examines the histories of all branches together, but not of the temporary branches. Thus a client needs only one request. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit. The NMM service uses `copies` to [copy graphs](#graph-copies). It uses `operations` to [save a change only one time](#named-operations). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
+The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `reverts`, `copies`, `history`, `contains`, `operations`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `reverts` returns the [reverted commits](#reverted-commit). `branches/{name}/commits/{id}` permits only the [deletion of steps](#deletion-of-steps). `revert` accepts [choices](#choices-for-a-revert). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. With `anyBranch=true`, it examines the histories of all branches together, but not of the temporary branches. Thus a client needs only one request. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit, also with [short names](#names-in-a-patch). The NMM service uses `copies` to [copy graphs](#graph-copies). It uses `operations` to [save a change only one time](#named-operations). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
 
 Covers:
 - `req~branches~1`
@@ -821,6 +821,33 @@ Covers:
 - `req~merge-conflict~2`
 - `req~revert~1`
 - `req~history~1`
+
+Needs: impl, utest
+
+### Names in a Patch
+`dsn~patch-names~1`
+
+Status: approved
+
+A client can send RDF Patch with short names. A row `PA` defines a prefix, and the service completes the names in the rows after it. This patch adds a statement about `http://example.org/line1`:
+
+```
+PA "e" <http://example.org/> .
+A e:line1 e:length 5 e:grid .
+```
+
+- A later row `PA` replaces the prefix, and a row `PD` deletes it. The service does not store the prefixes.
+- If no row before a name defines its prefix, the status is 400 with the code `invalid`. The message contains the line and the prefix. The dataset does not change.
+- A row `PA` with a graph describes a prefix of this graph only. The names of a row come before its graph, thus their meaning is not clear. If the patch then uses this prefix in a name, the status is also 400.
+- A blank node keeps its complete label. `_:abc` and `<_:abc>` are the same node.
+- A row must contain RDF terms only. A variable, or the word `ANY`, is an error.
+
+The class `PatchTexts` reads all patches: in the store, in the NMM service and in the PowSyBl module. The reader of Jena 6.4 is not usable, because it does not complete the names. It makes the name `<a>` from `a:line1` and from `a:line2`. It also ignores the first two characters of a label, thus `_:abc` and `_:zbc` become one node.
+
+The services write only complete names, and the web interface sends no patches. The [binary format](model-exchange.md#transfer-of-changes) contains no rows with prefixes. Jelly divides each name into two parts, and its reader puts them together correctly. For the two formats, the [length of the names](operation.md#growth-of-names) has a limit.
+
+Covers:
+- `req~patch-names~1`
 
 Needs: impl, utest
 
