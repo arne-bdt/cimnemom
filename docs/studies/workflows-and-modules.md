@@ -311,7 +311,7 @@ BPMN 2.0 is an open standard with many tools, but an imported model could contai
 
 ### Diagram library
 
-We recommend [Svelte Flow](https://www.npmjs.com/package/@xyflow/svelte) 2.1.0 (MIT). It needs Svelte 5.25 or later, and we use 5.63. Our own Carbon components can be the nodes. There are two alternatives:
+The decision is in [ADR 34](../adr/0034-draw-workflows-with-svelte-flow.md): [Svelte Flow](https://www.npmjs.com/package/@xyflow/svelte) 2.1.0 (MIT). It needs Svelte 5.25 or later, and we use 5.63. Our own Carbon components can be the nodes. There are two alternatives:
 
 - [bpmn-js](https://github.com/bpmn-io/bpmn-js) draws only BPMN and does not use Svelte. Its [license](https://github.com/bpmn-io/bpmn-js/blob/main/LICENSE) does not permit users to hide the watermark.
 - An own SVG is sufficient for the progress, but an editor is much work.
@@ -519,7 +519,7 @@ Each step is a release. The size is a rough estimate: S, M or L. Each step first
 | QG | Quality gates with own severities, their right, and their results on the page of a scenario | See for which purpose the data is ready | M | – |
 | WF1 | Engine with runs in PostgreSQL. Inputs, rights, and the definition as a JSON file. Triggers: manual, and new scenario. Tasks: copy, validation, and the present modules. List of runs with cancel and continue. Master data: validation, started by a person | Get a new scenario with a complete validation and power flow, without more work. Examine a project with several rule sets in one action | L | QG |
 | Basic workflow | A supplied workflow for each study, steps that depend on the answer of a small module, and a [tutorial](../module-tutorial.md). [Complete](../design/supplied-workflows.md) | See the basic functions without a preparation, and exchange a step | S | WF1 |
-| WF2 | Diagram of a definition and of a run. Subscription for the events of all runs | See the progress, and let other systems react | M | WF1 |
+| WF2 | Diagram of a definition and of a run. Subscription for the events of all runs. Complete: [diagram](../design/web-interface-workflows.md#diagram-of-the-steps), [messages](../design/workflows.md#messages-about-all-runs) | See the progress, and let other systems react | M | WF1 |
 | WF3 | Tasks: hours, import of series, SPARQL update | Get a scenario of 24 hours with schedules | S | WF1, TS6 and TS10 of the [time series](time-series.md#steps) |
 | WF4 | Version 2 of the module interface, accounts, page for modules, limits for each role and module, tutorial, test kit | Connect an own system, for example for outages. Complete the first example, except for TP | L | WF1 |
 | WF5 | Editor with a diagram and a list. Parameter forms. Templates | Configure workflows without a file | M | WF2 |
@@ -568,7 +568,7 @@ This is complete. The design tells the [rights of a run](../design/workflows.md#
 ## Risks and assumptions
 
 - The results of 24 hours can be large. Nobody measured the memory for the temporary branches of parallel steps.
-- We assume that Svelte Flow operates with our version of Carbon. A small trial must show this before WF2.
+- Nobody examined if a user can make each connection of the editor with only the keyboard.
 
 ## Open questions
 

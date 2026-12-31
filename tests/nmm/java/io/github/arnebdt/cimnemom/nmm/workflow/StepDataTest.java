@@ -56,7 +56,7 @@ class StepDataTest {
         }
 
         @Override
-        public void progress(String text) {
+        public void progress(String text, Integer done, Integer total) {
             texts.add(text);
         }
     };

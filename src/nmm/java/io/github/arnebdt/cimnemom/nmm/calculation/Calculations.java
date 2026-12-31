@@ -28,7 +28,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -264,7 +266,7 @@ public class Calculations implements DisposableBean {
                 throw e;
             }
         }
-        Thread.ofVirtual().name("calculation-" + calculation.id()).start(() -> follow(calculation, new Signs(limits.userWait(), false)));
+        Thread.ofVirtual().name("calculation-" + calculation.id()).start(() -> follow(calculation, new Signs(limits.userWait(), false), () -> { }));
         var newest = all.get(calculation.id());
         return newest == null ? calculation.stopped() : newest.withoutReports();
     }
@@ -329,10 +331,11 @@ public class Calculations implements DisposableBean {
      *
      * @param note   the start of the message for the commits
      * @param keeper gets the identifiers before the module knows the calculation
+     * @param complete gets the number of scenario times that ended, after each change
      */
     // [impl->dsn~calculations~10]
     // [impl->dsn~workflow-tasks~3]
-    public End execute(String dataset, String from, UUID commit, Request request, String note, Keeper keeper) throws InterruptedException {
+    public End execute(String dataset, String from, UUID commit, Request request, String note, Keeper keeper, IntConsumer complete) throws InterruptedException {
         var module = await(request.module());
         var calculation = prepare(dataset, from, commit, request, module, note);
         var isStarted = false;
@@ -343,7 +346,14 @@ public class Calculations implements DisposableBean {
             var signs = new Signs(limits.workflowWait(), true);
             var key = makeKey(calculation);
             send(calculation, key, (name, id, content) -> startPatiently(name, id, content, calculation.id()));
-            follow(calculation, signs);
+            var before = new AtomicInteger();
+            follow(calculation, signs, () -> {
+                var now = all.get(calculation.id());
+                int ended = now == null ? 0 : (int) now.runs().stream().filter(run -> run.status().isDone()).count();
+                if (ended > before.getAndSet(ended)) {
+                    complete.accept(ended);
+                }
+            });
             if (Thread.interrupted()) {
                 throw new InterruptedException();
             }
@@ -524,12 +534,25 @@ public class Calculations implements DisposableBean {
                 .map(entry -> entry.getKey() + "=" + entry.getValue()).collect(Collectors.joining(", "));
     }
 
-    /** Read the status of all runs until the end. The key of the module is then not valid. */
-    private void follow(Calculation calculation, Signs signs) {
+    /**
+     * Read the status of all runs until the end. The key of the module is then not valid.
+     *
+     * @param look this thread does it regularly until the end
+     */
+    private void follow(Calculation calculation, Signs signs, Runnable look) {
         try {
             var threads = calculation.runs().stream().map(run -> Thread.ofVirtual().name("run-" + run.id()).start(() -> follow(calculation, run, signs))).toList();
+            var last = System.nanoTime();
             for (var thread : threads) {
-                thread.join();
+                boolean isEnd;
+                do {
+                    isEnd = thread.join(PAUSE);
+                    // Many runs can end one after the other in less than this time. Then no wait is complete.
+                    if (System.nanoTime() - last >= PAUSE.toNanos()) {
+                        look.run();
+                        last = System.nanoTime();
+                    }
+                } while (!isEnd);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

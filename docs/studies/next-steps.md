@@ -47,7 +47,7 @@ The project owner decided this order on 2026-12-30 and changed it on 2026-12-31.
 |---|---|---|
 | 1 | Basic workflow for studies with two small modules | Part of WF1 and WF4 |
 | 2 | Move objects and substations. At the same time, the names test after the quicker test suite, and the versions of boundaries | F1a, F1c, SD1, BV1 |
-| 3 | Diagram of a workflow and of its progress, then the editor for workflows | WF2, WF5 |
+| 3 | Diagram of a workflow and of its progress (complete), then the editor for workflows | WF2, WF5 |
 | 4 | Master data without times | TY1, TY2, TY3 |
 | 5 | Archive: get deliveries automatically and delete old files | D2 |
 | 6 | Converter in the import and export, prepared deliveries, studies from deliveries | C2, D8, D3 |
@@ -103,7 +103,7 @@ The project owner decided this order on 2026-12-30 and changed it on 2026-12-31.
 | TS6 | Series from a file: upload, import of the latest values into the times of a scenario, all tests of the values, preview and report | M | – | Schedules enter a scenario without a database |
 | TS10 | Make the missing hours from a template | S | – | One incomplete SSH becomes 24 hours |
 | WF1 | [Workflow engine](workflows-and-modules.md#steps), run list and cancel | L | QG | A new scenario starts its validation and power flow alone |
-| WF2 | Diagram of the progress, and events of all runs | M | WF1 | See the progress. Other systems react to a status |
+| WF2 | Diagram of the progress, and events of all runs. [Complete](workflows-and-modules.md#steps) | M | WF1 | See the progress. Other systems react to a status |
 | WF6a, WF6b | [Proposal for a review](workflows-and-modules.md#sequence-of-wf6), decision of a person, and start with a submitted project | M | WF2 | A project gets its rules and its review without more work |
 | WF3 | Hours, series and SPARQL update as tasks | S | WF1, TS6, TS10 | 24 hours with schedules, without work by hand |
 | WF4 | Modules that ask for tasks, with accounts, a tutorial and a test kit | L | WF1, LR | Connect own systems, for example the planned outages |

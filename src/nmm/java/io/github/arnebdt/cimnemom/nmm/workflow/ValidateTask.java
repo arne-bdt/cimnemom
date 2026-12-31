@@ -82,7 +82,7 @@ class ValidateTask implements Task {
         for (long before = -1; ; ) {
             long done = ends.stream().filter(Future::isDone).count();
             if (done != before) {
-                call.progress(done + " of " + ends.size() + " validations are complete.");
+                call.progress(done + " of " + ends.size() + " validations are complete.", (int) done, ends.size());
                 before = done;
             }
             try {

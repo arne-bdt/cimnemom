@@ -12,6 +12,7 @@
   import RunStatus from '../parts/RunStatus.svelte'
   import Table from '../parts/Table.svelte'
   import Time from '../parts/Time.svelte'
+  import WorkflowDiagram from '../parts/WorkflowDiagram.svelte'
   let { selection, data } = $props()
   // The tag of the design item is in the file workflows.js.
   const INTERVAL = 2000
@@ -62,7 +63,16 @@
   const definitionLink = $derived(run && model.writeSelection({ ...selection, ...model.NO_DETAILS, dataset: run.source, view: 'workflows', group: run.workflow, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '' }))
   /** The definition of a study is also in the study. There, the copy is complete, thus the user needs no new study. */
   const newRun = $derived(run && link({ view: 'workflows', group: run.workflow }))
-  const spoken = $derived(run ? [`Run: ${workflows.statusOf(workflows.statusOfRun(run)).text}`, ...run.steps.filter(({ status }) => !['WAITING', 'SKIPPED'].includes(status)).map((step) => workflows.withTitle(step.title, step.statusName ?? workflows.statusOf(step.status).text))].join('. ') : '')
+  const spoken = $derived(run ? [`Run: ${workflows.statusOf(workflows.statusOfRun(run)).text}`, ...run.steps.filter(({ status }) => !['WAITING', 'SKIPPED'].includes(status)).map((step) => workflows.withTitle(step.title, step.statusName ?? workflows.statusOf(workflows.statusOfStep(step, run.steps)).text))].join('. ') : '')
+  const hasReports = (step) => step.task === 'service/VALIDATE' && step.input && ['DONE', 'FAILED'].includes(step.status)
+  /** What a box of the diagram opens: the most detailed result of the step. Without one, it is the row of the table. */
+  function targetOf(step) {
+    const calculation = step.status !== 'STOPPED' && step.work?.traces?.calculation
+    if (hasReports(step)) return { href: link({ view: 'commit', commit: step.input }), text: 'Show the reports' }
+    if (calculations.has(calculation)) return { href: link({ view: 'calculation', calculation }), text: 'Show the calculation' }
+    if (step.commit) return { href: link({ view: 'commit', commit: step.commit }), text: 'Show the commit' }
+    return { href: `#${workflows.rowOf(step)}`, text: 'Go to the row in the table' }
+  }
 </script>
 
 <svelte:head><title>{run?.title ?? 'Run of a workflow'} – cimnemom</title></svelte:head>
@@ -79,7 +89,7 @@
   {const name = $derived(workflows.endName(run))}
   <div role="status" class="hidden">{spoken}</div>
   <dl class="facts">
-    <div><dt>Status</dt><dd><RunStatus status={workflows.statusOfRun(run)} />{name ? `: ${name}` : ''}</dd></div>
+    <div><dt>Status</dt><dd><RunStatus status={workflows.statusOfRun(run)} />{name ? `: ${name}` : run.status === 'RUNNING' && run.current.length ? `: ${run.current.join(', ')}` : ''}</dd></div>
     <div><dt>Data</dt><dd>{#if workflows.hasData(run)}<a href={link({ view: 'objects' })}>{workflows.placeText(run)}</a>{:else}{workflows.placeText(run)} (does not exist yet){/if}</dd></div>
     <div><dt>Workflow</dt><dd><a href={definitionLink}>{run.workflow}</a></dd></div>
     <div><dt>Start</dt><dd><Time time={run.created} /></dd></div>
@@ -95,18 +105,25 @@
     {#if task.text}<InlineLoading description={`${task.text} …`} />{/if}
   </div>{/if}
 
+  {#if run.appliesTo}
+    <h2>Progress</h2>
+    {#key run.id}<WorkflowDiagram steps={run.steps} isRun {targetOf} onjump={workflows.showRow} />{/key}
+  {/if}
+
   <h2>Steps</h2>
-  <Table label="Steps" columns={['Step', 'Status', 'Result', 'Task', { text: 'Duration', isNumber: true }, 'Attempts', 'Action']}>
+  <Table label="Steps" columns={['Step', 'Status', 'Result', 'Task', 'After', { text: 'Duration', isNumber: true }, 'Attempts', 'Action']}>
     {#each run.steps as step (step.id)}
       {const calculation = $derived(step.work?.traces?.calculation)}
-      <tr><th scope="row">{step.title}</th>
-        <td class="text"><RunStatus status={step.status} />{#if step.statusName}<div>{step.statusName}</div>{/if}{#if step.skipped}<div class="quiet">{step.skipped}</div>{/if}{#if step.progress}<div class="quiet">{step.progress}</div>{/if}{#if step.due && Date.parse(step.due) > Date.parse(now)}<div class="quiet">Next attempt: <Time time={step.due} /></div>{/if}</td>
+      {const ended = $derived(step.status === 'DONE' && workflows.isAnswerWithoutStep(step, step.statusName, run.steps))}
+      <tr id={workflows.rowOf(step)} tabindex="-1"><th scope="row">{step.title}</th>
+        <td class="text"><RunStatus status={workflows.statusOfStep(step, run.steps)} />{#if step.statusName}<div>{step.statusName}</div>{/if}{#if step.skipped}<div class="quiet">{step.skipped}</div>{/if}{#if ended}<div class="quiet">No step follows this answer.</div>{/if}{#if step.count}<div>{workflows.countText(step)}</div>{/if}{#if step.progress}<div class="quiet">{step.progress}</div>{/if}{#if step.due && Date.parse(step.due) > Date.parse(now)}<div class="quiet">Next attempt: <Time time={step.due} /></div>{/if}</td>
         <td class="text">{#if step.error}<div class={step.status === 'FAILED' ? 'missing' : 'quiet'}>{step.status === 'FAILED' ? '' : 'Last attempt: '}{step.error}</div>{/if}
           {#if workflows.resultText(step.result)}<div>{workflows.resultText(step.result)}</div>{/if}
           {#if step.commit}<div><a href={link({ view: 'commit', commit: step.commit })}>Show the commit<span class="hidden"> of {step.title}</span></a></div>{/if}
-          {#if step.task === 'service/VALIDATE' && step.input && ['DONE', 'FAILED'].includes(step.status)}<div><a href={link({ view: 'commit', commit: step.input })}>Show the reports<span class="hidden"> of {step.title}</span></a></div>{/if}
+          {#if hasReports(step)}<div><a href={link({ view: 'commit', commit: step.input })}>Show the reports<span class="hidden"> of {step.title}</span></a></div>{/if}
           {#if calculation && step.status !== 'STOPPED'}{#if calculations.has(calculation)}<div><a href={link({ view: 'calculation', calculation })}>Show the calculation<span class="hidden"> of {step.title}</span></a></div>{:else if step.status !== 'RUNNING'}<span class="quiet">The calculation is not in the memory of the server now.</span>{/if}{/if}</td>
         <td>{workflows.taskText(step.task)}</td>
+        <td class="text">{run.appliesTo ? workflows.afterText(step, run.steps) || 'the start' : ''}</td>
         <td class="number">{workflows.durationOf(step, now)}</td>
         <td>{workflows.attemptText(step)}</td>
         <td>{#if may('EDIT') && workflows.mayRepeat(run, step)}<button type="button" class="plain" disabled={Boolean(task.text)} onclick={() => { again = { from: step.id } }}>Do again …<span class="hidden"> {step.title}</span></button>{/if}</td></tr>

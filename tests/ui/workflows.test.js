@@ -9,7 +9,7 @@ const [master, study] = [example('check-master-data'), example('prepare-study')]
 const basic = { name: 'basic-study', isSupplied: true, definition: JSON.parse(readFileSync(new URL('../../src/nmm/resources/workflows/basic-study.json', import.meta.url), 'utf8')) }
 const answer = (status, body) => vi.fn(async () => new Response(JSON.stringify(body), { status }))
 
-// [utest->dsn~ui-workflows~2]
+// [utest->dsn~ui-workflows~3]
 describe('the workflows of a dataset', () => {
   const broken = { name: 'broken', definition: 'no JSON', problems: [{ step: null, text: 'The text is not JSON.' }] }
   const all = [master, study, broken]
@@ -72,7 +72,7 @@ describe('the workflows of a dataset', () => {
   })
 })
 
-// [utest->dsn~ui-workflows~2]
+// [utest->dsn~ui-workflows~3]
 describe('a file with a definition', () => {
   it('gives a problem if it is not JSON', () => {
     const { problems, definition } = workflows.readDefinition('{ "format": 1,')
@@ -96,7 +96,7 @@ describe('a file with a definition', () => {
   })
 })
 
-// [utest->dsn~ui-workflows~2]
+// [utest->dsn~ui-workflows~3]
 describe('the start of a workflow', () => {
   const item = { name: 'n', definition: { inputs: [{ name: 'limit', title: 'Limit', type: 'NUMBER', default: 0.001 }, { name: 'isFast', type: 'BOOLEAN' }, { name: 'grids', type: 'AUTHORITIES' }, { name: 'owner', title: 'Owner', type: 'TEXT' }, { name: 'note', type: 'TEXT' }], steps: [{ id: 'a', resultAuthority: { input: 'owner' } }] } }
   it('proposes the defaults and the only authority', () => {
@@ -157,7 +157,7 @@ describe('the workflows for a new study', () => {
   })
 })
 
-// [utest->dsn~ui-workflow-runs~3]
+// [utest->dsn~ui-workflow-runs~4]
 describe('the runs', () => {
   const run = (id, status, more) => ({ id, title: 'T', workflow: 't', status, dataset: 'd', source: 'd', branch: 'main', person: 'mona', current: [], created: '2026-01-01T00:00:00Z', steps: [], ...more })
   const session = { user: 'mona', rights: ['READ', 'EDIT'] }
@@ -215,7 +215,7 @@ describe('the runs', () => {
   })
 })
 
-// [utest->dsn~ui-workflow-runs~3]
+// [utest->dsn~ui-workflow-runs~4]
 describe('the steps of a run', () => {
   const step = (id, status, after = [], more = {}) => ({ id, title: id.toUpperCase(), task: 'service/VALIDATE', status, after, attempt: 1, failures: 0, interruptions: 0, ...more })
   const names = (steps, from) => workflows.stepsAgain({ steps }, from).map(({ id }) => id)

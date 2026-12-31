@@ -9,17 +9,17 @@ function start(page) {
   const problems = []
   page.on('pageerror', (error) => problems.push(error.message))
   page.on('console', (message) => { if (/Content.Security.Policy/i.test(message.text())) problems.push(message.text()) })
-  return { problems, table: (name) => page.getByRole('region', { name, exact: true }), button: (name) => page.getByRole('button', { name, exact: true }), heading: (name) => page.getByRole('heading', { name, exact: true, level: 1 }),
+  return { problems, diagram: page.getByRole('group', { name: 'Diagram of the steps' }), table: (name) => page.getByRole('region', { name, exact: true }), button: (name) => page.getByRole('button', { name, exact: true }), heading: (name) => page.getByRole('heading', { name, exact: true, level: 1 }),
     area: (name) => page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name, exact: true }).click(), row: (name, text) => page.getByRole('region', { name, exact: true }).getByRole('row').filter({ hasText: text }) }
 }
 
-// [utest->dsn~ui-workflows~2]
-// [utest->dsn~ui-workflow-runs~3]
+// [utest->dsn~ui-workflows~3]
+// [utest->dsn~ui-workflow-runs~4]
 // [utest->dsn~ui-study-workflow~2]
 test('a user can examine master data and prepare a study with workflows', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(240_000)
-  const { problems, table, button, heading, area, row } = start(page)
+  const { problems, table, button, heading, area, row, diagram } = start(page)
   const dataset = `workflow-${browserName}-${Date.now()}`
   const study = `${dataset}-s`
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
@@ -78,6 +78,7 @@ test('a user can examine master data and prepare a study with workflows', async 
     await expect(page.locator('.facts')).toContainText('failed', { timeout: 60_000 })
     await expect(row('Steps', 'Rules of the profiles')).toContainText('The master data has errors')
     await expect(row('Steps', 'Rules of the profiles')).toContainText('1 violation')
+    await expect(diagram.locator('.step-box')).toHaveText([/^Rules of the profiles.*✖ failed: 1 violation.*Show the reports$/s])
     await page.getByRole('link', { name: 'Show the reports of Rules of the profiles' }).click()
     await expect(table('Validations').getByRole('link').first()).toBeVisible()
     await page.goBack()
@@ -181,12 +182,13 @@ test('a user can examine master data and prepare a study with workflows', async 
 })
 
 // [utest->dsn~basic-study~1]
+// [utest->dsn~ui-workflow-diagram~1]
 // [utest->dsn~supplied-workflows~1]
 // [utest->dsn~ui-study-workflow~2]
-// [utest->dsn~ui-workflow-runs~3]
+// [utest->dsn~ui-workflow-runs~4]
 test('a new study gets the supplied steps without a preparation', async ({ page, browserName }) => {
   test.setTimeout(240_000)
-  const { problems, table, button, heading, area, row } = start(page)
+  const { problems, table, button, heading, area, row, diagram } = start(page)
   const dataset = `basic-${browserName}-${Date.now()}`
   const study = `${dataset}-s`
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
@@ -228,6 +230,20 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
     await expect(row('Steps', 'Check (solution)')).toContainText('1 of 1 scenario times have a result that agrees with the present data.')
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText('not necessary')
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText('Is there a power flow result? Each scenario time has a result.')
+    // The table and the diagram contain the same information.
+    await expect(row('Steps', 'Check (solution)')).toContainText('No step follows this answer.')
+    await expect(row('Steps', 'Rules of the profiles').first()).toContainText('failed, but the run continues')
+    await expect(diagram.locator('.step-box')).toHaveText([/^Copy the master data.*✔ successful: The study has its data.*Show the commit$/s, /^Rules of the profiles.*⚠ failed, but the run continues: .*Show the reports$/s,
+      /^Version of CGMES.*✔ successful: CGMES 3\.0/s, /^Is there a power flow result\?.*✔ successful: Each scenario time has a result/s, /^Power flow.*– not necessary.*Go to the row in the table$/s])
+    await expect(diagram.locator('path.way.taken')).toHaveCount(3)
+    await expect(diagram.locator('path.way.open')).toHaveCount(1)
+    await expect(diagram.locator('.way-label.taken')).toHaveText(['also with errors', 'CGMES 3.0'])
+    await expect(diagram.locator('.end-box.taken')).toHaveText('End: Each scenario time has a result')
+    await diagram.getByRole('link', { name: /^Copy the master data/ }).click()
+    await expect(page).toHaveURL(/view=commit/)
+    await page.goBack()
+    await diagram.getByRole('link', { name: /^Power flow/ }).click()
+    await expect(page.locator('#step-powerflow')).toBeFocused()
   })
   await test.step('start it again after the change of a load: the old result does not count', async () => {
     const cim = 'PREFIX cim: <http://iec.ch/TC57/CIM100#>'
@@ -239,12 +255,22 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
     await expect(page.getByText('This workflow is a part of the installation, and each dataset shows it.')).toBeVisible()
     await expect(button('Delete the workflow …')).toHaveCount(0)
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText('Is there a power flow result? Results are missing or old')
+    // The same diagram shows a definition, without a status.
+    await expect(diagram.locator('.step-box')).toHaveCount(5)
+    await expect(diagram.locator('.status, .taken')).toHaveCount(0)
+    await expect(diagram.locator('.way-label')).toHaveText(['also with errors', 'CGMES 3.0 or CGMES 2.4.15', 'Results are missing or old'])
+    await expect(row('Steps', 'Check (cgmes)')).toContainText('The workflow ends after this answer: Something else.')
     await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
     await button('Start the workflow').click()
     await expect(page.locator('.facts')).toContainText('successful, with remarks', { timeout: 180_000 })
     await expect(row('Steps', 'Check (solution)')).toContainText('Results are missing or old')
     await expect(row('Steps', 'Check (solution)')).toContainText('0 of 1 scenario times have a result that agrees with the present data.')
     await expect(row('Steps', 'Power flow (powsybl)')).toContainText('1 of 1 scenario time with a result')
+    await expect(diagram.locator('path.way.taken')).toHaveCount(4)
+    await expect(diagram.locator('.end-box.taken')).toHaveCount(0)
+    await diagram.getByRole('link', { name: /^Power flow.*Show the calculation$/s }).click()
+    await expect(page.getByText('The power flow has a solution.')).toBeVisible()
+    await page.goBack()
     await page.getByRole('link', { name: 'All runs' }).click()
     await page.locator('#runs-dataset').selectOption(study)
     await expect(table('Runs').getByRole('row')).toHaveCount(3)
@@ -276,7 +302,7 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
   for (const name of [study, dataset]) await page.request.delete(`/datasets/${name}`)
 })
 
-// [utest->dsn~ui-workflow-runs~3]
+// [utest->dsn~ui-workflow-runs~4]
 // [utest->dsn~ui-study-workflow~2]
 test('a user can cancel a run and sees when the service does not answer', async ({ page, browserName }) => {
   const { problems, table, button } = start(page)
@@ -329,6 +355,103 @@ test('a user can cancel a run and sees when the service does not answer', async 
   await page.reload()
   await expect(page.getByText('A different run operates on the branch main.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Show the run "Older run"' })).toHaveAttribute('href', new RegExp(other.id))
+  expect(problems).toEqual([])
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.request.delete(`/datasets/${dataset}`)
+})
+
+// [utest->dsn~ui-workflow-diagram~1]
+test('the diagram of a run follows the status without a movement', async ({ page, browserName }) => {
+  const { problems, diagram, table } = start(page)
+  const dataset = `diagram-${browserName}-${Date.now()}`
+  expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
+  const step = (id, title, status, before, more) => ({ id, title, task: 'powsybl/POWER_FLOW', status, after: before, conditions: before.map((name) => ({ step: name, on: ['done'], answers: [] })), attempt: status === 'WAITING' ? 0 : 1, failures: 0, interruptions: 0, round: 0, ...more })
+  const names = Array.from({ length: 12 }, (_, index) => `s${index}`)
+  const id = '10000000-0000-4000-8000-000000000003'
+  const make = (present, count) => ({ id, workflow: 'long', title: 'Long workflow', appliesTo: 'STUDY', dataset, branch: 'main', source: dataset, status: 'RUNNING', created: '2026-01-01T09:30:00Z', started: '2026-01-01T09:30:01Z', done: present, total: 12, current: [`Step ${present}`], inputs: {}, history: [],
+    steps: names.map((name, index) => step(name, `Step ${index}`, index < present ? 'DONE' : index === present ? 'RUNNING' : 'WAITING', index ? [names[index - 1]] : [], index === present ? { count: { done: count, total: 24 }, progress: 'Calculation of 24 scenario times' } : {})) })
+  let run = make(8, 14)
+  await page.route(`**/runs/${id}`, (route) => route.fulfill({ json: run }))
+  await page.goto(`/?dataset=${dataset}&view=run&run=${id}`)
+  const box = (number) => diagram.getByRole('link', { name: new RegExp(`^Step ${number} ?,`) })
+  const frame = page.locator('.workflow-diagram')
+  await expect(box(8)).toContainText('14 of 24 times')
+  await expect(page.locator('.facts')).toContainText('running: Step 8')
+  await expect(table('Steps')).toContainText('14 of 24 times')
+  // A large diagram opens at the present step.
+  await expect(box(8)).toBeInViewport({ ratio: .99 })
+  await box(8).focus()
+  const place = async () => ({ left: await frame.evaluate((node) => node.scrollLeft), top: await page.evaluate(() => scrollY), box: await box(8).boundingBox() })
+  const before = await place()
+  await box(8).evaluate((node) => { node.dataset.same = 'yes' })
+  run = make(8, 20)
+  await expect(box(8)).toContainText('20 of 24 times')
+  run = make(9, 0)
+  await expect(box(8)).toContainText('successful')
+  await expect(diagram.locator('path.way.taken')).toHaveCount(9)
+  expect(await place()).toEqual(before)
+  await expect(box(8)).toBeFocused()
+  await expect(box(8)).toHaveAttribute('data-same', 'yes')
+
+  // The keyboard goes from left to right, and the diagram follows.
+  for (const number of [9, 10, 11]) {
+    // Safari goes to links only with this key.
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
+    await expect(box(number)).toBeFocused()
+    await expect(box(number)).toBeInViewport({ ratio: .99 })
+  }
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#step-s11')).toBeFocused()
+
+  await page.getByRole('button', { name: 'Show the complete diagram' }).click()
+  for (const number of [0, 11]) await expect(box(number)).toBeInViewport({ ratio: .99 })
+  expect(await frame.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+  await page.getByRole('button', { name: 'Larger' }).click()
+  expect(await frame.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(50)
+  // On a small screen, only the diagram moves, and not the page.
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await expect(page.getByRole('link', { name: 'Svelte Flow' })).toBeVisible()
+  expect(problems).toEqual([])
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.request.delete(`/datasets/${dataset}`)
+})
+
+// [utest->dsn~ui-workflow-diagram~1]
+test('the diagram shows a workflow with the largest number of steps', async ({ page, browserName }) => {
+  const { problems, diagram, table } = start(page)
+  const dataset = `large-${browserName}-${Date.now()}`
+  expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
+  const long = 'Rules for the names of the equipment and of all substations at the border'
+  // One start, eight branches with six steps, and one join
+  const rules = (id, title, before) => ({ id, title, task: 'service/VALIDATE', parameters: { ruleSet: 'profiles' }, ...before.length && { after: before.map((step) => ({ step })) } })
+  const branches = Array.from({ length: 8 }, (_, branch) => Array.from({ length: 6 }, (_, index) => rules(`b${branch}-${index}`, index ? `Region ${branch}, step ${index}` : `${long} ${branch}`, [index ? `b${branch}-${index - 1}` : 'start'])))
+  const steps = [rules('start', 'Start', []), ...branches.flat(), rules('end', 'All regions', branches.map((list) => list.at(-1).id))]
+  expect(steps).toHaveLength(50)
+  const saved = await page.request.put(`/${dataset}/workflows/large`, { data: { format: 1, name: 'large', title: 'Large workflow', appliesTo: 'MASTER_DATA', triggers: [{ type: 'MANUAL' }], steps } })
+  expect(saved.ok(), await saved.text()).toBe(true)
+  // Without the library, the table still has all information. This comes first, because a browser can keep the file.
+  await page.route(/WorkflowSteps-.*\.js$/, (route) => route.abort())
+  await page.goto(`/?dataset=${dataset}&view=workflows&group=large`)
+  await expect(page.getByText('The diagram did not load. The table below contains the same information.')).toBeVisible()
+  await expect(table('Steps').getByRole('row')).toHaveCount(51)
+  await page.unroute(/WorkflowSteps-.*\.js$/)
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  await page.route(/WorkflowSteps-.*\.js$/, async (route) => { await gate; await route.continue() })
+  await page.goto(`/?dataset=${dataset}&view=workflows&group=large`)
+  await expect(table('Steps').getByRole('row')).toHaveCount(51)
+  // The library loads late, and nothing below the diagram moves then.
+  const before = await table('Steps').boundingBox()
+  await expect(diagram).toHaveCount(0)
+  release()
+  await expect(diagram.locator('.step-box')).toHaveCount(50)
+  expect(await table('Steps').boundingBox()).toEqual(before)
+  await page.getByRole('button', { name: 'Show the complete diagram' }).click()
+  for (const name of [/^Start/, /^All regions/]) await expect(diagram.getByRole('link', { name })).toBeInViewport({ ratio: .99 })
+  // A long title stays in its box. The browser and the table show all of it.
+  await expect(diagram.getByRole('link', { name: `${long} 3` })).toHaveAttribute('title', `${long} 3`)
+  expect(await diagram.locator('.step-box').evaluateAll((list) => list.filter((node) => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1).length)).toBe(0)
   expect(problems).toEqual([])
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await page.request.delete(`/datasets/${dataset}`)

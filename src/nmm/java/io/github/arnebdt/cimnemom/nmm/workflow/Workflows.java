@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What the user of a request can do with runs. */
-// [impl->dsn~workflow-interface~4]
+// [impl->dsn~workflow-interface~5]
 // [impl->dsn~workflow-rights~3]
 @Component
 public class Workflows {
@@ -62,10 +62,12 @@ public class Workflows {
     private final StudyCopy copy;
     private final int maximum;
     private final EngineLimits limits;
+    private final int eventBatch;
 
     Workflows(Runs runs, RunLog log, Definitions definitions, WorkflowRights rights, ValidationScopes scopes, Users users, StoreClient store, Datasets datasets,
               StudyCopy copy, NmmSettings settings) {
         this.limits = settings.engine();
+        this.eventBatch = settings.events().batch();
         this.rights = rights;
         this.scopes = scopes;
         this.runs = runs;
@@ -239,6 +241,38 @@ public class Workflows {
         return log.list(dataset, branch, status, Math.clamp(limit, 1, limits.maxRuns()), reader::canSee).stream().map(reader::show).toList();
     }
 
+    /**
+     * The events of all runs in one sequence. Many clients can need the same part of it, thus this does not know the user.
+     *
+     * @param after the position of the last event that the client knows
+     */
+    // [impl->dsn~workflow-events~1]
+    public RunLog.Events events(long after) {
+        return log.events(after, eventBatch);
+    }
+
+    /** The events whose runs the present user can see */
+    // [impl->dsn~workflow-events~1]
+    public List<RunLog.Event> visible(RunLog.Events events) {
+        var reader = new Reader();
+        return events.events().stream().filter(event -> events.runs().containsKey(event.run()) && reader.canSee(events.runs().get(event.run()))).toList();
+    }
+
+    /**
+     * Give the new events their positions.
+     *
+     * @return the newest position
+     */
+    // [impl->dsn~workflow-events~1]
+    public long arrangeEvents() {
+        // The database gets many short transactions, and not a long one.
+        boolean hasMore;
+        do {
+            hasMore = runs.arrange(eventBatch);
+        } while (hasMore);
+        return log.position();
+    }
+
     /** A run that the user cannot see gives the same answer as a run that does not exist. */
     private Run visible(UUID id, long after) {
         var run = log.get(id, after);
@@ -307,7 +341,7 @@ public class Workflows {
      * Test if a run of the user made this dataset, and nobody saved data in it. If the copy ends before its commit, the empty dataset does not
      * know who made it. Only the store knows if a different person deleted this dataset, and then made a new one with the same name.
      */
-    // [impl->dsn~workflow-interface~4]
+    // [impl->dsn~workflow-interface~5]
     public boolean madeEmpty(String dataset) {
         if (!runs.isAvailable() || runs.copies(dataset, users.current().name()).stream().noneMatch(operation -> store.isMadeBy(dataset, operation))) {
             return false;

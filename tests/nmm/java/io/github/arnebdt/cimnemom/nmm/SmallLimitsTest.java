@@ -85,6 +85,10 @@ class SmallLimitsTest extends GridTestBase {
             var rejected = send("GET", "/" + dataset + "/context/events?" + mas(NORTH), null);
             assertThat(rejected.statusCode()).isEqualTo(503);
             assertThat(rejected.body()).contains("nmm.events.max-clients");
+            // The limit applies to all types of messages together.
+            var runs = send("GET", "/runs/events", null);
+            assertThat(runs.statusCode()).isEqualTo(503);
+            assertThat(runs.body()).contains("nmm.events.max-clients");
         }
         // After its longest time, the service ends a connection. Then the next client gets its place.
         for (int i = 0; ; i++) {

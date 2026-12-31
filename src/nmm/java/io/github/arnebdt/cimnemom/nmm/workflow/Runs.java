@@ -22,6 +22,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -186,7 +187,7 @@ public class Runs {
                             + "VALUES (?, ?, ?, ?, ?, ?::json, ?, ?, ?, ?::jsonb, ?, ?::json, ?::json, 'QUEUED', clock_timestamp() + ? * interval '1 second') RETURNING id", row -> row.getLong(1),
                     id, start.dataset(), start.branch(), start.source(), start.definition().name(), start.definition().json().toString(), start.hash(), start.commit(), start.key(), text(start.person()),
                     start.person().name(), text(start.inputs()), start.study() == null ? null : start.study().toString(), limits.longestTime().toSeconds()).getFirst();
-            event(connection, number, null, null, "RUN_CREATED", null, start.person().name(), null, null);
+            event(connection, number, null, null, "RUN_CREATED", null, start.person().name(), null, null, null);
             startNext(connection, after, start.dataset(), start.branch());
             return id;
         });
@@ -197,7 +198,7 @@ public class Runs {
     }
 
     /** The caller has the lock of the person. */
-    // [impl->dsn~workflow-interface~4]
+    // [impl->dsn~workflow-interface~5]
     private static void checkMaximum(Connection connection, Person person, int maximum) throws SQLException {
         long open = query(connection, "SELECT count(*) FROM workflow_run WHERE status IN ('QUEUED', 'RUNNING') AND person ->> 'name' IS NOT DISTINCT FROM ?",
                 row -> row.getLong(1), person.name()).getFirst();
@@ -245,7 +246,7 @@ public class Runs {
                     update(connection, "INSERT INTO workflow_step (run, position, step_id, status, limit_s) VALUES (?, ?, ?, 'WAITING', ?)", run.id(), row.position,
                             run.definition().steps().get(row.position).id(), run.definition().steps().get(row.position).timeLimit().toSeconds());
                 }
-                event(connection, run.id(), null, null, "RUN_STARTED", null, null, null, null);
+                event(connection, run.id(), null, null, "RUN_STARTED", null, null, null, null, null);
                 follow(connection, after, run.running(), rows, null, progress -> { });
             }
         }
@@ -300,7 +301,7 @@ public class Runs {
                         row -> attempt(row, step.definition()), lease.toMillis(), step.run(), step.position()));
             }
             for (var attempt : result) {
-                event(connection, attempt.run(), attempt.step().id(), attempt.number(), "STEP_STARTED", null, null, null, null);
+                event(connection, attempt.run(), attempt.step().id(), attempt.number(), "STEP_STARTED", null, null, null, null, null);
             }
             return result;
         });
@@ -394,8 +395,9 @@ public class Runs {
         });
     }
 
-    void progress(UUID token, String text) {
-        write((connection, after) -> update(connection, "UPDATE workflow_step SET progress = ? WHERE token = ? AND status = 'RUNNING'", text, token));
+    /** The two numbers apply only together with the text. They can be null. */
+    void progress(UUID token, String text, Integer done, Integer total) {
+        write((connection, after) -> update(connection, "UPDATE workflow_step SET progress = ?, progress_done = ?, progress_total = ? WHERE token = ? AND status = 'RUNNING'", text, done, total, token));
     }
 
     /** @return false if the attempt was not valid. Then the report has no effect. */
@@ -594,7 +596,7 @@ public class Runs {
         update(connection, "UPDATE workflow_run SET status = 'RUNNING', ended_at = NULL, reason = NULL, reason_reader = NULL, deadline = clock_timestamp() + ? * interval '1 second', "
                         + "start_key = CASE WHEN person ->> 'name' IS NOT DISTINCT FROM ? THEN start_key END, person = ?::jsonb WHERE id = ?",
                 run.definition().timeLimit().toSeconds(), person.name(), text(person), number);
-        event(connection, number, from, null, "RUN_CONTINUED", null, person.name(), null, null);
+        event(connection, number, from, null, "RUN_CONTINUED", null, person.name(), null, null, null);
         follow(connection, after, run.running(), rows, null, progress -> progress.restart(from));
         return true;
     }
@@ -656,7 +658,7 @@ public class Runs {
                     + "WHERE run = ? AND position = ? AND attempt = ? AND closing = 2 RETURNING step_id", row -> row.getString(1), commit, closing.run(), closing.position(), closing.number());
             if (!step.isEmpty()) {
                 event(connection, closing.run(), step.getFirst(), closing.number(), "STEP_CLOSED", null, null,
-                        commit == null ? null : "The step had a commit before its end: " + commit, null);
+                        commit == null ? null : "The step had a commit before its end: " + commit, null, commit);
                 after.isReady = true;
             }
             return null;
@@ -670,7 +672,7 @@ public class Runs {
             var step = query(connection, "UPDATE workflow_step SET closing = 0 WHERE run = ? AND position = ? AND attempt = ? AND closing = 1 RETURNING step_id", row -> row.getString(1),
                     closing.run(), closing.position(), closing.number());
             if (!step.isEmpty() && problem != null) {
-                event(connection, closing.run(), step.getFirst(), closing.number(), "STEP_NOT_COMPLETE", null, null, problem, null);
+                event(connection, closing.run(), step.getFirst(), closing.number(), "STEP_NOT_COMPLETE", null, null, problem, null, null);
             }
             return null;
         });
@@ -684,7 +686,7 @@ public class Runs {
     }
 
     /** The operations of the runs of this person that possibly made the dataset. Only the store knows if one of them made the present one. */
-    // [impl->dsn~workflow-interface~4]
+    // [impl->dsn~workflow-interface~5]
     List<String> copies(String dataset, String person) {
         return database().read(connection -> query(connection, "SELECT r.public_id, s.step_id, s.round FROM workflow_run r JOIN workflow_step s ON s.run = r.id AND s.position = 0 "
                         + "WHERE r.study IS NOT NULL AND s.attempt > 0 AND lower(r.dataset) = lower(?) AND (r.person ->> 'name' = ? OR r.starter = ?)",
@@ -754,7 +756,7 @@ public class Runs {
         query(connection, "SELECT position FROM workflow_step WHERE run = ? ORDER BY position FOR NO KEY UPDATE", row -> null, run.id());
         update(connection, "UPDATE workflow_step SET status = 'STOPPED', token = NULL, progress = NULL, ended_at = clock_timestamp(), closing = CASE WHEN attempt > 0 THEN 2 ELSE closing END, "
                 + "attempt = CASE WHEN attempt > 0 THEN attempt + 1 ELSE 0 END WHERE run = ? AND status IN ('WAITING', 'READY', 'RUNNING')", run.id());
-        event(connection, run.id(), null, null, "RUN_" + status, null, person, reason, null);
+        event(connection, run.id(), null, null, "RUN_" + status, null, person, reason, null, null);
         finish(connection, after, run, status, reason, true);
     }
 
@@ -781,7 +783,7 @@ public class Runs {
         }
         for (var event : progress.events) {
             event(connection, run.id(), event.position() < 0 ? null : run.definition().steps().get(event.position()).id(), event.attempt(), event.type(), event.statusName(),
-                    event.position() < 0 ? person : null, event.message(), reader(event.isOpen()));
+                    event.position() < 0 ? person : null, event.message(), reader(event.isOpen()), event.type().equals("STEP_DONE") ? rows.get(event.position()).commit : null);
         }
         if (progress.end == null) {
             after.isReady |= rows.stream().anyMatch(row -> row.status == Status.READY);
@@ -801,8 +803,35 @@ public class Runs {
     }
 
     // [impl->dsn~workflow-history~1]
-    private static void event(Connection connection, long run, String step, Integer attempt, String type, String statusName, String person, String message, String reader) throws SQLException {
-        update(connection, "INSERT INTO workflow_event (run, step, attempt, type, status_name, person, message, reader) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", run, step, attempt, type, statusName, person,
-                message, message == null ? null : reader);
+    private static void event(Connection connection, long run, String step, Integer attempt, String type, String statusName, String person, String message, String reader, UUID commit) throws SQLException {
+        update(connection, "INSERT INTO workflow_event (run, step, attempt, type, status_name, person, message, reader, result_commit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", run, step, attempt, type,
+                statusName, person, message, message == null ? null : reader, commit);
+    }
+
+    /**
+     * Give the next positions to the entries of all runs that have none. Only one transaction at a time does this, thus a reader who sees a position
+     * also sees all smaller ones. A transaction that ends late gets later positions. The entries of one run keep their sequence, because the
+     * lock of the run gives it.
+     *
+     * <p>This waits for nothing: if a different server does it now, or somebody deletes an entry, the next call finds the others.
+     *
+     * @return true if there can be more entries
+     */
+    // [impl->dsn~workflow-events~1]
+    boolean arrange(int limit) {
+        return database().write(connection -> {
+            limitLocks(connection);
+            var last = query(connection, "SELECT last FROM workflow_position FOR NO KEY UPDATE SKIP LOCKED", row -> row.getLong(1));
+            if (last.isEmpty()) {
+                return false;
+            }
+            var positions = query(connection, "UPDATE workflow_event e SET position = ? + n.number FROM (SELECT id, row_number() OVER (ORDER BY id) AS number FROM "
+                    + "(SELECT id FROM workflow_event WHERE position IS NULL ORDER BY id LIMIT ? FOR NO KEY UPDATE SKIP LOCKED) f) n WHERE e.id = n.id RETURNING e.position",
+                    row -> row.getLong(1), last.getFirst(), limit);
+            if (!positions.isEmpty()) {
+                update(connection, "UPDATE workflow_position SET last = ?", Collections.max(positions));
+            }
+            return positions.size() == limit;
+        });
     }
 }

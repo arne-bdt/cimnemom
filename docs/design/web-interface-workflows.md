@@ -3,13 +3,13 @@
 The requirements are in [web-interface-workflows.md](../requirements/web-interface-workflows.md). The service is in [workflows.md](workflows.md).
 
 ### Page for Workflows
-`dsn~ui-workflows~2`
+`dsn~ui-workflows~3`
 
 Status: approved
 
 The menu entry "Workflows" has two pages: "Workflows of the dataset" and "All runs".
 
-The first page lists the workflows for the type of the dataset, with their steps. Thus a user of master data sees no workflow for a study, and the opposite. The page of a workflow shows its steps in a table. The column "After" names the steps before each step, and the answers of a [check](workflows.md#checks-with-a-module) with their titles. "Start" is a form with the inputs. If the dataset has more than one branch, the user also selects the branch. For an input that is the authority of a result, the page offers the authorities of the data.
+The first page lists the workflows for the type of the dataset, with their steps. Thus a user of master data sees no workflow for a study, and the opposite. The page of a workflow shows its steps in a [diagram](#diagram-of-the-steps) and in a table. The column "After" names the steps before each step, and the answers of a [check](workflows.md#checks-with-a-module) with their titles. The column "Settings" also names the answers after which the workflow ends. "Start" is a form with the inputs. If the dataset has more than one branch, the user also selects the branch. For an input that is the authority of a result, the page offers the authorities of the data.
 
 If the service gives no answer to a start, a second try uses the same `key`. Thus there is only one run.
 
@@ -17,7 +17,7 @@ A user with the right "Configure" can add or replace definitions from JSON files
 
 A [supplied workflow](supplied-workflows.md#workflows-from-files) has the mark "Supplied". It has no button "Delete". "Replace" saves an own definition in the dataset. After its deletion, the supplied one shows again. If the configuration does not permit a start, the page shows the problems in the place of the start form.
 
-A diagram and an editor [follow later](../studies/workflows-and-modules.md#steps).
+An editor [follows later](../studies/workflows-and-modules.md#steps).
 
 Covers:
 - `req~ui-workflows~1`
@@ -43,13 +43,13 @@ Covers:
 Needs: impl, utest
 
 ### Pages for Runs
-`dsn~ui-workflow-runs~3`
+`dsn~ui-workflow-runs~4`
 
 Status: approved
 
 "All runs" shows one row for each run: workflow, status with its reason, number of complete steps, dataset, branch, start, duration and person. For an open run, the reason is the present step, or the branch for which the run waits. On its own page, a run that waits also has a link to the run before it, if the user can see that one. Filters select the dataset and the status. If there can be more runs than the service sends, the page tells this and names the setting `nmm.engine.max-runs`. The own open runs come first, then the other open runs. "Cancel" asks for a confirmation that names the run.
 
-The page of a run shows its status, its person and the table of the steps. Each status has a symbol and a text. A [success with remarks](workflows.md#success-with-remarks) has the text "Successful, with remarks", a warning symbol, and the remarks as its reason. For a check, the row shows the title of the answer. For a step that was not necessary, it shows the reason. If a step waits, the row shows the text of the service or the time of the next attempt. The links go to the commit, to the reports of the examined commit, or to the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
+The page of a run shows its status, its person, a [diagram](#diagram-of-the-steps) and the table of the steps. Each status has a symbol and a text. If a step fails, but a step after it operates because of this, the text is "failed, but the run continues" with a warning symbol. While a step operates, the row shows how much is complete. A [success with remarks](workflows.md#success-with-remarks) has the text "Successful, with remarks", a warning symbol, and the remarks as its reason. For a check, the row shows the title of the answer, and tells if no step follows this answer. The column "After" shows the conditions, as on the page of the workflow. For a step that was not necessary, it shows the reason. If a step waits, the row shows the text of the service or the time of the next attempt. The links go to the commit, to the reports of the examined commit, or to the calculation. If the calculation is not in memory now, the row tells this and shows only the numbers.
 
 After a failure or a cancel, "Continue" starts the open steps. A complete step also has "Do again", except for the copy. This is also possible after a successful run. The page first shows the steps that then start again. It also tells that the inputs stay the same. If the run failed and its data exists, a link opens the start form of the same workflow with the old inputs. Thus a user can correct an incorrect input without a new study.
 
@@ -57,6 +57,32 @@ The page asks for the run each 2 seconds until it does not change, and only whil
 
 Covers:
 - `req~ui-workflow-runs~1`
+
+Needs: impl, utest
+
+### Diagram of the Steps
+`dsn~ui-workflow-diagram~1`
+
+Status: approved
+
+The [library for the drawing](../adr/0034-draw-workflows-with-svelte-flow.md) is Svelte Flow. Only the part `WorkflowSteps.svelte` knows it, and the browser loads it only for this diagram. Before this, the page already reserves the space, thus nothing below the diagram moves. If the library does not load, a text refers to the table.
+
+**Content:** each step is a box with its title and its task. In a run, the box also shows a symbol for the status and a short text. The text is the name of the status, the answer, the number of violations or the progress. An arrow shows a condition, with its answers as a label. If other steps follow a check, but none follows one of its answers, a box "End" below the check shows this answer.
+
+| Arrow | Meaning |
+|---|---|
+| Blue line | The run went this way. The label is the answer that the run got. |
+| Dashed line | The run did not go this way |
+| Gray line | A definition, without a run |
+
+**Positions:** the page calculates them and stores none. The column of a step is the longest way from the start. In each column, the sequence with few crossings applies, and then each step moves near its neighbors. A condition over more than one column gets a free place in each column between, thus no arrow crosses a box. Only the steps and their conditions have an effect on this. Thus the picture is the same for the definition and for each status of a run.
+
+**Size:** if the complete diagram is readable, the page shows all of it. If not, the page shows it in its usual size, and starts at the present step or at the failure. In all other cases, it starts at the first step. After this, only the user moves the diagram. The buttons "Show the complete diagram", "Smaller" and "Larger" are above it. The browser scrolls the diagram as each other part of the page, thus touch and wheel operate as usual. A long title gets dots, and the table contains all of it.
+
+**Boxes:** each box is one link. It opens the most detailed result: the reports, the calculation or the commit. Without a result, it goes to the row of the step in the table. The box stays the same element while its status changes, thus it keeps the focus. The key "Tab" goes from left to right, and the diagram follows. A screen reader gets the title, the task, the status and the target of each box. It does not get the arrows, because the column "After" of the table contains them.
+
+Covers:
+- `req~ui-workflow-diagram~1`
 
 Needs: impl, utest
 

@@ -10,7 +10,7 @@ import { newIdentifier } from './session.js'
 
 // Definitions
 
-// [impl->dsn~ui-workflows~2]
+// [impl->dsn~ui-workflows~3]
 /** The two types of datasets: the name in a sentence, and the supplied example. */
 export const TYPES = {
   MASTER_DATA: { text: 'master data', example: masterDataExample },
@@ -73,16 +73,37 @@ export function taskText(task) {
 }
 /** The title of a check can be a question. */
 export const withTitle = (title, text) => `${title}${title.endsWith('?') ? '' : ':'} ${text}`
+export const findStep = (steps, id) => steps.find((step) => step.id === id)
+/**
+ * The conditions of a step: [{ step, on, answers }]. "on" contains "done", "failed" or the two of them, and "answers" the titles of the answers of a check.
+ * A run contains them. The definition has the names of the answers.
+ */
+export const conditionsOf = (step, steps) => step.conditions ?? listOf(step.after).map((item) => typeof item === 'string' ? { step: item } : item).map(({ step: id, on = ['done'] }) => ({
+  step: id, on: listOf(on).filter((name) => name === 'done' || name === 'failed'),
+  answers: listOf(findStep(steps, id)?.answers).filter(({ name }) => listOf(on).includes(name)).map(({ title }) => title),
+}))
 /** The steps before a step, and the condition if it is not the usual one. */
 export function afterText(step, steps) {
-  const text = ({ step: id, on }) => {
-    const title = steps.find((other) => other.id === id)?.title ?? id
-    const outcomes = listOf(on)
-    const answers = listOf(steps.find((other) => other.id === id)?.answers).filter(({ name }) => outcomes.includes(name)).map((answer) => answer.title)
-    if (answers.length && !outcomes.includes('done')) return `${withTitle(title, answers.join(' or '))}${outcomes.includes('failed') ? ', or if it fails' : ''}`
-    return !outcomes.includes('failed') ? title : outcomes.includes('done') ? `${title} (also if it fails)` : `${title} (only if it fails)`
+  const text = ({ step: id, on, answers }) => {
+    const title = findStep(steps, id)?.title ?? id
+    if (answers.length && !on.includes('done')) return `${withTitle(title, answers.join(' or '))}${on.includes('failed') ? ', or if it fails' : ''}`
+    return !on.includes('failed') ? title : on.includes('done') ? `${title} (also if it fails)` : `${title} (only if it fails)`
   }
-  return listOf(step.after).map(text).join(', ')
+  return conditionsOf(step, steps).map(text).join(', ')
+}
+/** Other steps wait for a check, but none for this answer. Thus the answer ends the workflow. */
+export function isAnswerWithoutStep(step, answer, steps) {
+  if (!step.answers?.length || !answer) return false
+  const conditions = steps.flatMap((other) => conditionsOf(other, steps)).filter((condition) => condition.step === step.id)
+  return conditions.length > 0 && !conditions.some(({ on, answers }) => on.includes('done') || answers.includes(answer))
+}
+/** The row of a step in the table below the diagram */
+export const rowOf = ({ id }) => `step-${id}`
+export const showRow = (id) => document.getElementById(rowOf({ id }))?.focus()
+/** The answers of a check that end the workflow, as one sentence for the table. */
+export function endText(step, steps) {
+  const ends = listOf(step.answers).map((answer) => answer.title ?? answer).filter((title) => isAnswerWithoutStep(step, title, steps))
+  return ends.length ? `The workflow ends after ${ends.length > 1 ? 'these answers' : 'this answer'}: ${ends.join(' / ')}` : ''
 }
 const valueText = (value, inputs) => value && typeof value === 'object' && !Array.isArray(value) ? `input "${inputs.find(({ name }) => name === value.input)?.title ?? value.input}"` : [value].flat().map((item) => typeof item === 'string' ? showAuthority(item) : `${item}`).join(', ')
 /** The values of a step that are not the usual ones, as pairs of a name and a text. */
@@ -183,7 +204,7 @@ export const startRun = (base, request) => post(`${base}/runs`, request)
 
 // Runs
 
-// [impl->dsn~ui-workflow-runs~3]
+// [impl->dsn~ui-workflow-runs~4]
 export const readRuns = ({ dataset = '', status = '', limit = 100 }, signal) => read(`/runs?${new URLSearchParams({ ...dataset && { dataset }, ...status && { status }, limit })}`, signal)
 export const readRun = (id, signal) => read(`/runs/${encodeURIComponent(id)}`, signal)
 export const cancelRun = ({ id }) => post(`/runs/${id}/stop`)
@@ -191,13 +212,26 @@ export const cancelRun = ({ id }) => post(`/runs/${id}/stop`)
 export const continueRun = ({ id }, from = '') => post(`/runs/${id}/continue`, from ? { from } : null)
 
 /** The texts, and a symbol for each status. A success with remarks is not a status of the service. Thus the color is never the only difference. */
-export const RUN_STATUS = { QUEUED: ['○', 'waits', 'quiet'], RUNNING: ['…', 'running', 'edited'], DONE: ['✔', 'successful', 'good'], FAILED: ['✖', 'failed', 'missing'], STOPPED: ['■', 'stopped', 'outdated'] }
+export const RUN_STATUS = { QUEUED: ['○', 'waits', 'quiet'], RUNNING: ['●', 'running', 'edited'], DONE: ['✔', 'successful', 'good'], FAILED: ['✖', 'failed', 'missing'], STOPPED: ['■', 'stopped', 'outdated'] }
 const REMARKS = 'REMARKS'
-const STEP_STATUS = { ...RUN_STATUS, WAITING: ['○', 'waits for other steps', 'quiet'], READY: ['○', 'starts soon', 'quiet'], SKIPPED: ['–', 'not necessary', 'quiet'], [REMARKS]: ['⚠', 'successful, with remarks', 'outdated'] }
+const CONTINUED = 'CONTINUED'
+const STEP_STATUS = { ...RUN_STATUS, WAITING: ['○', 'waits for other steps', 'quiet'], READY: ['○', 'starts soon', 'quiet'], SKIPPED: ['–', 'not necessary', 'quiet'], [REMARKS]: ['⚠', 'successful, with remarks', 'outdated'], [CONTINUED]: ['⚠', 'failed, but the run continues', 'outdated'] }
 export const statusOf = (status) => { const [symbol, text, kind] = STEP_STATUS[status] ?? ['', status, 'quiet']; return { symbol, text, kind } }
 /** A successful run has a reason only if the user must read something. */
 // [impl->dsn~workflow-remarks~1]
 export const statusOfRun = ({ status, reason }) => status === 'DONE' && reason ? REMARKS : status
+/** The step started, or it starts soon. A cancel also stops steps that did not start. */
+export const isStarted = ({ status, attempt }) => ['READY', 'RUNNING', 'DONE', 'FAILED'].includes(status) || status === 'STOPPED' && attempt > 0
+/** The run went this way: the step before it ended with a permitted result, and the step started or starts soon. */
+export function isTaken({ step: id, on, answers }, step, steps) {
+  const before = findStep(steps, id)
+  if (!before || !isStarted(step)) return false
+  return before.status === 'DONE' ? on.includes('done') || answers.includes(before.statusName) : before.status === 'FAILED' && on.includes('failed')
+}
+/** A failure does not end the run if a step after it operates because of this failure. */
+export const statusOfStep = (step, steps) => step.status === 'FAILED' && steps.some((other) => conditionsOf(other, steps).some((condition) => condition.step === step.id && isTaken(condition, other, steps))) ? CONTINUED : step.status
+/** How much of the present work is complete, for example "14 of 24 times". */
+export const countText = ({ count, task }) => count ? `${count.done.toLocaleString('en')} of ${counted(count.total, ...task === 'service/VALIDATE' ? ['validation'] : ['time'])}` : ''
 export const isOpen = ({ status }) => status === 'QUEUED' || status === 'RUNNING'
 /** After the end, the server can still close an old attempt. Then the page continues to ask. */
 export const isChanging = (run) => isOpen(run) || run.steps.some(({ progress }) => progress)

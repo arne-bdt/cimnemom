@@ -175,9 +175,10 @@ The service keeps data from the store in memory. If an entry is not there any mo
 | `nmm.projects.future-grids` | NMM | The number of future grids that the store keeps, for all datasets together | `20` | 1 to 10000 |
 | `nmm.projects.max-differences` | NMM | The number of differences between a complete model in a project and the model of the parent. With more differences, the project gets a conflict. | `100000` | 1 to 100000000 |
 | `nmm.projects.max-needs` | NMM | The number of other projects that one project can need | `100` | 1 to 10000 |
-| `nmm.events.max-clients` | NMM | The number of open pages and programs that get [messages about changes](design/contexts.md#messages-about-changes) | `5000` | 1 to 1000000 |
+| `nmm.events.max-clients` | NMM | The number of open pages and programs that get [messages about changes](design/contexts.md#messages-about-changes) or [about runs](design/workflows.md#messages-about-all-runs), together | `5000` | 1 to 1000000 |
 | `nmm.events.heartbeat` | NMM | The time without a message after which the service sends an empty one. It must be shorter than the time limit of a proxy. | `15s` | 1ms to 1d |
 | `nmm.events.longest` | NMM | The time after which a client must connect again. If two times `server.servlet.session.timeout` is longer, that time applies. | `1h` | 1ms to 30d |
+| `nmm.events.batch` | NMM | The number of entries that one search for messages about runs reads from the database | `500` | 1 to 10000 |
 
 ### Moves of objects
 

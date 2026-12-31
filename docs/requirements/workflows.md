@@ -221,6 +221,22 @@ Covers:
 
 Needs: dsn
 
+### Messages about All Runs
+`req~workflow-events~1`
+
+Status: approved
+
+A client must be able to subscribe to the status of all runs and their steps in one request. It must get the runs of all datasets that its user can see, also those that start later. It must never get a message about a run that its user cannot see.
+
+A client must get each message one time. After an interruption, it must be able to continue without a gap. A message must contain no data of the grid.
+
+Rationale: Other programs can react to a status. They do not know the names of the studies before.
+
+Covers:
+- `feat~workflows~1`
+
+Needs: dsn
+
 ### History of a Run
 `req~workflow-history~1`
 

@@ -417,7 +417,7 @@ class RunsFaultsTest extends EngineTestBase {
         assertClosed();
     }
 
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     @Test
     void continueCountsTheOpenRuns() throws Exception {
         tasks.put("a", call -> Report.failed(Kind.RESULT, "bad"));

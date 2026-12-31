@@ -142,7 +142,7 @@ class SettingsTest {
                 Map.entry("calculations.max-times", "0"), Map.entry("calculations.kept", "0"), Map.entry("calculations.status-wait", "2h"), Map.entry("calculations.status-timeout", "0s"),
                 Map.entry("calculations.start-timeout", "0s"), Map.entry("calculations.connect-timeout", "0s"), Map.entry("calculations.check-timeout", "2d"), Map.entry("calculations.max-check-answer", "99B"), Map.entry("calculations.user-wait", "0s"),
                 Map.entry("calculations.workflow-wait", "2d"), Map.entry("calculations.parallel-stops", "0"), Map.entry("calculations.stop-time", "0s"),
-                Map.entry("events.max-clients", "0"), Map.entry("events.heartbeat", "0s"), Map.entry("events.longest", "31d"),
+                Map.entry("events.max-clients", "0"), Map.entry("events.heartbeat", "0s"), Map.entry("events.longest", "31d"), Map.entry("events.batch", "0"),
                 Map.entry("engine.interval", "0s"), Map.entry("engine.steps-for-person", "0"), Map.entry("engine.cleaners", "0"), Map.entry("engine.batch", "0"),
                 Map.entry("engine.cleanup-interval", "0s"), Map.entry("engine.interruptions", "0"), Map.entry("engine.interruption-pause", "2d"), Map.entry("engine.longest-pause", "0s"),
                 Map.entry("engine.lock-wait", "0s"), Map.entry("engine.transaction-timeout", "0s"), Map.entry("engine.status-wait", "0s"), Map.entry("engine.request-interval", "0s"),

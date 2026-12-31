@@ -144,6 +144,52 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertThat(json(as(BOSS, "GET", "/calculations", null)).get(0).get("status").asString()).isEqualTo("DONE");
     }
 
+    /** The workflows can read data that a person cannot read. A subscription must not tell more than the page of the run. */
+    // [utest->dsn~workflow-events~1]
+    @Test
+    void aSubscriptionTellsOnlyVisibleRuns() throws Exception {
+        assertThat(as(null, "GET", "/runs/events", null).statusCode()).isEqualTo(401);
+        // Olaf has a role, but no permission for a dataset. South can see only a different dataset.
+        var stranger = LOGIN.token("olaf", List.of("model-user"));
+        grant(MANAGER, entry("role:modeler", "*", "EQ", ALL, false), WORKFLOWS, entry("user:olaf", "another", "EQ", "[\"READ\"]", false));
+        approve("w");
+        token = ANNA;
+        try (var anna = new EventStream(client, request("GET", "/runs/events", new byte[0]))) {
+            token = stranger;
+            try (var olaf = new EventStream(client, request("GET", "/runs/events", new byte[0]))) {
+                var first = olaf.next();
+                anna.next();
+                var id = start(ANNA, "s-" + UUID.randomUUID()).get("id").asString();
+                assertThat(as(stranger, "GET", "/runs/" + id, null).statusCode()).isEqualTo(404);
+                var text = new StringBuilder();
+                while (!text.toString().contains("RUN_DONE")) {
+                    text.append(anna.next());
+                }
+                assertThat(text).contains(id, "STEP_DONE").doesNotContain("private note", "highestLoading", "SSH", "traces");
+                olaf.assertSilent();
+                // An old position does not help.
+                token = stranger;
+                try (var old = new EventStream(client, request("GET", "/runs/events?since=0", new byte[0]))) {
+                    assertThat(old.next()).contains("event:start");
+                    old.assertSilent();
+                }
+                assertThat(first).contains("event:start");
+                // The permissions change during the subscription.
+                grant(MANAGER, WORKFLOWS, entry("user:olaf", "*", "EQ", "[\"READ\"]", false));
+                approve("w");
+                start(BOSS, "s-" + UUID.randomUUID());
+                assertThat(olaf.next()).contains("RUN_CREATED");
+                anna.assertSilent();
+            }
+        }
+        // The subscription ends together with the token.
+        token = LOGIN.token("rita", List.of("model-user"), List.of(), LOGIN.issuer(), LoginServer.CLIENT, java.time.Instant.now().plusSeconds(2));
+        try (var reader = new EventStream(client, request("GET", "/runs/events", new byte[0]))) {
+            reader.next();
+            assertThat(reader.next()).isEqualTo(EventStream.CLOSED);
+        }
+    }
+
     private HttpResponse<String> supplied(String user, String name) throws Exception {
         return as(user, "POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T01:00:00Z\",\"workflow\":\"basic-study\",\"inputs\":{\"authority\":\""
                 + NORTH + "\"}}", "Content-Type", JSON);
@@ -657,7 +703,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** If the copy ends before its commit, the empty dataset does not know its creator. */
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     @Test
     void thePersonDeletesTheEmptyDataset() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -668,7 +714,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** The run of anna made no dataset. Later, somebody else makes a dataset with this name. */
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     @Test
     void theNameOfADatasetGivesNoRight() throws Exception {
         var name = "s-" + UUID.randomUUID();
@@ -678,7 +724,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     }
 
     /** Somebody else saves data in the empty dataset. */
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     @Test
     void aDatasetWithDataIsNotEmpty() throws Exception {
         var name = "s-" + UUID.randomUUID();

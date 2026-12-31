@@ -154,7 +154,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     }
 
     // [utest->dsn~workflow-checks~1]
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     @Test
     void aStudyWithoutResultsGetsThem() throws Exception {
         hours();
@@ -433,7 +433,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     }
 
     // [utest->dsn~supplied-workflows~1]
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     @Test
     void eachDatasetShowsTheSuppliedWorkflow() throws Exception {
         var found = workflows(dataset);

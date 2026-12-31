@@ -62,7 +62,7 @@ class Worker implements Runs.Listener {
         }
 
         @Override
-        public void progress(String text) {
+        public void progress(String text, Integer done, Integer total) {
             // The step ended.
         }
     }
@@ -134,9 +134,9 @@ class Worker implements Runs.Listener {
         }
 
         @Override
-        public void progress(String text) {
+        public void progress(String text, Integer done, Integer total) {
             try {
-                runs.progress(attempt.token(), text);
+                runs.progress(attempt.token(), text, done, total);
             } catch (DatabaseException e) {
                 // The text is only for the page.
                 LOG.info("Cannot save the progress of {}: {}", attempt.operation(), e.getMessage());

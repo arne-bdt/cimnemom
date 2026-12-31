@@ -14,6 +14,7 @@
   import PageParts from '../parts/PageParts.svelte'
   import Problem from '../parts/Problem.svelte'
   import Table from '../parts/Table.svelte'
+  import WorkflowDiagram from '../parts/WorkflowDiagram.svelte'
   import WorkflowInputs from '../parts/WorkflowInputs.svelte'
   let { selection, data, navigate, reload, titles } = $props()
   // The tag of the design item is in the file workflows.js.
@@ -160,11 +161,13 @@
           {@render problemTable(heading, [item])}
         {:else}
           {const steps = $derived(workflows.stepsOf(item))}
+          <h2>Diagram</h2>
+          {#key item.name}<WorkflowDiagram {steps} targetOf={(step) => ({ href: `#${workflows.rowOf(step)}`, text: 'Go to the row in the table' })} onjump={workflows.showRow} />{/key}
           <h2>Steps</h2>
           <Table label="Steps" columns={['Step', 'Task', 'After', 'Settings']}>
             {#each steps as step (step.id)}
-              <tr><th scope="row">{step.title}</th><td>{workflows.taskText(step.task)}</td><td class="text">{workflows.afterText(step, steps) || 'the start'}</td>
-                <td class="text wide">{#each workflows.settingsOf(step, workflows.inputsOf(item)) as [name, value] (name)}<div>{name}: {value}</div>{/each}</td></tr>
+              <tr id={workflows.rowOf(step)} tabindex="-1"><th scope="row">{step.title}</th><td>{workflows.taskText(step.task)}</td><td class="text">{workflows.afterText(step, steps) || 'the start'}</td>
+                <td class="text wide">{#each workflows.settingsOf(step, workflows.inputsOf(item)) as [name, value] (name)}<div>{name}: {value}</div>{/each}{#if workflows.endText(step, steps)}<div>{workflows.endText(step, steps)}</div>{/if}</td></tr>
             {/each}
           </Table>
           {#if item.access}{@render rights(item)}{/if}

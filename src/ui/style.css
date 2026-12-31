@@ -547,6 +547,12 @@ details.selection > .filter { margin-top: .5rem; }
 .clocks > span { position: absolute; }
 .hours > div { display: flex; }
 /* The name of the authority covers the cells at the left, and the header of the page those at the top. */
+/* The diagram of a workflow: only the frame. The other styles load together with the library. */
+.workflow-diagram { overflow: auto; max-height: 70vh; margin-bottom: .5rem; border: 1px solid var(--cds-border-subtle-01); }
+.workflow-diagram .problem { position: sticky; left: 1rem; width: max-content; max-width: calc(100% - 2rem); margin: 1rem; }
+.diagram-buttons { display: flex; flex-wrap: wrap; }
+tr[id^='step-'] { scroll-margin: 4rem; }
+tr[id^='step-']:focus { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
 .hours i { flex: 1 1 0; min-width: 0; scroll-margin: 5rem 1rem 4rem calc(var(--name) + 1rem); }
 .hours i, .week-signs i, .meanings i { display: block; height: 20px; margin: 1px 1px 1px 0; overflow: hidden; font-size: var(--sign, 11px); font-style: normal; font-weight: 700; line-height: 20px; text-align: center; color: var(--cds-text-primary); }
 :is(.week-signs, .meanings) i { display: inline-block; width: 14px; vertical-align: middle; }

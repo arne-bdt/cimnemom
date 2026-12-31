@@ -58,7 +58,12 @@ interface Work {
         void protect(Runnable action);
 
         /** A text for the page of the run. It can also tell why the step waits. */
-        void progress(String text);
+        default void progress(String text) {
+            progress(text, null, null);
+        }
+
+        /** The same with the number of complete parts, for example 14 of 24 scenario times. */
+        void progress(String text, Integer done, Integer total);
     }
 
     /** Do one attempt. An exception is a technical failure. */

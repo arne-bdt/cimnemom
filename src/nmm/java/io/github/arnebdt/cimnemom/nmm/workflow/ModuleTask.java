@@ -74,12 +74,13 @@ class ModuleTask implements Task {
         // An error in the selection is then an error of this step, and not of the module.
         contexts.resolveForModule(attempt.dataset(), new ContextRequest(new Selector(null, commit, null, null), request.authorities(), request.scenarioTimes().getFirst(), null, null, List.of()));
         var number = request.scenarioTimes().size();
-        call.progress("Calculation of " + number + (number == 1 ? " scenario time" : " scenario times"));
+        var text = "Calculation of " + number + (number == 1 ? " scenario time" : " scenario times");
+        call.progress(text, 0, number);
         var kept = new Kept[1];
         var end = calculations.execute(attempt.dataset(), attempt.branch(), commit, request, "For the " + StepData.origin(attempt) + ": ", traces -> {
             kept[0] = new Kept(traces, null);
             call.save(commit, kept[0].json());
-        });
+        }, complete -> call.progress(text, complete, number));
         var calculation = end.calculation();
         var done = calculation.runs().stream().filter(run -> run.status() == ModuleClient.Status.DONE).count();
         var result = result(calculation, done);

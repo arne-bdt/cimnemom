@@ -456,7 +456,7 @@ A user sees a run if this user can see its dataset. Before the copy, the source 
 | Title of the answer of a check, the remarks, and why a step was skipped | All users of the run. They come from the definition. |
 | Numbers of a result | Users who can read all data |
 | Authorities and parameters of a calculation | The same users as for the inputs. Each reader of the dataset sees the messages of the commits, thus these messages do not contain the values. |
-| Progress of a step | Users who can read all data, except for the texts of the engine. All others see only the status, because this is not a problem. |
+| Progress of a step, with its numbers | Users who can read all data, except for the texts of the engine. All others see only the status, because this is not a problem. |
 | Identifiers of the calculation | The person who started the run, if this person can read all data |
 | Reports and entries about imports | Each user who can read their data. The author is "workflow NAME, started by PERSON". Thus the rule that an author always sees the own report does not apply. |
 
@@ -472,7 +472,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Workflows
-`dsn~workflow-interface~4`
+`dsn~workflow-interface~5`
 
 Status: approved
 
@@ -485,8 +485,11 @@ Status: approved
 | `POST /{dataset}/runs` | Edit | [Start a run](#start-of-a-run) with the members `workflow`, `branch`, `inputs` and `key` |
 | `GET /runs` | Read | The runs of all visible datasets, from new to old. The parameters `dataset`, `branch`, `status` and `limit` select them. An answer never contains more runs than `nmm.engine.max-runs`. |
 | `GET /runs/{id}?after=NUMBER` | Read | One run with its steps and its history. With `after`, the answer waits until there is a newer entry in the history, but not longer than `nmm.engine.status-wait`. |
+| `GET /runs/events` | Read | [Messages](#messages-about-all-runs) about the status of all visible runs |
 | `POST /runs/{id}/stop` | Edit or Configure | [Cancel](#cancel-and-continue) |
 | `POST /runs/{id}/continue` | Edit | Continue, with the optional member `from` |
+
+A step of a run contains its `conditions`, from the copy of the definition in this run. Each one has the step before it, `on` with `done` or `failed`, and the titles of the answers. For a check, `answers` contains the titles of all possible answers. During a validation or a calculation, `count` tells how much is complete, for example `{"done":14,"total":24}`. The service updates it approximately each second. The [rules for the progress](#visible-details-of-a-run) apply to it.
 
 The member `skipped` of a step tells the first condition that did not apply. For example: "Is there a power flow result? Each scenario time has a result." The text uses only titles and names from the definition.
 
@@ -512,12 +515,41 @@ Status: approved
 
 Each entry has a number that increases. A client reads the entries of one run after a number that it knows. It cannot miss one: each transaction that writes an entry first locks the run. Thus the entries of one run arrive in the sequence of their numbers.
 
-This does not apply to the entries of different runs. A transaction can get a small number and end late. A subscription for all runs [comes later](../studies/workflows-and-modules.md#events-for-other-systems) and must solve this. A long transaction of a different function, for example an import, has no effect on the readers of a run.
+This does not apply to the entries of different runs. A transaction can get a small number and end late. The [messages about all runs](#messages-about-all-runs) solve this with a second number. A long transaction of a different function, for example an import, has no effect on the readers of a run.
 
 The entries contain the status names of the definition, failed attempts with their reasons, and the persons. They contain no data of the grid. The page of a run uses them now.
 
 Covers:
 - `req~workflow-history~1`
+
+Needs: impl, utest
+
+### Messages about All Runs
+`dsn~workflow-events~1`
+
+Status: approved
+
+`GET /runs/events` starts a subscription with Server-Sent Events, as the [messages about changes](contexts.md#messages-about-changes) do:
+
+| Message | Data | Meaning |
+|---|---|---|
+| `start` | `{"position":41}` | The subscription started after this position |
+| `status` | `{"position":42,"run":"…","workflow":"basic-study","dataset":"tomorrow","branch":"main","step":"powerflow","type":"STEP_DONE","statusName":"Power flow calculated","commit":"…","at":"…"}` | One entry of the [history](#history-of-runs). An entry about the run has no `step`. Only a complete step can have a `commit`. |
+
+A message contains no text of a module, no input and no person. The receiver reads more with `GET /runs/{id}` and its own rights.
+
+**Interruption:** each message has its position as its identifier. A browser sends the last one automatically. A different client uses the parameter `since`, and `since=0` gives all entries that the service still has. Without a position, only new entries arrive. If the position is larger than the newest one, for example after the restore of a backup, the subscription starts at the newest one.
+
+**Sequence:** the number of an entry is not sufficient, because a transaction can get a small number and end late. Thus each entry gets a second number, the position, after its transaction ended. One transaction after the other gives the positions, also if there is more than one server. A client that knows a position thus knows all entries before it. The entries of one run keep their sequence. No run waits for this. The service gives the positions only at the start of a subscription and while there is one, each `nmm.event-interval`.
+
+**Rights:** a client gets a message only if its user can see the run, with the [same rule](#visible-details-of-a-run) as for the page of the run. The service examines this again for each message. If the service deleted a run, its messages do not arrive any more.
+
+**Limits:** the end of a subscription, the empty comments and the largest number of clients are the same as for the messages about changes. All types of subscriptions count together. The setting `nmm.events.batch` limits the entries of one search in the database.
+
+Without PostgreSQL there are no runs, and the answer has the status 503.
+
+Covers:
+- `req~workflow-events~1`
 
 Needs: impl, utest
 

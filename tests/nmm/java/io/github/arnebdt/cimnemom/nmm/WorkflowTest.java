@@ -25,7 +25,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
 
     // [utest->dsn~workflow-start~2]
     // [utest->dsn~workflow-tasks~3]
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     // [utest->dsn~study-copy~5]
     // [utest->dsn~calculations~10]
     @Test
@@ -137,7 +137,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
     }
 
     /** The text for one hour, the titles of the inputs, and the run that has the branch. */
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     @Test
     void theAnswerHasTheTextsForThePage() throws Exception {
         hours();
@@ -154,6 +154,81 @@ class WorkflowTest extends WorkflowModuleTestBase {
         assertStatus(next, "QUEUED");
         assertThat(next.get("waitsFor").get("id").asString()).isEqualTo(id);
         assertThat(next.get("waitsFor").get("title").asString()).isEqualTo("Prepare");
+    }
+
+    /** What the diagram and the table of a run need. */
+    // [utest->dsn~workflow-interface~5]
+    // [utest->dsn~workflow-tasks~3]
+    @Test
+    void aRunTellsItsConditionsAndHowMuchIsComplete() throws Exception {
+        hours();
+        rules();
+        MODULE.behavior = request -> request.get("scenarioTime").asString().equals(T1) ? Behavior.DONE : Behavior.ENDLESS;
+        save(study(COPY, RULES, FLOW.formatted("rules", "").replace("{\"step\":\"rules\"}", "{\"step\":\"rules\",\"on\":[\"failed\",\"done\"]},{\"step\":\"copy\"}")));
+        var id = start(name()).get("id").asString();
+        waitUntil(() -> step(get(id), "flow").path("count").path("done").asInt() == 1);
+        var run = get(id);
+        var flow = step(run, "flow");
+        assertThat(flow.get("count").toString()).isEqualTo("{\"done\":1,\"total\":2}");
+        assertThat(flow.get("progress").asString()).isEqualTo("Calculation of 2 scenario times");
+        assertThat(flow.get("conditions").toString()).isEqualTo("[{\"step\":\"rules\",\"on\":[\"done\",\"failed\"],\"answers\":[]},{\"step\":\"copy\",\"on\":[\"done\"],\"answers\":[]}]");
+        assertThat(flow.has("answers")).isFalse();
+        // The numbers belong only to work that operates.
+        assertThat(step(run, "rules").has("count")).isFalse();
+        assertThat(step(json(send("POST", "/runs/" + id + "/stop", null)), "flow").has("count")).isFalse();
+    }
+
+    private EventStream events(String parameters, String... headers) throws Exception {
+        return new EventStream(client, request("GET", "/runs/events" + parameters, new byte[0], headers));
+    }
+
+    /** The data of a message. */
+    private static JsonNode data(String message) {
+        return JsonMapper.shared().readTree(message.lines().filter(line -> line.startsWith("data:")).findFirst().orElseThrow().substring(5));
+    }
+
+    /** A different program follows all runs with one connection. */
+    // [utest->dsn~workflow-events~1]
+    @Test
+    void aSubscriptionTellsEachStatus() throws Exception {
+        hours();
+        save(study(COPY, FLOW.formatted("copy", ",\"status\":{\"done\":\"Power flow calculated\"}")));
+        var name = name();
+        var messages = new ArrayList<JsonNode>();
+        String id;
+        try (var events = events("")) {
+            var first = events.next();
+            assertThat(first).contains("event:start", "id:" + data(first).get("position").asLong());
+            id = start(name).get("id").asString();
+            while (messages.isEmpty() || !messages.getLast().get("type").asString().equals("RUN_DONE")) {
+                var message = events.next();
+                assertThat(message).contains("event:status", "id:" + data(message).get("position").asLong());
+                // Old runs of other tests can still end.
+                if (data(message).get("run").asString().equals(id)) {
+                    messages.add(data(message));
+                }
+            }
+        }
+        assertThat(messages).extracting(message -> message.get("type").asString() + " " + message.path("step").asString("")).containsExactly("RUN_CREATED ", "RUN_STARTED ", "STEP_STARTED copy", "STEP_DONE copy",
+                "STEP_STARTED flow", "STEP_DONE flow", "RUN_DONE ");
+        assertThat(messages).allSatisfy(message -> assertThat(List.of(message.get("dataset").asString(), message.get("workflow").asString(), message.get("branch").asString())).containsExactly(name, "w", "main"));
+        assertThat(messages.get(5).get("statusName").asString()).isEqualTo("Power flow calculated");
+        assertThat(messages.get(5).get("commit")).isEqualTo(step(get(id), "flow").get("commit"));
+
+        // After an interruption, the client gets only the events that it does not know. A browser sends the header.
+        var position = messages.get(4).get("position").asString();
+        for (var events : List.of(events("?since=" + position), events("?since=0", "Last-Event-ID", position))) {
+            try (events) {
+                assertThat(data(events.next()).get("position").asString()).isEqualTo(position);
+                assertThat(data(events.next())).isEqualTo(messages.get(5));
+                assertThat(data(events.next())).isEqualTo(messages.get(6));
+            }
+        }
+        // A position that does not exist yet comes from a database before the restore of a backup.
+        try (var events = events("?since=999999999999")) {
+            assertThat(data(events.next()).get("position").asLong()).isGreaterThanOrEqualTo(messages.getLast().get("position").asLong()).isLessThan(999999999999L);
+        }
+        assertProblem(send("GET", "/runs/events?since=x", null), 400, "invalid");
     }
 
     // [utest->dsn~workflow-tasks~3]
@@ -245,7 +320,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
         assertThat(json(send("GET", "/" + name + "/version/refs", null)).toString()).doesNotContain("temporary-");
     }
 
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     // [utest->dsn~delete-data~3]
     @Test
     void theDeletionOfADatasetStopsItsRuns() throws Exception {
@@ -313,7 +388,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
         }
     }
 
-    // [utest->dsn~workflow-interface~4]
+    // [utest->dsn~workflow-interface~5]
     @Test
     void aUserHasALimitOfOpenRuns() throws Exception {
         hours();

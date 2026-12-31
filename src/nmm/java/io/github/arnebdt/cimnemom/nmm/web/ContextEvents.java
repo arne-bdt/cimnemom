@@ -3,7 +3,6 @@ package io.github.arnebdt.cimnemom.nmm.web;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
-import io.github.arnebdt.cimnemom.nmm.access.User;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
@@ -19,12 +18,9 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +48,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** Tells clients which graphs of their context changed, or which working data of a branch. */
@@ -109,13 +104,15 @@ class ContextEvents {
     private final StoreClient store;
     private final SavingImports imports;
     private final NmmSettings settings;
+    private final EventClients clients;
     private final Set<Subscription> all = ConcurrentHashMap.newKeySet();
     /** The datasets that the service examines at this time. */
     private final Set<String> inProgress = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("context-events").daemon().factory());
     private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
 
-    ContextEvents(Contexts contexts, WorkingDataCache workingData, Users users, StoreClient store, NmmSettings settings, SavingImports imports) {
+    ContextEvents(Contexts contexts, WorkingDataCache workingData, Users users, StoreClient store, NmmSettings settings, SavingImports imports, EventClients clients) {
+        this.clients = clients;
         this.imports = imports;
         this.contexts = contexts;
         this.workingData = workingData;
@@ -130,11 +127,9 @@ class ContextEvents {
         clock.scheduleWithFixedDelay(this::examine, interval, interval, TimeUnit.MILLISECONDS);
     }
 
-    /** Without this, the end of the service would wait for the clients. */
     @EventListener(ContextClosedEvent.class)
     void stop() {
         clock.shutdownNow();
-        all.forEach(subscription -> subscription.emitter.complete());
     }
 
     /**
@@ -167,20 +162,19 @@ class ContextEvents {
     }
 
     private SseEmitter subscribe(String dataset, View view, UUID known, HttpServletRequest http) throws IOException {
-        if (all.size() >= settings.events().maxClients()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Too many clients wait for messages about changes. An administrator can increase the setting nmm.events.max-clients.");
-        }
+        clients.requirePlace();
         var access = users.forReading(dataset);
         var commit = store.head(dataset, view.branch());
         var content = content(dataset, view, commit, access);
         var changed = known == null || known.equals(commit) ? Set.<String>of() : difference(contentOrNull(dataset, view, known, access), content);
 
-        var subscription = new Subscription(dataset, view, users.current(), http.getSession(false), users.end(), commit, content);
+        var subscription = new Subscription(dataset, view, clients.of(http), commit, content);
         subscription.send(commit, content.scenarioTime(), changed.isEmpty() ? "start" : "change", changed);
         all.add(subscription);
+        var emitter = subscription.client.open(() -> all.remove(subscription));
         // An import can end at this moment. Then the subscription already knows it, and ignores the old state.
         imports.of(dataset).forEach(saving -> subscription.tell(new Saving(saving.commit(), SavingState.SAVING)));
-        return subscription.emitter;
+        return emitter;
     }
 
     // [impl->dsn~saving-events~1]
@@ -268,12 +262,12 @@ class ContextEvents {
                 continue;
             }
             var branch = branches.get(subscription.view.branch());
-            if (subscription.isOver()) {
+            if (subscription.client.isOver()) {
                 // The browser connects again. It then needs a valid login.
-                subscription.emitter.complete();
+                subscription.client.complete();
             } else if (branch == null || Boolean.FALSE.equals(branch.loaded())) {
                 subscription.end("The branch is not available.");
-            } else if (!branch.commit().equals(subscription.commit) || subscription.isSilent()) {
+            } else if (!branch.commit().equals(subscription.commit) || subscription.client.isSilent()) {
                 subscription.update(branch.commit(), contents);
             }
         }
@@ -283,52 +277,22 @@ class ContextEvents {
     private final class Subscription {
         private final String dataset;
         private final View view;
-        private final User user;
-        private final HttpSession session;
-        private final Instant end;
-        private final SseEmitter emitter = new SseEmitter(0L);
+        private final EventClients.Client client;
         /** True while a thread sends a message. A slow client gets one message for more than one change. */
         private final AtomicBoolean isBusy = new AtomicBoolean();
         private volatile UUID commit;
         private volatile Content content;
-        private volatile Instant lastMessage = Instant.now();
         /** The states of the imports that the client possibly does not have now. */
         private final Queue<Saving> savings = new ConcurrentLinkedQueue<>();
         private final Set<UUID> toldCommits = ConcurrentHashMap.newKeySet();
         private final ReentrantLock telling = new ReentrantLock();
 
-        Subscription(String dataset, View view, User user, HttpSession session, Instant tokenEnd, UUID commit, Content content) {
+        Subscription(String dataset, View view, EventClients.Client client, UUID commit, Content content) {
             this.dataset = dataset;
             this.view = view;
-            this.user = user;
-            this.session = session;
-            // A new connection reads the roles of the user again. It is also a use of the session. Thus a session without
-            // other requests must end before this time.
-            var longest = session == null || session.getMaxInactiveInterval() <= 0 ? settings.events().longest()
-                    : Collections.max(List.of(settings.events().longest(), Duration.ofSeconds(session.getMaxInactiveInterval()).multipliedBy(2)));
-            var last = Instant.now().plus(longest);
-            this.end = tokenEnd != null && tokenEnd.isBefore(last) ? tokenEnd : last;
+            this.client = client;
             this.commit = commit;
             this.content = content;
-            emitter.onCompletion(() -> all.remove(this));
-            emitter.onError(e -> all.remove(this));
-        }
-
-        /** Test if the token or the session of the user ended. */
-        boolean isOver() {
-            if (session != null) {
-                try {
-                    session.getCreationTime();
-                } catch (IllegalStateException e) {
-                    return true;
-                }
-            }
-            return !Instant.now().isBefore(end);
-        }
-
-        /** A message without content shows that the connection operates, also to a proxy between. */
-        boolean isSilent() {
-            return lastMessage.plus(settings.events().heartbeat()).isBefore(Instant.now());
         }
 
         void update(UUID newest, Map<Key, Content> contents) {
@@ -341,7 +305,7 @@ class ContextEvents {
                         send(SseEmitter.event().comment(""));
                         return;
                     }
-                    var access = users.forReading(user, dataset);
+                    var access = users.forReading(client.user(), dataset);
                     var now = contents.computeIfAbsent(new Key(newest, view, access), key -> {
                         try {
                             return content(dataset, view, newest, access);
@@ -357,8 +321,7 @@ class ContextEvents {
                     content = now;
                     commit = newest;
                 } catch (IOException | IllegalStateException e) {
-                    // The client is not there.
-                    all.remove(this);
+                    forget();
                 } catch (RuntimeException e) {
                     LoggerFactory.getLogger(ContextEvents.class).warn("The service cannot examine a context of the dataset {}: {}", dataset, e.getMessage());
                 } finally {
@@ -380,8 +343,7 @@ class ContextEvents {
                         send(SseEmitter.event().name("saving").data(next, MediaType.APPLICATION_JSON));
                     }
                 } catch (IOException | IllegalStateException e) {
-                    // The client is not there.
-                    all.remove(this);
+                    forget();
                 } finally {
                     telling.unlock();
                 }
@@ -393,8 +355,13 @@ class ContextEvents {
         }
 
         private void send(SseEmitter.SseEventBuilder event) throws IOException {
-            lastMessage = Instant.now();
-            emitter.send(event);
+            client.send(event);
+        }
+
+        /** The client is not there. */
+        private void forget() {
+            all.remove(this);
+            client.forget();
         }
 
         /** The client must not connect again. */
@@ -402,9 +369,9 @@ class ContextEvents {
             workers.execute(() -> {
                 try {
                     send(SseEmitter.event().name("end").data(new End(reason), MediaType.APPLICATION_JSON));
-                    emitter.complete();
+                    client.complete();
                 } catch (IOException | IllegalStateException e) {
-                    all.remove(this);
+                    forget();
                 }
             });
             all.remove(this);

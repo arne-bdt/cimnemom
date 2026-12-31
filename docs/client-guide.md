@@ -242,6 +242,20 @@ curl "http://localhost:8080/runs/ID?after=0"
 
 With `after`, the answer waits until the history has an entry with a larger number, but not longer than the server permits. The default is 20 seconds. After you corrected the data, `POST /runs/ID/continue` starts the failed step again. The [interface](design/workflows.md#interface-for-workflows) lists all requests.
 
+To react to the status of all runs, use one subscription. It also contains the runs of studies that do not exist yet:
+
+```sh
+curl -N "http://localhost:8080/runs/events"
+```
+
+```text
+id:42
+event:status
+data: {"position":42,"run":"0d4b1f5e-3f0c-4b57-9c38-5d1b8c0f7a10","workflow":"basic-study","dataset":"tomorrow","branch":"main","step":"powerflow","type":"STEP_DONE","statusName":"Power flow calculated","commit":"0196f0c2-7d1b-7c3a-8f43-2b9f3a1c5d77","at":"2026-01-01T04:12:09Z"}
+```
+
+Keep the last `id`. After an interruption, `/runs/events?since=42` continues without a gap. The [design](design/workflows.md#messages-about-all-runs) explains the messages.
+
 If a run with the status `DONE` has the member `reason`, it has [remarks](design/workflows.md#success-with-remarks). For example, the data had errors, but the next steps operated. The member `skipped` of a step tells why the workflow did not need it. If a step [asks a question](design/workflows.md#checks-with-a-module), `statusName` is the title of the answer, and `result.answer` is its name for programs. A [program of your own](module-tutorial.md) can answer such a question. The size of its answer has a [limit](server-settings.md#calculations-in-the-nmm-service).
 
 A workflow can also ask your own program. The [tutorial](module-tutorial.md) makes such a module with one SPARQL query.
