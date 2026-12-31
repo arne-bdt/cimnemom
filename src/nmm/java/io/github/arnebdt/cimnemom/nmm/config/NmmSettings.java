@@ -28,7 +28,6 @@ import org.springframework.util.unit.DataSize;
  * @param resultProfiles    the short names of the profiles whose data comes from a calculation
  * @param inputProfiles     the short names of the profiles that each calculation reads
  * @param profileTypes      the types of the profiles whose schemas do not tell them, by the short names. The case of a name is not important
- * @param masterDataType    true if a dataset can get the type "master data" now, although an import still writes times into its names
  * @param inputIf           for a profile of the results: the condition for data that is an input
  * @param boundaryUsers     the short names of the profiles whose unknown models are usually boundaries or common data
  * @param internalProfiles  the short names of the profiles whose data must not leave the system without a decision of a user
@@ -83,7 +82,6 @@ public record NmmSettings(
         @DefaultValue List<String> resultProfiles,
         @DefaultValue List<String> inputProfiles,
         @DefaultValue Map<String, String> profileTypes,
-        @DefaultValue("false") boolean masterDataType,
         @DefaultValue Map<String, InputIf> inputIf,
         @DefaultValue List<String> boundaryUsers,
         @DefaultValue List<String> internalProfiles,
@@ -192,7 +190,7 @@ public record NmmSettings(
                 DataSize.ofBytes(importMemory.toBytes() + archive.memory().toBytes() + GraphTasks.settings().resultMemory().toBytes())));
         for (var name : archive.structuralProfiles()) {
             // The archive has no schemas, thus it has a list of its own.
-            // [impl->dsn~profile-types~3]
+            // [impl->dsn~profile-types~4]
             if (resultProfiles.contains(name) || solutionProfile.equals(name) || !profileTypes.getOrDefault(name, STRUCTURAL).equals(STRUCTURAL)) {
                 result.add("The setting nmm.archive.structural-profiles contains " + name + ", but a different setting tells that this profile is not structural.");
             }

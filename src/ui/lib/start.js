@@ -18,7 +18,7 @@ export function reviewsOf(sets, session, mayMerge) {
 }
 
 /** The open projects that need work: a conflict, a newer model of the parent, or a target date in the past. */
-export const projectsOf = (views) => views.filter(({ project, checks }) => isOpenProject(project) && (cellOf(checks?.counts).style === 'missing' || checks?.counts?.MODEL || checks?.counts?.DATES))
+export const projectsOf = (views) => views.filter(({ project, checks }) => isOpenProject(project) && (cellOf(checks?.counts).style === 'missing' || checks?.counts?.DATES))
   .toSorted((a, b) => a.project.target.localeCompare(b.project.target))
 
 const TEXTS = { missing: 'need other models that nobody imported', outdated: 'were made for an older version of other data', edited: 'changed after the last exchange' }

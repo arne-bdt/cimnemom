@@ -20,7 +20,7 @@ This concept describes how a user moves objects or a complete substation between
 1. **A move changes the place of the statements, and not the objects.** The name of a graph contains the authority, but the identifier of an object does not. A test moved a substation with one update: 0.3 s, one commit, no broken link inside the substation.
 2. **The statements are the easy part. The links across the new border are the work.** The test substation had 12 of them in EQ, and a larger one had 19. The [rules of ENTSO-E](#validation-before-and-after) find none of them if they are open. The user decides about each group of links before the move.
 3. **A generic rule finds the content of a substation.** It uses the descriptions of the profiles and one setting. In a test with three grids, it gave the same result as a list made by hand for 163 of 165 substations. The two methods use the containers. In 6 substations, the containers do not agree with the [electrical connections](#second-test).
-4. **Both models change in one commit, or nothing changes.** All profiles and the necessary times are in this commit.
+4. **Both models change in one commit, or nothing changes.** All profiles are in this commit.
 5. **A later import can undo a move.** The user makes sure that the source system also knows the new border. The import does not examine this.
 
 ## What the user does
@@ -48,7 +48,7 @@ The numbers in this table are examples.
 
 | Part | Example |
 |---|---|
-| From and to | From authority A to authority B, from this scenario time |
+| From and to | From authority A to authority B |
 | Objects | 140 in EQ, in groups by type |
 | Statements for each profile | EQ 818 |
 | Equipment that stays at a moved node | 3 lines |
@@ -145,7 +145,7 @@ The links to the old authority are the load groups, the types of the limits and 
 | Mapping of [time series](time-series.md) and [external names](../design/external-names.md) | Step F1f moves them. Until then, the preview names them |
 | [Internal profiles](../design/login.md#internal-profiles) | A move needs the permission for them. If it is absent, the move stops and gives the reason |
 
-**Times.** The master data has [no times](master-data-and-scenarios.md#rules-of-the-project-owner) and no operating data such as SSH. After this change, a move there needs no selection of times. The next rules apply only to a dataset that still contains times. The default is the selected scenario time and all later ones. Older times stay, because they describe the past. The user can also select all times. If the target has no data for a profile and a time, the service makes its information, as the [copy to a different time](../design/contexts.md#copy-to-a-different-time) does.
+**Times.** The master data has [no times](master-data-and-scenarios.md#rules-of-the-project-owner) and no operating data such as SSH. Thus a move needs no selection of times. If the target has no data for a profile, the service makes its information.
 
 ## Links that cross the new border
 
@@ -220,7 +220,7 @@ The [permissions for graphs](../design/login.md#permissions-for-graphs) already 
 
 A user with only one side cannot prepare the change today, because the permissions also apply in a temporary branch. We do not want to weaken this rule. Step F1d thus uses the present [change sets](../design/reviews.md) in a new way:
 
-1. The change set contains the **request** and no changed data: the selected objects, the target, the times and the answers.
+1. The change set contains the **request** and no changed data: the selected objects, the target and the answers.
 2. A user with the rights for the other side opens it. The service calculates the preview again with the newest data.
 3. If the list of the objects or the answers changed since the request, the first user must agree again.
 4. The second user approves or rejects the request, with a comment. The present statuses are sufficient.
@@ -274,7 +274,7 @@ F1a and F1c are built: the [service](../design/moves.md) and the [pages](../desi
 
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
-| **F1a** | Select, cut, preview and move, with the rule for parts. All three targets. All profiles and times in one commit. List of the links, with the answers "use an object of the target", "move also" and "leave open", and own findings for open links. List of the equipment that stays at a moved node. Proposal for lines to the old border. One person with the rights for both sides | Move a substation or a base voltage. New boundary points are work by hand | M | – |
+| **F1a** | Select, cut, preview and move, with the rule for parts. All three targets. All profiles in one commit. List of the links, with the answers "use an object of the target", "move also" and "leave open", and own findings for open links. List of the equipment that stays at a moved node. Proposal for lines to the old border. One person with the rights for both sides | Move a substation or a base voltage. New boundary points are work by hand | M | – |
 | F1b | The export of one side tells which other models belong to the move, and offers them | Send a complete move to a receiver | S | F1a |
 | F1c | Template for boundary points, copy of containers and of types of limits. List of objects at the old border | Get a correct border without work by hand | M | F1a |
 | F1d | Request and approval by two persons. Only if users ask for it | Move objects with the rights for only one side | M | F1a |

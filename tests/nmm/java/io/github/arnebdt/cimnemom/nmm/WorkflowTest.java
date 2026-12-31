@@ -89,6 +89,8 @@ class WorkflowTest extends WorkflowModuleTestBase {
         assertProblem(create(name(), ",\"mas\":[\"" + SOUTH + "\"]"), 404, "not_found");
         assertProblem(send("POST", "/" + dataset + "/studies", "{\"name\":\"x\",\"key\":\"x\"}", "Content-Type", JSON), 400, "invalid");
         // The workflow is for studies, and this is master data.
+        make("MASTER_DATA");
+        save(study(COPY, FLOW.formatted("copy", "")));
         var wrong = send("POST", "/" + dataset + "/runs", "{\"workflow\":\"w\"}", "Content-Type", JSON);
         assertProblem(wrong, 400, "invalid");
         assertThat(wrong.body()).contains("Make a study first");
@@ -98,7 +100,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
         assertProblem(send("POST", "/" + dataset + "/runs", "{\"workflow\":\"w\",\"branch\":\"temporary-x\"}", "Content-Type", JSON), 400, "invalid");
         assertProblem(send("POST", "/" + dataset + "/runs", "{}", "Content-Type", JSON), 404, "not_found");
         assertProblem(send("GET", "/runs/" + UUID.randomUUID(), null), 404, "not_found");
-        assertProblem(send("PUT", "/datasets/runs", null), 400, "invalid");
+        assertProblem(send("PUT", "/datasets/runs?type=STUDY", null), 400, "invalid");
         assertThat(count("SELECT count(*) FROM workflow_run")).isEqualTo(before);
     }
 
@@ -346,6 +348,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
     // [utest->dsn~workflow-tasks~3]
     @Test
     void examinesABranchOfTheMasterData() throws Exception {
+        make("MASTER_DATA");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
         rules();
         save(workflow("MASTER_DATA", "{\"type\":\"MANUAL\"}", RULES.replace("\"after\":[{\"step\":\"copy\"}],", "")));
@@ -369,6 +372,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
     // [utest->dsn~workflow-tasks~3]
     @Test
     void aValidationNeedsDataAndShapes() throws Exception {
+        make("MASTER_DATA");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
         rules();
         var shapes = Files.readString(Path.of("tests/nmm/resources/shapes/cgmes-3.0/61970-456_SteadyStateHypothesis-AP-Con-Complex-SHACL.ttl"));
@@ -442,7 +446,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
             documents.add(model(new UUID(9, quarter).toString(), "Dynamics", NORTH, time(start, 15 * quarter), 1, "good", EQ).replace("Dynamics-EU/3.0", "Dynamics-EU/1.0"));
         }
         load(documents.toArray(String[]::new));
-        json(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"DY\":\"quarter-hourly\"}}", "Content-Type", JSON));
+        json(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"DY\":\"quarter-hourly\"}}", "Content-Type", JSON));
         save(study(COPY, FLOW.formatted("copy", "")));
         var run = end(json(create(name(), "2026-01-01T03:00:00Z", "")).get("id").asString());
         assertStatus(run, "DONE");

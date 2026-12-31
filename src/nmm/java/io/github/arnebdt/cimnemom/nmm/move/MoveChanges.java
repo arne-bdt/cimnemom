@@ -10,7 +10,6 @@ import io.github.arnebdt.cimnemom.nmm.move.MovePreview.ProblemKind;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.QuestionKind;
 import io.github.arnebdt.cimnemom.nmm.move.MoveRequest.Choice;
 import io.github.arnebdt.cimnemom.nmm.move.Questions.Key;
-import io.github.arnebdt.cimnemom.nmm.store.ObjectReader;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -20,11 +19,9 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -37,7 +34,7 @@ import org.apache.jena.vocabulary.DCTerms;
 import org.apache.jena.vocabulary.RDF;
 
 /** The changes of all graphs for a move. The statements go from the graph of the source into the graph of the target, and the identifiers stay the same. */
-// [impl->dsn~move-commit~3]
+// [impl->dsn~move-commit~4]
 final class MoveChanges {
 
     private static final List<Choice> SIDES = List.of(Choice.SOURCE, Choice.TARGET);
@@ -53,66 +50,22 @@ final class MoveChanges {
     private final List<Amount> amounts = new ArrayList<>();
     private final Map<Node, Set<Operation>> needed = new HashMap<>();
     private final Set<Part> created = new LinkedHashSet<>();
-    /** What the move writes into a graph of the target that gets the data of more than one graph: the values by object and property */
-    private final Map<Node, Map<Node, Map<Node, Set<Object>>>> written = new HashMap<>();
-    /** The number of the graphs of the source for each graph of the target */
-    private final Map<Node, Integer> sources = new HashMap<>();
-    /** The first difference between the times of the source, for each graph of the target */
-    private final Map<Node, String> differentTimes = new LinkedHashMap<>();
     /** The data that each changed data uses after the move */
     private final Map<Part, Set<Node>> links = new HashMap<>();
     /** The objects that move, for each profile */
     private final Map<String, List<Node>> objects = new HashMap<>();
-    /** The statements about the objects that the target gets as a copy, for each profile */
-    private final Map<String, Statements> copied = new HashMap<>();
-    private final Map<String, Statements> sourceStatements = new HashMap<>();
-    private final Map<String, Statements> targetStatements = new HashMap<>();
-
-    /** The statements about the moved objects in the graphs of one profile. A move can have some thousand times, thus one query reads the next graphs also. */
-    private final class Statements {
-
-        private final List<Node> graphs;
-        private final List<Node> objects;
-        private Map<Node, List<Triple>> read = Map.of();
-
-        Statements(Collection<Node> graphs, List<Node> objects) {
-            this.graphs = List.copyOf(graphs);
-            this.objects = objects;
-        }
-
-        List<Triple> of(Node graph) {
-            if (!read.containsKey(graph)) {
-                int start = graphs.indexOf(graph);
-                read = data.budget().complete(graphs.subList(start, Math.min(graphs.size(), start + ObjectReader.graphsInQuery(objects.size()))), objects);
-            }
-            return read.get(graph);
-        }
-    }
-
     MoveChanges(MoveRequest request, MovePlan plan, Scope scope, MovePlan.Data data, Access access) {
         this.request = request;
         this.plan = plan;
         this.scope = scope;
         this.data = data;
         this.access = access;
-        scope.pairs().values().forEach(targets -> targets.forEach(to -> sources.merge(to.model(), 1, Integer::sum)));
-        var pairs = scope.pairs().entrySet().stream().filter(pair -> access.canRead(pair.getKey().part().model())).collect(Collectors.groupingBy(pair -> pair.getKey().part().profile()));
-        pairs.forEach((profile, all) -> {
-            var wanted = plan.objects().stream().filter(node -> plan.moves(node, profile)).toList();
-            objects.put(profile, wanted);
-            var copies = plan.copies().keySet().stream().filter(node -> plan.moves(node, profile)).toList();
-            if (!copies.isEmpty()) {
-                copied.put(profile, new Statements(all.stream().map(pair -> pair.getKey().part().model()).toList(), copies));
-            }
-            sourceStatements.put(profile, new Statements(all.stream().map(pair -> pair.getKey().part().model()).toList(), wanted));
-            targetStatements.put(profile, new Statements(all.stream().flatMap(pair -> pair.getValue().stream()).map(Part::model).filter(this::isPresent).distinct().toList(), wanted));
-        });
-        scope.pairs().forEach((from, targets) -> {
+        scope.pairs().forEach((from, to) -> {
             if (access.canRead(from.part().model())) {
-                move(from, targets);
+                objects.put(from.part().profile(), plan.objects().stream().filter(node -> plan.moves(node, from.part().profile())).toList());
+                move(from, to);
             }
         });
-        differentTimes.values().forEach(text -> plan.problems().add(new Problem(ProblemKind.TIMES, text, null, null, null)));
         describe();
         borders = new BorderChanges(request, plan, scope, data, access, this);
         examineRights();
@@ -139,12 +92,15 @@ final class MoveChanges {
         return amounts;
     }
 
-    private void move(WorkingData from, Set<Part> targets) {
+    /** The statements about some objects in one graph. */
+    private List<Triple> read(Part part, List<Node> wanted) {
+        return wanted.isEmpty() ? List.of() : data.budget().complete(List.of(part.model()), wanted).get(part.model());
+    }
+
+    private void move(WorkingData from, Part to) {
         var profile = from.part().profile();
-        var wanted = objects.get(profile);
-        var statements = sourceStatements.get(profile).of(from.part().model());
+        var statements = read(from.part(), objects.get(profile));
         if (statements.isEmpty()) {
-            targets.forEach(to -> compare(to.model(), Map.of(), wanted));
             return;
         }
         statements.forEach(changes.in(from.part().model())::delete);
@@ -157,19 +113,17 @@ final class MoveChanges {
             moved.add(other == null ? t : Triple.create(t.getSubject(), t.getPredicate(), other));
             replaced += other == null || other.equals(t.getObject()) ? 0 : 1;
         }
-        var copies = copied.containsKey(profile) ? copied.get(profile).of(from.part().model()).stream().map(t -> copy(t, replacements)).toList() : List.<Triple>of();
-        for (var to : targets) {
-            var known = scope.inputs().get(to.model());
-            // The information of a boundary and of common data is not sufficient for a new grid.
-            if (known == null && !(request.from().isGrid() && request.to().isGrid())) {
-                plan.problems().add(new Problem(ProblemKind.NO_DATA, "The target has no data for the profile " + profile + ".", null, null, List.of(profile)));
-                continue;
-            }
-            if (known == null) {
-                created.add(to);
-            }
-            write(from, to, moved, copies, wanted, replaced);
+        var copies = read(from.part(), plan.copies().keySet().stream().filter(node -> plan.moves(node, profile)).toList()).stream().map(t -> copy(t, replacements)).toList();
+        boolean isNew = !scope.inputs().containsKey(to.model());
+        // The information of a boundary and of common data is not sufficient for a new grid.
+        if (isNew && !(request.from().isGrid() && request.to().isGrid())) {
+            plan.problems().add(new Problem(ProblemKind.NO_DATA, "The target has no data for the profile " + profile + ".", null, null, List.of(profile)));
+            return;
         }
+        if (isNew) {
+            created.add(to);
+        }
+        write(from, to, moved, copies, replaced);
     }
 
     /** The same statement about the copy. A literal with the identifier of the object gets the new one. */
@@ -189,17 +143,16 @@ final class MoveChanges {
         return Triple.create(subject, t.getPredicate(), object);
     }
 
-    private void write(WorkingData from, Part to, List<Triple> moved, List<Triple> copies, List<Node> objects, int replaced) {
+    private void write(WorkingData from, Part to, List<Triple> moved, List<Triple> copies, int replaced) {
         var graph = to.model();
         boolean canRead = isPresent(graph);
-        var present = canRead ? targetStatements.get(from.part().profile()).of(graph) : List.<Triple>of();
+        var present = canRead ? read(to, objects.get(from.part().profile())) : List.<Triple>of();
         var old = index(present);
         var next = index(copies.isEmpty() ? moved : Stream.concat(moved.stream(), copies.stream()).toList());
-        var known = compare(graph, next, objects);
         int equal = 0;
         for (var item : next.entrySet()) {
             var node = item.getKey();
-            if (node.isBlank() || known.contains(node)) {
+            if (node.isBlank()) {
                 continue;
             }
             for (var property : item.getValue().entrySet()) {
@@ -236,52 +189,6 @@ final class MoveChanges {
 
     private static List<Node> merge(List<Node> known, Set<Node> more) {
         return Stream.concat(known == null ? Stream.empty() : known.stream(), more.stream()).distinct().sorted(Comparator.comparing(Node::toString)).toList();
-    }
-
-    /**
-     * Compare the data of one more time with the data that the same graph of the target already got. A grid must contain the same objects at all of these times. Otherwise, an object
-     * is suddenly there at a time without it. A boundary and common data always apply to all later times, thus a new object is no difference there.
-     *
-     * @return the objects that the move already wrote
-     */
-    // [impl->dsn~move-times~2]
-    private Set<Node> compare(Node graph, Map<Node, Map<Node, Set<Node>>> next, List<Node> wanted) {
-        if (sources.getOrDefault(graph, 0) < 2) {
-            return Set.of();
-        }
-        var known = written.get(graph);
-        boolean isFirst = known == null;
-        var before = isFirst ? new HashMap<Node, Map<Node, Set<Object>>>() : known;
-        var done = Set.copyOf(before.keySet());
-        for (var node : wanted) {
-            var values = new HashMap<Node, Set<Object>>();
-            next.getOrDefault(node, Map.of()).forEach((property, all) -> values.put(property, all.stream().map(value -> content(value, next, Set.of())).collect(Collectors.toSet())));
-            var other = before.get(node);
-            if (other == null && !values.isEmpty()) {
-                before.put(node, values);
-            }
-            boolean isAbsent = other == null || values.isEmpty();
-            if (isFirst || Objects.equals(other, values) || other == null && values.isEmpty() || isAbsent && !request.to().isGrid()) {
-                continue;
-            }
-            var example = isAbsent ? "The object " + node + " is not in the source at each of these times."
-                    : "Example: " + node + " " + Stream.concat(other.keySet().stream(), values.keySet().stream()).filter(property -> !Objects.equals(other.get(property), values.get(property)))
-                            .map(Node::toString).sorted().findFirst().orElseThrow() + ".";
-            differentTimes.putIfAbsent(graph, "The target has only one graph " + graph + ", but the source has different values for its times. " + example);
-        }
-        written.put(graph, before);
-        return done;
-    }
-
-    /** The value itself, or the content of a blank node. Two graphs have different names for equal blank nodes. */
-    private static Object content(Node value, Map<Node, Map<Node, Set<Node>>> all, Set<Node> users) {
-        if (!value.isBlank() || users.contains(value)) {
-            return value.isBlank() ? "" : value;
-        }
-        var next = new HashSet<>(users);
-        next.add(value);
-        return all.getOrDefault(value, Map.of()).entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().stream().map(object -> content(object, all, next)).collect(Collectors.toSet())));
     }
 
     /** The values of each property of each subject. */
@@ -331,33 +238,28 @@ final class MoveChanges {
 
     /** Make the information of new data, and add the links to all data that the objects need at their new place. */
     private void describe() {
-        scope.pairs().forEach((from, targets) -> {
+        scope.pairs().forEach((from, to) -> {
             var profile = from.part().profile();
             if (!changes.graphs().containsKey(from.part().model())) {
                 return;
             }
-            if (plan.needsTarget(profile)) {
-                use(from.part(), targets.stream().map(Part::model).filter(scope.inputs()::containsKey).toList(), true);
+            if (plan.needsTarget(profile) && scope.inputs().containsKey(to.model())) {
+                use(from.part(), to);
             }
-            for (var to : targets) {
-                if (created.contains(to) && !changes.graphs().containsKey(to.info())) {
-                    var info = header(from, to);
-                    info.find().forEach(changes.in(to.info())::add);
-                    info.find(to.model(), WorkingData.USES, Node.ANY).forEach(t -> links(to).add(WorkingData.Link.of(t.getObject()).graph()));
-                }
-                if (created.contains(to) || scope.inputs().containsKey(to.model())) {
-                    var near = scope.near().getOrDefault(to, Set.of());
-                    var graphs = plan.needed(profile).stream().filter(graph -> near.contains(graph) && !request.to().contains(Part.of(graph).orElseThrow()))
-                            .collect(Collectors.groupingBy(graph -> Part.of(graph).orElseThrow().series()));
-                    graphs.forEach((series, versions) -> use(to, versions, from.links().stream().anyMatch(link -> link.part().series().equals(series))));
-                }
+            if (created.contains(to)) {
+                var info = header(from, to);
+                info.find().forEach(changes.in(to.info())::add);
+                info.find(to.model(), WorkingData.USES, Node.ANY).forEach(t -> links(to).add(WorkingData.Link.of(t.getObject()).graph()));
+            }
+            if (created.contains(to) || scope.inputs().containsKey(to.model())) {
+                plan.needed(profile).stream().filter(scope.near()::contains).map(graph -> Part.of(graph).orElseThrow()).filter(part -> !request.to().contains(part)).forEach(part -> use(to, part));
             }
         });
     }
 
     /** Data that uses a boundary point needs a link to its boundary. */
     void useBoundary(Part user, Part boundary) {
-        use(user, List.of(boundary.model()), true);
+        use(user, boundary);
     }
 
     private Set<Node> links(Part user) {
@@ -367,25 +269,15 @@ final class MoveChanges {
         });
     }
 
-    /**
-     * Add a link to a boundary or to common data. The scenario time selects the version. The link only tells that the data is necessary.
-     *
-     * @param versions    the versions of the same data that apply at the times of the user
-     * @param isNecessary true if the data must have a link
-     */
-    // [impl->dsn~move-commit~3]
-    private void use(Part user, List<Node> versions, boolean isNecessary) {
-        var known = links(user);
-        if (versions.isEmpty() || versions.size() > 1 && !isNecessary
-                || known.stream().anyMatch(graph -> Part.of(graph).orElseThrow().series().equals(Part.of(versions.getFirst()).orElseThrow().series()))) {
-            return;
+    /** Add a link to other data. It only tells that the data is necessary. */
+    // [impl->dsn~move-commit~4]
+    private void use(Part user, Part other) {
+        if (links(user).add(other.model())) {
+            changes.in(user.info()).add(Triple.create(user.model(), WorkingData.USES, other.model()));
         }
-        var first = versions.stream().map(graph -> Part.of(graph).orElseThrow()).min(Comparator.comparing(Part::time)).orElseThrow().model();
-        known.add(first);
-        changes.in(user.info()).add(Triple.create(user.model(), WorkingData.USES, first));
     }
 
-    /** The target gets only the profile and the time of the source. Other properties, for example a title, describe the source. */
+    /** The target gets only the profile of the source. Other properties, for example a title, describe the source. */
     private Graph header(WorkingData from, Part to) {
         var form = from.form();
         var info = GraphMemFactory.createDefaultGraphSameTerm();
@@ -396,16 +288,11 @@ final class MoveChanges {
                 info.add(t.getSubject(), t.getPredicate(), t.getObject().isURI() ? NodeFactory.createURI(request.to().mas()) : NodeFactory.createLiteralString(request.to().mas()));
             }
         });
-        // The header of a new model has no time.
-        List.of(form.start(), form.end() == null ? form.start() : form.end())
-                .forEach(property -> from.info().find(from.part().model(), property, Node.ANY).forEach(t -> info.add(to.model(), property, t.getObject())));
-        var near = scope.near().getOrDefault(to, Set.of());
         for (var link : from.links()) {
-            var own = scope.targetsOf(link.graph());
-            // The data with the same time is the best one. Data can use only one version of other data.
-            own.stream().filter(other -> near.contains(other.model()) && (created.contains(other) || scope.inputs().containsKey(other.model())))
-                    .max(Comparator.comparing((Part other) -> other.time().equals(to.time())).thenComparing(Part::time)).ifPresent(other -> info.add(to.model(), WorkingData.USES, other.model()));
-            if (own.isEmpty() && link.part().kind() != Part.Kind.GRID) {
+            var own = request.from().contains(link.part()) ? new Part(request.to().type(), link.part().profile(), request.to().owner(), "") : null;
+            if (own != null && (created.contains(own) || scope.inputs().containsKey(own.model()))) {
+                info.add(to.model(), WorkingData.USES, own.model());
+            } else if (own == null && link.part().kind() != Part.Kind.GRID) {
                 // The moved objects can need the content for which somebody made them.
                 info.add(to.model(), WorkingData.USES, link.node());
             }

@@ -52,8 +52,6 @@ export const PAGE = {
 
   from: 'From',
   to: 'To',
-  times: (times) => !times.length ? 'The move applies to all times.' : times.length === 1 ? 'The move applies to the scenario time' : `The move applies to ${counted(times.length, 'scenario time')}, starting with`,
-  allTimes: (count) => count ? `Also move the data of ${counted(count, 'earlier scenario time')}` : 'Also move the data of the earlier scenario times',
   startAgain: 'Reset decisions',
   notPossible: 'This move is not possible',
   questions: 'Decisions',
@@ -206,7 +204,6 @@ export const PROBLEMS = {
   SCHEMA: ({ data, names }) => `${data} does not use the same versions of the profiles as the source. These are absent: ${names.join(', ')}.`,
   PROFILE: ({ data, names }) => `${data} cannot contain: ${listOf(names, 12)}.`,
   NO_DATA: ({ names }) => `The target has no data of the profile ${names.join(', ')}. First import a model of this profile.`,
-  TIMES: () => 'The target has the same data for more than one scenario time, but the source has different objects or values for these times.',
   USED: ({ names }) => `A boundary or the common data uses ${names.join(', ')}, and it cannot refer to a grid.`,
 }
 /** Without the names, only the service can tell the reason. */

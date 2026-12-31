@@ -42,7 +42,7 @@ give_role "$account" model-manager
 give_role "$account" model-administrator
 program="$(token cimnemom client_secret 'grant_type=client_credentials&client_id=demo-data')"
 # The grids are the last step, and each import is complete or not visible. Thus an interrupted start continues.
-if ! nmm "$service/datasets" | grep -q '"demo"'; then nmm -o /dev/null -X PUT "$service/datasets/demo"; fi
+if ! nmm "$service/datasets" | grep -q '"demo"'; then nmm -o /dev/null -X PUT "$service/datasets/demo?type=STUDY"; fi
 if ! nmm "$service/demo/models" | grep -q '"cgmes:model:EQ:svedala'; then
   echo "Load the sample data."
   for file in /demo/schemas/*.rdf; do nmm -o /dev/null -H "Content-Type: application/rdf+xml" --data-binary "@$file" "$service/demo/schemas"; done
@@ -52,9 +52,7 @@ fi
 if ! nmm "$service/demo/models" | grep -q '"cgmes:model:DL:svedala'; then
   nmm -o /dev/null -H "Content-Type: application/zip" -H "SPARQL-VC-Message: Import%20the%20diagrams%20of%20Svedala" --data-binary @/demo/diagrams.zip "$service/demo/cimxml"
 fi
-# The projects are only for a new demo. A user can delete them.
-projects="$(nmm "$service/demo/projects")"
-if [ "$projects" = "[]" ] && ! nmm "$service/demo/version/branches" | grep -q '"wind-park"'; then . /demo/projects.sh; fi
+# The projects of projects.sh need a dataset with master data. The demo has only a study.
 # If the rules exist, the user can already have different ones.
 if ! nmm "$service/demo/profiles" | grep -q '"cgmes:shapes:'; then
   nmm -o /dev/null -X PUT -H "Content-Type: text/turtle" -H "SPARQL-VC-Message: Add%20the%20rules%20of%20the%20demo" --data-binary @/demo/rules.ttl "$service/demo/data?branch=main&graph=cgmes:shapes:demo"

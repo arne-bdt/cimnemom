@@ -80,29 +80,4 @@ class ValidationLogTest {
         assertThat(log.update("grid", end, "z", null)).isFalse();
         assertThat(log.list("grid", null, 10)).isEmpty();
     }
-
-    // [utest->dsn~validation-reports~3]
-    @Test
-    void readsAReportFromBefore() {
-        var id = UUID.fromString("01970000-0000-7000-8000-000000000099");
-        try (var database = open()) {
-            database.<Integer>write(connection -> {
-                try (var statement = connection.prepareStatement("INSERT INTO validation (id, dataset, commit, done, report) VALUES (?, 'older', ?, true, ?)")) {
-                    statement.setObject(1, id);
-                    statement.setObject(2, COMMIT);
-                    statement.setString(3, "{\"id\":\"" + id + "\",\"commit\":\"" + COMMIT + "\",\"branch\":\"main\",\"ruleSet\":\"g\",\"trigger\":\"COMMIT\",\"status\":\"VIOLATIONS\",\"mas\":[\"a\"],"
-                            + "\"scenarioTime\":null,\"author\":\"\",\"created\":\"2026-01-01T00:00:00Z\",\"finished\":\"2026-01-01T00:00:01Z\",\"violations\":1,\"warnings\":0,\"infos\":0,\"message\":null,"
-                            + "\"data\":[],\"steps\":[{\"shapes\":\"s\",\"profiles\":[],\"graphs\":[],\"missing\":[],\"results\":1,\"message\":null,\"isError\":false}]}");
-                    return statement.executeUpdate();
-                }
-            });
-            var log = new ValidationLog.Postgres(database);
-            var report = log.get("OLDER", id).orElseThrow();
-            assertThat(report.rules()).isNull();
-            assertThat(report.rulesCommit()).isNull();
-            assertThat(report.changed()).isZero();
-            assertThat(report.steps().getFirst().reason()).isNull();
-            assertThat(log.newestByScope("older", List.of(ValidationLog.scope("g", "main", List.of("a"), null)))).isEmpty();
-        }
-    }
 }

@@ -6,7 +6,6 @@ import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.ProfileCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
-import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
@@ -252,7 +251,7 @@ class ValidationController {
         if (!isVisible(dataset, users.forReading(dataset), report)) {
             throw new VersionException(Code.FORBIDDEN, "The report contains data that you do not have the permission for.");
         }
-        var complete = validations.complete(dataset, report);
+        var complete = report;
         if (rules != null) {
             var commit = store.resolve(dataset, Version.of(request).selector());
             complete = validations.judge(dataset, complete, validations.rules(dataset, commit).get(rules), commit);

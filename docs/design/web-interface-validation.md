@@ -101,7 +101,7 @@ The page "Rules" has a table with the rules of a rule set. It reads the shapes w
 | Set | The sets of shapes. A rule in more than one set has one row, because its severity applies in all of them. |
 | Published | `sh:severity`, or violation if the shape has none |
 | Own | The own severity, or nothing |
-| Reason, person, time | From the entry. "No reason" if an older version of cimnemom made it. |
+| Reason, person, time | From the entry |
 
 The table contains only the rules in the sets of this rule set, and 50 rows on a page. The user can filter by a text, a set, the published severity and the own severity. The user selects rows, or all rows of the filter, and sets one severity and one reason for them. The page then shows how many rules change, before the user saves them. "As published" deletes the own severities.
 

@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class MoveTest extends MoveTestBase {
 
-    // [utest->dsn~move-interface~5]
+    // [utest->dsn~move-interface~6]
     @Test
     void theUserSeesThePlaces() throws Exception {
         loadAll();
@@ -90,7 +90,7 @@ class MoveTest extends MoveTestBase {
         assertThat(objectsIn(EQ_SOUTH.replace("EQ", "SSH"))).isEmpty();
     }
 
-    // [utest->dsn~move-commit~3]
+    // [utest->dsn~move-commit~4]
     @Test
     void theWayBackGivesTheSameData() throws Exception {
         loadAll();
@@ -104,7 +104,7 @@ class MoveTest extends MoveTestBase {
         assertThat(statements("model:")).isEqualTo(all);
     }
 
-    // [utest->dsn~move-commit~3]
+    // [utest->dsn~move-commit~4]
     @Test
     void anOldPreviewIsNotSufficient() throws Exception {
         loadAll();
@@ -190,7 +190,7 @@ class MoveTest extends MoveTestBase {
         assertThat(preview.get("problems")).isEmpty();
         assertProblem(move(preview, node), 409, "model_conflict");
         moved(request(FROM_NORTH, target, selected("n1"), answers(preview, "TO_STAYING ConnectivityNode.ConnectivityNodeContainer USE v1 border-line")));
-        assertThat(objectsIn("cgmes:boundary:EQ:example.org_border:20260101T003000Z")).containsExactlyInAnyOrder("border-line", "border-node", "n1");
+        assertThat(objectsIn("cgmes:boundary:EQ:example.org_border")).containsExactlyInAnyOrder("border-line", "border-node", "n1");
         assertThat(objectsIn(EQ_NORTH)).contains("b1-t").doesNotContain("n1");
         // The way back: the terminals of the grid already refer to the node.
         var back = preview(request(target, FROM_NORTH, selected("n1"), ""));
@@ -199,7 +199,7 @@ class MoveTest extends MoveTestBase {
     }
 
     // [utest->dsn~move-links~5]
-    // [utest->dsn~move-commit~3]
+    // [utest->dsn~move-commit~4]
     @Test
     void commonDataMovesAloneAndComesBack() throws Exception {
         loadAll();
@@ -210,7 +210,7 @@ class MoveTest extends MoveTestBase {
         assertThat(kinds(preview)).isEmpty();
         assertThat(names(preview.get("objects"), "object")).containsExactly("country");
         assertThat(moved(country).get("message").asString()).startsWith("Move 1 object from");
-        assertThat(objectsIn("cgmes:common:EQ:example.org_common:20260101T003000Z")).containsExactlyInAnyOrder("base", "country");
+        assertThat(objectsIn("cgmes:common:EQ:example.org_common")).containsExactlyInAnyOrder("base", "country");
         // The other authority uses the object. The user must know this before the way back.
         var back = request(target, FROM_NORTH, selected("country"), "");
         var question = question(preview(back), "FROM_OTHERS", "SubGeographicalRegion.Region");
@@ -219,13 +219,12 @@ class MoveTest extends MoveTestBase {
         moved(request(target, FROM_NORTH, selected("country"), answers(preview(back), "FROM_OTHERS SubGeographicalRegion.Region OPEN")));
         assertThat(objectsIn(EQ_NORTH)).contains("country");
         // A boundary cannot refer to a grid. Thus its object holds the common object there.
-        change("INSERT DATA { GRAPH <cgmes:boundary:EQ:example.org_border:20260101T003000Z> { <" + iri("border-node") + "> cim:IdentifiedObject.test <" + iri("base") + "> } }");
+        change("INSERT DATA { GRAPH <cgmes:boundary:EQ:example.org_border> { <" + iri("border-node") + "> cim:IdentifiedObject.test <" + iri("base") + "> } }");
         var base = preview(request(target, FROM_NORTH, selected("base"), ""));
         assertThat(base.get("problems").get(0).get("kind").asString()).isEqualTo("USED");
         assertProblem(move(base, request(target, FROM_NORTH, selected("base"), "")), 409, "model_conflict");
     }
 
-    // [utest->dsn~move-times~2]
     // [utest->dsn~move-links~5]
     @Test
     void commonDataNeedsTheProfileOfTheObject() throws Exception {
@@ -239,7 +238,7 @@ class MoveTest extends MoveTestBase {
         assertThat(question(group, "TO_STAYING", "LoadGroup.test").get("choices").toString()).isEqualTo("[\"USE\"]");
     }
 
-    // [utest->dsn~move-commit~3]
+    // [utest->dsn~move-commit~4]
     @Test
     void anObjectNeverGetsTwoValues() throws Exception {
         loadAll();
@@ -264,7 +263,7 @@ class MoveTest extends MoveTestBase {
     @Test
     void anObjectThatABoundaryAlsoContainsNeedsADecision() throws Exception {
         loadAll();
-        change("INSERT DATA { GRAPH <cgmes:boundary:EQ:example.org_border:20260101T003000Z> { <" + iri("v1") + "> a cim:VoltageLevel } }");
+        change("INSERT DATA { GRAPH <cgmes:boundary:EQ:example.org_border> { <" + iri("v1") + "> a cim:VoltageLevel } }");
         var preview = preview(request(FROM_NORTH, TO_SOUTH, selected("s1"), ""));
         assertThat(kinds(preview)).contains("SHARED VoltageLevel: v1");
         var stay = preview(request(FROM_NORTH, TO_SOUTH, selected("s1"), answers(preview, "SHARED VoltageLevel STAY")));
@@ -274,13 +273,13 @@ class MoveTest extends MoveTestBase {
     }
 
     // [utest->dsn~move-content~2]
-    // [utest->dsn~move-commit~3]
+    // [utest->dsn~move-commit~4]
     @Test
     void objectsOfOtherProfilesAreInTheList() throws Exception {
         loadAll(MoveTestGrid.model("DiagramLayout", NORTH, T1, MoveTestGrid.diagram(), uuid("CoreEquipment" + NORTH + T1)),
                 MoveTestGrid.model("GeographicalLocation", NORTH, T1, MoveTestGrid.places(), uuid("CoreEquipment" + NORTH + T1)),
                 MoveTestGrid.model("GeographicalLocation", SOUTH, T1, named("CoordinateSystem", "south-system"), uuid("CoreEquipment" + SOUTH + T1)));
-        var gl = "cgmes:model:GL:example.org_north:20260101T003000Z";
+        var gl = "cgmes:model:GL:example.org_north";
         change("INSERT DATA { GRAPH <" + gl + "> { <" + iri("place") + "> cim:Location.mainAddress [ a cim:StreetAddress ; cim:StreetAddress.townDetail [ a cim:TownDetail ; cim:TownDetail.name 'town' ] ] } }");
         var preview = preview(request(FROM_NORTH, TO_SOUTH, selected("s1"), ""));
         // The place belongs to the substation, but its coordinate system stays. The drawing belongs to its diagram.
@@ -288,7 +287,7 @@ class MoveTest extends MoveTestBase {
         assertThat(question(preview, "OTHER_PROFILE", "DiagramObject.IdentifiedObject").get("usual").asString()).isEqualTo("STAY");
         assertThat(question(preview, "OTHER_PROFILE", "Location.PowerSystemResources").has("usual")).isFalse();
         // A drawing of the boundary point does not bring its diagram to the line.
-        change("INSERT DATA { GRAPH <cgmes:model:DL:example.org_north:20260101T003000Z> { <" + iri("border-drawing") + "> a cim:DiagramObject ; cim:DiagramObject.IdentifiedObject <" + iri("border-node")
+        change("INSERT DATA { GRAPH <cgmes:model:DL:example.org_north> { <" + iri("border-drawing") + "> a cim:DiagramObject ; cim:DiagramObject.IdentifiedObject <" + iri("border-node")
                 + "> ; cim:DiagramObject.Diagram <" + iri("diagram") + "> } }");
         preview = preview(request(FROM_NORTH, TO_SOUTH, selected("s1"), ""));
         var half = question(preview, "FROM_STAYING", "Terminal.ConnectivityNode").get("objects").valueStream().filter(line -> line.has("border")).findFirst().orElseThrow();
@@ -308,80 +307,29 @@ class MoveTest extends MoveTestBase {
         assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <" + gl + "> { ?s ?p ?o FILTER(ISBLANK(?s)) } }", "")).isEqualTo("n\n0\n");
     }
 
-    // [utest->dsn~move-times~2]
+    // [utest->dsn~move-commit~4]
     @Test
-    void theLaterTimesMoveAlso() throws Exception {
-        var t0 = "2025-12-31T23:30:00Z";
-        loadAll(eq(NORTH, T2, MoveTestGrid.north()), eq(NORTH, t0, MoveTestGrid.north()), MoveTestGrid.model("SteadyStateHypothesis", NORTH, T2, MoveTestGrid.operation(), uuid("CoreEquipment" + NORTH + T2)),
-                eq(SOUTH, T2, MoveTestGrid.south()), eq(SOUTH, t0, MoveTestGrid.south()));
-        var body = open(FROM_NORTH, TO_SOUTH);
-        assertThat(preview(body).get("times").toString()).isEqualTo("[\"" + T2 + "\"]");
-        var later = preview(body, "?scenarioTime=" + T1);
-        assertThat(later.get("times").toString()).isEqualTo("[\"" + T1 + "\",\"" + T2 + "\"]");
-        assertThat(later.get("earlierTimes").toString()).isEqualTo("[\"" + t0 + "\"]");
-        assertThat(later.get("statements").valueStream().map(item -> item.get("to").asString().replaceFirst("cgmes:model:(.*):example.org_south:.*T(..).*", "$1 $2") + " " + item.get("isNew").asBoolean()))
-                .containsExactlyInAnyOrder("EQ 00 false", "EQ 01 false", "SSH 00 true", "SSH 01 true");
-        assertThat(preview(body.replace("\"answers\"", "\"times\":\"ALL\",\"answers\""), "?scenarioTime=" + T1).get("times")).hasSize(3);
-        var response = post("/moves?scenarioTime=" + T1, body, "If-Match", "\"" + later.get("commit").asString() + "\"");
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
-        for (var time : List.of("20260101T003000Z", "20260101T013000Z")) {
-            assertThat(objectsIn("cgmes:model:EQ:example.org_south:" + time)).contains("s1");
-            assertThat(objectsIn("cgmes:model:SSH:example.org_south:" + time)).contains("b1");
-            assertThat(objectsIn("cgmes:model:EQ:example.org_north:" + time)).doesNotContain("s1");
-        }
-        assertThat(objectsIn("cgmes:model:EQ:example.org_north:20251231T233000Z")).contains("s1");
-    }
-
-    // [utest->dsn~move-times~2]
-    @Test
-    void oneGraphOfTheTargetCannotGetValuesOfTwoTimes() throws Exception {
+    void theServiceMakesTheDataThatTheTargetDoesNotHave() throws Exception {
         loadAll();
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\"}}", "Content-Type", JSON).statusCode()).isBetween(200, 201);
-        load(MoveTestGrid.model("SteadyStateHypothesis", NORTH, T2, MoveTestGrid.operation(), uuid("CoreEquipment" + NORTH + T1)));
-        // The equipment applies to the complete day. Thus the first hour is also a part of the move.
-        var day = preview(open(FROM_NORTH, TO_SOUTH), "?scenarioTime=" + T2);
-        assertThat(day.get("times").toString()).isEqualTo("[\"" + T1 + "\",\"" + T2 + "\"]");
-        assertThat(day.get("statements")).hasSize(3);
-
-        // The source has two versions of its equipment on this day, and the target has one.
-        load(eq(NORTH, T2, MoveTestGrid.north()));
-        assertThat(preview(open(FROM_NORTH, TO_SOUTH), "?scenarioTime=" + T1).get("isPossible").asBoolean()).isTrue();
-        load(eq(NORTH, T2, MoveTestGrid.north().replace(">100<", ">200<")).replace("<md:Model.version>1<", "<md:Model.version>2<")
-                .replaceFirst(uuid("CoreEquipment" + NORTH + T2), uuid("second")));
-        var different = preview(open(FROM_NORTH, TO_SOUTH), "?scenarioTime=" + T1);
-        assertThat(different.get("isPossible").asBoolean()).isFalse();
-        assertThat(different.get("problems").get(0).get("kind").asString()).isEqualTo("TIMES");
-        assertThat(different.get("problems").get(0).get("text").asString()).contains(iri("b1-limit"), "CurrentLimit.normalValue");
-    }
-
-    // [utest->dsn~move-times~2]
-    @Test
-    void theServiceMakesTheDataOfATimeThatTheTargetDoesNotHave() throws Exception {
-        loadAll(eq(NORTH, T2, MoveTestGrid.north()), MoveTestGrid.model("SteadyStateHypothesis", NORTH, T2, MoveTestGrid.operation(), uuid("CoreEquipment" + NORTH + T2)));
         moved(open(FROM_NORTH, TO_SOUTH));
         var context = context("scenarioTime=" + T2 + mas(SOUTH));
         // The new data has the links to the boundary, to the common data and to each other.
         assertThat(context.get("models").valueStream().map(item -> item.get("profile").asString() + " " + item.get("mas").asString()))
                 .containsExactlyInAnyOrder("EQ " + SOUTH, "SSH " + SOUTH, "EQ " + BORDER, "EQ " + COMMON);
-        assertThat(objectsIn(EQ_SOUTH.replace("T00", "T01"))).containsExactlyInAnyOrderElementsOf(SUBSTATION);
-        assertThat(objectsIn(EQ_SOUTH)).doesNotContain("s1");
+        assertThat(objectsIn(EQ_SOUTH)).containsAll(SUBSTATION);
     }
 
-    // [utest->dsn~move-times~2]
+    // [utest->dsn~move-content~2]
     @Test
-    void dataWithoutTimesMovesToABoundaryThatNoGridUses() throws Exception {
+    void dataMovesToABoundaryThatNoGridUses() throws Exception {
         var none = "http://example.org/unused";
         var models = Stream.of(MoveTestGrid.model("CoreEquipment", NORTH, T1, named("Line", "l1") + named("Line", "l2")), MoveTestGrid.model("EquipmentBoundary", none, T1, MoveTestGrid.border()))
                 .map(model -> model.replaceFirst("<md:Model.scenarioTime>[^<]*</md:Model.scenarioTime>", "")).toArray(String[]::new);
         load(models);
         var body = request(FROM_NORTH, place("boundary", none), selected("l1"), "");
-        assertThat(preview(body).get("times")).isEmpty();
         moved(body);
         assertThat(objectsIn("cgmes:boundary:EQ:example.org_unused")).containsExactlyInAnyOrder("border-line", "border-node", "l1");
         assertThat(objectsIn("cgmes:model:EQ:example.org_north")).containsExactly("l2");
-        // A boundary usually applies to later times also.
-        load(models[1].replace("<md:Model.version>", "<md:Model.scenarioTime>" + T1 + "</md:Model.scenarioTime><md:Model.version>").replaceFirst(uuid("EquipmentBoundary" + none + T1), uuid("next")));
-        assertThat(preview(request(FROM_NORTH, place("boundary", none), selected("l2"), "")).get("statements").get(0).get("to").asString()).startsWith("cgmes:boundary:EQ:example.org_unused");
     }
 
     // [utest->dsn~move-schemas~3]
@@ -443,7 +391,7 @@ class MoveTest extends MoveTestBase {
         assertThat(names(preview.get("objects"), "object")).doesNotContain("status");
     }
 
-    // [utest->dsn~move-interface~5]
+    // [utest->dsn~move-interface~6]
     @Test
     void aStudyHasNoMoves() throws Exception {
         loadAll();

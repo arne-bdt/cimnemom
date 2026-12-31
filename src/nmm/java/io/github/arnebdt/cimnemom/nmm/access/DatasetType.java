@@ -11,10 +11,10 @@ public enum DatasetType {
     /** The data has times. Only here, a workflow can calculate. */
     STUDY;
 
-    /** Read the name in a request. The error of the framework would not name the permitted values. */
+    /** Read the name in a request, or null. The error of the framework would not name the permitted values. */
     public static DatasetType of(String name) {
         return Stream.of(values()).filter(type -> type.name().equals(name)).findFirst()
-                .orElseThrow(() -> new VersionException(Code.INVALID, "This is not a type of a dataset: " + name + ". Use MASTER_DATA or STUDY."));
+                .orElseThrow(() -> new VersionException(Code.INVALID, (name == null ? "The parameter type is missing." : "This is not a type of a dataset: " + name + ".") + " Use MASTER_DATA or STUDY."));
     }
 
     public String text() {

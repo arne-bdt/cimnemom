@@ -239,7 +239,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
 
     /** Read a definition that the service examined before. The limits for a new definition do not apply. */
     static Definition of(JsonNode json) {
-        return new Reader(null, null).read(withPresentNames(json));
+        return new Reader(null, null).read(json);
     }
 
     static Definition of(String text) {
@@ -254,28 +254,7 @@ public record Definition(String name, String title, DatasetType appliesTo, Set<T
      * @throws ProblemsException with all problems
      */
     static Definition of(JsonNode json, Set<String> modules, EngineLimits limits) {
-        return new Reader(modules, limits).read(withPresentNames(json));
-    }
-
-    /**
-     * The definition with the present words. A study had the name "scenario" before 29 December 2026. A stored text keeps the old words, because the
-     * approval of an administrator applies only to exactly this text.
-     */
-    // [impl->dsn~study-names~1]
-    static JsonNode withPresentNames(JsonNode json) {
-        if (!(json instanceof ObjectNode)) {
-            return json;
-        }
-        var result = (ObjectNode) json.deepCopy();
-        replace(result, "appliesTo", "SCENARIO", DatasetType.STUDY.name());
-        result.path("triggers").valueStream().forEach(trigger -> replace(trigger, "type", "NEW_SCENARIO", Trigger.NEW_STUDY.name()));
-        return result;
-    }
-
-    private static void replace(JsonNode node, String member, String old, String present) {
-        if (node instanceof ObjectNode object && object.path(member).isString() && object.get(member).asString().equals(old)) {
-            object.put(member, present);
-        }
+        return new Reader(modules, limits).read(json);
     }
 
     static boolean isName(String name) {

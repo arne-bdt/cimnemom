@@ -47,10 +47,10 @@ const south = (hour) => data('ssh.xml').replaceAll('21111111-1111-4111-8111-1111
 /** A dataset with this number of hours, and a study of it */
 async function prepare(page, name, hours, more = [], schemas = []) {
   const send = async (method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type }, timeout: 120_000 }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
-  await send('PUT', `/datasets/${name}`, '', 'text/plain')
+  await send('PUT', `/datasets/${name}?type=STUDY`, '', 'text/plain')
   for (const part of ['Equipment', 'SteadyStateHypothesis', ...schemas]) await send('POST', `/${name}/schemas`, schema(part), 'application/rdf+xml')
   await send('POST', `/${name}/cimxml`, archiveOf([['eq.xml', equipment], ...Array.from({ length: hours }, (_, hour) => [`ssh-${hour}.xml`, operation(hour)]), ...more]), 'application/zip')
-  await send('PUT', `/${name}/time-resolutions`, JSON.stringify({ profiles: { EQ: 'global', SSH: 'hourly' } }), 'application/json')
+  await send('PUT', `/${name}/time-resolutions`, JSON.stringify({ profiles: { EQ: 'daily', SSH: 'hourly' } }), 'application/json')
   const study = `${name}-study`
   await send('POST', `/${name}/studies`, JSON.stringify({ name: study, start: '2026-01-01T00:00:00Z', end: timeOf(hours).replace(':30:', ':00:') }), 'application/json')
   return study

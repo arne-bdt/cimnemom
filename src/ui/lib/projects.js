@@ -6,7 +6,7 @@ import { counted } from './names.js'
 
 export const STATUSES = { PLANNED: 'planned', AGREED: 'agreed', IN_OPERATION: 'in operation', CANCELLED: 'cancelled' }
 /** Each check is a column in the list. */
-export const CHECKS = [['PARENT', 'Parent', 'The parent and the project changed the same data.'], ['MODEL', 'Newest model', 'The parent has a newer model than the project.'],
+export const CHECKS = [['PARENT', 'Parent', 'The parent and the project changed the same data.'],
   ['PROJECTS', 'Other projects', 'Two open projects change the same objects.'],
   ['RULES', 'Rules', 'The grid of the target date does not conform to a rule, and the grid before does.'], ['DATES', 'Dates', 'The target date is in the past, or a necessary project is later.']]
 export const TODAY = () => new Date().toISOString().slice(0, 10)
@@ -97,10 +97,6 @@ const TEXTS = {
   STILL_USED: 'The project deletes this object, and the parent refers to it.',
   MISSING_NOT_EXAMINED: 'The service did not examine if the parent deleted objects that this project uses, because the project uses too many objects. An administrator can increase the setting nmm.project-references.',
   USED_NOT_EXAMINED: 'The service did not examine if the parent uses objects that this project deletes, because the project deletes too many objects. An administrator can increase the setting nmm.project-references.',
-  NEWER_MODEL: 'The parent has a newer model.',
-  COMPLETE_MODEL: 'The project contains a complete model. The service uses only its differences to the model of the parent.',
-  COMPLETE_MODEL_OLD: 'The parent changed this model. The complete model of the project does not contain these changes.',
-  DIFFERENT_MODEL: 'The project contains a complete model with too many differences. Possibly its objects have new identifiers. The service cannot combine it with changes of the parent. If the differences are correct, an administrator can increase the setting nmm.projects.max-differences.',
   OTHER_VALUE: 'The two projects give this property different values.',
   OTHER_DELETES: 'The other project deletes an object that this project uses.',
   OTHER_USES: 'This project deletes an object that the other project uses.',

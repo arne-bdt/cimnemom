@@ -147,7 +147,7 @@ class SettingsTest {
                 Map.entry("cache.rule-sets", "0"), Map.entry("cache.roles", "0"), Map.entry("cache.missing-objects", "0"), Map.entry("cache.query-texts", "2GB"),
                 Map.entry("comparisons.max-statements", "0"), Map.entry("comparisons.cache-statements", "0"), Map.entry("comparisons.kept", "0"),
                 Map.entry("projects.check-threads", "0"), Map.entry("projects.rule-threads", "0"), Map.entry("projects.max-findings", "0"), Map.entry("projects.future-grids", "0"),
-                Map.entry("projects.max-differences", "0"), Map.entry("projects.max-needs", "0"),
+                Map.entry("projects.max-needs", "0"),
                 Map.entry("calculations.max-times", "0"), Map.entry("calculations.kept", "0"), Map.entry("calculations.status-wait", "2h"), Map.entry("calculations.status-timeout", "0s"),
                 Map.entry("calculations.start-timeout", "0s"), Map.entry("calculations.connect-timeout", "0s"), Map.entry("calculations.check-timeout", "2d"), Map.entry("calculations.max-check-answer", "99B"), Map.entry("calculations.user-wait", "0s"),
                 Map.entry("calculations.workflow-wait", "2d"), Map.entry("calculations.parallel-stops", "0"), Map.entry("calculations.stop-time", "0s"),
@@ -193,7 +193,7 @@ class SettingsTest {
         assertThat(own.disagreements()).singleElement().asString().contains("nmm.engine.steps-for-person", "nmm.workflow-threads");
     }
 
-    // [utest->dsn~profile-types~3]
+    // [utest->dsn~profile-types~4]
     @Test
     void theTypeOfAProfileHasACheck() throws IOException {
         for (var wrong : List.of("Schedule", "")) {
@@ -204,11 +204,10 @@ class SettingsTest {
         // The variable NMM_PROFILE_TYPES_PS gives the name in lower case.
         var types = TestSettings.with(Map.of("nmm.profile-types.ps", "schedule")).profileTypes();
         assertThat(TypeProposals.known("nmm.profile-types", types).get("PS")).isEqualTo(ProfileType.SCHEDULE);
-        assertThat(TestSettings.supplied().masterDataType()).isFalse();
     }
 
     /** The supplied file writes "SM", and the variable gives "sm". The variable has the priority. */
-    // [utest->dsn~profile-types~3]
+    // [utest->dsn~profile-types~4]
     @Test
     void anEnvironmentVariableReplacesTheSuppliedTypeOfAProfile() {
         var environment = new StandardEnvironment();
@@ -219,7 +218,7 @@ class SettingsTest {
         assertThat(types.get("SM")).isEqualTo("structural");
     }
 
-    // [utest->dsn~profile-types~3]
+    // [utest->dsn~profile-types~4]
     @Test
     void theArchiveAgreesWithTheTypesOfTheProfiles() throws IOException {
         var supplied = TestSettings.supplied();

@@ -11,29 +11,21 @@ import java.util.concurrent.ConcurrentHashMap;
  * and because somebody can delete the source and use its name again. The store does not distinguish the case of a name. Thus all names
  * here are in lower case.
  */
-// [impl->dsn~dataset-permissions~1]
-// [impl->dsn~dataset-types~3]
+// [impl->dsn~dataset-permissions~2]
+// [impl->dsn~dataset-types~4]
 public interface DatasetSources {
 
     /**
      * What the service knows about a dataset.
      *
      * @param source  the dataset that the permissions come from, or the dataset itself
-     * @param type    null if nobody selected a type
-     * @param creator the user who made the study, or null
+     * @param type    master data or a study
+     * @param creator the user who made the copy, or null
      */
     record Entry(String source, DatasetType type, String creator) {
-        /** Only the copy of a study has a different source. */
-        static Entry old(String dataset, String source) {
-            return new Entry(key(source), key(source).equals(key(dataset)) ? null : DatasetType.STUDY, null);
-        }
     }
 
     Optional<Entry> find(String dataset);
-
-    default Optional<String> get(String dataset) {
-        return find(dataset).map(Entry::source);
-    }
 
     private static String key(String name) {
         return name.toLowerCase(Locale.ROOT);
@@ -41,12 +33,6 @@ public interface DatasetSources {
 
     /** Replace the entry of a new dataset. */
     void put(String dataset, Entry entry);
-
-    /** Add the source of an old dataset. If the dataset has a source now, this changes nothing. */
-    void add(String dataset, String source);
-
-    /** Change the type of a dataset that has an entry. */
-    void setType(String dataset, DatasetType type);
 
     void delete(String dataset);
 
@@ -62,16 +48,6 @@ public interface DatasetSources {
         @Override
         public void put(String dataset, Entry entry) {
             entries.put(key(dataset), new Entry(key(entry.source()), entry.type(), entry.creator()));
-        }
-
-        @Override
-        public void add(String dataset, String source) {
-            entries.putIfAbsent(key(dataset), Entry.old(dataset, source));
-        }
-
-        @Override
-        public void setType(String dataset, DatasetType type) {
-            entries.computeIfPresent(key(dataset), (name, entry) -> new Entry(entry.source(), type, entry.creator()));
         }
 
         @Override
@@ -97,41 +73,21 @@ public interface DatasetSources {
                         if (!rows.next()) {
                             return Optional.empty();
                         }
-                        var type = rows.getString(2);
-                        return Optional.of(new Entry(rows.getString(1), type == null ? null : DatasetType.valueOf(type), rows.getString(3)));
+                        return Optional.of(new Entry(rows.getString(1), DatasetType.valueOf(rows.getString(2)), rows.getString(3)));
                     }
-                }
-            });
-        }
-
-        private void insert(String dataset, Entry entry, String conflict) {
-            database.write(connection -> {
-                try (var statement = connection.prepareStatement("INSERT INTO dataset_source (dataset, source, type, creator) VALUES (?, ?, ?, ?) ON CONFLICT (dataset) DO " + conflict)) {
-                    statement.setString(1, key(dataset));
-                    statement.setString(2, key(entry.source()));
-                    statement.setString(3, entry.type() == null ? null : entry.type().name());
-                    statement.setString(4, entry.creator());
-                    return statement.executeUpdate();
                 }
             });
         }
 
         @Override
         public void put(String dataset, Entry entry) {
-            insert(dataset, entry, "UPDATE SET source = excluded.source, type = excluded.type, creator = excluded.creator");
-        }
-
-        @Override
-        public void add(String dataset, String source) {
-            insert(dataset, Entry.old(dataset, source), "NOTHING");
-        }
-
-        @Override
-        public void setType(String dataset, DatasetType type) {
             database.write(connection -> {
-                try (var statement = connection.prepareStatement("UPDATE dataset_source SET type = ? WHERE dataset = ?")) {
-                    statement.setString(1, type.name());
-                    statement.setString(2, key(dataset));
+                try (var statement = connection.prepareStatement("INSERT INTO dataset_source (dataset, source, type, creator) VALUES (?, ?, ?, ?) "
+                        + "ON CONFLICT (dataset) DO UPDATE SET source = excluded.source, type = excluded.type, creator = excluded.creator")) {
+                    statement.setString(1, key(dataset));
+                    statement.setString(2, key(entry.source()));
+                    statement.setString(3, entry.type().name());
+                    statement.setString(4, entry.creator());
                     return statement.executeUpdate();
                 }
             });

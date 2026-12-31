@@ -18,8 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
 class MoveQuestionsTest extends MoveTestBase {
 
     private static final String CIM = "http://iec.ch/TC57/CIM100#";
-    private static final String BORDER_GRAPH = "cgmes:boundary:EQ:example.org_border:20260101T003000Z";
-    private static final String COMMON_GRAPH = "cgmes:common:EQ:example.org_common:20260101T003000Z";
+    private static final String BORDER_GRAPH = "cgmes:boundary:EQ:example.org_border";
+    private static final String COMMON_GRAPH = "cgmes:common:EQ:example.org_common";
     private static final String WEST = "http://example.org/west";
     private static final String CONTAINER = "ConnectivityNode.ConnectivityNodeContainer";
 

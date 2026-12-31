@@ -284,6 +284,6 @@ class DeliveryPermissionTest extends PermissionTestBase {
     // [utest->dsn~archive-interface~1]
     @Test
     void noDatasetCanHaveTheNameOfTheInterface() throws Exception {
-        assertProblem(as(ADMIN, "PUT", "/datasets/Delivery-Archives", null), 400, "invalid");
+        assertProblem(as(ADMIN, "PUT", "/datasets/Delivery-Archives?type=STUDY", null), 400, "invalid");
     }
 }

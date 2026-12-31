@@ -98,21 +98,6 @@ class DefinitionTest {
         assertThat(Definition.of(read.json().toString())).isEqualTo(read);
     }
 
-    /** Stored definitions and files of users can contain the words from before the change of the name. */
-    // [utest->dsn~study-names~1]
-    @Test
-    void theOldWordsStayReadable() {
-        var present = "{\"format\":1,\"name\":\"w\",\"title\":\"My SCENARIO\",\"appliesTo\":\"STUDY\",\"triggers\":[{\"type\":\"MANUAL\"},{\"type\":\"NEW_STUDY\"}],"
-                + "\"steps\":[{\"id\":\"c\",\"title\":\"C\",\"task\":\"service/COPY\"}]}";
-        var old = present.replace("\"STUDY\"", "\"SCENARIO\"").replace("NEW_STUDY", "NEW_SCENARIO");
-        assertThat(problems(old)).isEmpty();
-        assertThat(Definition.of(old)).isEqualTo(Definition.of(present));
-        // The page shows the present words in the same sequence, and the text of the user stays.
-        assertThat(Definition.of(old).json()).hasToString(present);
-        assertThat(problems("5")).hasSize(1);
-        assertThat(problems(old.replace("[{\"type\":\"MANUAL\"},{\"type\":\"NEW_SCENARIO\"}]", "5"))).isNotEmpty();
-    }
-
     /** Errors 5 and 7 of the prototype. The columns are: a part of the correct text, its replacement, the step, and a part of the message. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '\'', nullValues = "-", value = {

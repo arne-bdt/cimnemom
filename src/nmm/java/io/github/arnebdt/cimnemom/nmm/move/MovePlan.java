@@ -124,8 +124,7 @@ final class MovePlan {
         source.load(selected.keySet());
         var absent = selected.keySet().stream().filter(node -> !source.contains(node)).toList();
         if (!absent.isEmpty()) {
-            throw new VersionException(Code.NOT_FOUND, "The data of " + request.from().mas() + " does not contain " + absent.getFirst() + " at the times of this move"
-                    + (absent.size() == 1 ? "." : ", and " + (absent.size() - 1) + " other objects."));
+            throw new VersionException(Code.NOT_FOUND, "The data of " + request.from().mas() + " does not contain " + absent.getFirst() + (absent.size() == 1 ? "." : ", and " + (absent.size() - 1) + " other objects."));
         }
         do {
             questions.clear();
@@ -217,7 +216,7 @@ final class MovePlan {
                 .map(BorderOffer.Boundary::place).collect(Collectors.toSet());
     }
 
-    /** The graphs that the moved statements of a profile need, for all times. */
+    /** The graphs that the moved statements of a profile need. */
     Set<Node> needed(String profile) {
         return needed.getOrDefault(profile, Set.of());
     }
@@ -243,9 +242,7 @@ final class MovePlan {
             var key = item.getKey();
             var open = item.getValue().entries().values().stream().filter(entry -> questions.choice(key, entry.object) == Choice.OPEN).toList();
             if (key.kind() == QuestionKind.FROM_OTHERS) {
-                // The data of many times can contain the same link.
-                more += open.stream().collect(Collectors.toMap(entry -> Part.of(entry.object).orElseThrow().series(), Questions.Entry::count, Math::max)).values().stream()
-                        .mapToInt(Integer::intValue).sum();
+                more += open.stream().mapToInt(Questions.Entry::count).sum();
             } else {
                 open.forEach(entry -> links.addAll(entry.links));
                 more += questions.general(key) == Choice.OPEN ? item.getValue().more : 0;

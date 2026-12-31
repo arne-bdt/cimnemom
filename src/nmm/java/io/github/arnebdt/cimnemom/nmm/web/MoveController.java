@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Moves objects between authorities, boundaries and common data. */
-// [impl->dsn~move-interface~5]
+// [impl->dsn~move-interface~6]
 @RestController
 class MoveController {
 

@@ -321,7 +321,7 @@ class NmmNetworksTest {
     @Test
     void anIncompleteGridIsAnError() throws Exception {
         var dataset = "d" + UUID.randomUUID();
-        send("PUT", "/datasets/" + dataset, new byte[0], "text/plain");
+        send("PUT", "/datasets/" + dataset + "?type=STUDY", new byte[0], "text/plain");
         assertThatThrownBy(() -> service(dataset).load(ALL)).isInstanceOf(NmmException.class);
         assertThatThrownBy(() -> service("absent").load(ALL)).isInstanceOf(NmmException.class).hasMessageContaining("404");
     }

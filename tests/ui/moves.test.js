@@ -6,7 +6,7 @@ const storage = (values = new Map()) => ({ getItem: (name) => values.get(name) ?
 globalThis.sessionStorage = storage()
 const { cut, findPlace, isKey, isTextAction, keyOfPlace, mayMove, nameOfPlace, readPlace, readStored, reasonAgainst, writeStored } = await import('../../src/ui/lib/cut.svelte.js')
 const moves = await import('../../src/ui/lib/moves.js')
-const { BORDER: BORDER_TEXTS, CUT, DECIDE, PAGE, answerText, listOf, problemText } = await import('../../src/ui/lib/movetexts.js')
+const { BORDER: BORDER_TEXTS, CUT, DECIDE, PAGE, answerText, listOf } = await import('../../src/ui/lib/movetexts.js')
 const { setSession } = await import('../../src/ui/lib/access.js')
 const { joinMoves, linesOf, rowsOf, stateText } = await import('../../src/ui/lib/changetable.js')
 const { readSelection, writeSelection } = await import('../../src/ui/lib/model.js')
@@ -100,7 +100,7 @@ describe('The selection', () => {
   })
 })
 
-// [utest->dsn~ui-move-preview~3]
+// [utest->dsn~ui-move-preview~4]
 describe('The preview of a move', () => {
   const id = '7c56f1c0-7323-45ec-afad-3a9bb3476270'
   it('has an address with the places and the objects', () => {
@@ -145,7 +145,6 @@ describe('The preview of a move', () => {
       { kind: 'SCHEMA', graph, names: ['http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0'] }, { kind: 'NEW', text: 'The text of the service.' }] }, [])
     expect(texts).toEqual(['You do not have the right to make or change objects in EQ of example.org_south. A model administrator can give it to you.', 'EQ of example.org_south cannot contain: Power transformer.',
       'A boundary or the common data uses Level, and it cannot refer to a grid.', 'EQ of example.org_south does not use the same versions of the profiles as the source. These are absent: CoreEquipment-EU 3.0.', 'The text of the service.'])
-    expect(problemText('TIMES', {}, '')).toContain('more than one scenario time')
     expect(listOf(['a', 'b', 'c', 'd'])).toBe('a, b, c, d')
     expect(listOf(['a', 'b', 'c', 'd', 'e'])).toBe('a, b, c and 2 more')
   })
@@ -157,7 +156,7 @@ describe('The questions of a move', () => {
   it('get one answer for all objects or for a single object', () => {
     const all = moves.answerAll(moves.NO_CHOICES, question, 'OPEN')
     const one = moves.answerOne(all, question, question.objects[0], 'USE', 'p2')
-    expect(moves.requestOf({ from: NORTH, to: SOUTH, objects: [A, B] }, { ...one, alone: [B], without: [{ object: 'x', name: 'X' }] })).toEqual({ from: NORTH, to: SOUTH, times: 'LATER', without: ['x'], objects: [{ object: A }, { object: B, parts: false }],
+    expect(moves.requestOf({ from: NORTH, to: SOUTH, objects: [A, B] }, { ...one, alone: [B], without: [{ object: 'x', name: 'X' }] })).toEqual({ from: NORTH, to: SOUTH, without: ['x'], objects: [{ object: A }, { object: B, parts: false }],
       answers: [{ question: 'q', answer: 'OPEN' }, { question: 'q', object: A, answer: 'USE', use: 'p2' }] })
     expect(moves.requestOf({ from: NORTH, to: COMMON, objects: [A] }, { ...all, alone: [A] }).objects).toEqual([{ object: A }])
     expect(moves.answerAll(one, question, 'MOVE').answers.q).toEqual({ all: 'MOVE', objects: {} })
@@ -226,7 +225,7 @@ describe('The questions of a move', () => {
   it('stay in this window until the user removes them', () => {
     const [own, selection] = [storage(), { from: 'a', to: 'b', objects: 'c' }]
     expect(moves.readChoices('grid', selection, own)).toEqual(moves.NO_CHOICES)
-    const choices = { ...moves.NO_CHOICES, times: 'ALL' }
+    const choices = { ...moves.NO_CHOICES, alone: ['c'] }
     moves.writeChoices('grid', selection, choices, own)
     expect(moves.readChoices('grid', selection, own)).toEqual(choices)
     expect(moves.readChoices('grid', { ...selection, to: 'x' }, own)).toEqual(moves.NO_CHOICES)

@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.move.MoveRequest.Choice;
 import io.github.arnebdt.cimnemom.nmm.move.MoveRequest.Place;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,8 +13,6 @@ import java.util.UUID;
  * @param commit        the version of the data. The move needs it.
  * @param isPossible    true if there is no problem and each question has an answer
  * @param isLimited     true if there is data about the effects that the user cannot read
- * @param times         the scenario times of the move
- * @param earlierTimes  the scenario times whose data stays
  * @param objects       the objects that move
  * @param statements    the number of the statements for each pair of graphs
  * @param problems      the reasons why the move is not possible
@@ -32,8 +29,8 @@ import java.util.UUID;
  * @param borderPoints  the nodes that become boundary points
  * @param copies        the copies that the target gets
  */
-// [impl->dsn~move-interface~5]
-public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Place from, Place to, List<Instant> times, List<Instant> earlierTimes, List<Item> objects,
+// [impl->dsn~move-interface~6]
+public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Place from, Place to, List<Item> objects,
                           List<Amount> statements, List<Problem> problems, List<Question> questions, List<OpenLink> openLinks, int openLinkCount, List<OpenLink> brokenLinks,
                           List<AlsoIn> alsoIn, List<String> emptied, List<NotMoved> notMoved, List<String> results, List<ProjectName> projects,
                           List<Boundary> boundaries, List<BorderPoint> borderPoints, List<Copy> copies) {
@@ -65,8 +62,6 @@ public record MovePreview(UUID commit, boolean isPossible, boolean isLimited, Pl
         PROFILE,
         /** The target has no data for a profile. */
         NO_DATA,
-        /** The target has the same data for two times, but the source has different values. */
-        TIMES,
         /** A boundary or common data uses the object, and it cannot refer to a grid. */
         USED,
         /** The template for a boundary point does not give a correct result. */

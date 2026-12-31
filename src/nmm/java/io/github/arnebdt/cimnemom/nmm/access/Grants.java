@@ -181,7 +181,7 @@ public record Grants(List<Grant> grants, List<String> rulesRoles, List<Approval>
     }
 
     /** The permissions of a user for one dataset. */
-    // [impl->dsn~dataset-permissions~1]
+    // [impl->dsn~dataset-permissions~2]
     Grants of(User user, Supplier<String> dataset) {
         var own = grants.stream().filter(grant -> grant.appliesTo(user)).toList();
         // The search for the source of a study needs a request to the store. Most users do not need it.

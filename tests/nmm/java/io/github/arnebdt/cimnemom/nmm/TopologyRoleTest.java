@@ -1,8 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm;
 
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
@@ -12,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** In a grid without connectivity nodes, the topology is an input. In all other grids, it is the result of a calculation. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
-        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "nmm.master-data-type=true"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class TopologyRoleTest extends GridTestBase {
 
     private static final String COORDINATOR = "http://example.org/coordinator";
@@ -24,7 +22,7 @@ class TopologyRoleTest extends GridTestBase {
     private static final String NORTH_EQ_GRAPH = "cgmes:model:EQ:example.org_north:20260101T003000Z";
     private static final String NORTH_TP_GRAPH = NORTH_EQ_GRAPH.replace("EQ", "TP");
     private static final String NORTH_SSH_GRAPH = NORTH_EQ_GRAPH.replace("EQ", "SSH");
-    private static final String GLOBAL = "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"global\"}}";
+    private static final String DAILY = "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"daily\"}}";
 
     private static String with(String model, String statements) {
         return model.replace("</rdf:RDF>", statements + "</rdf:RDF>");
@@ -112,7 +110,7 @@ class TopologyRoleTest extends GridTestBase {
         // In CGMES 3.0, a topology names the SSH and not the EQ.
         load(equipment(EQ, NORTH, 1, "eq", null), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1", EQ), topology(TP, NORTH, SSH1),
                 model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh 2", EQ), model(SV, "StateVariables", NORTH, T2, 1, "sv", TP, SSH2));
-        resolutions(GLOBAL);
+        resolutions(DAILY);
         for (var parameters : List.of("", mas(NORTH), "&start=SV")) {
             var context = context("scenarioTime=" + T2 + parameters);
             assertThat(versions(context.get("models"))).as(parameters).containsExactly("EQ 1", "SSH 1", "SV 1", "TP 1");
@@ -130,7 +128,7 @@ class TopologyRoleTest extends GridTestBase {
         // Only the topology names the SSH, and only the SSH names the EQ.
         load(equipment(EQ, NORTH, 1, "eq", null), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1", EQ), topology(TP, COORDINATOR, SSH1),
                 model(SV, "StateVariables", COORDINATOR, T1, 1, "sv", TP));
-        resolutions(GLOBAL);
+        resolutions(DAILY);
         var all = List.of("EQ 1", "SSH 1", "SV 1", "TP 1");
         for (var parameters : List.of("", mas(COORDINATOR), "&start=SV", "&start=SV" + mas(COORDINATOR), "&start=TP" + mas(COORDINATOR))) {
             assertThat(versions(context("scenarioTime=" + T1 + parameters).get("models"))).as(parameters).isEqualTo(all);
@@ -191,47 +189,5 @@ class TopologyRoleTest extends GridTestBase {
         var topology = models.valueStream().filter(item -> item.get("profile").asString().equals("TP")).findFirst().orElseThrow();
         assertThat(topology.get("version").asString()).isEqualTo("2");
         assertThat(topology.get("outdated").asBoolean()).isFalse();
-    }
-
-    // [utest->dsn~project-complete-models~5]
-    @Test
-    void aProjectFindsTheChangesOfAnInputTopology() throws Exception {
-        requireTheTopologyInTheChanges(() -> { });
-    }
-
-    /** The service proposes "Market Time Unit" for TP. The confirmation of all proposals must not hide the changes. */
-    // [utest->dsn~project-complete-models~5]
-    // [utest->dsn~profile-types~3]
-    @Test
-    void theTypesDoNotHideTheChangesOfAnInputTopology() throws Exception {
-        // A study keeps its projects. Master data cannot contain the proposed type of the topology.
-        requireTheTopologyInTheChanges(() -> {
-            assertThat(send("PUT", "/datasets/" + dataset + "/type", "\"STUDY\"", "Content-Type", "application/json").statusCode()).isEqualTo(204);
-            var types = new TreeMap<String, String>();
-            JsonMapper.shared().readTree(send("GET", "/" + dataset + "/profile-types", null).body()).get("proposals").properties().forEach(item -> types.put(item.getKey(), item.getValue().get("type").asString()));
-            assertThat(types).containsEntry("TP", "market-time-unit");
-            for (var branch : List.of("main", "a")) {
-                assertThat(send("PUT", "/" + dataset + "/profile-types?branch=" + branch, JsonMapper.shared().writeValueAsString(Map.of("profiles", types)), "Content-Type", "application/json").statusCode()).isEqualTo(201);
-            }
-        });
-    }
-
-    /** A step of a test. */
-    private interface Action {
-        void run() throws Exception;
-    }
-
-    /** @param withProject what happens after the start of the project */
-    private void requireTheTopologyInTheChanges(Action withProject) throws Exception {
-        loadBoth();
-        resolutions(GLOBAL);
-        var project = JsonMapper.shared().readTree(send("POST", "/" + dataset + "/projects", "{\"title\":\"a\",\"branch\":\"a\",\"target\":\"2030-01-01\"}", "Content-Type", "application/json").body());
-        withProject.run();
-        var later = List.of(equipment(id('5'), NORTH, 2, "eq", null), equipment(id('6'), SOUTH, 2, "eq", id('f')), topology(id('b'), NORTH, id('5')), topology(id('c'), SOUTH, id('6')))
-                .stream().map(model -> model.replace(T1, "2027-01-01T00:30:00Z").replace(id('d'), id('e'))).toArray(String[]::new);
-        assertThat(load(zip(later), "application/zip", "branch=a").statusCode()).isEqualTo(201);
-        var findings = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/projects/" + project.get("id").asString(), null).body()).get("checks").get("findings");
-        assertThat(findings.valueStream().filter(finding -> finding.get("kind").asString().equals("COMPLETE_MODEL")).map(finding -> finding.get("graph").asString()))
-                .containsExactlyInAnyOrder(NORTH_EQ_GRAPH, NORTH_EQ_GRAPH.replace("north", "south"), NORTH_TP_GRAPH);
     }
 }

@@ -51,6 +51,11 @@ class CalculationTest extends PermissionTestBase {
     @Autowired
     private Calculations calculations;
 
+    @Override
+    String type() {
+        return "STUDY";
+    }
+
     @DynamicPropertySource
     static void module(DynamicPropertyRegistry registry) throws IOException {
         var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -374,7 +379,7 @@ class CalculationTest extends PermissionTestBase {
         var first = dataset;
         var waiting = startTimes(2).get("id").asString();
         dataset = first + "-second";
-        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset, "").statusCode()).isLessThan(300);
+        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset + "?type=STUDY", "").statusCode()).isLessThan(300);
         loadSecret();
         status = "FAILED";
         var failed = start(BOSS);

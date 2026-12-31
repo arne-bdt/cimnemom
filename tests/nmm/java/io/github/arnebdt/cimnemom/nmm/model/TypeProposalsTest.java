@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /** The proposals for the profiles of ENTSO-E, compared with Figure 9 of the NMM Implementation Guide. */
-// [utest->dsn~profile-types~3]
+// [utest->dsn~profile-types~4]
 class TypeProposalsTest {
 
     private static final List<String> RESULTS = List.of("TP", "SV");

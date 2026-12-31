@@ -3,13 +3,13 @@
 These requirements apply to the service. The [concept](../studies/move-between-models.md) contains the reasons, the tests and the later steps.
 
 ### Move Objects to a Different Place
-`req~move-objects~1`
+`req~move-objects~2`
 
 Status: approved
 
 A user must be able to move objects from one place to a different one. A place is an authority, a boundary or the common data. The identifiers of the objects must stay the same.
 
-All profiles and all scenario times of a move must change in one commit. If one part is not possible, nothing must change. The user must be able to undo the complete move.
+All profiles of a move must change in one commit. If one part is not possible, nothing must change. The user must be able to undo the complete move.
 
 Rationale: A border can change, and then a substation belongs to a different authority. An object with two owners, or a part of an object without its other parts, makes the grid incorrect.
 

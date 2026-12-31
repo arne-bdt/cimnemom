@@ -21,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 class MoveBorderTest extends MoveTestBase {
 
     private static final String NODE = "Terminal.ConnectivityNode";
-    private static final String EQ_BORDER = "cgmes:boundary:EQ:example.org_border:20260101T003000Z";
+    private static final String EQ_BORDER = "cgmes:boundary:EQ:example.org_border";
     private static final String NEW_BORDER = "http://example.org/north-south";
 
     private static final String OLD_BORDER = "OLD_BORDER EQ http://iec.ch/TC57/CIM100#ConnectivityNode http://iec.ch/TC57/CIM100#" + NODE;
@@ -85,7 +85,7 @@ class MoveBorderTest extends MoveTestBase {
 
     // [utest->dsn~move-border-points~2]
     // [utest->dsn~move-copies~1]
-    // [utest->dsn~move-interface~5]
+    // [utest->dsn~move-interface~6]
     @Test
     void aLineGetsABoundaryPointWithTwoInjections() throws Exception {
         loadWithAreas(result("line-1 7 -2"));
@@ -238,7 +238,7 @@ class MoveBorderTest extends MoveTestBase {
     }
 
     // [utest->dsn~move-border-points~2]
-    // [utest->dsn~move-commit~3]
+    // [utest->dsn~move-commit~4]
     @Test
     void aMoveCanMakeANewBoundary() throws Exception {
         loadAll();
@@ -250,7 +250,7 @@ class MoveBorderTest extends MoveTestBase {
         assertThat(preview.get("borderPoints").get(0).get("isNew").asBoolean()).isTrue();
         assertThat(preview.get("borderPoints").get(0).get("created").valueStream().filter(item -> item.get("isCopy").asBoolean()).map(item -> item.get("name").asString())).contains("v1", "s1");
         var result = moved(body);
-        assertThat(objectsIn(EQ_BORDER.replace("border:", "north-south:"))).contains("n1", "v1", "s1");
+        assertThat(objectsIn(EQ_BORDER.replace("_border", "_north-south"))).contains("n1", "v1", "s1");
         // The data of the two sides needs the new boundary now.
         for (var mas : new String[] {NORTH, SOUTH}) {
             var context = context("scenarioTime=" + T1 + mas(mas));
@@ -338,27 +338,5 @@ class MoveBorderTest extends MoveTestBase {
         assertThat(context.get("models").valueStream().map(item -> item.get("mas").asString())).doesNotContain(BORDER);
         undo(result.get("id").asString());
         assertThat(statements("")).isEqualTo(before);
-    }
-
-    // [utest->dsn~move-border-points~2]
-    // [utest->dsn~move-times~2]
-    @Test
-    void theLaterTimesGetTheSamePoint() throws Exception {
-        loadAll(eq(NORTH, T2, MoveTestGrid.north()), eq(SOUTH, T2, MoveTestGrid.south()));
-        var first = preview(request(FROM_NORTH, TO_SOUTH, selected("s1"), ""), "?scenarioTime=" + T1);
-        var body = request(FROM_NORTH, TO_SOUTH, selected("s1"), more(first, with("FROM_STAYING " + NODE + " BORDER line")));
-        var preview = preview(body, "?scenarioTime=" + T1);
-        assertThat(preview.get("times")).hasSize(2);
-        assertThat(preview.get("isPossible").asBoolean()).as(preview.toString()).isTrue();
-        var response = post("/moves?scenarioTime=" + T1, body, "If-Match", "\"" + preview.get("commit").asString() + "\"");
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
-        var injection = preview.get("borderPoints").get(0).get("created").valueStream().filter(item -> item.get("type").asString().endsWith("#EquivalentInjection") && item.get("mas").asString().equals(SOUTH))
-                .findFirst().orElseThrow().get("object").asString();
-        var time = query("SELECT ?g { GRAPH ?g { ?s ?p ?o } FILTER(STRSTARTS(STR(?g), 'cgmes:model:EQ:example.org_south')) } GROUP BY ?g", "").lines().skip(1).toList();
-        assertThat(time).hasSize(2);
-        for (var graph : time) {
-            assertThat(objectsIn(graph)).contains("b1", injection).doesNotContain("n1");
-        }
-        assertThat(JsonMapper.shared().readTree(response.body()).get("message").asString()).startsWith("Move ");
     }
 }

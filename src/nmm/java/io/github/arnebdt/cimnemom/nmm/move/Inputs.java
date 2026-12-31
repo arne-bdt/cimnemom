@@ -23,7 +23,7 @@ import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.vocabulary.RDF;
 
-/** The inputs of one authority, one boundary or some common data, for all times of a move. It reads only the objects that somebody asks for. */
+/** The inputs of one authority, one boundary or some common data. It reads only the objects that somebody asks for. */
 final class Inputs {
 
     static final Node TYPE = RDF.type.asNode();
@@ -40,7 +40,7 @@ final class Inputs {
 
     private final Budget budget;
     private final Ownership ownership;
-    /** The names of the graphs for each profile. The times of a move are together here. */
+    /** The names of the graphs for each profile. The data of all other places is together here. */
     private final Map<String, List<Node>> graphs = new TreeMap<>();
     private final Map<String, Set<String>> schemas;
     private final Map<Node, Known> objects = new HashMap<>();

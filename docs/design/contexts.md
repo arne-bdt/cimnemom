@@ -214,7 +214,7 @@ The names are without a namespace. The service takes the namespace from the sche
 
 The answers stay in memory for each version of the two graphs, because a version never changes. A test used a grid with 26,000 terminals. After a change of the equipment, the first context needed between 0.1 s and 0.3 s, and the next one 0.02 s.
 
-The class `Roles` decides for all functions: the resolution of a context, the [copy to a different time](#copy-to-a-different-time), the list of models, and the [projects](projects.md). Projects also need the time resolution, because only an input that applies to all times describes the structure.
+The class `Roles` decides for all functions: the resolution of a context, the [copy to a different time](#copy-to-a-different-time), the list of models, and the [projects](projects.md). Projects use only structural data.
 
 Known limits:
 

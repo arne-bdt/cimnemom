@@ -21,16 +21,22 @@ test('a user can examine master data and prepare a study with workflows', async 
   test.setTimeout(240_000)
   const { problems, table, button, heading, area, row, diagram } = start(page)
   const dataset = `workflow-${browserName}-${Date.now()}`
+  /** The data with times. Master data has none. */
+  const source = `${dataset}-times`
   const study = `${dataset}-s`
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
   const setResistance = (value) => send('POST', `/${dataset}/update?mas=${encodeURIComponent('http://svedala.sd/CGMES')}`, `PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH ?g { ?l cim:ACLineSegment.r ?r } } INSERT { GRAPH ?g { ?l cim:ACLineSegment.r ${value} } }
     WHERE { { SELECT ?g ?l ?r { GRAPH ?g { ?l cim:ACLineSegment.r ?r } } ORDER BY ?l LIMIT 1 } }`, 'application/sparql-update')
   await test.step('load the grids and the rules of the demo', async () => {
-    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
-    for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, schema(name), 'application/rdf+xml')
-    await send('POST', `/${dataset}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
-    await send('POST', `/${dataset}/cimxml`, file('src/demo/grids.zip'), 'application/zip')
-    await send('PUT', `/${dataset}/data?branch=main&graph=cgmes:shapes:demo`, file('src/demo/rules.ttl'), 'text/turtle')
+    for (const [name, type] of [[dataset, 'MASTER_DATA'], [source, 'STUDY']]) {
+      await send('PUT', `/datasets/${name}?type=${type}`, '', 'text/plain')
+      for (const profile of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${name}/schemas`, schema(profile), 'application/rdf+xml')
+      // The files contain all profiles. This master data gets them as one fixed state of the grid.
+      if (type === 'MASTER_DATA') await send('PUT', `/${name}/profile-types`, JSON.stringify({ profiles: { SSH: 'structural', SV: 'structural', TP: 'structural' } }), 'application/json')
+      await send('POST', `/${name}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
+      await send('POST', `/${name}/cimxml`, file('src/demo/grids.zip'), 'application/zip')
+      await send('PUT', `/${name}/data?branch=main&graph=cgmes:shapes:demo`, file('src/demo/rules.ttl'), 'text/turtle')
+    }
     await setResistance(-1)
   })
   await test.step('see each error of a definition with its step', async () => {
@@ -102,10 +108,10 @@ test('a user can examine master data and prepare a study with workflows', async 
       const gate = new Promise((resolve) => { release = resolve })
       const isAsked = page.waitForRequest(slow)
       await page.route(slow, async (route) => { await gate; await route.continue() })
-      await page.goto(`/?dataset=${dataset}&view=studies`)
+      await page.goto(`/?dataset=${source}&view=studies`)
       await isAsked
       await expect(heading('Studies')).toBeVisible()
-      await expect(page.getByRole('heading', { name: `New study from ${dataset}` })).toBeVisible()
+      await expect(page.getByRole('heading', { name: `New study from ${source}` })).toBeVisible()
       await expect(button('Make the study')).toHaveCount(0)
       release()
       await expect(button('Make the study')).toBeVisible()
@@ -114,6 +120,9 @@ test('a user can examine master data and prepare a study with workflows', async 
     }
   })
   await test.step('make a study with a workflow', async () => {
+    await page.goto(`/?dataset=${source}&view=workflows`)
+    await page.locator('#workflow-files').setInputFiles(json('prepare-study.json', file('src/ui/examples/prepare-study.json').toString()))
+    await expect(page.locator('.bx--inline-notification--success')).toHaveCount(1)
     await area('Studies')
     // The source has only one own workflow for this. Thus the page selects it, and not the supplied one.
     await expect(page.getByLabel('After the copy')).toHaveValue('prepare-study')
@@ -178,7 +187,7 @@ test('a user can examine master data and prepare a study with workflows', async 
     await expect(page.getByText('This dataset has no workflows for master data.')).toBeVisible()
   })
   expect(problems).toEqual([])
-  for (const name of [study, dataset]) await page.request.delete(`/datasets/${name}`)
+  for (const name of [study, source, dataset]) await page.request.delete(`/datasets/${name}`)
 })
 
 // [utest->dsn~basic-study~1]
@@ -192,7 +201,7 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
   const dataset = `basic-${browserName}-${Date.now()}`
   const study = `${dataset}-s`
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
-  await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+  await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
   for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, schema(name), 'application/rdf+xml')
   await send('POST', `/${dataset}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
   await send('POST', `/${dataset}/cimxml`, file('src/demo/grids.zip'), 'application/zip')
@@ -307,7 +316,7 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
 test('a user can cancel a run and sees when the service does not answer', async ({ page, browserName }) => {
   const { problems, table, button } = start(page)
   const dataset = `running-${browserName}-${Date.now()}`
-  expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
+  expect((await page.request.put(`/datasets/${dataset}?type=STUDY`)).ok()).toBe(true)
   const step = (id, title, task, status, after, more) => ({ id, title, task, status, after, attempt: 1, failures: 0, interruptions: 0, round: 0, ...more })
   const base = { id: '10000000-0000-4000-8000-000000000001', workflow: 'prepare', title: 'Prepare a study', appliesTo: 'STUDY', dataset, branch: 'main', source: 'grid', status: 'RUNNING', created: '2026-01-01T09:30:00Z', started: '2026-01-01T09:30:01Z', deadline: '2026-01-02T09:30:00Z', done: 1, total: 2, current: ['Power flow'] }
   const other = { ...base, id: '10000000-0000-4000-8000-000000000002', title: 'Older run', status: 'FAILED', reason: 'Rules: The data does not agree with the rule set profiles.', ended: '2026-01-01T09:31:01Z', current: [] }
@@ -364,7 +373,7 @@ test('a user can cancel a run and sees when the service does not answer', async 
 test('the diagram of a run follows the status without a movement', async ({ page, browserName }) => {
   const { problems, diagram, table } = start(page)
   const dataset = `diagram-${browserName}-${Date.now()}`
-  expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
+  expect((await page.request.put(`/datasets/${dataset}?type=STUDY`)).ok()).toBe(true)
   const step = (id, title, status, before, more) => ({ id, title, task: 'powsybl/POWER_FLOW', status, after: before, conditions: before.map((name) => ({ step: name, on: ['done'], answers: [] })), attempt: status === 'WAITING' ? 0 : 1, failures: 0, interruptions: 0, round: 0, ...more })
   const names = Array.from({ length: 12 }, (_, index) => `s${index}`)
   const id = '10000000-0000-4000-8000-000000000003'
@@ -457,7 +466,7 @@ test('the diagram of a run follows the status without a movement', async ({ page
 test('each label of the diagram has its space, and a screen reader gets only the boxes', async ({ page, browserName }) => {
   const { problems, diagram, table } = start(page)
   const dataset = `labels-${browserName}-${Date.now()}`
-  expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
+  expect((await page.request.put(`/datasets/${dataset}?type=STUDY`)).ok()).toBe(true)
   const id = '10000000-0000-4000-8000-000000000004'
   const step = (name, title, status, conditions, more) => ({ id: name, title, task: 'cgmes/CHECK', status, after: conditions.map(({ step: before }) => before), conditions, attempt: 1, failures: 0, interruptions: 0, round: 0, ...more })
   const after = (name, on, ...answers) => ({ step: name, on, answers })
@@ -493,7 +502,7 @@ test('each label of the diagram has its space, and a screen reader gets only the
 test('the diagram shows a workflow with the largest number of steps', async ({ page, browserName }) => {
   const { problems, diagram, table } = start(page)
   const dataset = `large-${browserName}-${Date.now()}`
-  expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
+  expect((await page.request.put(`/datasets/${dataset}?type=STUDY`)).ok()).toBe(true)
   const long = 'Rules for the names of the equipment and of all substations at the border'
   // One start, eight branches with six steps, and one join
   const rules = (id, title, before) => ({ id, title, task: 'service/VALIDATE', parameters: { ruleSet: 'profiles' }, ...before.length && { after: before.map((step) => ({ step })) } })

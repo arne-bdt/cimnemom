@@ -3,7 +3,7 @@
 The requirements are in [moves.md](../requirements/moves.md). The [concept](../studies/move-between-models.md) contains the reasons, the tests and the later steps. The package `nmm.move` contains the calculation. The [pages](web-interface-moves.md) only show the result.
 
 ### Interface for Moves
-`dsn~move-interface~5`
+`dsn~move-interface~6`
 
 Status: approved
 
@@ -14,7 +14,7 @@ Status: approved
 | `POST /{dataset}/moves` | The move. The answer has the status 201 and contains the new commit. |
 | `POST /{dataset}/moves/links` | The [open links](#open-links-of-objects) of some objects. The right "Read" is sufficient. |
 
-The parameter `branch` selects the branch, and `scenarioTime` the time. Without a time, the newest time of the two places applies. The other parameters of a context are not possible. A temporary branch is also a branch, thus a user can examine a move before the save.
+The parameter `branch` selects the branch. The other parameters of a context are not possible, because master data has no times and a move uses the data of all authorities. A temporary branch is also a branch, thus a user can examine a move before the save.
 
 The preview and the move get the same body:
 
@@ -23,7 +23,6 @@ The preview and the move get the same body:
 | `from`, `to` | The two places. Each one has a `kind` (`grid`, `boundary` or `common`) and a `mas`. |
 | `objects` | The selected objects. Each one has the member `object`, and `parts` for the [content](#content-of-a-move). |
 | `without` | Objects that stay |
-| `times` | `LATER` or `ALL`, see [times](#times-of-a-move) |
 | `answers` | The answers to the [questions](#links-across-the-new-border). Each one has the members `question` and `answer`. With `object`, it applies to only one object of the question. With `use`, it names the object that replaces this object. With `boundary` and `option`, it selects the place of a [new boundary point](#new-boundary-points). |
 
 The preview contains these members:
@@ -33,7 +32,6 @@ The preview contains these members:
 | `commit` | The version of the data. The header `ETag` also contains it. |
 | `isPossible` | `true` if there is no problem and each question has an answer |
 | `isLimited` | `true` if the user cannot read all data about the effects |
-| `times`, `earlierTimes` | The times of the move, and the times that stay |
 | `objects`, `statements` | The objects with their class and name. The number of statements for each pair of graphs |
 | `problems` | The reasons why the move is not possible. `names` contains the classes, properties, profiles, objects or data of a reason. |
 | `questions` | All questions, also the ones with an answer. `count` is the number of the objects of a question. `notes` tells what the user must know before the answer `REMOVE`. |
@@ -158,7 +156,7 @@ The answer `BORDER` makes a boundary point from the node at one end of a line. F
 
 | Member of the answer | Meaning |
 |---|---|
-| `boundary` | The authority of the boundary. Without it, the only boundary between the two authorities applies. An unknown name makes a new boundary. It gets the profiles, the time and the common data of a boundary that is already there. In CGMES 2.4.15, a boundary has two files, thus the service makes both. The name must be an address without spaces. If a grid or the common data has the same name, the status is 400. |
+| `boundary` | The authority of the boundary. Without it, the only boundary between the two authorities applies. An unknown name makes a new boundary. It gets the profiles and the common data of a boundary that is already there. In CGMES 2.4.15, a boundary has two files, thus the service makes both. The name must be an address without spaces. If a grid or the common data has the same name, the status is 400. |
 | `option` | The container of the node. The first option of the template is the usual one. |
 
 If the two authorities use more than one boundary, only the ones with equipment of both at the same node count. Without a usual boundary, the question stays without an answer until the user selects one.
@@ -172,9 +170,9 @@ The question shows the nodes at the ends of the line in the member `ends`:
 | `others` | The other lines at the node. All lines at a node share its boundary point. One answer is thus sufficient for them, and two boundaries for one node are an error. |
 | `question` | The question about the node if the line also moves. The user can thus select the node at the other end: the answers are `MOVE` for the line and `BORDER` for this node. |
 
-**Calculation:** the service reads the objects near each node and applies the move to them. It executes the template in memory, one time for each scenario time. The difference is the change. The preview thus shows exactly what the move writes. The new identifiers come from the commit and the node, thus the preview and the move have the same ones.
+**Calculation:** the service reads the objects near each node and applies the move to them. It executes the template in memory. The difference is the change. The preview thus shows exactly what the move writes. The new identifiers come from the commit and the node, thus the preview and the move have the same ones.
 
-**Power:** the service gives the template the flows at the node from the results of the two authorities. The results of the source have priority. If two times with different results use the same graph, the first time applies.
+**Power:** the service gives the template the flows at the node from the results of the two authorities. The results of the source have priority.
 
 The sum of all flows at the node is zero. Thus the flows of one side are sufficient for the power of the two injections. A result does not always contain each flow, for example the one of a switch. The template uses a side only if all its flows are there. If no side is complete, it writes 0 and a note. The member `notes` contains it.
 
@@ -182,7 +180,7 @@ The sum of all flows at the node is zero. Thus the flows of one side are suffici
 
 **Codes:** the codes and the operators of the point come from the points where the two authorities already have equipment. If these points have different values, or if there are none, a note tells the user to write them. A boundary can also contain the points of other borders. Their codes never apply.
 
-**Boundaries:** a boundary applies to all later times. If it also applies to earlier times of the two places, these times become a part of the move. The profile of the boundary must permit each value of the node and of a copied container. Otherwise, the problem `PROFILE` occurs. All data with a link to a new boundary point gets a link to the boundary.
+**Boundaries:** the profile of the boundary must permit each value of the node and of a copied container. Otherwise, the problem `PROFILE` occurs. All data with a link to a new boundary point gets a link to the boundary.
 
 Covers:
 - `req~move-border~1`
@@ -226,7 +224,7 @@ The service replaces these variables:
 
 The text `CIM_NAMESPACE` stands for the namespace of the dataset, as in the [supplied profiles](schemas.md#supplied-profiles). A template can contain only `INSERT` and `DELETE` with `WHERE`. The service examines this at its start, and an error names the file. It also refuses an unknown graph, and a variable in `INSERT` or `DELETE` that has no value.
 
-If data does not exist at a time, the name of its graph starts with `urn:cimnemom:absent:`. A template can use this name to test it. The service ignores statements in such a graph.
+If data does not exist, the name of its graph starts with `urn:cimnemom:absent:`. A template can use this name to test it. The service ignores statements in such a graph.
 
 After each template, the service examines the result. The problem `TEMPLATE` stops the move in these cases:
 
@@ -284,28 +282,8 @@ Covers:
 
 Needs: impl, utest
 
-### Times of a Move
-`dsn~move-times~2`
-
-Status: approved
-
-Without the member `times`, the move applies to the selected scenario time and all later times of the two places. `ALL` adds the earlier times. For each time, the service uses the [context](contexts.md#resolution-of-a-context) of this time. If a link selects data of a different time there, the data of this time also moves.
-
-Some data applies to more than one time. If the source or the target uses such data also at an earlier time, this time becomes a part of the move. Otherwise, an object would be in no place or in two places at this time.
-
-If two times of the source go into one graph of the target, their objects and values must be equal. If they are different, or if one of the times does not have an object, the problem `TIMES` names an example. A boundary and common data always apply to all later times. Thus an object can be absent at some times of the source there, but its values must be equal.
-
-The service examines each time one time. It reads the statements of many times with one query. The work thus grows in proportion to the number of times.
-
-If the target authority has no data for a profile and a time, the service makes its information. It takes the profile and the times from the source. A boundary and common data must already have data for the profile.
-
-Covers:
-- `req~move-objects~1`
-
-Needs: impl, utest
-
 ### Commit of a Move
-`dsn~move-commit~3`
+`dsn~move-commit~4`
 
 Status: approved
 
@@ -315,14 +293,16 @@ The service calculates the changes of all graphs and sends them as one commit. T
 - **To a boundary or common data:** only the statements of the profile that creates the object move. All others stay, for example the SSH.
 - **An object that the target already contains:** equal statements become one. Different values need an answer, and an object never gets two values for one property. For a property that can have many values, the service keeps all values.
 
-The new links follow the times. Data gets a link only to boundaries and common data that the context of one of its own times uses. Data never gets links to two versions of the same data. If its times use different versions, [the scenario time selects the correct one](contexts.md#versions-of-boundaries-and-common-data), and usually no link is necessary. If the source has a link to such data, the new link names the first of these versions. This link only tells that the data is necessary.
+Data gets a link only to the boundaries and the common data that the context uses. The link only tells that the data is necessary.
+
+If the target authority has no data for a profile, the service makes its information. It takes the profile from the source. A boundary and common data must already have data for the profile.
 
 The move needs the header `If-Match` with the commit of the preview. If the branch has a newer commit, the answer has the status 412. Then the user must read the preview again. The service calculates the move again from the request, and it does not trust the numbers of a client. A problem or a question without an answer gives the status 409, and an absent permission gives 403.
 
 The [revert](versions.md) of this commit is the undo of the complete move. The events and the checks of a usual commit also apply.
 
 Covers:
-- `req~move-objects~1`
+- `req~move-objects~2`
 
 Needs: impl, utest
 
@@ -339,7 +319,7 @@ The body of the request contains the objects, for example the moved objects of a
 { "objects": ["urn:uuid:0b0f6f0e-3c1e-4d53-9a51-0c6a8f0b7a01"] }
 ```
 
-The parameters `branch`, `commit` and `scenarioTime` select the version and the time, as for a move. The service uses the inputs of all authorities in this context. It finds each link from or to one of the objects if the data with the link [cannot use](#links-across-the-new-border) the place of the other object.
+The parameters `branch` and `commit` select the version. In a study, `scenarioTime` selects the time. Without it, the newest time applies. The service uses the inputs of all authorities in this context. It finds each link from or to one of the objects if the data with the link [cannot use](#links-across-the-new-border) the place of the other object.
 
 | Member | Content |
 |---|---|
@@ -391,7 +371,7 @@ Status: approved
 | Member | Content |
 |---|---|
 | `projects` | The open [projects](projects.md) that change a moved object. Their changes stay at the old place, and their next update shows a conflict. |
-| `results` | The results of the two authorities for the times of the move. The next calculation replaces them. |
+| `results` | The results of the two authorities. The next calculation replaces them. |
 | `alsoIn` | The data of a third place that also contains some of the objects. The move does not change it. |
 | `emptied` | The data of the source that contains nothing after the move. The service then also deletes its information. |
 | `notMoved` | The lists of [external names](external-names.md) and the mapping of time series with the number of moved objects in them |

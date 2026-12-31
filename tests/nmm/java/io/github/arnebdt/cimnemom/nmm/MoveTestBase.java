@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,13 +29,23 @@ abstract class MoveTestBase extends GridTestBase {
     static final List<String> SUBSTATION = List.of("s1", "v1", "n1", "b1", "b1-t", "b1-set", "b1-limit", "load", "load-t", "tr", "tr-t", "tr-end", "tap", "table", "point");
     static final List<String> HALF = List.of("half", "half-1", "half-2", "l2", "injection", "injection-t");
     static final Map<String, String> NAMES = new LinkedHashMap<>();
-    static final String EQ_NORTH = "cgmes:model:EQ:example.org_north:20260101T003000Z";
+    static final String EQ_NORTH = "cgmes:model:EQ:example.org_north";
     static final String EQ_SOUTH = EQ_NORTH.replace("north", "south");
 
     static {
         Stream.of("country region s1 s2 v1 v2 n1 n2 b1 b1-t b2 b2-t patl b1-set b2-set b1-limit b2-limit area sub-area group load load-t tr tr-t tr-end tap table point machine machine-t control "
                 + "unit l1 line line-1 line-2 half half-1 half-2 l2 injection injection-t south-region south-country south-group south-long south-patl south-half south-half-t border-line border-node "
                 + "border-line-2 base diagram drawing drawing-point other-drawing system place place-point other-place south-system").flatMap(text -> Stream.of(text.split(" "))).forEach(name -> NAMES.put(iri(name), name));
+    }
+
+    @Override
+    String type() {
+        return "MASTER_DATA";
+    }
+
+    @BeforeEach
+    void permitOperatingData() throws Exception {
+        permitInMasterData("SSH", "SV", "TP");
     }
 
     static String place(String kind, String mas) {

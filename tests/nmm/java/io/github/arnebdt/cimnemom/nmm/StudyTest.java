@@ -17,7 +17,7 @@ class StudyTest extends GridTestBase {
     private static final String T3 = "2026-01-02T00:30:00Z";
     private static final String SSH3 = id('5');
     private static final String RESOLUTIONS = """
-            {"profiles":{"EQ":"global","SSH":"hourly","SV":"hourly","TP":"hourly"}}""";
+            {"profiles":{"EQ":"daily","SSH":"hourly","SV":"hourly","TP":"hourly"}}""";
 
     private HttpResponse<String> setResolutions(String json) throws Exception {
         return send("PUT", "/" + dataset + "/time-resolutions", json, "Content-Type", "application/json");
@@ -40,7 +40,7 @@ class StudyTest extends GridTestBase {
         return "study-" + UUID.randomUUID();
     }
 
-    // [utest->dsn~time-slots~4]
+    // [utest->dsn~time-slots~5]
     // [utest->dsn~context-resolution~5]
     @Test
     void findsDataForItsTimeSlot() throws Exception {
@@ -50,14 +50,12 @@ class StudyTest extends GridTestBase {
         assertThat(select("SSH", mas(NORTH) + "&scenarioTime=2026-01-01T01:45:00Z").body()).isEqualTo("n\r\nssh hour 2\r\n");
         assertThat(select("SV", mas(NORTH) + "&scenarioTime=2026-01-01T00:15:00Z").body()).isEqualTo("n\r\nsv\r\n");
         // No other data has a link to this EQ at this time.
-        var later = context("scenarioTime=2027-01-01T00:00:00Z" + mas(NORTH));
+        var later = context("scenarioTime=2026-01-01T12:00:00Z" + mas(NORTH));
         assertThat(versions(later.get("models"))).containsExactly("EQ 1", "EQ 1");
-        assertThat(later.get("models").toString()).contains("with the resolution global");
-        var before = send("GET", "/" + dataset + "/models", null).body();
-        assertThat(before).contains("\"period\":true");
+        assertThat(later.get("models").toString()).contains("for the day");
     }
 
-    // [utest->dsn~time-resolution-interface~3]
+    // [utest->dsn~time-resolution-interface~4]
     @Test
     void keepsTheResolutionsWithTheVersions() throws Exception {
         assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"timeZone\":\"UTC\",\"profiles\":{}}");

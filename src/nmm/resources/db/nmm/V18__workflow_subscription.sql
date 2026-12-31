@@ -3,13 +3,12 @@
 ALTER TABLE workflow_event ADD COLUMN position bigint;
 -- The commit of a step that is complete.
 ALTER TABLE workflow_event ADD COLUMN result_commit uuid;
-UPDATE workflow_event SET position = id;
 CREATE UNIQUE INDEX workflow_event_position ON workflow_event (position);
 CREATE INDEX workflow_event_new ON workflow_event (id) WHERE position IS NULL;
 CREATE TABLE workflow_position (
     last bigint NOT NULL
 );
-INSERT INTO workflow_position SELECT coalesce(max(id), 0) FROM workflow_event;
+INSERT INTO workflow_position VALUES (0);
 
 -- The numbers that belong to the text of the progress: 14 of 24.
 ALTER TABLE workflow_step ADD COLUMN progress_done integer;

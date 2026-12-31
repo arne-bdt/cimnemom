@@ -158,7 +158,7 @@ public class FutureGrids {
     }
 
     /** Add all open projects to a branch, in the sequence in which the grid will contain them. */
-    // [impl->dsn~project-rules~3]
+    // [impl->dsn~project-rules~4]
     Stages stages(String dataset, List<Project> all, Map<String, StoreClient.Ref> heads, String from) {
         var byId = byId(all);
         var byBranch = byBranch(all);
@@ -279,7 +279,7 @@ public class FutureGrids {
                 var commit = key.commits().get(project.id());
                 var parent = byBranch.get(project.parent());
                 var since = store.changesSince(dataset, commit, parent == null || parent.status() == Status.IN_OPERATION ? key.start() : key.commits().get(parent.id()));
-                var result = transfer.calculate(dataset, transfer.prepare(dataset, since), head, now, List.of());
+                var result = transfer.calculate(dataset, since, head, now, List.of());
                 if (!result.conflicts().isEmpty()) {
                     leftOut.add(new LeftOut(project.id(), Reason.CONFLICT, null, result.conflicts()));
                     continue;

@@ -45,5 +45,5 @@ describe('the comparison of two studies', () => {
 
 // [utest->dsn~ui-time-resolutions~1]
 it('sends only the profiles that have a time resolution', () => {
-  expect(studies.settingsOf(' ', { EQ: 'global', SV: '' })).toEqual({ timeZone: 'UTC', profiles: { EQ: 'global' } })
+  expect(studies.settingsOf(' ', { EQ: 'daily', SV: '' })).toEqual({ timeZone: 'UTC', profiles: { EQ: 'daily' } })
 })

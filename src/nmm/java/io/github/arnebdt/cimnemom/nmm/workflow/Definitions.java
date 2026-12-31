@@ -99,7 +99,7 @@ public class Definitions {
     private Item item(String dataset, String name, WorkflowTexts.Text text, boolean isSupplied) {
         var hash = text.hash(name);
         try {
-            var json = Definition.withPresentNames(JsonMapper.shared().readTree(text.definition()));
+            var json = JsonMapper.shared().readTree(text.definition());
             try {
                 var definition = withoutErrors(name, () -> read(name, json));
                 // The pages propose a supplied workflow. Without a database, this would stop each new study.
@@ -161,7 +161,7 @@ public class Definitions {
             throw new VersionException(Code.INVALID, "The definition must be a JSON object.");
         }
         try {
-            withoutErrors(name, () -> read(name, Definition.withPresentNames(json)));
+            withoutErrors(name, () -> read(name, json));
             return List.of();
         } catch (ProblemsException e) {
             return e.problems();
@@ -216,7 +216,7 @@ public class Definitions {
 
     /** @param json the new definition, or null to delete it */
     public ModelChanges.Result save(String dataset, String name, JsonNode json, Version version) {
-        var text = json == null ? null : Definition.withPresentNames(json).toString();
+        var text = json == null ? null : json.toString();
         if (!Selector.MAIN.equals(version.branch())) {
             throw new VersionException(Code.INVALID, "The workflows are only in the branch main.");
         }
@@ -236,22 +236,12 @@ public class Definitions {
             } else {
                 var old = texts.get(name);
                 // The same text again is not a change.
-                texts.put(name, old != null && isSame(old.definition(), text) ? old : WorkflowTexts.Text.of(text));
+                texts.put(name, old != null && old.definition().equals(text) ? old : WorkflowTexts.Text.of(text));
             }
             if (texts.size() > limits.maxWorkflows()) {
                 throw new VersionException(Code.INVALID, "A dataset can have a maximum of " + limits.maxWorkflows() + " workflows. An administrator can increase the setting nmm.engine.max-workflows.");
             }
             return Changes.replace(state, WorkflowTexts.GRAPH, new WorkflowTexts(texts).graph());
         });
-    }
-
-    /** A client that saves the answer of this service again changes nothing, also if the stored text has the old words. */
-    // [impl->dsn~study-names~1]
-    private static boolean isSame(String old, String text) {
-        try {
-            return old.equals(text) || Definition.withPresentNames(JsonMapper.shared().readTree(old)).toString().equals(text);
-        } catch (JacksonException e) {
-            return false;
-        }
     }
 }

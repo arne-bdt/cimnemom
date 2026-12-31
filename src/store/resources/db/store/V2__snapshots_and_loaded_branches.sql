@@ -12,9 +12,3 @@ CREATE TABLE loaded_branch (
     author  text NOT NULL,
     PRIMARY KEY (dataset, branch)
 );
--- Until now, all branches were in memory.
-INSERT INTO loaded_branch (dataset, branch, author)
-SELECT dataset, name, 'cimnemom' FROM (
-    SELECT DISTINCT ON (dataset, content ->> 'name') dataset, content ->> 'name' AS name, content ->> 'target' AS target
-    FROM event WHERE content ->> 'type' = 'BRANCH' ORDER BY dataset, content ->> 'name', number DESC
-) AS newest WHERE target IS NOT NULL;

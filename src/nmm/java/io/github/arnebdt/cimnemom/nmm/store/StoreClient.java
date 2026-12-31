@@ -557,7 +557,7 @@ public class StoreClient {
         limit(headers, access);
         name(headers, options.operation());
         if (changes.hasReferences()) {
-            headers.set(VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES);
+            headers.set(VersionHeaders.REFERENCES, "true");
         }
         // One array for the complete request would limit its size to 2 GB.
         // [impl->dsn~changes-transfer~3]
@@ -645,7 +645,7 @@ public class StoreClient {
     public Answer tryMerge(String path, HttpHeaders headers, byte[] body) {
         var all = new HttpHeaders();
         all.addAll(headers);
-        all.set(VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES);
+        all.set(VersionHeaders.REFERENCES, "true");
         return send(HttpMethod.POST, path, all, body);
     }
 

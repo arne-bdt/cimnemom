@@ -4,7 +4,7 @@ Date: 2026-12-31
 
 ## Status
 
-Accepted. For datasets with the type master data, this decision replaces parts of [ADR 13](0013-separate-working-data-from-exchanged-models.md) and [ADR 27](0027-keep-each-project-in-a-branch.md). For all other datasets, the two ADRs apply without a change. The [design](../design/master-data.md) contains the details.
+Accepted. For master data, this decision replaces parts of [ADR 13](0013-separate-working-data-from-exchanged-models.md) and [ADR 27](0027-keep-each-project-in-a-branch.md). ADR 13 applies to studies without a change. The [design](../design/master-data.md) contains the details.
 
 ## Context
 
@@ -24,17 +24,17 @@ ADR 13 makes the scenario time a part of the key of working data. Thus a new EQ 
 
 ## Decision
 
-We will use option 3, only for a dataset whose selected type is master data.
+We will use option 3 for master data. A dataset is always master data or a study.
 
 1. **Key.** The key of working data is the purpose, the profile and the authority. A new model is a new version of the same graph.
 2. **One rule for each change.** The service examines each new commit, and each commit that a branch gets. The rule is in one class. It reads names, the information of the changed data and the types of the profiles. It reads no objects.
-3. **Only confirmed types.** Data of a grid needs a profile with the confirmed type "structural". A proposal is not sufficient.
+3. **Only structural profiles.** Data of a grid needs a profile with the type "structural". The proposal of the service applies as soon as the dataset has the schema.
 4. **Sequence.** `Supersedes` decides first, then the scenario time, then the version number. The service compares a file with the last exchanged model of the branch. An identifier from the user is stronger than these rules.
 5. **Two differences from one version stay an error**, also with different scenario times. Otherwise, the changes of one source would disappear without a message.
 6. **Export.** Without a time from the user, the scenario time is the time of the commit that made the content. The identifier of the commit contains this time. It is never before the time of the version that the model replaces.
 7. **Merge of a project.** The service always calculates it with the [transfer](../design/projects.md#transfer-of-changes). The parent keeps its own last exchanged model. The time of a planned model thus never decides about a later delivery.
 8. **Equal values.** The transfer finds that `10` and `10.0` are equal, and that blank nodes with the same content are equal. The import does not change the values of a file.
-9. **One place decides.** `DatasetTypes` tells if a dataset has no times. No other class compares the type for this question.
+9. **One place decides.** `DatasetTypes` tells if a dataset has no times.
 
 ## Consequences
 
@@ -43,5 +43,5 @@ We will use option 3, only for a dataset whose selected type is master data.
 - An archive with the same model for many times makes many versions of one graph. All versions before the newest one get commits beside the branch.
 - A difference model with a later time does not make a second graph. After a change of a different source, it is an error, and the user decides.
 - The commit of a project merge always has two parents. The service does not only move the branch of the parent.
-- The special code for newer and complete models stays for datasets without a type, until the step TY7 of the [concept](../studies/master-data-and-scenarios.md#steps).
-- Datasets with the two behaviors exist at the same time. Each test of an import, an export or a project must tell which one it uses.
+- Projects exist only in master data. Thus the special code for newer and complete models does not exist now.
+- Master data and studies have different names for their graphs. Each test of an import or an export must tell which type it uses.

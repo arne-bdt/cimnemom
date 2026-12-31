@@ -1,7 +1,7 @@
 <script>
   import { reasonText } from '../lib/severities.js'
   import Time from './Time.svelte'
-  /** Why a rule has an own severity, and who set it. An entry of an older version of cimnemom has no person. */
+  /** Why a rule has an own severity, and who set it. An entry that a person wrote with SPARQL Update can have no author. */
   let { entry } = $props()
 </script>
 

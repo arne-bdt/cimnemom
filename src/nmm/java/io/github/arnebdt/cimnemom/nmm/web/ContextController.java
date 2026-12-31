@@ -1,7 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
@@ -63,11 +62,8 @@ class ContextController {
     private final InternalProfiles internal;
     private final MissingObjects missingObjects;
     private final List<String> boundaryUsers;
-    private final DatasetTypes types;
 
-    ContextController(Contexts contexts, Roles roles, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences, InternalProfiles internal, MissingObjects missingObjects, NmmSettings settings,
-                      DatasetTypes types) {
-        this.types = types;
+    ContextController(Contexts contexts, Roles roles, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences, InternalProfiles internal, MissingObjects missingObjects, NmmSettings settings) {
         this.internal = internal;
         this.differences = differences;
         this.missingObjects = missingObjects;
@@ -185,7 +181,6 @@ class ContextController {
                         .flatMap(entry -> entry.values(form -> form.dependency()).stream())).toList());
         var shared = new SharedVersions(all.values(), dependencies, boundaryUsers);
         var result = new ArrayList<Entry>();
-        var hasNoTimes = types.hasNoTimes(dataset);
         var access = users.forReading(dataset);
         all.forEach((graph, data) -> {
             if (!access.canRead(graph)) {
@@ -196,7 +191,7 @@ class ContextController {
             var notes = dependencies.unknown(data).stream().map(id -> new Unknown(id, shared.inPlaceOf(data, id, data.start()).stream().map(item -> item.part().model()).filter(access::canRead)
                     .map(Node::getURI).toList())).filter(item -> !shared.missing(data, data.start()).contains(item.named())).toList();
             result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all).visible(access)), data.part().kind().name().toLowerCase(Locale.ROOT),
-                    roles.isResult(dataset, commit, data), !hasNoTimes && (data.hasPeriod() || slots.isGlobal(data)), data.end(), slots.applies(data), shared.missing(data, data.start()), notes, exchanged.stream()
+                    roles.isResult(dataset, commit, data), data.hasPeriod(), data.end(), slots.applies(data), shared.missing(data, data.start()), notes, exchanged.stream()
                             .map(entry -> Exchanged.of(entry, data.start())).toList()));
         });
         return ResponseEntity.ok().eTag("\"" + commit + "\"").body(result);

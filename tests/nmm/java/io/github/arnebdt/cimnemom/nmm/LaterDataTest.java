@@ -37,7 +37,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~model-import~5]
     @Test
     void newerEquipmentAppliesWithoutAChangeOfAUser() throws Exception {
-        resolutions("\"EQ\":\"global\",\"SSH\":\"hourly\"");
+        resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
         edit("EQ", T1, "mine");
         assertThat(select("EQ", "&scenarioTime=" + T3).body()).contains("mine");
@@ -53,7 +53,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~model-import~5]
     @Test
     void aChangeOfAnHourDoesNotStopTheNextHours() throws Exception {
-        resolutions("\"EQ\":\"global\",\"SSH\":\"hourly\"");
+        resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "a", EQ));
         edit("SSH", T1, "mine");
         load(difference('7', SSH1, T2, "a", "b"));
@@ -69,7 +69,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~difference-model-import~10]
     @Test
     void aDifferenceForTheSameTimeReplacesTheChangesOfAUser() throws Exception {
-        resolutions("\"EQ\":\"global\",\"SSH\":\"hourly\"");
+        resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "a", EQ));
         edit("EQ", T1, "my grid");
         var added = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x> <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'added' } }";
@@ -114,7 +114,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~model-import~5]
     @Test
     void anExportedChangeIsInTheNextDifference() throws Exception {
-        resolutions("\"EQ\":\"global\"");
+        resolutions("\"EQ\":\"daily\"");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
         edit("EQ", T1, "mine");
         var xml = send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ&scenarioTime=" + T1, null).body();
@@ -127,7 +127,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~context-report~3]
     @Test
     void theReportTellsThatALinkHidesNewerEquipment() throws Exception {
-        resolutions("\"EQ\":\"global\",\"DL\":\"global\"");
+        resolutions("\"EQ\":\"daily\",\"DL\":\"daily\"");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "old"), model(id('5'), "DiagramLayout", NORTH, T1, 1, "dl", EQ));
         load(model(id('9'), "CoreEquipment", NORTH, T2, 2, "new"));
         assertThat(select("EQ", "&scenarioTime=" + T2).body()).contains("old").doesNotContain("new");

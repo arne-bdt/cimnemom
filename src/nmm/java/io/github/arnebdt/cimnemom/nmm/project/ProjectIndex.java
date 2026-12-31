@@ -94,7 +94,7 @@ record ProjectIndex(Map<Key, ObjectChange> objects, Map<Node, List<Use>> uses, S
     }
 
     private void compare(ProjectIndex other, UUID project, List<Finding> findings) {
-        graphs.stream().filter(other.graphs::contains).forEach(graph -> findings.add(Finding.ofGraph(Kind.OTHER_GRAPH, graph, null, project)));
+        graphs.stream().filter(other.graphs::contains).forEach(graph -> findings.add(Finding.ofGraph(Kind.OTHER_GRAPH, graph, project)));
         boolean isSmaller = objects.size() <= other.objects.size();
         (isSmaller ? this : other).objects.keySet().forEach(key -> {
             var mine = objects.get(key);

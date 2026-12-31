@@ -16,7 +16,7 @@ class InternalPermissionTest extends PermissionTestBase {
 
     private static final String HEADER = "Cimnemom-Left-Out-Internal";
     private static final String OP = id('6');
-    private static final String INTERNAL = "cgmes:model:OP:example.org_north:20260101T003000Z";
+    private static final String INTERNAL = "cgmes:model:OP:example.org_north";
     private static final String SPARQL = "application/sparql-query";
     private static final String ALL_DATA = "SELECT * { GRAPH ?g { ?s ?p ?o } }";
     private static final TestModule MODULE = new TestModule();
@@ -35,6 +35,13 @@ class InternalPermissionTest extends PermissionTestBase {
         grant(ENTRIES);
         token = BOSS;
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(OP, "Operation", NORTH, T1, 1, "top secret", EQ));
+    }
+
+    /** Only a study has times and calculations. */
+    private void useStudy() throws Exception {
+        token = ADMIN;
+        make("STUDY");
+        loadInternal();
     }
 
     // [utest->dsn~grants~6]
@@ -96,6 +103,7 @@ class InternalPermissionTest extends PermissionTestBase {
     // [utest->dsn~time-copy~3]
     @Test
     void aCopyForADifferentTimeLeavesDataWithoutPermissionOut() throws Exception {
+        useStudy();
         assertThat(branch(ANNA, "future").statusCode()).isEqualTo(201);
         var path = "/" + dataset + "/context/copy?branch=future&scenarioTime=" + T1;
         var copy = as(ANNA, "POST", path, "{\"scenarioTime\":\"" + T2 + "\"}", "Content-Type", JSON);
@@ -111,6 +119,7 @@ class InternalPermissionTest extends PermissionTestBase {
     // [utest->dsn~calculation-keys~5]
     @Test
     void aModuleGetsLessThanItsUser() throws Exception {
+        useStudy();
         MODULE.started.clear();
         json(as(BOSS, "POST", "/" + dataset + "/calculations?scenarioTime=" + T1, "{\"module\":\"test\"}", "Content-Type", JSON));
         var run = MODULE.started.poll(5, TimeUnit.SECONDS);

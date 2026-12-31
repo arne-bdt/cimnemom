@@ -156,7 +156,7 @@ public class Validations implements DisposableBean {
         // The next lines read this list only one time. Thus a validation that ends in the meantime is not in it again.
         log.open().forEach((dataset, reports) -> reports.forEach(report -> {
             try {
-                enqueue(dataset, report.with(Status.QUEUED, null, null), rules(dataset, commitOfRules(report)).get(report.ruleSet()));
+                enqueue(dataset, report.with(Status.QUEUED, null, null), rules(dataset, report.rulesCommit()).get(report.ruleSet()));
             } catch (RuntimeException e) {
                 log.put(dataset, report.with(Status.FAILED, "The server stopped, and it cannot continue the validation: " + message(e), now()), null, null);
             }
@@ -199,15 +199,10 @@ public class Validations implements DisposableBean {
         return found;
     }
 
-    /** A report from an older version does not contain the commit of its rules. */
-    private static UUID commitOfRules(Report report) {
-        return report.rulesCommit() == null ? report.commit() : report.rulesCommit();
-    }
-
     /** Test if a validation used the same sets of shapes and the same rules as a different rule set needs. */
     private boolean hasSameInput(String dataset, Report report, RuleSet rules) {
         try {
-            return report.rulesCommit() != null && rules(dataset, report.rulesCommit()).rules().stream()
+            return rules(dataset, report.rulesCommit()).rules().stream()
                     .anyMatch(item -> item.name().equals(report.ruleSet()) && item.hasSameInput(rules));
         } catch (VersionException e) {
             // The rule sets of an old commit are not correct.
@@ -312,7 +307,7 @@ public class Validations implements DisposableBean {
 
     /** The other rule set can have different severities. */
     private Report judged(String dataset, Report report, RuleSet rules) {
-        return report.status() == Status.CONFORMS || report.status() == Status.VIOLATIONS ? complete(dataset, report).judge(rules) : report;
+        return report.status() == Status.CONFORMS || report.status() == Status.VIOLATIONS ? report.judge(rules) : report;
     }
 
     /** Nobody needs these validations now. If one operates, it comes to its end. */
@@ -582,7 +577,7 @@ public class Validations implements DisposableBean {
     }
 
     /** Validate a commit now, and do not keep a report. */
-    // [impl->dsn~project-rules~3]
+    // [impl->dsn~project-rules~4]
     public Examined examine(String dataset, UUID commit, Scope scope, RuleSet rules) throws InterruptedException {
         var report = create(commit, null, scope, rules, null, Trigger.PROJECT, "cimnemom");
         try {
@@ -682,16 +677,9 @@ public class Validations implements DisposableBean {
         return all;
     }
 
-    /** The report with its rules. An older version of the service did not store them. */
-    public Report complete(String dataset, Report report) {
-        return report.rules() != null ? report
-                : report.withRules(ValidationResults.rules(ValidationResults.read(log.results(dataset, report.id()).orElse(new byte[0]))));
-    }
-
     /**
      * Apply a different rule set to the stored results.
      *
-     * @param report the complete report
      * @param commit the commit that contains the rule set
      */
     // [impl->dsn~validation-interface~2]

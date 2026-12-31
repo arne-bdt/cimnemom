@@ -28,7 +28,7 @@ const MAPPING = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#
 /** An empty dataset, a function that sends data to it, and a function that sends the grid */
 async function prepare(page, dataset) {
   const send = async (method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
-  await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+  await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
   for (const part of ['Equipment', 'SteadyStateHypothesis']) await send('POST', `/${dataset}/schemas`, schema(part), 'application/rdf+xml')
   await send('POST', `/${dataset}/cimxml`, inFile(data('eq.xml'), REGIONS + LOADS.map(([text, , region], i) => `<cim:EnergyConsumer rdf:ID="_${id(6, i + 1)}">${name(text)}<cim:Equipment.EquipmentContainer rdf:resource="#_${id(1, region)}"/></cim:EnergyConsumer>`).join('')), 'application/xml')
   await send('POST', `/${dataset}/cimxml`, inFile(data('ssh.xml'), LOADS.map(([text, power], i) => `<cim:EnergyConsumer rdf:about="#_${id(6, i + 1)}"><cim:EnergyConsumer.p>${power}</cim:EnergyConsumer.p><cim:Equipment.inService>${text !== 'Load E'}</cim:Equipment.inService></cim:EnergyConsumer>`).join('')), 'application/xml')

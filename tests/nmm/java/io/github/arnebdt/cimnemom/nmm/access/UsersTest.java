@@ -1,13 +1,10 @@
 package io.github.arnebdt.cimnemom.nmm.access;
 
-import com.sun.net.httpserver.HttpServer;
 import io.github.arnebdt.cimnemom.nmm.access.Grants.Grant;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -65,34 +62,15 @@ class UsersTest {
         assertThat(users(NO_LOGIN, new GrantLog.Memory(), "http://localhost:1").current().isLocal()).isTrue();
     }
 
-    // [utest->dsn~dataset-permissions~1]
+    // [utest->dsn~dataset-permissions~2]
     @Test
-    void anErrorOfTheStoreGivesNoPermission() throws Exception {
-        var status = new int[] {500};
-        var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        server.createContext("/", exchange -> {
-            exchange.sendResponseHeaders(status[0], -1);
-            exchange.close();
-        });
-        server.start();
-        try {
-            var grants = new GrantLog.Memory();
-            // The service must ask the store for the source of the dataset, because the entry is only for one dataset.
-            grants.add(0, "admin", new Grants(List.of(new Grant("user:anna", "grid", "*", "*", ALL, false)), List.of(), List.of()));
-            var users = users(LOGIN, grants, "http://localhost:" + server.getAddress().getPort());
-            login(user("anna", List.of("modeler")));
-            assertThatThrownBy(() -> users.canSee("study")).isInstanceOf(StoreClient.StoreException.class);
-            // Nobody knows the source of a dataset that is not in memory. The next request must ask again.
-            for (int each : new int[] {404, 409}) {
-                status[0] = each;
-                assertThat(users.canSee("study")).isFalse();
-                assertThat(users.forReading("study").canRead(GRAPH)).isFalse();
-            }
-            status[0] = 503;
-            assertThatThrownBy(() -> users.forReading("study")).isInstanceOf(StoreClient.StoreException.class);
-        } finally {
-            server.stop(0);
-        }
+    void aDatasetWithoutAnEntryGivesNoPermission() {
+        var grants = new GrantLog.Memory();
+        grants.add(0, "admin", new Grants(List.of(new Grant("user:anna", "grid", "*", "*", ALL, false)), List.of(), List.of()));
+        var users = users(LOGIN, grants, "http://localhost:1");
+        login(user("anna", List.of("modeler")));
+        assertThat(users.canSee("study")).isFalse();
+        assertThat(users.forReading("study").canRead(GRAPH)).isFalse();
     }
 
     // [utest->dsn~login~1]

@@ -59,7 +59,7 @@ class PackagesTest {
     }
 
     /** Only one class decides the type of a dataset. The other classes read or write the period of a study. */
-    // [utest->dsn~dataset-types~3]
+    // [utest->dsn~dataset-types~4]
     @Test
     void onlyOneClassDecidesTheTypeOfADataset() throws IOException {
         try (var files = Files.walk(SOURCES)) {

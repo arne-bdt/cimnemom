@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The time resolutions of a dataset. They have versions, the same as its models. */
-// [impl->dsn~time-resolution-interface~3]
+// [impl->dsn~time-resolution-interface~4]
 @RestController
 class TimeResolutionController {
 

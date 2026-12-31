@@ -12,7 +12,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -77,21 +76,16 @@ public interface ValidationLog {
      *
      * @param data        the names of the stored graphs whose data the validation read
      * @param steps       the sets of shapes, after the end of the validation
-     * @param rulesCommit the commit with the rule set, or null in a report from an older version
+     * @param rulesCommit the commit with the rule set
      * @param changed     the number of results whose own severity is different from the published one
-     * @param off         the number of rules in the used sets of shapes that were off. It is 0 in a report from an older version.
-     * @param rules       the rules with results. It is null in a list and in a report from an older version.
+     * @param off         the number of rules in the used sets of shapes that were off.
+     * @param rules       the rules with results. It is null in a list.
      * @param needsValidation true if the results do not agree with the rule set of the request. Other answers do not contain it.
      */
     record Report(UUID id, UUID commit, String branch, String ruleSet, Trigger trigger, Status status, List<String> mas, Instant scenarioTime,
                   String author, Instant created, Instant finished, int violations, int warnings, int infos, String message,
-                  List<String> data, List<Step> steps, UUID rulesCommit, Integer changed, Integer off, @JsonInclude(JsonInclude.Include.NON_NULL) List<Rule> rules,
+                  List<String> data, List<Step> steps, UUID rulesCommit, int changed, int off, @JsonInclude(JsonInclude.Include.NON_NULL) List<Rule> rules,
                   @JsonInclude(JsonInclude.Include.NON_NULL) Boolean needsValidation) {
-
-        public Report {
-            changed = Objects.requireNonNullElse(changed, 0);
-            off = Objects.requireNonNullElse(off, 0);
-        }
 
         /** The report without the authorities and the scenario time. */
         public Report withoutScope(String message) {
@@ -106,11 +100,6 @@ public interface ValidationLog {
         public Report withoutRules() {
             return new Report(id, commit, branch, ruleSet, trigger, status, mas, scenarioTime, author, created, finished, violations, warnings, infos, message, data, steps,
                     rulesCommit, changed, off, null, needsValidation);
-        }
-
-        public Report withRules(List<Rule> rules) {
-            return new Report(id, commit, branch, ruleSet, trigger, status, mas, scenarioTime, author, created, finished, violations, warnings, infos, message, data, steps,
-                    rulesCommit, changed, off, rules, needsValidation);
         }
 
         Report with(UUID rulesCommit, Boolean needsValidation) {

@@ -132,8 +132,6 @@ The operator can [restore](operation.md#restore) a backup, and this brings back 
 - Without a login, all users have all rights. The service stores the roles, but they apply only after the operator adds the login.
 - The [backup](operation.md#backup) contains the table with the versions, and thus also these roles.
 
-**Update of an existing system:** the program contains the first rights of the roles, and the old versions of the permissions contain no `rulesRoles`. Thus only each model administrator has the right after the update, and the operator changes nothing.
-
 Covers:
 - `req~rules-right~2`
 
@@ -191,7 +189,7 @@ Covers:
 Needs: impl, utest
 
 ### Permissions for Datasets
-`dsn~dataset-permissions~1`
+`dsn~dataset-permissions~2`
 
 Status: approved
 
@@ -298,11 +296,11 @@ Covers:
 Needs: impl, utest
 
 ### Data about the Session
-`dsn~session-interface~4`
+`dsn~session-interface~5`
 
 Status: approved
 
-`GET /session` returns the user, the roles, the rights, the permissions and the [internal profiles](#internal-profiles). For a dataset, it returns the protected branches, the [content](studies.md#mark-for-official-data) and the facts about its [type](studies.md#selection-of-a-type). The web interface uses them to hide functions. The service always examines the permissions itself.
+`GET /session` returns the user, the roles, the rights, the permissions and the [internal profiles](#internal-profiles). For a dataset, it returns the protected branches, the [content](studies.md#mark-for-official-data) and its [type](studies.md#selection-of-a-type). The web interface uses them to hide functions. The service always examines the permissions itself.
 
 Covers:
 - `req~roles~1`

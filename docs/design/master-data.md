@@ -2,9 +2,9 @@
 
 The requirements are in [master-data.md](../requirements/master-data.md). The decision is in [ADR 35](../adr/0035-keep-no-times-in-master-data.md). The code is in the module `nmm`.
 
-This design applies only to a dataset whose [selected type](studies.md#type-of-a-dataset) is master data. For a dataset without a type and for a study, nothing changes. The type stays [locked](studies.md#selection-of-a-type) until the step TY3 is complete, and tests use the setting `nmm.master-data-type`.
+This design applies to a dataset with the [type](studies.md#type-of-a-dataset) master data.
 
-**One place decides.** The function `hasNoTimes(dataset)` in `DatasetTypes` compares the selected type. It is false for a dataset without a type. All sections below use this function. They do not use the function `of`, because it also returns master data for a dataset without a type.
+**One place decides.** All sections below use the function `hasNoTimes(dataset)` in `DatasetTypes`.
 
 ### Names and Information in Master Data
 `dsn~master-data-names~1`
@@ -24,12 +24,12 @@ An incorrect time in a header stays an error. For a `dcat:Dataset`, the member `
 
 **History.** Each entry in the list `exchanged` of `GET /{dataset}/models` gets the member `scenarioTime` from the header in the register. The page "History" shows this time.
 
-**Other functions.** A copy, a move and an offer for a border take the time of their source. Without a time in the source, the result has none. The [copy to a different time](contexts.md#copy-to-a-different-time) is an error with the status 400. Its text names a project for a later date and a study for an operating time. The page does not show "Keep this grid" in master data.
+**Other functions.** A copy, a move and an offer for a border take the time of their source. Without a time in the source, the result has none. The [copy to a different time](contexts.md#copy-to-a-different-time) is an error with the status 400. Its text names a project for a later date and a study for an operating time.
 
 Tests:
 - Import an EQ, and then an EQ with a later time. There is one graph, and the two headers are in the register with their times.
 - Import a `dcat:Dataset` with a period. The description contains no start and no end.
-- Do the same imports without a type. The names and the information are as before.
+- Do the same imports in a study. The names and the information contain the times.
 
 Covers:
 - `req~master-data-names~1`
@@ -47,7 +47,7 @@ One class examines master data. It gets the result of a change, and not the func
 |---|---|
 | Name of a graph with working data | No time |
 | Description in a new or changed information graph | No property for a time, in the two forms of the header |
-| Grid | The profile has the confirmed type `structural`, or it is [independent](schemas.md#independent-profiles) |
+| Grid | The profile has the [type](studies.md#types-of-the-profiles) `structural` |
 | Boundary, common data | No rule for the type |
 | Received header | No rule. Its subject must be the imported model that the description names. |
 
@@ -59,22 +59,22 @@ One class examines master data. It gets the result of a change, and not the func
    - Merges with a new commit, reverts, moves, updates of projects and edit forms
 
    The commit of a future grid does not use this function, thus it calls the rule itself. The rule examines only the graphs that the commit changes. In a description, it examines only new statements.
-2. **A branch gets an existing commit.** This applies to a new branch, a merge that only moves the branch, and each other function that moves a branch. An old commit can come from a time before the dataset had a type. The rule examines all names and descriptions of this commit in the memory of the service.
+2. **A branch gets an existing commit.** This applies to a new branch, a merge that only moves the branch, and each other function that moves a branch. The rule examines all names and descriptions of this commit in the memory of the service.
 
    A temporary branch can start at each commit, because a user can look at old data there. The merge into the branch then examines the result. A tag only names a commit, thus the rule does not apply.
 
-If a change contains the graph `cgmes:profile-types`, the rule compares the new types with the names of the result. It gives an error for each profile with data that was structural before the change and is not structural after it. Thus nobody can make data incorrect with a change of its type. Data that was incorrect before does not stop the confirmation of the types. `PUT /{dataset}/profile-types` also rejects a request without a type for a profile that has data in master data.
+If a change contains the graph `cgmes:profile-types`, the rule compares the new types with the names of the result. It gives an error for each profile with data that was structural before the change and is not structural after it. Thus nobody can make data incorrect with a change of its type.
 
 A deletion is always possible. The rule reads no graph with objects and holds no lock.
 
-**Errors.** The status is 400. The code is `wrong_type` for operating data and for a profile without a type, and `invalid` for a time.
+**Errors.** The status is 400. The code is `wrong_type` for operating data and for a profile without a schema, and `invalid` for a time.
 
 | Cause | Solution in the text |
 |---|---|
 | Time in a name | The same name without the time, or a study |
 | Time in the description | Delete the property, or use a study |
 | Operating data | A study |
-| Profile without a confirmed type | The page for the types of the profiles. An administrator can confirm the type. |
+| Profile without a type, because the dataset does not have its schema | Add the schema |
 
 If the user cannot read the graph, the text names no graph, no authority and no profile.
 
@@ -106,8 +106,6 @@ The time of the last exchanged model comes from the register, because a change o
 
 One commit can have more than one export. The oldest one then applies, because the others only have a different header for the same content.
 
-**A model from before the type.** If the register has the model under a name with a time, the import is an error with the code `model_conflict`. The server cannot bring this data back without its time. The text asks for a new identifier.
-
 The [rule for imports](model-exchange.md#commits-of-an-import) does not change: a newer file replaces the data with all changes of users.
 
 **A file that is not the newest one** gets a commit [beside the branch](versions.md#commits-of-a-client), as today. The answer names it. A known model that is already in the history of the branch gets no new commit, but the answer also names it.
@@ -126,7 +124,7 @@ The [rule for imports](model-exchange.md#commits-of-an-import) does not change: 
 
 If an import changes neither the branch nor the register, the body contains only the lists, and the status is 200. Without an entry in a list, the status is 204. For all other datasets, the answer does not change.
 
-**Many versions in one request.** An archive with one EQ for each hour now contains many versions of one graph. The branch gets only the newest one. All others need commits beside the branch, one after the other, and an import in the background is then [not possible](model-exchange.md#save-an-import-in-the-background). The service compares the content of all versions with the present content at the same time, with the [common threads](versions.md#work-on-many-graphs). @@MEASURE@@
+**Many versions in one request.** An archive with one EQ for each hour now contains many versions of one graph. The branch gets only the newest one. All others need commits beside the branch, one after the other, and an import in the background is then [not possible](model-exchange.md#save-an-import-in-the-background). The service compares the content of all versions with the present content at the same time, with the [common threads](versions.md#work-on-many-graphs).
 
 Tests: each step alone, and each pair of steps that contradict each other. Also:
 - A change of a user between two imports, and an export between two imports
@@ -208,7 +206,7 @@ The service finds the type of each file after it read all headers, and before it
 | Only structural data | Import | Import |
 | Structural data and operating data | Error `wrong_type`, nothing is saved | Import of the structural data. The member `omitted` names the other files. |
 | Only operating data | Error `wrong_type` | Error `wrong_type` |
-| A profile without a confirmed type | Error `wrong_type` | Error `wrong_type` |
+| A profile without a type | Error `wrong_type` | Error `wrong_type` |
 
 The error has the status 400 and the list [`problems`](model-exchange.md#problems-in-the-files). The member `profiles` contains one entry for each profile of the request, with its type and the number of its files. The page makes its two lists from it. All names come from the files of the user.
 
@@ -222,7 +220,7 @@ A header can name an omitted model. The service reports it as a missing model, a
 - "Import into a study". The user selects an existing study or makes a new one. The page then sends all files there.
 - "Cancel"
 
-For a profile without a type, the page shows a link to the types of the profiles.
+For a profile without a type, the page shows a link to the schemas.
 
 Tests: each cell of the table. Also an archive with a structural difference model without a profile. Also an import in the background with an omitted file, and a user who cannot read the profile of an omitted file in the dataset.
 
@@ -236,25 +234,21 @@ Needs: impl, utest
 
 Status: proposed
 
-A new model has the same name in the project and in its parent. Thus the [transfer](projects.md#transfer-of-changes) compares three versions of one graph: the common commit, the project and the parent. It never searches for a newer graph, and the findings `NEWER_MODEL`, `COMPLETE_MODEL` and `COMPLETE_MODEL_OLD` do not occur.
+A new model has the same name in the project and in its parent. Thus the [transfer](projects.md#transfer-of-changes) compares three versions of one graph: the common commit, the project and the parent. It never searches for a newer graph. There is no special code for newer and complete models.
 
 | Function | Behavior in master data |
 |---|---|
 | Newer model in the parent | A usual change of the parent. Only a property with different changes on the two sides is a conflict. |
 | Complete model in a project | Its differences from the common commit are the changes of the project. |
 | Update of a project | As in the [design](projects.md#update-of-a-project). The project then has the last exchanged model of the parent. |
-| Merge into the parent | The service uses the transfer, and not the merge of the store. The status 412 for a newer model does not occur. The result is always a new commit with two parents. |
+| Merge into the parent | The service uses the transfer, and not the merge of the store. The result is always a new commit with two parents. |
 | Comparison in the background, and future grid | The same transfer |
 
 **Last exchanged model.** The parent keeps its values of `importedModel` and `importedVersion`. The merged data has no received header, because it is not the content of an exchanged model. The next export makes a new header. This is necessary: a planned model for 2031 would otherwise be newer than each delivery before 2031.
 
-**Equal values.** Two numbers with the same value are equal in this comparison, also in a different form. Two blank nodes with the same content are equal. If only the form is different, the parent keeps its value. The comparison reads only the changed objects. The import itself does not change a value. If it did, the same file would later be different from the registered content.
-
-**Too many differences.** The limit [`nmm.projects.max-differences`](../server-settings.md#comparisons-projects-and-events) also applies to a graph that a complete model replaced in the project. Above the limit, the finding `DIFFERENT_MODEL` stays, and the merge needs a decision for the complete graph.
+**Equal values.** Two numbers with the same value are equal in this comparison, also in a different form. This is in the code. Two blank nodes with the same content must also be equal, and this is not in the code yet. If only the form is different, the parent keeps its value. The comparison reads only the changed objects. The import itself does not change a value. If it did, the same file would later be different from the registered content.
 
 **A complete model from an old grid.** After an update, a planning program can send a complete model that does not contain the new data of the parent. The import overrides, thus the project then deletes this data. The comparison with the parent shows it. The service does not hide it.
-
-The function `hasNoTimes` selects the behavior one time at the start of the transfer. In master data, the search for new graphs in `CompleteModels` and the test for newer data in `ProjectGuard` do not run. They stay for all other datasets. The other parts of `ProjectGuard` stay for all datasets, for example the error for a cancelled project.
 
 All merges of a branch use `ModelChanges`, also the merges of a review. The package `change` cannot use the package `project`. Thus the interface of `ProjectGuard` gets a function that supplies the result of the transfer.
 
@@ -264,7 +258,6 @@ Tests:
 - `10` in the parent, `10.0` in the project, then `11.5` in the parent. There is no conflict, and the value is 11.5.
 - Merge a planned model for 2031, then import a delivery for 2027 without `Supersedes`. The delivery goes to the branch.
 - Two agreed projects and a new EQ, then the future grid.
-- All present tests of projects, without a type.
 
 Covers:
 - `req~master-data-projects~1`
@@ -282,7 +275,7 @@ Data without a time and without a period applies to each time. This is the prese
 
 A validation has one result for each authority, without a time.
 
-Tests: a context with a time before and after all headers, a DL that names an old EQ, SPARQL with `scenarioTime`, a calculation, and a validation. Also the same requests without a type.
+Tests: a context with a time before and after all headers, a DL that names an old EQ, SPARQL with `scenarioTime`, a calculation, and a validation.
 
 Covers:
 - `req~master-data-reads~1`
@@ -297,6 +290,6 @@ The sections for the names, the rule, the sequence, the files for a later time a
 |---|---|---|
 | Export | `dsn~model-export~6`, `dsn~export-file-names~1`, `dsn~period-export~1` | A link to the new section |
 | Files | `dsn~exchange-log~4`, `dsn~import-saving~2` | The text of a successful import |
-| Projects | `req~project-update~1`, `dsn~project-transfer~3`, `dsn~project-update~1`, `dsn~project-complete-models~5`, `dsn~project-checks~4`, `dsn~info-merge~1` | Newer models only outside of master data |
+| Projects | `req~project-update~2`, `dsn~project-transfer~4`, `dsn~project-update~2`, `dsn~info-merge~1` | Merge with the transfer |
 
-If the meaning of an item does not change for other datasets, a link without a new revision is sufficient. The [client guide](../client-guide.md) gets the new parameters, members and codes.
+The [client guide](../client-guide.md) gets the new parameters, members and codes.

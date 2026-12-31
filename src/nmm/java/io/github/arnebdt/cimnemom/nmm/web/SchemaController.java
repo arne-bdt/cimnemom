@@ -64,15 +64,12 @@ class SchemaController {
         this.bodies = bodies;
     }
 
-    /** Make a dataset. Without a type, it operates as before the types existed, and an administrator can select one later. It contains the schemas from the directory of the operator, if there is one. */
+    /** Make a dataset. It contains the schemas from the directory of the operator, if there is one. */
+    // [impl->dsn~dataset-type-choice~3]
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}")
     ResponseEntity<Void> create(@PathVariable String name, @RequestParam(required = false) String type) {
-        var selected = type == null ? null : DatasetType.of(type);
-        if (selected != null) {
-            choices.requirePermitted(selected);
-        }
-        datasets.create(name, selected);
+        datasets.create(name, DatasetType.of(type));
         if (!newSchemas.isEmpty()) {
             add(name, new Version(new Selector(Selector.MAIN, null, null, null), null, new Commit.Info("cimnemom", MESSAGE)), newSchemas.profiles());
         }
@@ -160,7 +157,7 @@ class SchemaController {
             CimXml.requireProfiles(state, before, after);
             var result = after.changes(state);
             result.graphs().putAll(profile.shapesIn(state, namespace).graphs());
-            return result;
+            return choices.withTypes(state, after, result);
         }));
     }
 
@@ -170,7 +167,7 @@ class SchemaController {
             var before = cache.of(state).schemas();
             var after = before.with(added);
             CimXml.requireProfiles(state, before, after);
-            return after.changes(state);
+            return choices.withTypes(state, after, after.changes(state));
         });
     }
 }

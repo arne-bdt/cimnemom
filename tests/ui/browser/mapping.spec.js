@@ -30,7 +30,7 @@ test('a user can map a time series to two loads', async ({ page, browserName }) 
     await group.getByRole('button', { name: 'Find' }).click()
     await group.getByRole('button', { name: new RegExp(`^${name} \\(`) }).click()
   }
-  await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+  await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
   for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables']) await send('POST', `/${dataset}/schemas`, schema(name), 'application/rdf+xml')
   await send('POST', `/${dataset}/cimxml`, withLoads(data('eq.xml'), ({ id, name }) => `<cim:EnergyConsumer rdf:ID="_${id}"><cim:IdentifiedObject.name>${name}</cim:IdentifiedObject.name></cim:EnergyConsumer>`), 'application/xml')
   await send('POST', `/${dataset}/cimxml`, withLoads(data('ssh.xml'), ({ id }) => `<cim:EnergyConsumer rdf:about="#_${id}"><cim:EnergyConsumer.p>10</cim:EnergyConsumer.p><cim:EnergyConsumer.q>1</cim:EnergyConsumer.q></cim:EnergyConsumer>`), 'application/xml')

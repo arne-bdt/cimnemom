@@ -99,7 +99,7 @@ class InternalExportTest extends GridTestBase {
         // An internal profile without data is not an error, and the answer does not tell it.
         assertThat(export("/cimxml?internal=OP&internal=DL").leftOut()).isNull();
         dataset = "d" + UUID.randomUUID();
-        send("PUT", "/datasets/" + dataset, null);
+        send("PUT", "/datasets/" + dataset + "?type=STUDY", null);
         load(model(OP, "Operation", NORTH, T1, 1, "top secret"));
         for (var path : new String[] {"/cimxml", "/cimxml?scenarioTime=" + T1 + "&until=" + T2, VIEW}) {
             var only = send("GET", "/" + dataset + path, null);
@@ -194,7 +194,7 @@ class InternalExportTest extends GridTestBase {
         assertThat(inputs(asModule(run, "GET", "/context", null, JSON))).contains("cgmes:model:SSH").doesNotContain("cgmes:model:OP");
     }
 
-    // [utest->dsn~session-interface~4]
+    // [utest->dsn~session-interface~5]
     @Test
     void theSessionTellsTheInternalProfiles() throws Exception {
         assertThat(send("GET", "/session", null).body()).contains("\"internalProfiles\":[\"DL\",\"OP\"]");

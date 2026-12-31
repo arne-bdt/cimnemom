@@ -19,7 +19,7 @@ class ChangeSetTest extends GridTestBase {
 
     private static final LoginServer LOGIN = new LoginServer();
     private static final String JSON = "application/json";
-    private static final String DATA = "cgmes:model:EQ:example.org_north:20260101T003000Z";
+    private static final String DATA = "cgmes:model:EQ:example.org_north";
     private static final String ALL = "[\"CREATE\",\"READ\",\"UPDATE\",\"DELETE\"]";
     private static final String GRANTS = ("{\"grants\":[{\"subject\":\"role:modeler\",\"mas\":\"*\",\"profile\":\"*\",\"operations\":ALL},"
             + "{\"subject\":\"role:model-manager\",\"mas\":\"*\",\"profile\":\"*\",\"operations\":ALL},"
@@ -36,6 +36,11 @@ class ChangeSetTest extends GridTestBase {
     static void login(DynamicPropertyRegistry registry) {
         registry.add("nmm.login.issuer", LOGIN::issuer);
         registry.add("nmm.login.client-secret", () -> "secret");
+    }
+
+    @Override
+    String type() {
+        return "MASTER_DATA";
     }
 
     @Override

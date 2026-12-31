@@ -164,13 +164,13 @@ public class Users {
      *
      * @return null if nobody knows the source at this time. Then no permission for a single dataset applies.
      */
-    // [impl->dsn~dataset-permissions~1]
+    // [impl->dsn~dataset-permissions~2]
     public String source(String dataset) {
         return dataset == null ? null : types.source(dataset);
     }
 
     /** Test if the user can see that a dataset exists. */
-    // [impl->dsn~dataset-permissions~1]
+    // [impl->dsn~dataset-permissions~2]
     public boolean canSee(String dataset) {
         var user = current();
         return user.isLocal() || user.has(Right.CONFIGURE) || !grants(dataset).grants().isEmpty();
@@ -254,17 +254,12 @@ public class Users {
 
     /** The protected branches of a dataset, or of all usual datasets. */
     public List<String> protectedBranches(String dataset) {
-        try {
-            return settings.protectedBranches().stream().filter(branch -> dataset == null || isProtected(dataset, branch)).toList();
-        } catch (StoreClient.StoreException e) {
-            // The dataset or the branch does not exist.
-            return settings.protectedBranches();
-        }
+        return settings.protectedBranches().stream().filter(branch -> dataset == null || isProtected(dataset, branch)).toList();
     }
 
     /** A study is independent of the official data. Thus its branches need no approval. */
     private boolean isProtected(String dataset, String branch) {
-        return isProtected(branch) && types.of(dataset) == DatasetType.MASTER_DATA;
+        return isProtected(branch) && !types.isStudy(dataset);
     }
 
     /** A merge can also hide a change that somebody approves later. Thus the changes in the commit are not important here. */

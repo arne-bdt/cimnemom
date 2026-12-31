@@ -25,8 +25,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
-import java.sql.DriverManager;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -48,7 +46,7 @@ class PermissionTablesTest {
         return Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 2), "nmm").orElseThrow();
     }
 
-    // [utest->dsn~dataset-permissions~1]
+    // [utest->dsn~dataset-permissions~2]
     @Test
     void keepsTheSourceOfADataset() {
         change(new DatasetSources.Memory());
@@ -61,48 +59,18 @@ class PermissionTablesTest {
     }
 
     private static void change(DatasetSources sources) {
-        sources.put("Study", new Entry("old", null, null));
+        sources.put("Study", new Entry("old", DatasetType.MASTER_DATA, null));
         sources.put("STUDY", new Entry("Grid", DatasetType.STUDY, "Mona"));
-        sources.add("study", "different");
-        sources.add("late", "Grid");
-        sources.add("Own", "own");
-        sources.add("chosen", "chosen");
-        sources.setType("Chosen", DatasetType.MASTER_DATA);
-        sources.setType("absent", DatasetType.STUDY);
-        sources.put("gone", new Entry("Grid", null, null));
+        sources.put("Own", new Entry("own", DatasetType.MASTER_DATA, null));
+        sources.put("gone", new Entry("Grid", DatasetType.STUDY, null));
         sources.delete("GONE");
         examine(sources);
     }
 
     private static void examine(DatasetSources sources) {
-        assertThat(sources.get("sTudy")).contains("grid");
-        assertThat(sources.get("LATE")).contains("grid");
-        assertThat(sources.get("gone")).isEmpty();
-        assertThat(sources.find("study")).contains(new Entry("grid", DatasetType.STUDY, "Mona"));
-        assertThat(sources.find("late")).contains(new Entry("grid", DatasetType.STUDY, null));
-        assertThat(sources.find("OWN")).contains(new Entry("own", null, null));
-        assertThat(sources.find("chosen")).contains(new Entry("chosen", DatasetType.MASTER_DATA, null));
-        assertThat(sources.find("absent")).isEmpty();
-    }
-
-    /** An old study gets its type without a question. For all other datasets, an administrator decides. */
-    // [utest->dsn~dataset-types~3]
-    @Test
-    void anUpdateGivesATypeOnlyToStudies() throws Exception {
-        var url = POSTGRES.getJdbcUrl();
-        Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword()).schemas("old_types").createSchemas(true).locations("classpath:db/nmm").target("18").load().migrate();
-        try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword()); var statement = connection.createStatement()) {
-            statement.execute("INSERT INTO old_types.dataset_source (dataset, source) VALUES ('grid', 'grid'), ('week', 'grid')");
-        }
-        Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword()).schemas("old_types").locations("classpath:db/nmm").load().migrate();
-        try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
-             var rows = connection.createStatement().executeQuery("SELECT dataset, type, creator FROM old_types.dataset_source ORDER BY dataset")) {
-            rows.next();
-            assertThat(rows.getString(2)).isNull();
-            rows.next();
-            assertThat(rows.getString(2)).isEqualTo("STUDY");
-            assertThat(rows.getString(3)).isNull();
-        }
+        assertThat(sources.find("sTudy")).contains(new Entry("grid", DatasetType.STUDY, "Mona"));
+        assertThat(sources.find("OWN")).contains(new Entry("own", DatasetType.MASTER_DATA, null));
+        assertThat(sources.find("gone")).isEmpty();
     }
 
     // [utest->dsn~official-data~2]
@@ -135,13 +103,7 @@ class PermissionTablesTest {
         try (var database = open()) {
             var log = new GrantLog.Postgres(database);
             deletePermissions(database);
-            // The old program wrote no roles.
-            database.write(connection -> {
-                try (var statement = connection.createStatement()) {
-                    return statement.executeUpdate("INSERT INTO grant_version (number, time, author, grants) VALUES (1, now(), 'admin', '{\"grants\":[]}')");
-                }
-            });
-            assertThat(log.newest().grants().rulesRoles()).isEmpty();
+            log.add(0, "admin", new Grants(List.of(), List.of(), List.of()));
             log.add(1, "admin", new Grants(List.of(), List.of("modeler"), List.of()));
         }
         try (var database = open()) {

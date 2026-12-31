@@ -1,5 +1,5 @@
 ---
-original: "9da45efe4190"
+original: "397fed82f390"
 ---
 
 # Travailler avec cimnemom
@@ -208,7 +208,7 @@ Pour créer votre propre plan, cliquez sur « New project ». Il reçoit une n
 
 Et à quoi ressemblera le réseau à une date donnée ? Entrez cette date sous « Future grid » et cliquez sur « Calculate ». Le serveur ajoute à `main` tous les projets approuvés jusque-là. Vous pouvez aussi inclure les projets qui sont seulement prévus. Vous obtenez un réseau que vous pouvez ouvrir et valider, sans que rien ne change dans `main`. Si un projet n’a pas pu être intégré, la page le signale et vous dit pourquoi.
 
-Le serveur supprime ce réseau au bout d’un certain temps. S’il vous le faut plus longtemps, cliquez sur « Keep this grid » : il reçoit sa propre branche et son propre instant du scénario. Vous pouvez alors l’utiliser pour un calcul ou l’envoyer à quelqu’un, comme n’importe quel autre modèle.
+Le serveur supprime ce réseau au bout d’un certain temps. S’il vous le faut à nouveau, relancez simplement le calcul.
 
 ## Relier le réseau aux séries temporelles {#connect-the-grid-with-time-series}
 

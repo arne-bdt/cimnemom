@@ -31,7 +31,6 @@
     {:else if item.graph}<h4><code>{item.graph}</code></h4>{/if}
     {#each [...new Set(item.findings.map(textOf))] as text (text)}<p>{text}</p>{/each}
     {#if linkOther && names.has(item.iri)}<p>Open it in <a href={link(item.iri)}>this project</a> or in <a href={linkOther(item.iri)}>{other(item)}</a>.</p>{/if}
-    {#if item.findings[0].from}<p class="quiet">The change of the project is in <code>{item.findings[0].from}</code>.</p>{/if}
     {#each answers ? item.findings.filter((finding) => !hasValues(finding)) : [] as finding (keyOf(finding))}{@render choice(finding)}{/each}
     {#if values.length}
       <Table label={`Values of ${item.iri ? nameOf(item) : item.graph}`} columns={['Property', ...values.some(({ before }) => before) ? ['Before'] : [], 'This project', other(item), ...answers ? ['Correct value'] : []]}>

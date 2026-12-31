@@ -2,7 +2,7 @@
 
 The terms are in the [glossary](../glossary.md). The decision is in [ADR 35](../adr/0035-keep-no-times-in-master-data.md). The reasons are in the [concept](../studies/master-data-and-scenarios.md).
 
-These requirements apply only to a dataset with the [type](studies.md) master data. An item has the status "proposed" until its code exists. The decision R1460 in the [log](../review.md) permits an agent to approve each one together with its code and tests.
+These requirements apply to a dataset with the [type](studies.md) master data. An item has the status "proposed" until its code exists. The decision R1460 in the [log](../review.md) permits an agent to approve each one together with its code and tests.
 
 ### Names without Times
 `req~master-data-names~1`
@@ -26,7 +26,7 @@ Status: approved
 
 The server must reject each change that brings a time or operating data into master data. This applies to all functions and to all users, also to an administrator. The error must tell the solution.
 
-A profile without a confirmed type must also cause an error. Boundaries, common data and independent profiles need no confirmed type.
+Boundaries and common data are always structural.
 
 Rationale: One change without this rule is sufficient to make the type of the dataset wrong.
 

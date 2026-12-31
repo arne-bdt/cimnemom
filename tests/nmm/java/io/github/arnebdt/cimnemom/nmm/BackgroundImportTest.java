@@ -337,15 +337,12 @@ class BackgroundImportTest extends GridTestBase {
     @Test
     void functionsThatWriteTheCommitWaitForTheSave() throws Exception {
         load(model(id('9'), "CoreEquipment", NORTH, T2, 1, "good"));
-        json(post("/projects", "{'title':'line','branch':'line','target':'2030-01-01'}"));
         createBranch("work");
         assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), SHAPES, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
         json(send("PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"names\",\"shapes\":[\"names\"]}]}", "Content-Type", JSON));
         HeldStore.hold(dataset);
         var main = loadEq();
         var work = loadLater("&branch=work", model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1"));
-        var line = loadLater("&branch=line", model(SSH2, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 2"));
-        var project = json("/projects").get(0).get("project").get("id").asString();
         var requests = new LinkedHashMap<String, Future<HttpResponse<String>>>();
         requests.put("export", waiting(() -> send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ&scenarioTime=" + T1, null)));
         requests.put("period", waiting(() -> send("GET", "/" + dataset + "/cimxml?scenarioTime=" + T1 + "&until=" + T2, null)));
@@ -354,7 +351,6 @@ class BackgroundImportTest extends GridTestBase {
         requests.put("validation", waiting(() -> post("/validations?rules=names&scenarioTime=" + T1, "")));
         requests.put("calculation", waiting(() -> post("/calculations?scenarioTime=" + T1 + mas(NORTH), "{'module':'test','parameters':{}}")));
         requests.put("review", waiting(() -> post("/change-sets", "{'branch':'work','title':'x','status':'IN_REVIEW'}")));
-        requests.put("agreement", waiting(() -> post("/projects/" + project, "{'status':'AGREED','commit':'" + line + "'}")));
         requests.put("edit", waiting(() -> update("INSERT DATA { GRAPH <http://example.org/g> { :a :b 'edited' } }")));
         requests.put("tag", waiting(() -> post("/version/tags", "{'name':'final','from':'" + main + "'}")));
         requests.put("branch", waiting(() -> post("/version/branches", "{'name':'later','from':'" + main + "'}")));
@@ -370,6 +366,20 @@ class BackgroundImportTest extends GridTestBase {
         var merged = json(post("/version/merge", "{'into':'main','from':'work'}"));
         assertThat(merged.get("result").asString()).isEqualTo("NEW_COMMIT");
         send("DELETE", "/datasets/copy-" + dataset, null);
+    }
+
+    // [utest->dsn~background-saving~2]
+    @Test
+    void theAgreementToAProjectWaitsForTheSave() throws Exception {
+        make("MASTER_DATA");
+        json(post("/projects", "{'title':'line','branch':'line','target':'2030-01-01'}"));
+        HeldStore.hold(dataset);
+        var line = loadLater("&branch=line", model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
+        var project = json("/projects").get(0).get("project").get("id").asString();
+        var agreement = waiting(() -> post("/projects/" + project, "{'status':'AGREED','commit':'" + line + "'}"));
+        assertState(line, "SAVING");
+        HeldStore.open(dataset);
+        json(agreement.get(30, TimeUnit.SECONDS));
     }
 
     // [utest->dsn~import-saving~2]
@@ -397,7 +407,7 @@ class BackgroundImportTest extends GridTestBase {
         var lost = loadEq();
         assertThat(send("DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
         HeldStore.open(dataset);
-        assertThat(send("PUT", "/datasets/" + dataset, null).statusCode()).isEqualTo(201);
+        assertThat(send("PUT", "/datasets/" + dataset + "?type=STUDY", null).statusCode()).isEqualTo(201);
         // The new dataset with the same name knows nothing about the old import.
         assertThat(send("GET", "/" + dataset + "/version/commits/" + lost + "/saving?wait=20", null).statusCode()).isEqualTo(404);
         assertThat(json("/cimxml/log")).isEmpty();

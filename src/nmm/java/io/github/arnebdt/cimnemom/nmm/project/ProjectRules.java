@@ -54,7 +54,7 @@ import org.springframework.stereotype.Component;
  * <p>A validation of a large grid needs much time. Thus the service does only one at a time for each dataset, and it keeps each result until a project,
  * the structure of the grid or a rule changes. New operating data, for example SSH, starts no validation.
  */
-// [impl->dsn~project-rules~3]
+// [impl->dsn~project-rules~4]
 @Component
 class ProjectRules {
 
@@ -406,7 +406,7 @@ class ProjectRules {
                 for (var step : owners.isEmpty() ? steps : owners) {
                     var graph = step.models().stream().filter(model -> Part.of(model).filter(part -> part.kind() == Part.Kind.GRID).isPresent())
                             .min((a, b) -> a.toString().compareTo(b.toString())).orElse(null);
-                    var finding = new Finding(Finding.Kind.RULE, graph == null ? null : graph.toString(), null, text(result.object()), text(result.path()), null,
+                    var finding = new Finding(Finding.Kind.RULE, graph == null ? null : graph.toString(), text(result.object()), text(result.path()), null,
                             result.value() == null ? null : Finding.Value.of(List.of(result.value())), null, null, result.message(),
                             rule.title().isEmpty() ? rule.name() : rule.title());
                     found.computeIfAbsent(step.project(), id -> new ArrayList<>()).add(new Found(finding, outcome.data()));

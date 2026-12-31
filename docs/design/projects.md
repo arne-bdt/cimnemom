@@ -21,11 +21,11 @@ The NMM service keeps the projects in the table `project`. The store does not kn
 
 The members of a request are `title`, `description`, `target`, `responsible`, `type`, `group`, `parent`, `needs`, `status`, `commit` and `comment`. A new project can also have the member `branch`. If this branch does not exist, the service makes it from the parent. Without this member, the service makes a name from the title. A branch can have only one project. The branch `main`, protected branches and temporary branches cannot be a project.
 
-If somebody deletes the branch, the project stays with the member `closed`. If somebody deletes the dataset, the service deletes its projects. A study starts without projects, and the service rejects a new one with the status 400. Projects of an older study stay, and users can change, update and merge them. All users of the dataset can read the text of a project.
+If somebody deletes the branch, the project stays with the member `closed`. If somebody deletes the dataset, the service deletes its projects. A study starts without projects, and the service rejects a new one with the status 400. All users of the dataset can read the text of a project.
 
 Covers:
 - `req~project-records~1`
-- `req~no-study-projects~1`
+- `req~no-study-projects~2`
 
 Needs: impl, utest
 
@@ -55,16 +55,19 @@ Covers:
 Needs: impl, utest
 
 ### Transfer of Changes
-`dsn~project-transfer~3`
+`dsn~project-transfer~4`
 
 Status: approved
 
-The usual [merge](versions.md#three-way-merge) compares graphs with the same name. A newer model has a different name. Thus the service calculates the transfer itself:
+The usual [merge](versions.md#three-way-merge) compares single statements. The service must compare all values of a property, thus it calculates the transfer itself:
 
 1. It reads the changes of the project since the common commit.
-2. For each changed graph, it finds the newest model with the same authority and profile in the parent.
-3. For each changed property of an object, it compares three sets of values: from the common commit, from the project and from the newest model.
-4. If only the project changed the values, the newest model gets them. If the two sides changed them in different ways, it is a conflict.
+2. For each changed property of an object, it compares three sets of values: from the common commit, from the project and from the parent. The graph has the same name in all of them, because [master data has no times](master-data.md#names-and-information-in-master-data).
+3. If only the project changed the values, the parent gets them. If the two sides changed them in different ways, it is a conflict.
+
+Two numbers with the same value are equal, also in a different form. For example, a change from `10` to `10.0` is no change.
+
+A user can also import a complete model into the project, because many planning tools can only export this. It replaces the graph, and its differences from the common commit are the changes of the project.
 
 If one side deleted an object that the other side changed, the complete object is one conflict. A graph that is not a model is one conflict for the complete graph.
 
@@ -72,15 +75,16 @@ If a project deletes an object, the service searches for references to it in all
 
 This search needs many queries for a project with a complete new model. The setting `nmm.project-references` is the largest number of objects for one search. If the project refers to more objects, the service does not search for missing ones. If it deletes more objects, the service does not search for references to them. For each of the two cases, there is a finding with the severity `WARNING`, because without it, a planner thinks that there is no problem.
 
-The service reads only the changed objects and not the complete graphs. If one of these objects refers to a blank node or is a blank node, it reads the complete graph. The identifiers of the objects must stay the same in the newer model.
+The service reads only the changed objects and not the complete graphs. If one of these objects refers to a blank node or is a blank node, it reads the complete graph. The identifiers of the objects must stay the same in a newer model.
 
 Covers:
-- `req~project-update~1`
+- `req~project-update~2`
+- `req~project-complete-models~1`
 
 Needs: impl, utest
 
 ### Update of a Project
-`dsn~project-update~1`
+`dsn~project-update~2`
 
 Status: approved
 
@@ -90,26 +94,23 @@ If a conflict has no decision, the answer has the status 409 with the list of th
 
 If the update needed no decision, an agreement also applies to the new commit. Otherwise a new agreement is necessary.
 
-While the parent has a newer model, a merge into the parent gets the status 412. The user first updates the project.
-
 Covers:
-- `req~project-update~1`
+- `req~project-update~2`
 
 Needs: impl, utest
 
 ### Checks in the Background
-`dsn~project-checks~4`
+`dsn~project-checks~5`
 
 Status: approved
 
 Every 5 seconds, the service compares the newest commits of the open projects and their parents with the last results. It calculates only the results with a new commit. The operator can change this time. The results are only in memory, because the service can calculate them again.
 
-A finding has a kind, a severity and the values of all sides. The severity `CONFLICT` needs a decision of a person. `WARNING` needs attention, and `INFO` is only information. The findings are in five groups:
+A finding has a kind, a severity and the values of all sides. The severity `CONFLICT` needs a decision of a person. `WARNING` needs attention, and `INFO` is only information. The findings are in four groups:
 
 | Check | Findings |
 |---|---|
 | `PARENT` | [Conflicts of the transfer](#transfer-of-changes), and links to objects that the other side deleted. The kinds `MISSING_NOT_EXAMINED` and `USED_NOT_EXAMINED` tell that the service did not examine these links |
-| `MODEL` | The parent has a newer model |
 | `PROJECTS` | [Conflicts with other projects](#comparison-of-projects) |
 | `RULES` | [Results of the rule sets](#rules-for-the-future-grids) |
 | `DATES` | A target date in the past, or a necessary project that is later or cancelled |
@@ -126,7 +127,7 @@ Covers:
 Needs: impl, utest
 
 ### Rules for the Future Grids
-`dsn~project-rules~3`
+`dsn~project-rules~4`
 
 Status: approved
 
@@ -134,7 +135,7 @@ A rule set has the member [`project`](validation.md#rule-sets) with the value `O
 
 For each stage, the service applies the rules only to the authorities whose grid changes. It compares the results with the stage before. A new result is a finding with the kind `RULE`. It belongs to the projects of this stage that change its object. If there are none, it belongs to all projects of this stage that change the grid of this authority.
 
-In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data with the time resolution `global`. All other data is structure if its profile has the selected [type](studies.md#types-of-the-profiles) `structural`. If nobody selected a type, data without a resolution is also structure, if it needs no grid data with a different profile. For example, an EQ can need a different EQ. A result is never structure. But a [topology that is an input](contexts.md#role-of-a-topology) and applies to all times is structure.
+In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data whose profile has the [type](studies.md#types-of-the-profiles) `structural`, all boundaries and all common data.
 
 The member `rules` tells the status and the date of the grid:
 
@@ -152,22 +153,6 @@ A test used one model of 80 MB as CIMXML, one set of shapes, and 20 projects wit
 
 Covers:
 - `req~project-rules~1`
-
-Needs: impl, utest
-
-### Complete Models
-`dsn~project-complete-models~5`
-
-Status: approved
-
-An imported complete model usually has a later scenario time, thus it is a new graph in the project. The service compares it with the newest graph of the same series at the start of the project. The differences become changes of this older graph. The [transfer](#transfer-of-changes), the comparison of projects and the future grid use only these changes. After an update, the project contains the changes and not the complete model. Links to the complete model then refer to the model of the parent.
-
-Two numbers with the same value are equal, also in a different form. Two blank nodes with the same content are also equal. If there are more differences than [`nmm.projects.max-differences`](../server-settings.md#comparisons-projects-and-events), the service does not use them. The finding `DIFFERENT_MODEL` tells this. A usual cause is new identifiers.
-
-If the parent changed its model, a merge gets the status 412, and the user first updates the project. This applies only to the [structure](#rules-for-the-future-grids) of the grid. Operating data applies to one time, thus it stays as it is.
-
-Covers:
-- `req~project-complete-models~1`
 
 Needs: impl, utest
 

@@ -107,7 +107,7 @@ class StoreController {
     }
 
     /** Only the datasets that the user has a permission for. */
-    // [impl->dsn~dataset-permissions~1]
+    // [impl->dsn~dataset-permissions~2]
     @Needs(Right.READ)
     @GetMapping("/datasets")
     List<String> datasets() {

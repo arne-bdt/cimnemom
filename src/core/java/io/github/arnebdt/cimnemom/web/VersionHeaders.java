@@ -24,15 +24,12 @@ public final class VersionHeaders {
     public static final String KEPT = "SPARQL-VC-Kept";
 
     /**
-     * If the value is "true", the client of the store can read and send references to complete new graphs of the merged commit. Only a service uses it:
+     * If the value is "true", the client of the store can read and send references to complete new graphs of the merged commit, and to the changes of large existing graphs. Only a service uses it:
      * it must never forward this header from a user.
      */
     // [impl->dsn~graph-references~2]
-    public static final String REFERENCES = "SPARQL-VC-References";
-
-    /** This value of the same header also permits references to the changes of large existing graphs. */
     // [impl->dsn~replaced-graphs~1]
-    public static final String ALL_REFERENCES = "all";
+    public static final String REFERENCES = "SPARQL-VC-References";
 
     /** The name of the change and the number of the attempt, for a client that wants to save the change only one time. */
     public static final String OPERATION = "SPARQL-VC-Operation";

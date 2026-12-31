@@ -7,7 +7,7 @@ const schema = (profile) => readFileSync(new URL(`../../nmm/resources/schemas/cg
 
 async function prepare(page, name, files = moveGrids(), profiles = ['Equipment']) {
   const send = async (method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type }, timeout: 120_000 }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
-  await send('PUT', `/datasets/${name}`, '', 'text/plain')
+  await send('PUT', `/datasets/${name}?type=MASTER_DATA`, '', 'text/plain')
   for (const profile of profiles) await send('POST', `/${name}/schemas`, schema(profile), 'application/rdf+xml')
   for (const file of files) await send('POST', `/${name}/cimxml`, file, 'application/rdf+xml')
 }
@@ -29,7 +29,7 @@ function start(page) {
 
 // [utest->dsn~ui-move-select~1]
 // [utest->dsn~ui-move-cut~2]
-// [utest->dsn~ui-move-preview~3]
+// [utest->dsn~ui-move-preview~4]
 // [utest->dsn~ui-move-questions~4]
 // [utest->dsn~ui-move-commit~2]
 // [utest->dsn~ui-move-changes~2]
@@ -169,7 +169,7 @@ test('a user moves two substations with the keyboard, and undoes the move', asyn
 
 // [utest->dsn~ui-move-select~1]
 // [utest->dsn~ui-move-cut~2]
-// [utest->dsn~ui-move-preview~3]
+// [utest->dsn~ui-move-preview~4]
 test('a user moves a substation with buttons on a small screen', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(120_000)
@@ -263,7 +263,7 @@ test('a preview tells if the data changed, and an address without objects has a 
 })
 
 // [utest->dsn~ui-move-cut~2]
-// [utest->dsn~ui-move-preview~3]
+// [utest->dsn~ui-move-preview~4]
 test('a fixed version shows the preview, but no move is possible there', async ({ page, browserName }) => {
   test.skip(!await isLocal(page), 'This test needs a system without a login.')
   test.setTimeout(120_000)

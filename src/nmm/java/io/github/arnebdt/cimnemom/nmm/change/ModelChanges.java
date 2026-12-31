@@ -360,12 +360,6 @@ public class ModelChanges {
         masterData.requireStructure(state, changes, access);
     }
 
-    /** A branch gets an existing commit, and nobody examines its changes again. */
-    // [impl->dsn~master-data-rule~1]
-    private void examine(String dataset, UUID commit) {
-        masterData.requireStructure(dataset, commit, () -> users.forReading(dataset));
-    }
-
     /** Tell if the branch contains the changes of a project. */
     // [impl->dsn~master-data-later-file~1]
     public boolean hasProject(String dataset, String branch) {
@@ -438,7 +432,6 @@ public class ModelChanges {
     /** Move a branch to a later commit after the validations that this branch needs. */
     private Merged advance(String dataset, String branch, UUID head, UUID to, HttpHeaders headers, Access access, Operation operation) {
         guard.beforeChange(dataset, branch);
-        examine(dataset, to);
         // The validations refer to these commits.
         imports.requireSaved(head);
         imports.requireSaved(to);
@@ -485,7 +478,7 @@ public class ModelChanges {
      * @param baseHead    the newest commit of the other branch
      * @param isAutomatic true if no person decided about a conflict
      */
-    // [impl->dsn~project-update~1]
+    // [impl->dsn~project-update~2]
     public UUID putOnTop(String dataset, String branch, UUID head, String base, UUID baseHead, Content content, boolean isAutomatic, HttpHeaders headers) {
         var id = Uuid7.create(Instant.now());
         ModelHeaders.update(new RemoteState(store, dataset, baseHead), content.changes(), id, content.unchanged());
@@ -551,7 +544,6 @@ public class ModelChanges {
             return JSON.writeValueAsBytes(branch);
         }
         var from = store.find(dataset, branch.from());
-        examine(dataset, from);
         if (users.isProtected(branch.name())) {
             users.requireNewProtected(dataset, branch.name(), from);
         }

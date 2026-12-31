@@ -84,7 +84,7 @@
     return async (signal) => {
       const [report, before] = await Promise.all([id, old].map((item) => item ? rules.waitForReport(base, item, signal, 200, parameters) : null))
       // The severities of the report have their reasons in the version of its rules. A user can only change the severities of a branch.
-      const [judged, current] = await Promise.all([ruleOf(base, report.rulesCommit && `commit=${report.rulesCommit}`, wanted.name || report.ruleSet, signal), may('RULES') && !isEdit(wanted) && branchOf(wanted) ? ruleOf(base, wanted.at, wanted.name || report.ruleSet, signal) : null])
+      const [judged, current] = await Promise.all([ruleOf(base, `commit=${report.rulesCommit}`, wanted.name || report.ruleSet, signal), may('RULES') && !isEdit(wanted) && branchOf(wanted) ? ruleOf(base, wanted.at, wanted.name || report.ruleSet, signal) : null])
       if (!signal.aborted) shown = { id, title: judged ? rules.nameOfRule(judged) : wanted.name || report.ruleSet }
       const own = new Map((judged?.severities ?? []).map((entry) => [entry.shape, entry]))
       const facts = { report, own, current, rule: judged, title: judged ? rules.nameOfRule(judged) : wanted.name || report.ruleSet, off: [...own.values()].filter((entry) => entry.severity === 'OFF') }
@@ -198,7 +198,7 @@
         <div><dt>Cause</dt><dd>{rules.triggerText(report)}, {report.author}, {model.showTime(report.created)}</dd></div>
       </dl>
       {#if report.message}<p>{report.message}</p>{/if}
-      {#if report.needsValidation}<div class="problem" role="status"><p>{report.rulesCommit === null ? 'This report comes from an older version of cimnemom, or it does not tell which rules were off.' : 'Since this validation, a rule was switched on or off, or the rule set uses other sets.'} Thus the results are possibly not complete.</p>
+      {#if report.needsValidation}<div class="problem" role="status"><p>Since this validation, a rule was switched on or off, or the rule set uses other sets. Thus the results are possibly not complete.</p>
         <Button size="small" kind="tertiary" on:click={() => again(report, applied)}>Validate the data again</Button></div>{/if}
       {const isOlder = $derived(content.current && content.results.some((item) => item.shape && item.severity !== (presentOf(content.current, item.shape) || item.published)))}
       {#if isOlder}<p class="problem" role="status">The rule set has different severities now. <a href={link({ view: 'validation', report: report.id, with: oldId, group: applied || report.ruleSet })}>Show this report with the present severities</a></p>{/if}

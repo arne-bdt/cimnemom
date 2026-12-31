@@ -2,20 +2,14 @@ package io.github.arnebdt.cimnemom.nmm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 
 /** The errors for master data name no data that the user cannot read. */
-@TestPropertySource(properties = "nmm.master-data-type=true")
 class MasterDataPermissionTest extends PermissionTestBase {
 
     // [utest->dsn~master-data-rule~1]
     @Test
     void anErrorNamesNoUnreadableData() throws Exception {
-        dataset = "d" + UUID.randomUUID();
-        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset + "?type=MASTER_DATA", null).statusCode()).isEqualTo(201);
-        assertThat(as(ADMIN, "PUT", "/" + dataset + "/profile-types", "{\"profiles\":{\"EQ\":\"structural\",\"SSH\":\"structural\"}}", "Content-Type", JSON).statusCode()).isEqualTo(201);
         token = BOSS;
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh"));
         var graph = "/" + dataset + "/data?graph=" + encode("cgmes:profile-types");

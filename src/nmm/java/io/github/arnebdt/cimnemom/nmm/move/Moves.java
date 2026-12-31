@@ -26,7 +26,6 @@ import io.github.arnebdt.cimnemom.nmm.move.MovePreview.ProjectName;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.Question;
 import io.github.arnebdt.cimnemom.nmm.move.MovePreview.Subject;
 import io.github.arnebdt.cimnemom.nmm.move.MoveRequest.Place;
-import io.github.arnebdt.cimnemom.nmm.project.Project;
 import io.github.arnebdt.cimnemom.nmm.project.Projects;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.ObjectReader;
@@ -41,7 +40,6 @@ import io.github.arnebdt.cimnemom.web.Access;
 import io.github.arnebdt.cimnemom.web.Access.Operation;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,7 +58,7 @@ import org.apache.jena.vocabulary.DCTerms;
 import org.springframework.stereotype.Component;
 
 /** Moves objects with their parts to a different authority, to a boundary or to the common data. */
-// [impl->dsn~move-interface~5]
+// [impl->dsn~move-interface~6]
 @Component
 public class Moves {
 
@@ -152,29 +150,33 @@ public class Moves {
      */
     // [impl->dsn~move-open-links~1]
     public CrossingLinks.Found links(String dataset, ContextRequest context, Set<Node> objects) {
-        requireOnlyTime(context);
+        requireNoSelection(context);
         Inputs.requireSize(objects.size(), limits.maxObjects());
         var commit = store.resolve(dataset, context.selector());
         var state = new RemoteState(store, dataset, commit);
         var access = users.forPreview(dataset);
         var profiles = schemas.of(state).schemas();
         var inputs = inputs(state, profiles);
-        var request = new ContextRequest(new Selector(null, commit, null, null), List.of(), context.scenarioTime(), null, null, List.of());
-        var found = contexts.resolve(dataset, contexts.atNewestTime(dataset, request, commit, access), commit, access);
+        var found = contexts.resolve(dataset, contexts.atNewestTime(dataset, everything(commit, context.scenarioTime()), commit, access), commit, access);
         var data = found.chosen().stream().map(Context.Chosen::data).filter(item -> inputs.containsKey(item.part().model())).toList();
         var ownership = ownership(profiles);
         var budget = new Budget(new ObjectReader(store, dataset, commit), limits.maxStatements());
         return new CrossingLinks(budget, ownership, data, list -> inputs(budget, ownership, profiles, list)).find(commit, objects, limits.maxUsers(), found.isLimited());
     }
 
-    private static void requireOnlyTime(ContextRequest context) {
+    /** The context of all authorities. Only a study has times. */
+    private static ContextRequest everything(UUID commit, Instant time) {
+        return new ContextRequest(new Selector(null, commit, null, null), List.of(), time, null, null, List.of());
+    }
+
+    private static void requireNoSelection(ContextRequest context) {
         if (context.start() != null || context.version() != null || !context.models().isEmpty() || !context.authorities().isEmpty()) {
             throw MoveRequest.invalid("A move operates with the newest data of its two places. Do not use the parameters mas, start, version and model.");
         }
     }
 
     /** Move the objects in one commit. The client must give the commit of the preview, thus the user knows what happens. */
-    // [impl->dsn~move-commit~3]
+    // [impl->dsn~move-commit~4]
     public ModelChanges.Result move(String dataset, Version version, ContextRequest context, MoveRequest request) {
         var branch = version.branch();
         var head = store.head(dataset, branch);
@@ -202,7 +204,7 @@ public class Moves {
     }
 
     private Calculated calculate(String dataset, UUID commit, ContextRequest context, MoveRequest request) {
-        requireOnlyTime(context);
+        requireNoSelection(context);
         var state = new RemoteState(store, dataset, commit);
         requireNoStudy(dataset);
         var access = users.forPreview(dataset);
@@ -214,13 +216,12 @@ public class Moves {
             }
         }
         var ownership = ownership(profiles);
-        var start = context.scenarioTime() != null ? context.scenarioTime() : newestTime(dataset, commit, request, access);
         var offer = BorderOffer.of(request, inputs.values(), inputs.keySet().stream().filter(access::canRead).collect(Collectors.toSet()), templates(profiles), ownership, profiles,
                 new Budget(new ObjectReader(store, dataset, commit), limits.maxStatements()), data -> profilesOf(data, profiles));
-        // A changed boundary can apply to more times. The move then also needs these times.
+        // The search does not contain the changed boundaries before the first calculation.
         var borders = new HashSet<Place>();
         while (true) {
-            var calculated = calculate(state, inputs, request, start, access, profiles, ownership, offer, borders);
+            var calculated = calculate(state, inputs, request, access, profiles, ownership, offer, borders);
             if (!borders.addAll(calculated.changes().plan().changedBoundaries())) {
                 return calculated;
             }
@@ -237,19 +238,17 @@ public class Moves {
         return namespaces.stream().flatMap(cim -> templates.stream().map(template -> BorderTemplate.of(template, cim))).toList();
     }
 
-    private Calculated calculate(RemoteState state, Map<Node, WorkingData> inputs, MoveRequest request, Instant start, Access access, Schemas profiles, Ownership ownership, BorderOffer offer,
+    private Calculated calculate(RemoteState state, Map<Node, WorkingData> inputs, MoveRequest request, Access access, Schemas profiles, Ownership ownership, BorderOffer offer,
                                  Set<Place> borders) {
         var dataset = state.dataset();
         var commit = state.commit();
-        var selector = new Selector(null, commit, null, null);
-        var scope = Scope.of(request, inputs, workingData.slots(dataset, commit), start, borders,
-                time -> contexts.resolve(dataset, new ContextRequest(selector, List.of(), time, null, null, List.of()), commit));
+        var scope = Scope.of(request, inputs, borders, contexts.resolve(dataset, everything(commit, null), commit));
         var budget = new Budget(new ObjectReader(store, dataset, commit), limits.maxStatements());
         var source = scope.pairs().keySet().stream().collect(Collectors.partitioningBy(data -> access.canRead(data.part().model())));
-        var target = scope.targets().stream().filter(data -> access.canRead(data.part().model())).toList();
+        var target = scope.receivers().stream().filter(data -> access.canRead(data.part().model())).toList();
         var others = scope.others().values().stream().collect(Collectors.partitioningBy(data -> access.canRead(data.part().model())));
         var graphs = new TreeMap<String, Set<Node>>();
-        scope.pairs().forEach((from, parts) -> parts.forEach(part -> graphs.computeIfAbsent(from.part().profile(), profile -> new HashSet<>()).add(part.model())));
+        scope.pairs().values().forEach(part -> graphs.put(part.profile(), Set.of(part.model())));
         var data = new MovePlan.Data(budget, ownership, inputs(budget, ownership, profiles, source.get(true)), inputs(budget, ownership, profiles, target),
                 inputs(budget, ownership, profiles, others.get(true)), Scope.graphs(source.get(false)), Scope.graphs(others.get(false)), graphs, commit, item -> permitted(item.part(), profiles, () -> profilesOf(item, profiles)));
         // An object in two grids needs two identifiers. A boundary and a grid can contain the same container.
@@ -259,18 +258,6 @@ public class Moves {
         examineSchemas(request, plan, scope, data, profiles);
         var open = plan.questions().open();
         return new Calculated(preview(state, request, scope, plan, result, data, access, open), result, open);
-    }
-
-    /** Without a scenario time, the newest one of the two places applies. */
-    private Instant newestTime(String dataset, UUID commit, MoveRequest request, Access access) {
-        return Stream.of(request.from(), request.to()).filter(Place::isGrid).flatMap(place -> authorities(dataset, commit, place).stream())
-                .flatMap(authority -> contexts.scenarioTimes(dataset, commit, authority, access).stream()).max(Comparator.naturalOrder())
-                .orElseGet(() -> contexts.atNewestTime(dataset, new ContextRequest(new Selector(null, commit, null, null), List.of(), null, null, null, List.of()), commit, access).scenarioTime());
-    }
-
-    /** The authority as the headers write it. The client can use a different form with the same meaning. */
-    private Set<String> authorities(String dataset, UUID commit, Place place) {
-        return workingData.of(dataset, commit).values().stream().filter(data -> place.contains(data.part())).map(WorkingData::authority).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
     private static Inputs inputs(Budget budget, Ownership ownership, Schemas schemas, List<WorkingData> data) {
@@ -301,7 +288,8 @@ public class Moves {
             if (objects.isEmpty()) {
                 continue;
             }
-            for (var to : pair.getValue().stream().map(part -> scope.inputs().get(part.model())).filter(Objects::nonNull).toList()) {
+            var to = scope.inputs().get(pair.getValue().model());
+            if (to != null) {
                 if (request.from().isGrid() && request.to().isGrid()) {
                     var missing = profileIris(from);
                     missing.removeAll(profileIris(to));
@@ -337,8 +325,6 @@ public class Moves {
     private MovePreview preview(RemoteState state, MoveRequest request, Scope scope, MovePlan plan, MoveChanges result, MovePlan.Data data, Access access, List<String> open) {
         var source = data.source();
         var objects = plan.objects().stream().map(node -> new Item(node.toString(), MovePlan.text(source.type(node)), source.name(node), source.homes(node))).toList();
-        var earlier = scope.inputs().values().stream().filter(item -> request.from().contains(item.part()) && request.from().isGrid() && access.canRead(item.part().model()))
-                .map(WorkingData::start).filter(time -> time != null && !scope.times().contains(time)).distinct().sorted().toList();
         var openLinks = plan.openLinks();
         // An object that goes away has no open links.
         var remaining = openLinks.links().stream().filter(link -> !result.borders().gone().contains(link.object())).toList();
@@ -349,7 +335,7 @@ public class Moves {
         var problems = plan.problems().stream().distinct().map(problem -> new Problem(problem.kind(), users.withReason(problem.text()), problem.graph(), problem.operations(), problem.names())).toList();
         var names = plan.objects().stream().map(Node::toString).collect(Collectors.toSet());
         var changing = projects.changing(state.dataset(), names).stream().map(project -> new ProjectName(project.id(), project.title())).toList();
-        return new MovePreview(state.commit(), problems.isEmpty() && open.isEmpty(), plan.isLimited(), request.from(), request.to(), List.copyOf(scope.times()), earlier, objects,
+        return new MovePreview(state.commit(), problems.isEmpty() && open.isEmpty(), plan.isLimited(), request.from(), request.to(), objects,
                 result.amounts(), problems, questions(plan, data, open), links, openLinks.count() + links.size() - openLinks.links().size(), plan.broken(), plan.alsoIn(), emptied, notMoved(state, request, plan, data, access),
                 results(state, request, scope, access), changing,
                 plan.offer().boundaries().stream().map(item -> new MovePreview.Boundary(item.mas(), item.equals(plan.offer().usual()), item.template().title(), item.template().options())).toList(),
@@ -362,7 +348,7 @@ public class Moves {
         var versions = result.plan().changedBoundaries().stream().map(place -> scope.inputs().values().stream().map(WorkingData::part).filter(place::contains).map(Part::model).toList());
         var emptied = versions.filter(graphs -> graphs.stream().allMatch(graph -> isEmpty(state, result, graph))).flatMap(List::stream).collect(Collectors.toSet());
         if (!emptied.isEmpty()) {
-            Stream.concat(scope.pairs().keySet().stream(), scope.targets().stream()).distinct().forEach(user -> user.links().stream().filter(link -> emptied.contains(link.graph()))
+            Stream.concat(scope.pairs().keySet().stream(), scope.receivers().stream()).distinct().forEach(user -> user.links().stream().filter(link -> emptied.contains(link.graph()))
                     .forEach(link -> result.changes().in(user.part().info()).delete(Triple.create(user.part().model(), WorkingData.USES, link.node()))));
         }
     }
@@ -393,10 +379,9 @@ public class Moves {
         }).toList();
     }
 
-    /** The newest data of each third place that also contains the object. */
+    /** The data of each third place that also contains the object. */
     private static List<String> places(Questions.Entry entry) {
-        return List.copyOf(entry.links.stream().map(Triple::getObject).collect(Collectors.toMap(graph -> Part.of(graph).orElseThrow().series(), Node::toString,
-                (one, other) -> one.compareTo(other) > 0 ? one : other, TreeMap::new)).values());
+        return entry.links.stream().map(Triple::getObject).map(Node::toString).distinct().sorted().toList();
     }
 
     private static List<MovePreview.Value> values(List<Node> values, MovePlan.Data data) {
@@ -431,7 +416,6 @@ public class Moves {
     // [impl->dsn~move-effects~2]
     private List<String> results(RemoteState state, MoveRequest request, Scope scope, Access access) {
         return workingData.of(state.dataset(), state.commit()).values().stream().filter(item -> !scope.inputs().containsKey(item.part().model())
-                && (item.start() == null || scope.times().isEmpty() || scope.times().contains(item.start()))
                 && (request.from().contains(item.part()) || request.to().contains(item.part())) && access.canRead(item.part().model())
                 && roles.isResult(state.dataset(), state.commit(), item)).map(item -> item.part().model().toString()).sorted().toList();
     }

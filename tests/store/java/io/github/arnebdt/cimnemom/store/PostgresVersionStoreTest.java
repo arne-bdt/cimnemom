@@ -16,11 +16,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
 import io.github.arnebdt.cimnemom.data.Blobs;
 import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.version.Changes;
@@ -32,7 +30,6 @@ import java.time.Duration;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -230,40 +227,6 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         assertThat(sizes().subList(0, 2)).containsExactly(1L, 1L);
         var read = new VersionStore(newLogs().open("two"), Clock.systemUTC()).state(Selector.DEFAULT);
         createdHours(3, 5).graphs().forEach((name, change) -> assertThat(Set.copyOf(read.graph(name).find().toList())).isEqualTo(change.additions()));
-    }
-
-    // [utest->dsn~loaded-branches~2]
-    @Test
-    void theBranchesOfAnOldDatabaseStayInMemory() throws Exception {
-        try (var connection = POSTGRES.createConnection(""); var statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE old");
-        }
-        var url = POSTGRES.getJdbcUrl().replace("/" + POSTGRES.getDatabaseName(), "/old");
-        Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword()).schemas("store").createSchemas(true)
-                .locations("classpath:db/store").target("1").load().migrate();
-        try (var connection = DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
-             var statement = connection.createStatement()) {
-            statement.execute("INSERT INTO store.dataset (name) VALUES ('grid')");
-            try (var insert = connection.prepareStatement("INSERT INTO store.delta VALUES (1, ?, 'http://example.org/g', ?, ?)")) {
-                insert.setObject(1, UUID.fromString("01a2aa12-4837-7883-adf1-3bdf5c63ee8d"));
-                insert.setBytes(2, Blobs.write(Stream.of(OLD)));
-                insert.setBytes(3, Blobs.write(Stream.of()));
-                insert.executeUpdate();
-            }
-            var id = "\"01a2aa12-4837-7883-adf1-3bdf5c63ee8d\"";
-            int number = 0;
-            for (var event : List.of("BRANCH main " + id, "BRANCH study " + id, "BRANCH gone " + id, "TAG t " + id, "BRANCH gone null")) {
-                var parts = event.split(" ");
-                statement.execute("INSERT INTO store.event VALUES (1, " + ++number + ", now(), '{\"type\":\"" + parts[0] + "\",\"name\":\"" + parts[1]
-                        + "\",\"target\":" + parts[2] + "}')");
-            }
-        }
-        try (var migrated = Database.open(Database.Settings.of(url, POSTGRES.getUsername(), POSTGRES.getPassword(), 2), "store").orElseThrow()) {
-            assertThat(new PostgresEventLogs(migrated).loaded()).isEqualTo(Map.of("grid", Set.of("main", "study")));
-            var changes = new PostgresEventLogs(migrated).open("grid").changes(UUID.fromString("01a2aa12-4837-7883-adf1-3bdf5c63ee8d"));
-            assertThat(changes.graphs().get(OLD.getSubject()).additions()).containsExactly(OLD);
-            assertThat(changes.deletions()).isZero();
-        }
     }
 
     private static Changes one(int number) {

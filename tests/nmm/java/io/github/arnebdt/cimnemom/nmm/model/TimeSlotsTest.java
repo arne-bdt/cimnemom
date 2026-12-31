@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// [utest->dsn~time-slots~4]
+// [utest->dsn~time-slots~5]
 class TimeSlotsTest {
 
     private static WorkingData data(String kind, CimHeaderForm form, String start, String end) {
@@ -36,7 +36,6 @@ class TimeSlotsTest {
         assertThat(covers("hourly", "2026-01-01T00:30:00Z", "2026-01-01T01:00:00Z")).isFalse();
         assertThat(covers("quarter-hourly", "2026-01-01T00:30:00Z", "2026-01-01T00:44:00Z")).isTrue();
         assertThat(covers("quarter-hourly", "2026-01-01T00:30:00Z", "2026-01-01T00:29:00Z")).isFalse();
-        assertThat(covers("global", "2026-01-01T00:30:00Z", "2031-01-01T00:00:00Z")).isTrue();
     }
 
     @Test
@@ -86,7 +85,6 @@ class TimeSlotsTest {
         var end = "2026-01-01T03:00:00Z";
         assertThat(applies(TimeSlots.NONE, model(start))).isEqualTo(start + " " + start);
         assertThat(applies(TimeSlots.NONE, model(null))).isEqualTo("null null");
-        assertThat(applies(TimeSlots.of(null, Map.of("SSH", "global")), model(start))).isEqualTo("null null");
         assertThat(applies(TimeSlots.of(null, Map.of("SSH", "hourly")), model(start))).isEqualTo("2026-01-01T00:00:00Z 2026-01-01T01:00:00Z");
         // This day has 25 hours.
         assertThat(applies(TimeSlots.of("Europe/Brussels", Map.of("SSH", "daily")), model("2026-10-24T22:00:00Z"))).isEqualTo("2026-10-24T22:00:00Z 2026-10-25T23:00:00Z");
@@ -107,22 +105,17 @@ class TimeSlotsTest {
 
     @Test
     void rejectsIncorrectSettings() {
-        assertThatThrownBy(() -> TimeSlots.of(null, Map.of("SSH", "weekly"))).isInstanceOf(VersionException.class).hasMessageContaining("quarter-hourly");
-        var slots = TimeSlots.of(null, Map.of("SSH", "hourly", "EQ", "global"));
+        assertThatThrownBy(() -> TimeSlots.of(null, Map.of("SSH", "weekly"))).isInstanceOf(VersionException.class).hasMessageContaining("quarter-hourly").hasMessageNotContaining("global");
+        var slots = TimeSlots.of(null, Map.of("SSH", "hourly", "EQ", "daily"));
         assertThat(TimeSlots.of(slots.graph())).isEqualTo(slots);
     }
 
-    // [utest->dsn~project-complete-models~5]
+    // [utest->dsn~profile-types~4]
     @Test
     void theTypeOfAProfileTellsIfItsDataIsStructural() {
-        var slots = TimeSlots.of(null, Map.of("SSH", "global"));
         var data = model("2026-01-01T00:30:00Z");
-        assertThat(TimeSlots.NONE.isStructure(data)).isTrue();
         assertThat(TimeSlots.NONE.with(ProfileTypes.of(Map.of("SSH", "market-time-unit"))).isStructure(data)).isFalse();
-        // Data for all times has no time of its own, for example the topology of a bus-branch grid.
-        assertThat(slots.isStructure(data)).isTrue();
-        assertThat(slots.with(ProfileTypes.of(Map.of("SSH", "market-time-unit"))).isStructure(data)).isTrue();
         assertThat(TimeSlots.of(null, Map.of("SSH", "hourly")).with(ProfileTypes.of(Map.of("SSH", "structural"))).isStructure(data)).isTrue();
-        assertThat(slots.with(ProfileTypes.of(Map.of("SSH", "schedule"))).isStructure(data("boundary", CimHeaderForm.FULL_MODEL, null, null))).isTrue();
+        assertThat(TimeSlots.NONE.with(ProfileTypes.of(Map.of("SSH", "schedule"))).isStructure(data("boundary", CimHeaderForm.FULL_MODEL, null, null))).isTrue();
     }
 }

@@ -132,7 +132,7 @@ public class Projects {
     // [impl->dsn~project-records~2]
     public Project create(String dataset, Step step, HttpHeaders headers) {
         if (types.of(dataset) == DatasetType.STUDY) {
-            throw new VersionException(Code.INVALID, "A study cannot have new projects. Make the project in the master data.");
+            throw new VersionException(Code.INVALID, "A study cannot have projects. Make the project in the master data.");
         }
         if (step.status() != null && step.status() != Status.PLANNED) {
             throw new VersionException(Code.INVALID, "A new project has the status PLANNED.");
@@ -320,7 +320,7 @@ public class Projects {
      *
      * @param choices the decisions about conflicts. If a conflict has no decision, nothing changes.
      */
-    // [impl->dsn~project-update~1]
+    // [impl->dsn~project-update~2]
     public Updated update(String dataset, UUID id, List<Transfer.Choice> choices, HttpHeaders headers) {
         var project = find(dataset, id);
         requireStep(project, null);

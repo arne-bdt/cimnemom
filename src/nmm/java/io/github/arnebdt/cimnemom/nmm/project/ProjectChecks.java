@@ -37,7 +37,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** Compares the open projects with their parents and with each other, in the background. */
-// [impl->dsn~project-checks~4]
+// [impl->dsn~project-checks~5]
 @Component
 public class ProjectChecks {
 
@@ -173,10 +173,9 @@ public class ProjectChecks {
 
     private Own calculate(String dataset, UUID head, UUID parent) {
         try {
-            var prepared = transfer.prepare(dataset, store.changesSince(dataset, head, parent));
-            var changes = prepared.since();
+            var changes = store.changesSince(dataset, head, parent);
             var index = ProjectIndex.of(changes.changes(), part -> workingData.of(dataset, changes.base(), part.model()) == null || workingData.of(dataset, head, part.model()) == null);
-            return new Own(head, parent, Instant.now(), transfer.calculate(dataset, prepared, parent, workingData.of(dataset, parent), List.of()).findings(), index, null);
+            return new Own(head, parent, Instant.now(), transfer.calculate(dataset, changes, parent, workingData.of(dataset, parent), List.of()).findings(), index, null);
         } catch (StoreException | VersionException e) {
             // For example, nobody loaded the branch.
             return new Own(head, parent, Instant.now(), List.of(), ProjectIndex.EMPTY, e instanceof StoreException error ? error.detail() : e.getMessage());

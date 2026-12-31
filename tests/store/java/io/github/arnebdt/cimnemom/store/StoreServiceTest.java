@@ -394,17 +394,17 @@ class StoreServiceTest {
         update(branch, "DELETE { GRAPH <" + SECRET + "> { ?s ?p ?o } } INSERT { GRAPH <" + SECRET + "> { ?s ?p ?n } } WHERE { GRAPH <" + SECRET + "> { ?s ?p ?o FILTER(?o >= 100) BIND(?o + 5000 AS ?n) } }");
         var from = head(branch);
         var merge = ("{\"into\":\"main\",\"from\":\"" + branch + "\"}").getBytes(StandardCharsets.UTF_8);
-        // A client of an earlier version gets the statements.
-        var complete = Blobs.readChanges(new ByteArrayInputStream(sendBytes("/version/merge?trial=true", JSON, merge, VersionHeaders.REFERENCES, "true").body()));
+        // A client without the header gets the statements.
+        var complete = Blobs.readChanges(new ByteArrayInputStream(sendBytes("/version/merge?trial=true", JSON, merge).body()));
         assertThat(complete.additions()).isEqualTo(1400);
-        var trial = sendBytes("/version/merge?trial=true", JSON, merge, VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES);
+        var trial = sendBytes("/version/merge?trial=true", JSON, merge, VersionHeaders.REFERENCES, "true");
         var valid = replacement(SECRET, 1400, 1400);
         assertThat(trial.body()).isEqualTo(valid);
 
         var merged = "&merged=" + from;
-        var headers = new String[] {VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES, "If-Match", "\"" + head + "\""};
+        var headers = new String[] {VersionHeaders.REFERENCES, "true", "If-Match", "\"" + head + "\""};
         assertRefused(merged, valid, 400, "Only the merge of a service");
-        assertRefused(merged, valid, 400, "needs the header If-Match", VersionHeaders.REFERENCES, VersionHeaders.ALL_REFERENCES);
+        assertRefused(merged, valid, 400, "needs the header If-Match", VersionHeaders.REFERENCES, "true");
         for (var wrong : List.of(replacement(SECRET, 1400, 1399), replacement(SECRET, 1, 1400), replacement("urn:absent", 0, 0), replacement("urn:absent", 1, 1))) {
             assertRefused(merged, wrong, 400, "does not contain this change", headers);
         }

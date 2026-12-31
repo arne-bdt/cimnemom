@@ -240,8 +240,6 @@ An entry of `severities` contains:
 
 An IRI that the shapes do not contain is no error, because new shapes can leave out a rule. The [web interface](web-interface-validation.md#severities-of-many-rules) names it.
 
-**Older data:** the service reads the property `disabledShape` of an older version as `OFF` without a reason. A client can also send the old member `disabled` with a list of IRIs. The answer never contains it. The next `PUT` writes the new form.
-
 A person with the right can write a different author with SPARQL Update. The [history](versions.md) always contains the correct login name.
 
 The own severities do not apply to `POST /{dataset}/shacl` and to the [validation of an import](#validation-of-an-import), because these requests use no rule set.
@@ -288,7 +286,7 @@ The member `onlyNew` has no effect here. A validation that failed gives no `OUT_
 
 The table `validation` contains this hash in a column with an index. A second column identifies the rule set, the branch, the authorities and the time. Thus the service finds all reports for an answer with three queries, and reads no results. A validation gets its hash when it starts. Before this, the service compares the commit, the authorities, the time and the rules. The member `rules` of the [report](#reports) is sufficient for the comparison with the severities.
 
-A report applies to each commit and each branch with the same input. Two gates with the same input also use the same report. The newest one has priority. A report from an older version of cimnemom has no hash, thus it never gives a status.
+A report applies to each commit and each branch with the same input. Two gates with the same input also use the same report. The newest one has priority.
 
 **Permissions:** the scopes come only from data that the user can read. `LIMITED` does not tell if there is a report, its result or the names of the hidden data. It gives the same information as the value `limited` of a [context](contexts.md#report).
 
@@ -389,7 +387,7 @@ The results always contain the published severity. The status and the numbers `v
 | `off` | The number of rules with `OFF` in the sets that operated |
 | `rules` | One entry for each rule with results: `shapes`, `shape`, `published`, `severity` and `results` |
 
-`shapes` is the name of the set, and `shape` is the IRI of the rule. All rules of a set without an IRI and with the same published severity are one entry, and its `shape` is `null`. For a report from an older version of cimnemom, the service makes `rules` from the stored results, and `rulesCommit` is `null`.
+`shapes` is the name of the set, and `shape` is the IRI of the rule. All rules of a set without an IRI and with the same published severity are one entry, and its `shape` is `null`.
 
 In `steps`, each set that did not operate has the member `reason`: `NO_DATA`, `DATA_IS_SOLVED` or `DATA_IS_NOT_SOLVED`.
 
@@ -405,7 +403,7 @@ Status: approved
 
 `POST /{dataset}/validations?rules=NAME` starts a validation and immediately returns its identifier. The version parameters, `mas` and `scenarioTime` select the data. `GET /{dataset}/validations` lists the reports from new to old, and `commit` selects one commit. The list does not contain the member `rules`. `GET /{dataset}/validations/{id}` returns one of them, and `/report` returns the results as RDF.
 
-The last two requests accept the parameter `rules=NAME` together with a version. The service then applies this rule set of this version to the stored results. The status, the numbers and the own severities in the answer change, but the stored report does not. If the rule set needs a [new validation](#own-severities), the member `needsValidation` is `true`. This is always so for a report from an older version of cimnemom, because it does not tell which rules did not operate.
+The last two requests accept the parameter `rules=NAME` together with a version. The service then applies this rule set of this version to the stored results. The status, the numbers and the own severities in the answer change, but the stored report does not. If the rule set needs a [new validation](#own-severities), the member `needsValidation` is `true`.
 
 At its end, the RDF report names each rule with results whose own severity is different from the published one. The statement has the IRI of the rule as its subject, and the property `ownSeverity` from the vocabulary of cimnemom. The value is the IRI of the severity in SHACL. For `OFF`, it is `Off` from the vocabulary of cimnemom.
 

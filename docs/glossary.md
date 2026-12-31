@@ -62,7 +62,7 @@ This file is the project dictionary. `tools/docs.py` finds each word from the "D
 | study | A dataset with its own copy of the data for a period, for example for one week. Older documents call it "scenario". The official term "scenario time" has a different meaning: it is the time that a model describes. The files in `docs/studies` are analyses and concepts, and not studies. | - |
 | tag | A name for a commit that never moves | - |
 | task | Work that the service or a module does for one step of a workflow | - |
-| time resolution | The length of the time slots of a profile: global, daily, hourly or quarter-hourly | - |
+| time resolution | The length of the time slots of a profile: daily, hourly or quarter-hourly | - |
 | time slot | A period in which the same data of a profile applies | - |
 | trigger | The reason for the start of a workflow run | - |
 | type of a profile | Structural, Schedule or Market Time Unit. It tells in which type of dataset the data of a profile can be | - |

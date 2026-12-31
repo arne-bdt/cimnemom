@@ -22,26 +22,18 @@ Covers:
 Needs: impl, utest
 
 ### Type of a Dataset
-`dsn~dataset-types~3`
+`dsn~dataset-types~4`
 
 Status: approved
 
-A dataset is master data or a study. Only the class `DatasetTypes` in the package `nmm.access` decides this, and all other parts of the service ask it. The first rule that applies gives the type:
+A dataset is master data or a study. The column `type` of the table [`dataset_source`](login.md#permissions-for-datasets) contains the type. Only the class `DatasetTypes` in the package `nmm.access` reads it, and all other parts of the service ask this class. A dataset without an entry in the table does not exist for this service, and the status is 404.
 
-1. The column `type` of the table [`dataset_source`](login.md#permissions-for-datasets) contains the type that a user [selected](#selection-of-a-type).
-2. The branch `main` contains the graph `cgmes:study`: study. This applies to a dataset that an old version of the service made.
-3. In all other cases, the dataset has no type. It then operates as master data, as before the types existed.
+The service writes the entry before it copies the data into a study. Thus a dataset is also a study if its copy failed. It has no protected branch, no move of objects is possible, nobody can mark it as official, and it has no projects. The entry also contains the user who made the study. Thus this user can also delete it after a failed copy, but only while nobody saved data in it. This right applies only to a study.
 
-The service writes the row before it copies the data into a study. Thus a dataset is also a study if its copy failed. It has no protected branch, no move of objects is possible, nobody can mark it as official, and it gets no new projects. The row also contains the user who made the study. Thus this user can also delete it after a failed copy, but only while nobody saved data in it. This right applies only to a study.
-
-An update of the database gives the type "study" to each dataset with a different dataset as its source. All other datasets of that time have no type.
-
-If the table contains a dataset without a type and the store cannot give the graph, the dataset operates as master data. An example is a branch `main` that is not loaded. Without an entry in the table, the store gives an error.
-
-Without a database, a restart of the service deletes the table. Then only the graph tells the type, and typed master data has no type again.
+Without a database, a restart of the service deletes the table. The store then also needs a new start.
 
 Covers:
-- `req~dataset-type~2`
+- `req~dataset-type~3`
 - `req~workflow-types~1`
 - `req~official-data~1`
 - `req~change-approval~2`
@@ -49,62 +41,33 @@ Covers:
 Needs: impl, utest
 
 ### Selection of a Type
-`dsn~dataset-type-choice~2`
+`dsn~dataset-type-choice~3`
 
 Status: approved
 
-`PUT /datasets/{name}?type=MASTER_DATA` or `?type=STUDY` makes a dataset with a type. Without the parameter, the dataset has no type. Older programs thus continue to operate. A [copy](#copy-of-the-data) is always a study.
+`PUT /datasets/{name}?type=MASTER_DATA` or `?type=STUDY` makes a dataset. Without the parameter, or with a different value, the status is 400, and the text names the two values. The type never changes. To correct a wrong selection, delete the dataset and make it again. A [copy](#copy-of-the-data) is always a study.
 
-**Master data is not available yet.** The import, the export and the names of graphs do not use the type at this time. An import into master data would write the time into the names of the graphs, and it would also accept SSH. After this, the type would be wrong, and it could not change. Thus the service rejects the type `MASTER_DATA` in all requests, until the steps TY2 and TY3 of the [concept](../studies/master-data-and-scenarios.md#steps) are complete. Until then, a dataset for a grid has no type. The setting [`nmm.master-data-type`](../server-settings.md#nmm-service) permits the type for tests.
-
-`GET /session?dataset=…` returns these members. All other members keep their values:
+`GET /session?dataset=…` returns these members:
 
 | Member | Content |
 |---|---|
-| `datasetTypes` | The types that the service can give now, also without the parameter `dataset` |
-| `type` | `MASTER_DATA`, `STUDY` or `null` |
+| `type` | `MASTER_DATA` or `STUDY` |
 | `isCopy` | True for a study that is a copy of a different dataset, also if the copy failed |
 | `isCreator` | True if the table contains this user as the creator of the study |
 
-These requests need the right "Configure":
-
-| Request | Effect |
-|---|---|
-| `GET /datasets/{name}/type` | The member `type`, and the member `problems`. It tells for each other type why it is not possible. Without a type, also the members `proposal` and `reason`. With a type, `reason` tells how to correct a wrong selection if a change is not possible. |
-| `PUT /datasets/{name}/type` with the body `"MASTER_DATA"` or `"STUDY"` | Record the type. The [security log](security-log.md) contains the change. |
-
-The service examines the names of the graphs in all branches. If a branch is not loaded, there is no proposal, and the service rejects a type.
-
-| Content of the dataset | Proposal |
-|---|---|
-| No operating data and no times | Master data, if the setting permits it. Otherwise none |
-| [Operating data](#types-of-the-profiles), no projects, and no mark as official data | Study |
-| All others, for example operating data together with projects, or an EQ with a time in its name | None. The reason tells why no type fits. |
-
-- Master data is not possible if the dataset contains operating data or times.
-- A study is not possible if the dataset contains official data. An administrator can make a study from a dataset with projects. The projects then [stay](projects.md#records-of-projects).
-- The type can change only while the dataset contains no models. The type of a copy never changes, also if somebody deleted its models.
-- An answer contains no names of authorities, graphs or objects, because an administrator possibly cannot read the data. The right "Configure" is sufficient to know which profiles have data. A rejected change of a [type of a profile](#types-of-the-profiles) names the profile.
-
 Covers:
-- `req~dataset-type~2`
+- `req~dataset-type~3`
 
 Needs: impl, utest
 
 ### Types of the Profiles
-`dsn~profile-types~3`
+`dsn~profile-types~4`
 
 Status: approved
 
 The types are `structural`, `schedule` and `market-time-unit`. Structural data describes the grid. Operating data has one of the two other types. The type of a profile tells in which dataset its data can be. The [time resolution](#time-slots) tells for how long one model applies.
 
-The graph `cgmes:profile-types` contains the types that an administrator confirmed, thus each version of the dataset has its own. `GET` and `PUT` for `/{dataset}/profile-types` use the member `profiles`:
-
-```json
-{"profiles": {"EQ": "structural", "SSH": "market-time-unit"}}
-```
-
-`PUT` replaces all types with one commit. The answer of `GET` also has the member `proposals`, with the members `type`, `reason` and `isFixed` for each profile. The first rule that applies gives the proposal:
+The graph `cgmes:profile-types` contains the types, thus each version of the dataset has its own. When a person adds schemas, the same commit gives each new profile the type that the service proposes. A profile that has a type keeps it, also with a new version of its schema. The first rule that applies gives the proposal:
 
 | Rule | Type | Another type is possible |
 |---|---|---|
@@ -117,28 +80,33 @@ The graph `cgmes:profile-types` contains the types that an administrator confirm
 
 The setting contains only the four profiles for which the schemas give a different type than the guide of ENTSO-E: SC, GD, IAM and SM. The code contains no list of profiles.
 
+`GET /{dataset}/profile-types` returns the type of each profile, with the proposal and its reason. The member `isFixed` tells that no other type is possible:
+
+```json
+{"profiles": {"SSH": {"type": "market-time-unit", "proposal": "market-time-unit", "reason": "Most of its objects belong to other profiles.", "isFixed": false}}}
+```
+
+`PUT` replaces all types with one commit. It needs the right "Configure". Its body contains only the types, for example `{"profiles": {"TP": "structural"}}`. A profile that is not in the request gets its proposal again.
+
 The service rejects a request in these cases:
 
-- The dataset has no type.
 - The dataset has no schema for a profile.
-- Master data contains data with a profile that changes to a type for operating data, or the request contains no type for it.
+- Master data contains data with a profile that changes to a type for operating data.
 - A study contains data without a time, and its profile changes to a type for operating data. Structural data in a study can have a time.
 
-A change is a difference from the confirmed type, or from the proposal if there is none. Thus an administrator can always confirm the proposals. If a request does not contain a profile, this profile gets its proposal again. This is also a change.
+An administrator can give TP the type `structural`. Master data can then contain a bus-branch grid.
 
-Master data can contain only data whose profile has the confirmed type `structural`. Thus an administrator confirms the types before the first import. An administrator can give TP the type `structural`. Master data can then contain a bus-branch grid.
+A program can also write the graph with SPARQL Update, with `PUT /{dataset}/data` or with a merge. The service rejects an unknown text in all these changes. Only in master data, the [rule for each change](master-data.md#rule-for-each-change) also compares the types with the data.
 
-A program can also write the graph with SPARQL Update, with `PUT /{dataset}/data` or with a merge. The service rejects an unknown text in all these changes. Only in master data, the [rule for each change](master-data.md#rule-for-each-change) also compares the types with the data. If the graph contains an unknown text, the profile has no confirmed type. Thus such a text does not stop the branch, and the page can replace it.
-
-**One list.** These types are the only list that tells what is structural. If a profile has a confirmed type, the [projects](projects.md#rules-for-the-future-grids) and the contexts use it. There is one exception: data with the time resolution `global` applies to all times, thus it is always structure. An example is the topology of a bus-branch grid. The delivery archives have no schemas, thus the setting `nmm.archive.structural-profiles` stays. It answers a different question: which models start no set. For example, a DL is structural, but no other model names it. If this setting contains a profile that a different setting describes as operating data, the service writes a warning at its start.
+**One list.** These types are the only list that tells what is structural. The [projects](projects.md#rules-for-the-future-grids) and the contexts use it. The delivery archives have no schemas, thus the setting `nmm.archive.structural-profiles` stays. It answers a different question: which models start no set. For example, a DL is structural, but no other model names it. If this setting contains a profile that a different setting describes as operating data, the service writes a warning at its start.
 
 Covers:
-- `req~profile-type~1`
+- `req~profile-type~2`
 
 Needs: impl, utest
 
 ### Time Slots
-`dsn~time-slots~4`
+`dsn~time-slots~5`
 
 Status: approved
 
@@ -146,7 +114,6 @@ The time resolution and the scenario time of a model give its time slot:
 
 | Time resolution | Start of the time slot | Length |
 |---|---|---|
-| `global` | None | No limit |
 | `daily` | The scenario time | `P1D` in the time zone of the dataset |
 | `hourly` | The start of the hour that contains the scenario time | `PT1H` |
 | `quarter-hourly` | The start of the quarter of an hour that contains the scenario time | `PT15M` |
@@ -159,28 +126,26 @@ A `dcat:Dataset` with an end is valid for its period. Without an end, its period
 
 Boundaries and common data have no time resolution. The best start applies in the same way.
 
-If a request contains no scenario time, the service ignores data with the resolution `global` during the search for the only time.
-
 Covers:
 - `req~time-slot~1`
 
 Needs: impl, utest
 
 ### Interface for Time Resolutions
-`dsn~time-resolution-interface~3`
+`dsn~time-resolution-interface~4`
 
 Status: approved
 
 `GET` and `PUT` for `/{dataset}/time-resolutions` use this JSON object:
 
 ```json
-{"timeZone": "Europe/Brussels", "profiles": {"EQ": "global", "SSH": "hourly"}}
+{"timeZone": "Europe/Brussels", "profiles": {"EQ": "daily", "SSH": "hourly"}}
 ```
 
 Without `timeZone`, the time zone is UTC. `PUT` replaces all settings with one commit. Each profile must have a schema in the dataset. The graph `cgmes:time-resolutions` contains the settings, thus each version of the dataset has its own.
 
 Covers:
-- `req~time-resolution~1`
+- `req~time-resolution~2`
 
 Needs: impl, utest
 
@@ -227,28 +192,6 @@ The NMM service has the same functions as the store to [delete](versions.md#dele
 Covers:
 - `req~delete-data~2`
 - `req~loaded-branches~1`
-
-Needs: impl, utest
-
-### Data with the Old Name
-`dsn~study-names~1`
-
-Status: approved
-
-Before 29 December 2026, a study had the name "scenario". The first start of a newer version changes the database one time:
-
-- The graph `cgmes:scenario` gets the name `cgmes:study` in all commits, snapshots and events. The triples in it that name the graph also change. The identifiers of the commits stay.
-- If a dataset already has a graph with the new name, the update stops with the name of the dataset. Nothing changes, because one graph must not get the contents of two.
-- Other graphs do not change, also if they contain the old name as a value.
-- The message of an old commit stays, because it is a text of that time.
-- The values for the copy in the runs of workflows get the new name. Thus a run that waits continues after the update.
-
-A definition of a workflow keeps its text, because an [approval](workflows.md#approval-of-definitions) applies only to exactly this text. The service reads `SCENARIO` and `NEW_SCENARIO` in it as `STUDY` and `NEW_STUDY`, and its answers contain only the new words. This also permits old files with a definition. If a client saves a definition that differs only in these words, nothing changes.
-
-The web interface opens the page "Studies" for a saved link with `view=scenarios`. The old HTTP paths do not exist. The [client guide](../client-guide.md#change-your-program-after-the-new-name-of-a-study) lists the changes.
-
-Covers:
-- `req~study-origin~1`
 
 Needs: impl, utest
 

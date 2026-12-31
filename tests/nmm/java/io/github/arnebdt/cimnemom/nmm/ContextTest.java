@@ -254,7 +254,7 @@ class ContextTest extends GridTestBase {
         assertThat(query("SELECT ?p { GRAPH <cgmes:context> { ?d <" + WorkingData.NS + "profile> ?p } } ORDER BY ?p", "")).isEqualTo("p\nEQ\nEQ\nSSH\nSV\nTP\n");
         assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) } ORDER BY ?g", "").lines().skip(1)).containsExactly(
                 "cgmes:boundary-header:EQ", "cgmes:boundary:EQ", "cgmes:context", "cgmes:header:EQ", "cgmes:header:SSH", "cgmes:header:SV", "cgmes:header:TP",
-                "cgmes:model:EQ", "cgmes:model:SSH", "cgmes:model:SV", "cgmes:model:TP");
+                "cgmes:model:EQ", "cgmes:model:SSH", "cgmes:model:SV", "cgmes:model:TP", "cgmes:profile-types");
         // Without a name of a context, the store answers the query alone.
         var plain = send("GET", "/" + dataset + "/sparql?query=" + encode("ASK { GRAPH <urn:x:g> { ?s ?p ?o } }"), null);
         assertThat(plain.headers().firstValue("Link")).isEmpty();

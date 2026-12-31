@@ -19,12 +19,10 @@ class ProjectGuard implements BranchGuard {
 
     private final ProjectLog log;
     private final StoreClient store;
-    private final Transfer transfer;
 
-    ProjectGuard(ProjectLog log, StoreClient store, Transfer transfer) {
+    ProjectGuard(ProjectLog log, StoreClient store) {
         this.log = log;
         this.store = store;
-        this.transfer = transfer;
     }
 
     @Override
@@ -63,11 +61,6 @@ class ProjectGuard implements BranchGuard {
         log.ofBranch(dataset, branch).filter(project -> project.parent().equals(into)).ifPresent(project -> {
             if (project.status() == Status.CANCELLED) {
                 throw new VersionException(Code.PRECONDITION_FAILED, "The project \"" + project.title() + "\" is cancelled. Set its status to PLANNED before the merge.");
-            }
-            var target = store.head(dataset, into);
-            if (project.isOpen() && transfer.needsNewerModel(dataset, store.changesSince(dataset, commit, target), target)) {
-                throw new VersionException(Code.PRECONDITION_FAILED, "The branch " + into + " has newer data than the project \"" + project.title()
-                        + "\". After a merge, one of the two would not be visible. First use the newest data of the parent in the project.");
             }
         });
     }

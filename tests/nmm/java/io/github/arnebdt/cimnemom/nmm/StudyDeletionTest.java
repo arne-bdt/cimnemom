@@ -24,6 +24,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** The update of the web interface that deletes an object at all times of a study. */
 class StudyDeletionTest extends PermissionTestBase {
 
+    @Override
+    String type() {
+        return "STUDY";
+    }
+
     private static final String BREAKER = "urn:uuid:b1111111-1111-4111-8111-111111111111";
     private static final String OTHER = "urn:uuid:60000000-0000-4000-8000-000000000002";
     private static final Instant START = Instant.parse("2026-01-01T00:30:00Z");
@@ -55,7 +60,7 @@ class StudyDeletionTest extends PermissionTestBase {
         }
         token = BOSS;
         load(models.toArray(String[]::new));
-        json(as(ADMIN, "PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}", "Content-Type", JSON));
+        json(as(ADMIN, "PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}", "Content-Type", JSON));
         var name = "study-" + UUID.randomUUID();
         json(as(BOSS, "POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"" + time(hours) + "\"}", "Content-Type", JSON));
         dataset = name;
@@ -198,7 +203,7 @@ class StudyDeletionTest extends PermissionTestBase {
             }
         }
         dataset = "copy-" + UUID.randomUUID();
-        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset + "?type=STUDY", "").statusCode()).isEqualTo(201);
         token = BOSS;
         var loaded = load(archive.body(), "application/zip");
         assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);

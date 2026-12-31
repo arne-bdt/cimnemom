@@ -6,7 +6,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
@@ -14,7 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Master data without times: names, the rule for each change, the sequence of the versions, and reads. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
-        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "nmm.master-data-type=true"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MasterDataTest extends GridTestBase {
 
     private static final String JSON = "application/json";
@@ -23,21 +22,10 @@ class MasterDataTest extends GridTestBase {
     private static final String GRAPH = "cgmes:model:EQ:example.org_north";
     private static final String TIMED = GRAPH + ":20260101T003000Z";
     private static final String CORE = "http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0";
-    private static final String TYPES = "{\"EQ\":\"structural\",\"DL\":\"structural\",\"TP\":\"structural\",\"SSH\":\"market-time-unit\"}";
 
-    @BeforeEach
-    void useMasterData() throws Exception {
-        make("MASTER_DATA");
-        confirm(TYPES);
-    }
-
-    private void make(String type) throws Exception {
-        dataset = "d" + UUID.randomUUID();
-        assertThat(send("PUT", "/datasets/" + dataset + (type == null ? "" : "?type=" + type), null).statusCode()).isEqualTo(201);
-    }
-
-    private void confirm(String types) throws Exception {
-        assertThat(profiles(types).statusCode()).isEqualTo(201);
+    @Override
+    String type() {
+        return "MASTER_DATA";
     }
 
     private HttpResponse<String> profiles(String types) throws Exception {
@@ -132,18 +120,16 @@ class MasterDataTest extends GridTestBase {
 
     // [utest->dsn~context-interface~5]
     @Test
-    void otherDatasetsKeepTheirTimes() throws Exception {
-        for (var type : new String[] {null, "STUDY"}) {
-            make(type);
-            load(eq('e', T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
-            assertThat(query("ASK { GRAPH <" + TIMED + "> { ?s ?p ?o } }", "")).contains("true");
-            assertThat(get("/models").toString()).contains("\"scenarioTime\":\"" + T1 + "\"");
-            load(CimXmlTest.dataset(id('6'), "BD", "border"));
-            assertThat(get("/models").toString()).contains("\"data\":\"cgmes:boundary:EQ:example.org_border:20260101T000000Z\"", "\"period\":true");
-            assertThat(answer("later=reject", eq('7', LATE, 2, "late")).has("later")).isFalse();
-            assertProblem(deliver("newest=" + encode("urn:uuid:" + id('8')), eq('8', T2, 1, "x")), "invalid", "only for master data");
-            assertThat(described("cgmes:model:EQ:example.org_north:20300101T000000Z", "").statusCode()).isEqualTo(201);
-        }
+    void aStudyKeepsItsTimes() throws Exception {
+        make("STUDY");
+        load(eq('e', T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
+        assertThat(query("ASK { GRAPH <" + TIMED + "> { ?s ?p ?o } }", "")).contains("true");
+        assertThat(get("/models").toString()).contains("\"scenarioTime\":\"" + T1 + "\"");
+        load(CimXmlTest.dataset(id('6'), "BD", "border"));
+        assertThat(get("/models").toString()).contains("\"data\":\"cgmes:boundary:EQ:example.org_border:20260101T000000Z\"", "\"period\":true");
+        assertThat(answer("later=reject", eq('7', LATE, 2, "late")).has("later")).isFalse();
+        assertProblem(deliver("newest=" + encode("urn:uuid:" + id('8')), eq('8', T2, 1, "x")), "invalid", "only for master data");
+        assertThat(described("cgmes:model:EQ:example.org_north:20300101T000000Z", "").statusCode()).isEqualTo(201);
     }
 
     // [utest->dsn~master-data-rule~1]
@@ -165,20 +151,20 @@ class MasterDataTest extends GridTestBase {
     }
 
     // [utest->dsn~master-data-rule~1]
-    // [utest->dsn~profile-types~3]
+    // [utest->dsn~profile-types~4]
     @Test
     void onlyStructuralDataComesIntoMasterData() throws Exception {
         load(eq('e', T1, 1, "eq"));
         var ssh = model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ);
         assertProblem(deliver("", ssh), "wrong_type", "market-time-unit", "Use a study");
-        assertProblem(deliver("", model(SV, "StateVariables", NORTH, T1, 1, "sv")), "wrong_type", "Nobody confirmed the type of the profile SV", "An administrator can confirm it");
+        assertProblem(deliver("", model(SV, "StateVariables", NORTH, T1, 1, "sv")), "wrong_type", "Use a study");
         assertProblem(described("cgmes:model:SSH:example.org_north", ""), "wrong_type", "Use a study");
-        assertProblem(profiles("{\"DL\":\"structural\"}"), "invalid", "The dataset contains data with the profile EQ");
+        assertProblem(profiles("{\"EQ\":\"schedule\"}"), "wrong_type", "schedule");
         // The generic change of the types has the same rule.
         var types = send("GET", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), null, "Accept", TURTLE).body();
         assertProblem(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), types.replace("\"structural\"", "\"schedule\""), "Content-Type", TURTLE), "wrong_type", "schedule");
         assertThat(send("DELETE", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), null).statusCode()).isEqualTo(400);
-        confirm("{\"EQ\":\"structural\",\"SSH\":\"structural\"}");
+        assertThat(profiles("{\"SSH\":\"structural\"}").statusCode()).isEqualTo(201);
         load(ssh);
     }
 
@@ -188,8 +174,8 @@ class MasterDataTest extends GridTestBase {
     void aMergeExaminesTheTypesOfItsResult() throws Exception {
         load(eq('e', T1, 1, "eq"));
         assertThat(post("/version/branches", "{\"name\":\"types\"}").statusCode()).isEqualTo(201);
-        assertThat(send("PUT", "/" + dataset + "/profile-types?branch=types", "{\"profiles\":{\"EQ\":\"structural\",\"TP\":\"market-time-unit\"}}", "Content-Type", JSON).statusCode()).isEqualTo(201);
-        load(model(TP, "Topology", NORTH, T1, 1, "tp"));
+        assertThat(send("PUT", "/" + dataset + "/profile-types?branch=types", "{\"profiles\":{\"DL\":\"market-time-unit\"}}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        load(model(TP, "DiagramLayout", NORTH, T1, 1, "dl"));
         assertProblem(post("/version/merge", "{\"into\":\"main\",\"from\":\"types\"}"), "wrong_type", "market-time-unit");
         // A new graph with a time in its description only.
         assertProblem(described("cgmes:model:EQ:example.org_south", "; md:Model.scenarioTime '" + T1 + "' "), "invalid", "Delete the scenario time or the period");
@@ -207,32 +193,6 @@ class MasterDataTest extends GridTestBase {
         assertThat(boundary.get("data").get("data").asString()).isEqualTo("cgmes:boundary:EQ:example.org_border");
         assertThat(boundary.get("period").asBoolean()).isFalse();
         assertThat(boundary.get("exchanged").get(0).get("scenarioTime").asString()).isEqualTo("2026-01-01T00:00:00Z");
-    }
-
-    /** Data from before the type, or from a program that writes into the store, does not come into a branch again. */
-    // [utest->dsn~master-data-rule~1]
-    @Test
-    void oldCommitsWithTimesStayOutsideTheBranches() throws Exception {
-        make(null);
-        assertThat(put("http://example.org/g", "<urn:uuid:" + id('9') + "> a cim:Substation .", "").statusCode()).isEqualTo(201);
-        assertThat(post("/version/branches", "{\"name\":\"side\"}").statusCode()).isEqualTo(201);
-        var timed = answer("branch=side", eq('e', T1, 1, "eq")).get("id").asString();
-        assertThat(send("DELETE", "/" + dataset + "/version/branches/side", null).statusCode()).isBetween(200, 204);
-        assertThat(send("PUT", "/datasets/" + dataset + "/type", "\"MASTER_DATA\"", "Content-Type", JSON).statusCode()).isEqualTo(204);
-        confirm(TYPES);
-        assertProblem(post("/version/branches", "{\"name\":\"old\",\"from\":\"" + timed + "\"}"), "invalid", timed, "is not correct master data", "Use the name " + GRAPH);
-        assertProblem(post("/version/merge", "{\"into\":\"main\",\"from\":\"" + timed + "\"}"), "invalid", "Master data has no times");
-        // The model is known, but its data has a time.
-        var known = deliver("", eq('e', T1, 1, "eq"));
-        assertProblem(known, 409, "model_conflict");
-        assertThat(known.body()).contains("not master data");
-        assertThat(answer("", eq('7', T1, 1, "eq")).has("notNewest")).isFalse();
-        assertThat(post("/version/branches", "{\"name\":\"new\"}").statusCode()).isEqualTo(201);
-
-        storeGraph(TIMED, "<urn:uuid:" + id('9') + "> a <http://iec.ch/TC57/CIM100#Substation> .");
-        // A change of other data is possible, and also the deletion of the incorrect graph.
-        assertThat(sparql("INSERT DATA { GRAPH <" + GRAPH + "> { <urn:uuid:" + id('8') + "> a cim:Substation } }").statusCode()).isEqualTo(201);
-        assertThat(send("DELETE", "/" + dataset + "/data?graph=" + encode(TIMED), null).statusCode()).isBetween(200, 204);
     }
 
     // [utest->dsn~master-data-rule~1]
@@ -378,9 +338,14 @@ class MasterDataTest extends GridTestBase {
     void aValidationHasOneResultWithoutATime() throws Exception {
         load(eq('e', T1, 1, "eq"));
         assertThat(put("cgmes:shapes:own", "@prefix sh: <http://www.w3.org/ns/shacl#> . <http://example.org/s> a sh:NodeShape ; sh:targetClass cim:Breaker ; sh:property [ sh:path cim:IdentifiedObject.name ; sh:minCount 1 ] .", "").statusCode()).isEqualTo(201);
-        assertThat(send("PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"own\",\"shapes\":[\"own\"],\"disabled\":[]}]}", "Content-Type", JSON).statusCode()).isBetween(200, 201);
+        assertThat(send("PUT", "/" + dataset + "/rule-sets", "{\"rules\":[{\"name\":\"own\",\"shapes\":[\"own\"],\"commit\":\"BACKGROUND\"}]}", "Content-Type", JSON).statusCode()).isBetween(200, 201);
         var commit = answer("", eq('7', T2, 2, "eq2")).get("id").asString();
         var found = get("/validations?commit=" + commit);
+        // The validation starts after the answer of the import.
+        for (int i = 0; found.isEmpty() && i < 200; i++) {
+            Thread.sleep(50);
+            found = get("/validations?commit=" + commit);
+        }
         assertThat(found).hasSize(1);
         assertThat(found.get(0).path("scenarioTime").asString("")).isEmpty();
     }

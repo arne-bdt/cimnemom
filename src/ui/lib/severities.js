@@ -40,5 +40,5 @@ export function changedRules(before, after) {
 export function messageOf(shapes, name) {
   return `Change the severity of ${shapes.length === 1 ? localName(shapes[0]) : counted(shapes.length, 'rule')} in ${name}`
 }
-/** An entry of an older version of cimnemom has no reason. */
+/** An entry that a person wrote with SPARQL Update can have no reason. */
 export const reasonText = (entry) => entry.reason || 'No reason'

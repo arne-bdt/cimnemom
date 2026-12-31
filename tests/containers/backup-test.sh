@@ -27,7 +27,7 @@ insert() { curl -fsS -o /dev/null -X POST -H "Content-Type: application/sparql-u
 unsaved() { sql database cimnemom "SELECT count(*) FROM store.unsaved_content u JOIN store.dataset d ON d.id = u.dataset WHERE d.name = '$name'"; }
 
 if [ "$services" = "nmm store" ]; then
-  curl -fsS -X PUT "$url/datasets/$name"
+  curl -fsS -X PUT "$url/datasets/$name?type=STUDY"
   insert "1, 2"
   # A large graph of a temporary branch. The database contains it, but not its commit.
   branch=$(curl -fsS -H "Content-Type: application/json" --data '{"from":"main","temporary":true}' "$url/$name/version/branches" | sed 's/.*"name" *: *"\([^"]*\)".*/\1/')

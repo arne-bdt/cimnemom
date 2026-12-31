@@ -29,7 +29,7 @@ def call(method, path, body=None, content_type="application/json", accept="appli
 
 def make_dataset(name, contents):
     """Make a dataset from pairs of a kind and the content of a file. The kind is grid, common or boundary."""
-    call("PUT", f"/datasets/{name}")
+    call("PUT", f"/datasets/{name}?type=STUDY")
     for schema in sorted((ROOT / "tests/nmm/resources/schemas").glob("cgmes-3.0*/*.rdf")):
         call("POST", f"/{name}/schemas", schema.read_bytes(), "application/rdf+xml")
     for kind, content in contents:

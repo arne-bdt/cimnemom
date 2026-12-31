@@ -27,7 +27,7 @@ test('internal data stays in the system until a user selects it', async ({ page,
     const [file] = await Promise.all([page.waitForEvent('download'), click()])
     return { name: file.suggestedFilename(), content: readFileSync(await file.path()) }
   }
-  await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+  await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
   for (const name of ['Equipment', 'SteadyStateHypothesis', 'ShortCircuit']) await send('POST', `/${dataset}/schemas`, schema(name), 'application/rdf+xml')
   for (const name of ['eq.xml', 'ssh.xml', 'sc.xml']) await send('POST', `/${dataset}/cimxml`, readFileSync(data(name)), 'application/xml')
 

@@ -67,9 +67,6 @@ export const VIEWS = {
   settings: { page: 'Settings', title: 'Settings', isFree: true, isGlobal: true, help: 'Your settings apply to all pages. "Changed" marks a setting that is different from the default. With a login, the service keeps them, and they also apply on your other computers. Without a login, this browser keeps them.' },
 }
 export const FIRST = 'start'
-/** Pages with a new name. A saved link with the old name opens them. */
-// [impl->dsn~study-names~1]
-export const OLD_VIEWS = new Map([['scenarios', 'studies']])
 // [impl->dsn~ui-context-bar~4]
 // [impl->dsn~ui-scenario-time~2]
 /** These pages have no context in the bar, but they show or change the data of one scenario time. */

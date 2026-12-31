@@ -1,5 +1,5 @@
 ---
-original: "9da45efe4190"
+original: "397fed82f390"
 ---
 
 # Werken met cimnemom
@@ -208,7 +208,7 @@ Klik op "New project" voor een eigen plan. Het krijgt een nieuwe branch, of je k
 
 En hoe ziet het net er op een bepaalde dag uit? Vul onder "Future grid" (toekomstig net) een datum in en klik op "Calculate". De server neemt de data van `main` en legt daar alle goedgekeurde projecten tot die datum bovenop. Projecten die alleen nog gepland zijn, kun je ook meenemen. Het resultaat is een net dat je kunt openen en valideren, terwijl er in `main` niets verandert. De pagina noemt ook elk project dat niet paste, met de reden.
 
-De server wist dit net na enige tijd. Wil je het langer houden, klik dan op "Keep this grid": het krijgt een eigen branch en een eigen scenariotijdstip. Dan kun je het doorrekenen en naar iemand sturen, zoals elk ander model.
+De server wist dit net na enige tijd. Heb je het weer nodig, laat het dan gewoon opnieuw berekenen.
 
 ## Het net aan tijdreeksen koppelen {#connect-the-grid-with-time-series}
 

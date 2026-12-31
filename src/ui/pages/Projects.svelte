@@ -7,7 +7,6 @@
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { keep } from '../lib/way.svelte.js'
-  import CopyTime from '../parts/CopyTime.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import ProjectForm from '../parts/ProjectForm.svelte'
@@ -44,10 +43,6 @@
       grid = { ...result, date: day }
     })
   }
-  const kept = (branch, scenarioTime) => {
-    navigate({ ...model.NO_DETAILS, view: 'objects', at: `branch=${branch}`, into: '', scenarioTime })
-    reload()
-  }
   const openGrid = (view) => model.writeSelection({ ...selection, ...model.NO_DETAILS, view, at: `branch=${grid.branch}`, into: '' })
 </script>
 
@@ -63,8 +58,10 @@
     {const facts = $derived([['Type', 'type'], ['Group', 'group'], ['Responsible', 'responsible']].filter(([, name]) => shown.some(({ project }) => project[name])))}
     {const titles = $derived(new Map(views.map(({ project }) => [project.id, project])))}
     <div {@attach again(views, () => { turn++ })}>
-      {#if !views.length}<p>A project is a plan for the grid with a target date. Its changes are in a branch of its own until somebody merges them.</p>{/if}
-      {#if data.session.type === 'STUDY'}<p>A study gets no new projects. Make them in the master data.</p>{:else if may('EDIT') && !isNew}<p><Button size="small" on:click={() => { isNew = true }}>New project</Button></p>{/if}
+      {#if data.session.type === 'STUDY'}<p>A study has no projects. Make them in the master data.</p>{:else}
+        {#if !views.length}<p>A project is a plan for the grid with a target date. Its changes are in a branch of its own until somebody merges them.</p>{/if}
+        {#if may('EDIT') && !isNew}<p><Button size="small" on:click={() => { isNew = true }}>New project</Button></p>{/if}
+      {/if}
       {#if isNew}
         <section><h2>New project</h2>
           <ProjectForm others={views.map(({ project }) => project)} {branches} isBusy={Boolean(task.text)} text="Make the project" send={create} cancel={() => { isNew = false }} /></section>
@@ -109,11 +106,6 @@
                   {#if reason === 'NEEDS_OTHER'}it needs {titles.get(needs)?.title ?? 'a project'}, and the grid does not contain that project.{:else}{counted(findings.filter(({ severity }) => severity === 'CONFLICT').length, 'conflict')}, because the branch main or an earlier project changed the same data.{/if}</li>{/each}</ul>
               {/if}
               <p><a href={openGrid('structure')}>Open the grid structure</a>{' '}<a href={openGrid('objects')}>Open the data</a>{' '}<a href={openGrid('validation')}>Validate it</a></p>
-              {#if may('EDIT') && data.session.type !== 'MASTER_DATA'}
-                <h3>Keep this grid</h3>
-                <p>Not saved: the server deletes this grid after some time. A new branch keeps it, without results.</p>
-                {#key grid.branch}<CopyTime {data} time={selection.scenarioTime} grid={grid.branch} first={`${grid.date}T00:00:00Z`} name={`grid-${grid.date}`} done={kept} />{/key}
-              {/if}
             </div>
           {/if}
         </section>

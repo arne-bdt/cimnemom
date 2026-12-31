@@ -6,7 +6,7 @@ name="smoke-$(date +%s)"
 count() {
   curl -fsS -H "Accept: text/csv" --data-urlencode "query=SELECT (COUNT(*) AS ?n) { GRAPH <urn:test:g> { ?s ?p ?o } }" "$url/$name/sparql" | tr -d '\r' | tail -1
 }
-curl -fsS -X PUT "$url/datasets/$name"
+curl -fsS -X PUT "$url/datasets/$name?type=STUDY"
 curl -fsS -X POST -H "Content-Type: application/sparql-update" --data "INSERT DATA { GRAPH <urn:test:g> { <urn:test:a> <urn:test:p> 1, 2 } }" "$url/$name/update"
 test "$(count)" = 2
 # The new dataset has no schemas. Without them, the service cannot read a model.

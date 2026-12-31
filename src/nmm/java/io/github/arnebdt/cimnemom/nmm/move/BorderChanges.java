@@ -45,7 +45,7 @@ import org.apache.jena.vocabulary.RDFS;
 /**
  * Makes the new boundary points of a move, and removes the old ones.
  *
- * <p>The service reads the objects near each node, and adds the changes of the move. Then it executes the template in memory, one time for each scenario time. The difference is the
+ * <p>The service reads the objects near each node, and adds the changes of the move. Then it executes the template in memory, one time. The difference is the
  * change. Thus the preview shows exactly what the move writes.
  */
 // [impl->dsn~move-border-points~2]
@@ -54,11 +54,11 @@ final class BorderChanges {
     private static final Node WORK = NodeFactory.createURI("urn:cimnemom:work");
     private static final Node NOTES = NodeFactory.createURI("urn:cimnemom:notes");
     private static final Node SHARED = NodeFactory.createURI("urn:cimnemom:shared");
-    /** A graph that does not exist at this time. The template reads nothing from it, and the service ignores what it writes there. */
+    /** A graph that does not exist. The template reads nothing from it, and the service ignores what it writes there. */
     private static final String ABSENT = "urn:cimnemom:absent:";
     private static final Node TYPE = Inputs.TYPE;
 
-    /** The change of one node at one time: the statements of all graphs before and after it. */
+    /** The change of one node: the statements of all graphs before and after it. */
     private record Difference(Map<Node, Set<Triple>> before, Map<Node, Set<Triple>> after, Set<Triple> notes) {
 
         /** The objects that have a class only on one side, and the graph with it. Other profiles, for example SSH, also name the class. Thus each profile counts alone. */
@@ -107,10 +107,10 @@ final class BorderChanges {
     private final List<BorderPoint> points = new ArrayList<>();
     private final Map<Node, Set<Triple>> added = new LinkedHashMap<>();
     private final Map<Node, Set<Triple>> deleted = new LinkedHashMap<>();
-    /** The single values that the move already writes. The data of more times can use the same graph. */
+    /** The single values that the move already writes. More than one node can use the same object. */
     private final Map<Node, Set<List<Node>>> written = new HashMap<>();
     private final Map<Node, Set<Triple>> stored = new HashMap<>();
-    /** The last graph of each role. The most graphs apply to many times. */
+    /** The statements of the graph of each role */
     private final Map<String, Map.Entry<Node, Set<Triple>>> bases = new HashMap<>();
     private final Map<Node, Set<Triple>> results = new HashMap<>();
     /** The data that needs a link to a boundary */
@@ -229,8 +229,8 @@ final class BorderChanges {
     }
 
     /** The result with the flows of the terminals: first the one of the source, and then the others. */
-    private Set<Triple> result(Scope.At at, String profile) {
-        return at.results().stream().filter(item -> item.part().profile().equals(profile) && access.canRead(item.part().model()) && ObjectReader.isSafe(item.part().model()))
+    private Set<Triple> result(String profile) {
+        return scope.results().stream().filter(item -> item.part().profile().equals(profile) && access.canRead(item.part().model()) && ObjectReader.isSafe(item.part().model()))
                 .sorted(Comparator.comparing((WorkingData item) -> !request.from().contains(item.part())).thenComparing(item -> item.part().model().toString()))
                 .map(item -> results.computeIfAbsent(item.part().model(), graph -> Set.copyOf(data.budget().construct(connected, List.of(graph), "?s ?p ?o", "VALUES ?t { %s } ?s ?q ?t . ?s ?p ?o"))))
                 .filter(statements -> !statements.isEmpty()).findFirst().orElse(Set.of());
@@ -244,7 +244,6 @@ final class BorderChanges {
         var notes = new LinkedHashSet<String>();
         execute(boundary.template().make(), node, boundary, decision.option(), difference -> {
             if (!isIn(difference.before(), node, Part.Kind.GRID)) {
-                // The grid does not contain the node at this time.
                 return;
             }
             examineResult(difference, node, boundary, Part.Kind.BOUNDARY);
@@ -302,7 +301,6 @@ final class BorderChanges {
         return statements.stream().filter(t -> Inputs.isName(t.getPredicate()) && t.getObject().isLiteral()).map(t -> t.getObject().getLiteralLexicalForm()).findFirst().orElse(null);
     }
 
-    /** Execute an update for each time. There can be some thousand times, thus the results are not in memory together. */
     private void execute(UpdateRequest template, Node node, Boundary boundary, String option, Consumer<Difference> action) {
         var graphs = BorderTemplate.graphs(template);
         var constants = new HashMap<Var, Node>();
@@ -316,31 +314,28 @@ final class BorderChanges {
         var others = shared.computeIfAbsent(boundary, b -> BorderOffer.shared(b, request, scope.inputs().values(), access::canRead, data.budget()));
         // The preview and the move must give the same identifiers.
         BorderTemplate.variables(template, BorderTemplate.NEW).forEach((variable, name) -> constants.put(variable, newObject(data.commit(), node, name)));
-        for (var at : scope.at()) {
-            var sources = at.sources().stream().filter(item -> access.canRead(item.part().model())).collect(Collectors.groupingBy(item -> item.part().profile()));
-            int number = sources.values().stream().mapToInt(List::size).max().orElse(0);
-            for (int i = 0; i < number; i++) {
-                var names = new HashMap<String, Node>();
-                int variant = i;
-                sources.forEach((profile, all) -> names.put("from_" + profile, all.get(Math.min(variant, all.size() - 1)).part().model()));
-                at.targets().forEach(item -> names.put("to_" + item.part().profile(), item.part().model()));
-                sources.forEach((profile, all) -> scope.pairs().get(all.get(Math.min(variant, all.size() - 1))).stream().findFirst().ifPresent(part -> names.put("to_" + profile, part.model())));
-                at.borders().stream().filter(item -> boundary.place().contains(item.part())).forEach(item -> names.put("boundary_" + BorderOffer.profile(item.part()), item.part().model()));
-                boundary.patterns().stream().map(boundary::created).forEach(part -> {
-                    names.put("boundary_" + BorderOffer.profile(part), part.model());
-                    made.add(part);
-                });
-                names.values().removeIf(graph -> !scope.inputs().containsKey(graph) && !changes.changes().graphs().containsKey(graph) && !made.contains(Part.of(graph).orElseThrow()));
-                action.accept(execute(template, graphs, constants, names, others, at));
-            }
+        var sources = scope.pairs().keySet().stream().map(WorkingData::part).filter(part -> access.canRead(part.model())).toList();
+        if (sources.isEmpty()) {
+            return;
         }
+        var names = new HashMap<String, Node>();
+        sources.forEach(part -> names.put("from_" + part.profile(), part.model()));
+        scope.targets().forEach(item -> names.put("to_" + item.part().profile(), item.part().model()));
+        scope.pairs().values().forEach(part -> names.put("to_" + part.profile(), part.model()));
+        scope.borders().stream().filter(item -> boundary.place().contains(item.part())).forEach(item -> names.put("boundary_" + BorderOffer.profile(item.part()), item.part().model()));
+        boundary.patterns().stream().map(boundary::created).forEach(part -> {
+            names.put("boundary_" + BorderOffer.profile(part), part.model());
+            made.add(part);
+        });
+        names.values().removeIf(graph -> !scope.inputs().containsKey(graph) && !changes.changes().graphs().containsKey(graph) && !made.contains(Part.of(graph).orElseThrow()));
+        action.accept(execute(template, graphs, constants, names, others));
     }
 
     static Node newObject(UUID commit, Node object, String name) {
         return NodeFactory.createURI("urn:uuid:" + UUID.nameUUIDFromBytes((commit + " " + object + " " + name).getBytes(StandardCharsets.UTF_8)));
     }
 
-    private Difference execute(UpdateRequest template, Map<Var, List<String>> graphs, Map<Var, Node> constants, Map<String, Node> names, Set<Node> others, Scope.At at) {
+    private Difference execute(UpdateRequest template, Map<Var, List<String>> graphs, Map<Var, Node> constants, Map<String, Node> names, Set<Node> others) {
         // One thread uses this dataset, thus it needs no transaction.
         var dataset = DatasetGraphFactory.create();
         var parameters = new HashMap<>(constants);
@@ -357,7 +352,7 @@ final class BorderChanges {
             var graph = names.getOrDefault(name, NodeFactory.createURI(ABSENT + name));
             parameters.put(variable, graph);
             if (role.getFirst().equals("result")) {
-                result(at, role.getLast()).forEach(t -> dataset.add(Quad.create(graph, t)));
+                result(role.getLast()).forEach(t -> dataset.add(Quad.create(graph, t)));
             }
         });
         UpdateExec.dataset(dataset).update(UpdateTransformOps.transform(template, parameters)).build().execute();
@@ -461,7 +456,7 @@ final class BorderChanges {
             var after = statements.stream().map(Triple::getSubject).collect(Collectors.toSet());
             var next = new HashSet<List<Node>>();
             difference.added(graph).forEach(t -> {
-                // Two times with different results can use the same graph. Then the first one applies.
+                // The first value applies.
                 if (known.contains(List.of(t.getSubject(), t.getPredicate())) && !data.ownership().hasManyValues(t.getPredicate()) && !t.getPredicate().equals(TYPE)) {
                     return;
                 }

@@ -1,15 +1,11 @@
 package io.github.arnebdt.cimnemom.nmm.change;
 
 import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
-import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
-import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileType;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
-import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
-import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -18,7 +14,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
@@ -35,17 +30,12 @@ import org.springframework.stereotype.Component;
 public class MasterDataRule {
 
     private static final String STUDY = " Use a study for it.";
+    private static final String ADD = " An administrator can add its schema on the page \"Datasets and branches\".";
 
-    private final StoreClient store;
     private final DatasetTypes types;
-    private final SchemaCache schemas;
-    private final WorkingDataCache workingData;
 
-    MasterDataRule(StoreClient store, DatasetTypes types, SchemaCache schemas, WorkingDataCache workingData) {
-        this.store = store;
+    MasterDataRule(DatasetTypes types) {
         this.types = types;
-        this.schemas = schemas;
-        this.workingData = workingData;
     }
 
     /**
@@ -63,13 +53,13 @@ public class MasterDataRule {
         var timed = parts(changes.graphs().entrySet().stream().filter(entry -> !entry.getValue().isEmpty()).map(Map.Entry::getKey)).stream().filter(part -> !part.time().isEmpty()).toList();
         if (!timed.isEmpty() && types.hasNoTimes(head.dataset())) {
             timed.stream().filter(part -> size(head, part.model(), changes) > 0 || size(head, part.info(), changes) > 0).findFirst().flatMap(MasterDataRule::timeOf).ifPresent(problem -> {
-                throw error(problem, "", access.get());
+                throw error(problem, access.get());
             });
         }
     }
 
     /**
-     * Examine the graphs that a new commit changes.
+     * Examine the graphs that a new commit changes. The data of the commit before it is correct, thus only a new type can make other data incorrect.
      *
      * @param head   the state before the commit
      * @param access what the user can read. An error names no other data.
@@ -83,32 +73,10 @@ public class MasterDataRule {
         }
         // A deletion is always possible.
         var parts = parts(changed.stream().filter(graph -> size(head, graph, changes) > 0));
-        var problem = parts.stream().flatMap(part -> timeOf(part).or(() -> timeIn(part, changes)).stream()).findFirst().or(() -> {
-            var confirmed = typesAfter(head, changes);
-            var wrong = typeOf(parts, confirmed, head);
-            if (wrong.isPresent() || !hasTypes) {
-                return wrong;
-            }
-            // A change of the types must not make correct data incorrect. Data that is not correct before must not stop the confirmation of the types.
-            var before = ProfileTypes.of(head.graph(ProfileTypes.GRAPH));
-            return typeOf(parts(head.graphNames().stream().filter(graph -> size(head, graph, changes) > 0)).stream().filter(part -> before.of(part.profile()) == ProfileType.STRUCTURAL).toList(), confirmed, head);
-        });
-        problem.ifPresent(found -> {
-            throw error(found, "", access.get());
-        });
-    }
-
-    /** Examine all data of an existing commit before a branch gets it. It can come from a time when the dataset was not master data. */
-    void requireStructure(String dataset, UUID id, Supplier<Access> access) {
-        if (!types.hasNoTimes(dataset)) {
-            return;
-        }
-        var commit = new RemoteState(store, dataset, id);
-        var data = workingData.of(dataset, id);
-        var parts = parts(commit.graphNames().stream());
-        parts.stream().flatMap(part -> timeOf(part).or(() -> Optional.ofNullable(data.get(part.model())).filter(item -> item.start() != null || item.end() != null).map(item -> time(part))).stream())
-                .findFirst().or(() -> typeOf(parts, workingData.slots(dataset, id).types(), commit)).ifPresent(problem -> {
-                    throw error(problem, "The commit " + id + " is not correct master data, thus no branch can contain it. ", access.get());
+        parts.stream().flatMap(part -> timeOf(part).or(() -> timeIn(part, changes)).stream()).findFirst()
+                .or(() -> typeOf(hasTypes ? parts(Stream.concat(head.graphNames().stream(), changed.stream()).filter(graph -> size(head, graph, changes) > 0)) : parts, typesAfter(head, changes)))
+                .ifPresent(problem -> {
+                    throw error(problem, access.get());
                 });
     }
 
@@ -138,17 +106,11 @@ public class MasterDataRule {
                 "Master data has no times, but a description in the change contains one." + solution);
     }
 
-    private Optional<Problem> typeOf(Collection<Part> parts, ProfileTypes confirmed, RemoteState state) {
+    private static Optional<Problem> typeOf(Collection<Part> parts, ProfileTypes types) {
         // Boundaries and common data always describe the grid.
-        var others = parts.stream().filter(part -> part.kind() == Part.Kind.GRID && confirmed.of(part.profile()) != ProfileType.STRUCTURAL).toList();
-        if (others.isEmpty()) {
-            return Optional.empty();
-        }
-        Schemas known = schemas.of(state).schemas();
-        return others.stream().filter(part -> !known.isIndependent(part.profile())).findFirst().map(part -> {
-            var type = confirmed.of(part.profile());
-            return type == null ? new Problem(part, Code.WRONG_TYPE, "Nobody confirmed the type of the profile " + part.profile() + ", and master data needs it. An administrator can confirm it on the page \"Datasets\".",
-                            "Nobody confirmed the type of a profile in the change, and master data needs it. An administrator can confirm it on the page \"Datasets\".")
+        return parts.stream().filter(part -> part.kind() == Part.Kind.GRID && types.of(part.profile()) != ProfileType.STRUCTURAL).findFirst().map(part -> {
+            var type = types.of(part.profile());
+            return type == null ? new Problem(part, Code.WRONG_TYPE, "The profile " + part.profile() + " has no type, and master data needs it." + ADD, "A profile in the change has no type, and master data needs it." + ADD)
                     : new Problem(part, Code.WRONG_TYPE, "Master data contains only structural data. The type of " + part.model() + " is " + type + "." + STUDY,
                             "Master data contains only structural data, but the change contains operating data." + STUDY);
         });
@@ -166,7 +128,7 @@ public class MasterDataRule {
         return ProfileTypes.of(after);
     }
 
-    private static VersionException error(Problem problem, String start, Access access) {
-        return new VersionException(problem.code(), start + (access.canRead(problem.part().model()) ? problem.text() : problem.hidden()));
+    private static VersionException error(Problem problem, Access access) {
+        return new VersionException(problem.code(), access.canRead(problem.part().model()) ? problem.text() : problem.hidden());
     }
 }

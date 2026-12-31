@@ -127,8 +127,7 @@ class GatePermissionTest extends PermissionTestBase {
 
     // [utest->dsn~rules-right~2]
     @Test
-    void anAdministratorHasTheRightAfterTheUpdate() throws Exception {
-        // The stored permissions of an old version contain no rights.
+    void anAdministratorHasTheRight() throws Exception {
         assertThat(json(as(ADMIN, "GET", "/session", null)).get("rights").toString()).isEqualTo("[\"READ\",\"CONFIGURE\",\"RULES\",\"GRANT\"]");
         for (var user : List.of(BOSS, ANNA, READER)) {
             assertThat(json(as(user, "GET", "/session", null)).get("rights").toString()).doesNotContain("RULES");

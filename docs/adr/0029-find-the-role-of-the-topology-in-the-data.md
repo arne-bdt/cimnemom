@@ -35,7 +35,7 @@ The PowSyBl module reads a mixed grid as a node-breaker grid. There, a terminal 
 
 A user does nothing. The role follows the data when an authority changes the type of its grid.
 All parts of the service that need the role ask one class: contexts, copies, projects, and the list of models.
-For a bus-branch grid with one topology for all times, the administrator sets the time resolution of TP to `global`.
+For a bus-branch grid with one topology for all times, the administrator gives TP the type "Structural".
 If a node-breaker grid has one terminal without a connectivity node, and TP connects it, the old topology stays in the context. The report gives the reason. The PowSyBl module then cannot store a result if the switches or the equipment need a new topology. Its error message names a terminal, and the user must correct EQ.
 A CGMES 2.4.15 topology does not name SSH. Thus in a node-breaker grid, it stays in the context after a change of the switches. The PowSyBl module does not use it, but other clients can.
 A bus-branch model in CGMES 3.0 usually contains connectivity nodes. Then its topology is a result, and a stored power flow replaces its nodes.

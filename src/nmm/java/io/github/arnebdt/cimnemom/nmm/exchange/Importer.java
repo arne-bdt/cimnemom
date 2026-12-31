@@ -248,7 +248,6 @@ public final class Importer {
                 problems.attempt(i, () -> {
                     if (entry != null) {
                         requireSame(model, entry);
-                        requireNoTime(entry);
                     }
                 });
                 candidates.put(model.model().toString(), new Candidate(model, entry));
@@ -429,15 +428,6 @@ public final class Importer {
     private void requireSame(Model model, Register.Entry entry) {
         if (!reader.access().canRead(entry.graph()) || !isEqual(model, entry.headerGraph(), content(entry))) {
             throw differentContent(model.model());
-        }
-    }
-
-    /** Before a user gave the type to the dataset, its models had times. Their data stays in the old commits, and nobody can bring it back. */
-    // [impl->dsn~master-data-names~1]
-    private void requireNoTime(Register.Entry entry) {
-        if (target.hasNoTimes() && !Part.of(NodeFactory.createURI(entry.graph())).orElseThrow().time().isEmpty()) {
-            throw new VersionException(Code.MODEL_CONFLICT, "The server knows the model " + entry.model() + " from a time when this dataset was not master data. "
-                    + "Send the data with a new identifier, or use a new dataset.");
         }
     }
 

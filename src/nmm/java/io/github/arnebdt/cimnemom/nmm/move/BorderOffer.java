@@ -51,7 +51,7 @@ record BorderOffer(List<Boundary> boundaries, Boundary usual, Set<String> hidden
             return Place.of(Part.Kind.BOUNDARY, mas);
         }
 
-        /** The names of its graphs for all times. */
+        /** The names of its graphs. */
         Set<Node> graphs() {
             return isNew() ? patterns.stream().map(pattern -> created(pattern).model()).collect(Collectors.toSet()) : Scope.graphs(versions);
         }
@@ -174,7 +174,7 @@ record BorderOffer(List<Boundary> boundaries, Boundary usual, Set<String> hidden
         return new Decision(boundary, option);
     }
 
-    /** A name that no boundary has makes a new one. It gets the profile and the time of a boundary that is already there. */
+    /** A name that no boundary has makes a new one. It gets the profile of a boundary that is already there. */
     private Boundary find(String mas) {
         var owner = Part.owner(mas);
         if (hidden.contains(owner)) {

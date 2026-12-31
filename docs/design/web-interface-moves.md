@@ -55,7 +55,7 @@ Covers:
 Needs: impl, utest
 
 ### Page with the Preview of a Move
-`dsn~ui-move-preview~3`
+`dsn~ui-move-preview~4`
 
 Status: approved
 
@@ -65,8 +65,8 @@ Each user who can read the data sees the preview, also for a fixed version. If t
 
 The page has these parts:
 
-1. The source, the target, the numbers and the scenario times. The user can select a different target, or also move the data of earlier times.
-2. The reasons why a move is not possible, each one time. If the service names more than one scenario time for the same reason, the page shows one line.
+1. The source, the target and the numbers. The user can select a different target.
+2. The reasons why a move is not possible, each one time.
 3. The [questions](#questions-of-a-move)
 4. The [new boundary points](#new-boundary-points-on-the-page) and the copies
 5. The objects in groups by type. The user can keep an object at its place, or move a selected object without its parts.

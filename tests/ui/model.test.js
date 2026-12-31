@@ -21,11 +21,6 @@ describe('the address', () => {
     expect(`${model.contextParameters(model.readSelection('?mas=http://example.org/north'), { entries })}`).toContain('scenarioTime=2026-01-01T00%3A30%3A00Z')
     expect(() => model.contextParameters(model.readSelection(''))).toThrow('scenario time')
   })
-  // [utest->dsn~study-names~1]
-  it('opens a page with its old name', () => {
-    expect(model.readSelection('?dataset=grid&view=scenarios')).toEqual(model.readSelection('?dataset=grid&view=studies'))
-    expect(model.readSelection('?view=scenarios').view).toBe('studies')
-  })
   it('ignores incorrect values', () => {
     expect(model.readSelection('?view=other').view).toBe('start')
     expect(model.versionParameters('')).toEqual([])

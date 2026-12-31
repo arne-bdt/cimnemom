@@ -84,10 +84,25 @@ abstract class ServerTestBase {
         return ((WebServerApplicationContext) service).getWebServer().getPort();
     }
 
+    /** The type of the dataset for each test. Most tests use operating data or times, and only a study can have them. */
+    String type() {
+        return "STUDY";
+    }
+
     @BeforeEach
     void createDataset() throws Exception {
+        make(type());
+    }
+
+    void make(String type) throws Exception {
         dataset = "d" + UUID.randomUUID();
-        assertThat(send("PUT", "/datasets/" + dataset, null).statusCode()).isEqualTo(201);
+        assertThat(send("PUT", "/datasets/" + dataset + "?type=" + type, null).statusCode()).isEqualTo(201);
+    }
+
+    /** Permit profiles in master data that usually contain operating data. A test thus has data with different profiles, for example for the permissions. */
+    void permitInMasterData(String... profiles) throws Exception {
+        var types = Stream.of(profiles).map(profile -> "\"" + profile + "\":\"structural\"").collect(Collectors.joining(","));
+        assertThat(send("PUT", "/" + dataset + "/profile-types", "{\"profiles\":{" + types + "}}", "Content-Type", "application/json").statusCode()).isEqualTo(201);
     }
 
     HttpResponse<String> send(String method, String path, String body, String... headers) throws Exception {

@@ -301,11 +301,11 @@ public class Gates {
             var older = branch == null ? null : byScope.get(ValidationLog.scope(gate.name(), branch, scope.mas(), scope.time()));
             // An older report can contain data that the user cannot read.
             return older == null || !reader.reports().test(older) ? without(scope, Status.NOT_EXAMINED, null, null, null)
-                    : with(scope, Status.OUT_OF_DATE, null, List.of(), validations.complete(dataset, older).judge(gate));
+                    : with(scope, Status.OUT_OF_DATE, null, List.of(), older.judge(gate));
         }
 
         private ScopeStatus examined(Scope scope, RuleSet gate, Report report) {
-            var judged = validations.complete(dataset, report).judge(gate);
+            var judged = report.judge(gate);
             if (report.status() == ValidationLog.Status.FAILED || report.hasError()) {
                 return with(scope, Status.NOT_PASSED, Cause.ERROR, List.of(), judged);
             }

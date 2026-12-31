@@ -164,8 +164,6 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/gates", List.of("gates", "gates?times=all", "gates?mas=" + encode(NORTH), "gates?branch=work"));
         paths.put("/{dataset}/time-resolutions", List.of("time-resolutions"));
         paths.put("/{dataset}/profile-types", List.of("profile-types"));
-        // The answer names no data. DatasetTypeTest examines it. It needs the right "Configure".
-        paths.put("/datasets/{name}/type", List.of());
         paths.put("/{dataset}/workflows", List.of("workflows"));
         // This answer contains only facts about the service, and no data. It needs the right "Configure".
         paths.put("/{dataset}/workflows/options", List.of());
@@ -255,7 +253,7 @@ class PermissionTest extends PermissionTestBase {
         assertProblem(as(ADMIN, "PUT", "/datasets/" + name + "/content", "\"OFFICIAL\"", "Content-Type", JSON), 400, "invalid");
         // A new dataset with the same name starts as test data.
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
-        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset, "").statusCode()).isLessThan(300);
+        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset + "?type=MASTER_DATA", "").statusCode()).isLessThan(300);
         assertThat(content(dataset)).isEqualTo("TEST");
     }
 
@@ -292,7 +290,7 @@ class PermissionTest extends PermissionTestBase {
     @Test
     void aRequestForSecretDataGetsAnError() throws Exception {
         loadSecret();
-        for (var name : List.of("cgmes:model:SSH", SECRET, "cgmes:model-info:SSH:example.org_north:20260101T003000Z", "cgmes:model:SSH:does.not:20260101T003000Z")) {
+        for (var name : List.of("cgmes:model:SSH", SECRET, "cgmes:model-info:SSH:example.org_north", "cgmes:model:SSH:does.not")) {
             assertDenied(as(ANNA, "GET", "/" + dataset + "/data?mas=" + encode(NORTH) + "&graph=" + encode(name), null));
             assertDenied(as(ANNA, "GET", "/" + dataset + "/sparql?mas=" + encode(NORTH) + "&query=" + encode("SELECT * { GRAPH <" + name + "> { ?s ?p ?o } }"), null));
             assertDenied(as(ANNA, "GET", "/" + dataset + "/sparql?query=" + encode("PREFIX x: <" + name.substring(0, 10) + "> SELECT * FROM x:" + name.substring(10) + " { ?s ?p ?o }"), null));
@@ -300,7 +298,7 @@ class PermissionTest extends PermissionTestBase {
         }
         assertDenied(as(ANNA, "GET", "/" + dataset + "/version/history?graph=" + encode(SECRET), null));
         // A name that the query calculates finds nothing.
-        assertThat(as(ANNA, "GET", "/" + dataset + "/sparql?query=" + encode("SELECT ?o { BIND(IRI(CONCAT('cgmes:model:', 'SSH:example.org_north:20260101T003000Z')) AS ?g) GRAPH ?g { ?s ?p ?o } }"),
+        assertThat(as(ANNA, "GET", "/" + dataset + "/sparql?query=" + encode("SELECT ?o { BIND(IRI(CONCAT('cgmes:model:', 'SSH:example.org_north')) AS ?g) GRAPH ?g { ?s ?p ?o } }"),
                 null, "Accept", "text/csv").body().strip()).isEqualTo("o");
         // The client cannot give itself permissions.
         assertThat(as(ANNA, "GET", "/" + dataset + "/data", null, "SPARQL-VC-Access", "x", "SPARQL-VC-View", "x").body()).doesNotContain("top secret");
@@ -338,7 +336,7 @@ class PermissionTest extends PermissionTestBase {
         // Without the permission of the role, only the group counts.
         grant(GRANTS.replace("role:modeler", "user:nobody"));
         assertThat(branch(south, "south").statusCode()).isEqualTo(201);
-        var mine = "cgmes:model:EQ:example.org_south:20260101T003000Z";
+        var mine = "cgmes:model:EQ:example.org_south";
         assertThat(load(zip(model(id('d'), "CoreEquipment", SOUTH, T1, 1, "south")), "application/zip", "branch=south").statusCode()).isEqualTo(201);
         assertThat(update(south, "south", insert(mine, "1")).statusCode()).isEqualTo(201);
         assertThat(as(south, "GET", "/" + dataset + "/data?branch=south", null).body()).contains(mine).doesNotContain(OPEN);
@@ -440,10 +438,9 @@ class PermissionTest extends PermissionTestBase {
     @Test
     void onlyAnAdministratorChangesTheSettings() throws Exception {
         var shapes = "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names");
-        var requests = Map.of("/" + dataset + "/rule-sets", "{\"rules\":[]}", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"SSH\":\"quarter-hourly\"}}", "/" + dataset + "/profile-types", "{\"profiles\":{\"SSH\":\"schedule\"}}",
+        var requests = Map.of("/" + dataset + "/rule-sets", "{\"rules\":[]}", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"SSH\":\"quarter-hourly\"}}", "/" + dataset + "/profile-types", "{\"profiles\":{\"SSH\":\"structural\",\"SV\":\"schedule\"}}",
                 shapes, "<urn:a> <urn:b> 1 .",
-                "/datasets/x" + UUID.randomUUID(), "");
-        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset + "/type", "\"STUDY\"", "Content-Type", JSON).statusCode()).isEqualTo(204);
+                "/datasets/x" + UUID.randomUUID() + "?type=STUDY", "");
         for (var request : requests.entrySet()) {
             var type = request.getKey().equals(shapes) ? TURTLE : JSON;
             for (var user : List.of(BOSS, ANNA, READER)) {
@@ -452,7 +449,7 @@ class PermissionTest extends PermissionTestBase {
             assertThat(as(ADMIN, "PUT", request.getKey(), request.getValue(), "Content-Type", type).statusCode()).as(request.getKey()).isBetween(200, 299);
         }
         assertThat(as(ANNA, "GET", shapes, null).statusCode()).isEqualTo(200);
-        // [utest->dsn~profile-types~3]
+        // [utest->dsn~profile-types~4]
         assertThat(as(ANNA, "GET", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), null).body()).contains("schedule");
         assertDenied(as(BOSS, "DELETE", "/datasets/" + dataset, null));
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
@@ -591,7 +588,7 @@ class PermissionTest extends PermissionTestBase {
     @Test
     void aReportWithoutDataIsOnlyForItsAuthor() throws Exception {
         loadForSam();
-        json(as(BOSS, "PUT", "/" + dataset + "/data?graph=cgmes:model:EQ:example.org_north:20260101T003000Z", "<urn:uuid:1> a <http://iec.ch/TC57/CIM100#Breaker> .", "Content-Type", TURTLE));
+        json(as(BOSS, "PUT", "/" + dataset + "/data?graph=cgmes:model:EQ:example.org_north", "<urn:uuid:1> a <http://iec.ch/TC57/CIM100#Breaker> .", "Content-Type", TURTLE));
         var path = "/" + dataset + "/validations";
         assertProblem(as(SAM, "POST", path + "?rules=profiles&mas=" + encode(NORTH), ""), 404, "not_found");
         json(as(BOSS, "POST", path + "?rules=profiles&mas=" + encode(NORTH), ""));
@@ -650,7 +647,7 @@ class PermissionTest extends PermissionTestBase {
 
     // Datasets
 
-    // [utest->dsn~dataset-permissions~1]
+    // [utest->dsn~dataset-permissions~2]
     @Test
     void aDatasetWithoutAPermissionDoesNotExist() throws Exception {
         loadSecret();
@@ -669,7 +666,7 @@ class PermissionTest extends PermissionTestBase {
         assertProblem(as(ADMIN, "GET", "/" + dataset + "x/version/refs", null), 404, "not_found");
     }
 
-    // [utest->dsn~dataset-permissions~1]
+    // [utest->dsn~dataset-permissions~2]
     @Test
     void aStudyHasThePermissionsOfItsSource() throws Exception {
         loadSecret();
@@ -809,14 +806,14 @@ class PermissionTest extends PermissionTestBase {
         assertDenied(merge(MANAGER, "other", "main"));
     }
 
-    // [utest->dsn~dataset-permissions~1]
+    // [utest->dsn~dataset-permissions~2]
     @Test
     void theNameOfADeletedSourceGivesNothing() throws Exception {
         loadSecret();
         grant(entries(entry("role:model-manager", "*", "*", ALL, true), entry("user:anna", dataset, "EQ", ALL, false), entry("user:sam", dataset + "-open", "*", ALL, false)));
         var body = "{\"name\":\"%s\",\"start\":\"2026-01-01T00:30:00Z\",\"end\":\"2026-01-01T01:30:00Z\"}";
         token = ADMIN;
-        assertThat(send("PUT", "/datasets/" + dataset + "-open", "").statusCode()).isBetween(200, 299);
+        assertThat(send("PUT", "/datasets/" + dataset + "-open?type=MASTER_DATA", "").statusCode()).isBetween(200, 299);
         token = BOSS;
         var secret = dataset;
         dataset = secret + "-open";
@@ -844,7 +841,7 @@ class PermissionTest extends PermissionTestBase {
         assertThat(as(ANNA, "GET", "/" + dataset + "-b/context", null).body()).contains("cgmes:model:EQ");
     }
 
-    // [utest->dsn~dataset-permissions~1]
+    // [utest->dsn~dataset-permissions~2]
     @Test
     void anUnloadedOrEncodedDatasetKeepsItsPermissions() throws Exception {
         loadSecret();
@@ -902,9 +899,9 @@ class PermissionTest extends PermissionTestBase {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(id('6'), "DiagramLayout", SOUTH, T1, 1, "own"));
         var main = head(BOSS, "main");
         assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
-        var info = "cgmes:model-info:DL:example.org_south:20260101T003000Z";
+        var info = "cgmes:model-info:DL:example.org_south";
         var answers = new ArrayList<String>();
-        for (var grid : List.of("example.org_north:20260101T003000Z", "example.org_other:20260101T003000Z")) {
+        for (var grid : List.of("example.org_north", "example.org_other")) {
             json(update(ANNA, "work", "PREFIX : <https://arne-bdt.github.io/cimnemom/ns#> DELETE { GRAPH <" + info + "> { ?s <http://purl.org/dc/terms/requires> ?o } } "
                     + "INSERT { GRAPH <" + info + "> { ?s <" + WorkingData.USES.getURI() + "> <cgmes:model:EQ:" + grid + "#" + main + "> } } WHERE { GRAPH <" + info + "> { ?s a ?t OPTIONAL { ?s <http://purl.org/dc/terms/requires> ?o } } }"));
             var report = json(as(ANNA, "GET", "/" + dataset + "/context?branch=work", null));
@@ -951,7 +948,7 @@ class PermissionTest extends PermissionTestBase {
         assertProblem(response, 409, "model_conflict");
         assertThat(JsonMapper.shared().readTree(response.body()).get("problems").get(0).get("message").asString())
                 .contains("The server does not know the model").doesNotContain("cgmes:");
-        assertThat(as(SAM, "GET", "/" + dataset + "/data?branch=sam&graph=" + encode(OWN.replace("003000", "013000")), null).statusCode()).isEqualTo(404);
+        assertThat(as(SAM, "GET", "/" + dataset + "/data?branch=sam&graph=" + encode(OWN), null).body()).doesNotContain("permitted");
         assertThat(load(zip(permitted), "application/zip", "branch=sam").statusCode()).isEqualTo(201);
     }
 

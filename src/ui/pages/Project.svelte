@@ -40,9 +40,9 @@
     return async (signal) => {
       const [view, all] = await Promise.all([readProject(now.base, id, signal), readProjects(now.base, {}, signal)])
       const found = view.checks?.findings ?? []
-      // An object can be in only one of the two versions. Its graph can also have a different name there.
-      const objects = found.filter(({ subject }) => /^urn:uuid:/i.test(subject ?? '')).slice(0, MAX_SHOWN).flatMap((finding) => [finding.graph, finding.from].filter(Boolean).flatMap((graph) =>
-        [finding.subject, ...[...finding.before ?? [], ...finding.project ?? [], ...finding.other ?? []].filter(({ type, value }) => type === 'uri' && /^urn:uuid:/i.test(value)).map(({ value }) => value)].map((iri) => ({ iri, graph }))))
+      // An object can be in only one of the two versions.
+      const objects = found.filter(({ subject }) => /^urn:uuid:/i.test(subject ?? '')).slice(0, MAX_SHOWN).flatMap((finding) =>
+        [finding.subject, ...[...finding.before ?? [], ...finding.project ?? [], ...finding.other ?? []].filter(({ type, value }) => type === 'uri' && /^urn:uuid:/i.test(value)).map(({ value }) => value)].map((iri) => ({ iri, graph: finding.graph })))
       const versions = [view.checks?.parent, view.head].filter(Boolean)
       const classes = objects.length ? await now.schema() : null
       const [names] = await Promise.all([classes ? Promise.all(versions.map((commit) => namesAt(now.base, commit, objects, classes, signal))) : [],
@@ -88,7 +88,6 @@
     {const titleOf = $derived((id) => others.find((other) => other.id === id)?.title ?? 'a project that does not exist now')}
     {const findings = $derived(checks?.findings ?? [])}
     {const decisions = $derived(decisionsOf(findings))}
-    {const hasNewParent = $derived(Boolean(checks?.counts?.MODEL?.WARNING) || decisions.length > 0)}
     {const steps = $derived(stepsOf(view))}
     <h1>{project.title}</h1>
     {#if task.problem}<Problem error={task.problem} />{/if}
@@ -116,7 +115,7 @@
     </ul>
     {#if may('EDIT') && isEditable(project) && !isEditing}
       <p><Button size="small" kind="tertiary" on:click={() => edit()}>Edit<span class="hidden">{' '}the description</span></Button>
-        {#if isOpen(project) && !hasNewParent}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => update(view, [])}>Update from {project.parent}</Button>{/if}
+        {#if isOpen(project) && !decisions.length}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => update(view, [])}>Update from {project.parent}</Button>{/if}
         <Button size="small" kind="ghost" on:click={() => { isDeleting = true }}>Delete …</Button></p>
     {/if}
 
@@ -124,11 +123,11 @@
       <h2 {@attach again([view], () => { turn++ })}>Checks</h2>
       {#if isIncomplete(view)}<p role="status">The service examines the open projects now. The list is not complete.</p>{/if}
       {#if checks?.problem}<p class="problem">The service cannot compare the project with its parent. {checks.problem}</p>{/if}
-      {#if hasNewParent || decisions.length}
+      {#if decisions.length}
         <section class="problem">
           <h3>The parent has newer data</h3>
-          <p>{#if decisions.length}{counted(decisions.length, 'conflict')} must have a decision. Select the correct side for each of them.{:else}The project can get this data without a conflict.{/if}</p>
-          {#if decisions.length}<ProjectFindings findings={decisions} {names} link={(iri) => link({ view: 'object', object: iri, at: `branch=${project.branch}`, into: '' })} other={() => `Branch ${project.parent}`} answers={may('EDIT') ? answers : null} />{/if}
+          <p>{counted(decisions.length, 'conflict')} must have a decision. Select the correct side for each of them.</p>
+          <ProjectFindings findings={decisions} {names} link={(iri) => link({ view: 'object', object: iri, at: `branch=${project.branch}`, into: '' })} other={() => `Branch ${project.parent}`} answers={may('EDIT') ? answers : null} />
           {#if may('EDIT')}<Button size="small" disabled={Boolean(task.text) || decisions.some((finding) => !answers[keyOf(finding)])} on:click={() => update(view, decisions)}>Update from {project.parent}</Button>{/if}
         </section>
       {/if}
@@ -175,7 +174,7 @@
           <div class="row">
             {#each steps as item (item.text)}<Button size="small" kind={item.status === 'AGREED' ? 'primary' : item.status === 'CANCELLED' ? 'danger-tertiary' : 'tertiary'} disabled={Boolean(task.text)} on:click={() => step(view, item)}>{item.text}</Button>{/each}
             <Button size="small" kind="ghost" disabled={Boolean(task.text) || !comment.trim()} on:click={() => step(view, {})}>Comment</Button>
-            {#if isOpen(project) && project.parent !== 'main' && mayMerge(project.parent)}<Button size="small" kind="tertiary" disabled={Boolean(task.text) || hasNewParent} on:click={() => bring(view)}>Merge into {project.parent}</Button>{/if}
+            {#if isOpen(project) && project.parent !== 'main' && mayMerge(project.parent)}<Button size="small" kind="tertiary" disabled={Boolean(task.text) || decisions.length > 0} on:click={() => bring(view)}>Merge into {project.parent}</Button>{/if}
           </div>
         </div>
       </section>

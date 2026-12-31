@@ -1,6 +1,5 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Report;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Status;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
 import io.github.arnebdt.cimnemom.nmm.validation.Validations;
@@ -188,27 +187,6 @@ class GateTest extends ValidationTestBase {
         assertThat(get("/validations").get(0).get("warnings").asInt()).isEqualTo(2);
     }
 
-    // [utest->dsn~validation-reports~3]
-    @Test
-    void readsAReportFromAnOlderVersion() throws Exception {
-        putShapes("mixed", MIXED);
-        requireRules(gate(""));
-        load(eq("bad1"));
-        var id = UUID.fromString(validate("g", "").get("id").asString());
-        var old = log.get(dataset, id).orElseThrow();
-        log.put(dataset, new Report(id, old.commit(), old.branch(), old.ruleSet(), old.trigger(), old.status(), old.mas(), old.scenarioTime(), old.author(), old.created(), old.finished(),
-                old.violations(), old.warnings(), old.infos(), old.message(), old.data(), old.steps(), null, null, null, null, null), null, log.results(dataset, id).orElseThrow());
-        var report = get("/validations/" + id);
-        assertThat(report.get("rules")).hasSize(3);
-        assertThat(report.get("changed").asInt()).isZero();
-        var judged = get("/validations/" + id + "?rules=g");
-        assertThat(judged.get("violations").asInt()).isEqualTo(1);
-        // The service does not know which rules applied.
-        assertThat(judged.get("needsValidation").asBoolean()).isTrue();
-        assertThat(send("GET", "/" + dataset + "/validations/" + id + "/report", null).body()).contains("The name is bad.");
-        assertThat(status()).isEqualTo("OUT_OF_DATE");
-    }
-
     // [utest->dsn~quality-gates~3]
     @Test
     void onlyAChangeOfTheInputMakesAGateOutOfDate() throws Exception {
@@ -334,31 +312,6 @@ class GateTest extends ValidationTestBase {
         assertThat(validate("g", "").get("status").asString()).isEqualTo("CONFORMS");
         assertThat(status()).isEqualTo("PASSED");
         assertThat(get("/rule-sets").toString()).contains(EX + "Gone", EX + "Lost");
-    }
-
-    // [utest->dsn~own-severities~1]
-    // [utest->dsn~rule-sets~3]
-    @Test
-    void readsTheDisabledShapesOfAnOlderVersion() throws Exception {
-        putShapes("mixed", MIXED);
-        var ns = "https://arne-bdt.github.io/cimnemom/vocabulary#";
-        assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:rule-sets"), "@prefix c: <" + ns + "> . <cgmes:rule-set:g> a c:RuleSet ; c:usesProfileDescriptions false ; c:shapes <cgmes:shapes:mixed> ; "
-                + "c:disabledShape <" + EX + "Name> ; c:severity \"violation\" ; c:onCommit \"required\" .", "Content-Type", TURTLE).statusCode()).isEqualTo(201);
-        var rules = send("GET", "/" + dataset + "/rule-sets", null).body();
-        assertThat(rules).contains("{\"shape\":\"" + EX + "Name\",\"severity\":\"OFF\",\"reason\":null,\"author\":null,\"time\":null}", "\"gate\":false").doesNotContain("disabled");
-        assertThat(load(zip(eq("bad1")), "application/zip").statusCode()).isEqualTo(201);
-        // The client can send the same entry without a reason.
-        assertThat(send("PUT", "/" + dataset + "/rule-sets", rules, "Content-Type", "application/json").statusCode()).isEqualTo(201);
-        var graph = send("GET", "/" + dataset + "/data?graph=" + encode("cgmes:rule-sets"), null, "Accept", TURTLE).body();
-        assertThat(graph).contains("OwnSeverity").doesNotContain("disabledShape");
-        assertThat(entry(0).get("author").isNull()).isTrue();
-        assertThat(validate("g", "").get("status").asString()).isEqualTo("CONFORMS");
-        // An old client sends only the list, and the entry keeps its reason.
-        assertThat(setRulesAs("ada", gate("", own("Name", "OFF"))).statusCode()).isEqualTo(201);
-        assertThat(setRulesAs("bob", "{\"name\":\"g\",\"disabled\":[\"" + EX + "Name\",\"" + EX + "Short\"]}").statusCode()).isEqualTo(201);
-        assertThat(entry(0).toString()).contains("for a test", "ada");
-        assertThat(entry(1).toString()).contains("Short", "\"reason\":null", "bob");
-        assertProblem(setRules("{\"name\":\"g\",\"disabled\":[\"" + EX + "Name\"],\"severities\":[" + own("Name", "INFO") + "]}"), 400, "invalid");
     }
 
     // [utest->dsn~own-severities~1]

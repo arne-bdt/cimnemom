@@ -12,7 +12,7 @@ import { dataText, placeOf } from './places.js'
 /** The preview of a move, the answers of the user, and the move itself. The service calculates everything. */
 
 const UUID = 'urn:uuid:'
-// [impl->dsn~ui-move-preview~3]
+// [impl->dsn~ui-move-preview~4]
 /** The address contains the places and the objects. Thus a user can send it to a colleague. */
 export const addressOf = ({ from, objects }, to) => ({ view: 'move', from: keyOfPlace(from), to: keyOfPlace(to), objects: objects.map(({ iri }) => iri.startsWith(UUID) ? iri.slice(UUID.length) : iri).join(' ') })
 export function readMove({ from, to, objects }) {
@@ -21,11 +21,11 @@ export function readMove({ from, to, objects }) {
 }
 
 /** The answers and the other decisions of the user. They stay in this window until the move is ready. */
-export const NO_CHOICES = { answers: {}, without: [], alone: [], times: 'LATER', border: { boundary: '', option: '' } }
+export const NO_CHOICES = { answers: {}, without: [], alone: [], border: { boundary: '', option: '' } }
 const keyOfMove = (dataset, { from, to, objects }) => `cimnemom.move ${dataset} ${from} ${to} ${objects}`
 export const readChoices = (dataset, selection, storage) => ({ ...NO_CHOICES, ...readStored(keyOfMove(dataset, selection), storage) })
 export const writeChoices = (dataset, selection, choices, storage) => writeStored(keyOfMove(dataset, selection), choices, storage)
-export const hasChoices = ({ answers, without, alone, times, border }) => Boolean(Object.keys(answers).length || without.length || alone.length || times !== 'LATER' || border.boundary || border.option || border.isNew)
+export const hasChoices = ({ answers, without, alone, border }) => Boolean(Object.keys(answers).length || without.length || alone.length || border.boundary || border.option || border.isNew)
 
 // [impl->dsn~ui-move-border~2]
 /** A boundary point is not useful for a line that already goes to a boundary, or whose two ends move. */
@@ -102,8 +102,8 @@ export function answerOne(choices, question, item, answer, use = undefined) {
 }
 
 /** The body for the preview and for the move */
-export const requestOf = ({ from, to, objects }, { answers, without, alone, times, border = NO_CHOICES.border }) => ({
-  from, to, times, without: without.map(({ object }) => object),
+export const requestOf = ({ from, to, objects }, { answers, without, alone, border = NO_CHOICES.border }) => ({
+  from, to, without: without.map(({ object }) => object),
   objects: objects.map((object) => to.kind === 'grid' && alone.includes(object) ? { object, parts: false } : { object }),
   answers: Object.entries(answers).flatMap(([question, { all, objects: own }]) => [...all ? [{ question, answer: all }] : [], ...Object.entries(own).map(([object, answer]) => ({ question, object, ...answer }))])
     // One node can be in only one boundary, thus the user selects one boundary for all new points.
@@ -201,7 +201,7 @@ export async function findReplacement(data, selection, { to, range }, text) {
   return readSearch(await query(data.base, version, searchQuery(text, graphs, classes, types, most)), classes, most)
 }
 
-/** The reasons why a move is not possible, each one time. Equal reasons for many times are one line. */
+/** The reasons why a move is not possible, each one time. */
 export function problemsOf({ problems, objects }, entries) {
   const names = new Map(objects.map(({ object, name }) => [object, name || localName(object)]))
   const nameFor = { SCHEMA: profileName, USED: (name) => names.get(name) ?? name, NO_DATA: (name) => name, PROFILE: readable }

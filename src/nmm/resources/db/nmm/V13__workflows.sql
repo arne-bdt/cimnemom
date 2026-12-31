@@ -17,7 +17,7 @@ CREATE TABLE workflow_run (
     -- The name of the person who gave the inputs.
     starter           text,
     inputs            json NOT NULL,
-    scenario          json,
+    study             json,
     status            text NOT NULL,
     reason            text,
     -- The only person who can read the reason, in addition to the users who can read all data. Null: all users of the run.

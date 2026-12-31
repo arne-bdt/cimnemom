@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** The type of a profile. It tells in which type of dataset its data can be. */
-// [impl->dsn~profile-types~3]
+// [impl->dsn~profile-types~4]
 public enum ProfileType {
     /** The data describes the grid, and not its operation at one time. */
     STRUCTURAL,

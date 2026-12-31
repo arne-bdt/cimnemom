@@ -21,11 +21,10 @@ import org.apache.jena.graph.NodeFactory;
  * @param to      the place that gets the objects
  * @param objects the selected objects
  * @param without the objects that stay, also if the rule finds them, or null
- * @param times   the scenario times of the move, or null for the selected time and all later ones
  * @param answers the answers to the questions of the preview, or null
  */
-// [impl->dsn~move-interface~5]
-public record MoveRequest(Place from, Place to, List<Selected> objects, List<String> without, Times times, List<Answer> answers) {
+// [impl->dsn~move-interface~6]
+public record MoveRequest(Place from, Place to, List<Selected> objects, List<String> without, List<Answer> answers) {
 
     public MoveRequest {
         if (from == null || to == null || objects == null || objects.isEmpty()
@@ -33,7 +32,6 @@ public record MoveRequest(Place from, Place to, List<Selected> objects, List<Str
             throw invalid("A move needs the members from, to and objects. Their lists cannot contain null.");
         }
         without = without == null ? List.of() : without;
-        times = times == null ? Times.LATER : times;
         answers = answers == null ? List.of() : answers;
         if (from.kind().equals(to.kind()) && from.owner().equals(to.owner())) {
             throw invalid("The objects are already at this place. Select a different target.");
@@ -43,10 +41,6 @@ public record MoveRequest(Place from, Place to, List<Selected> objects, List<Str
                 throw invalid("Only the selected objects can move to a boundary or to the common data. Do not use the member parts.");
             }
         }
-    }
-
-    public enum Times {
-        LATER, ALL
     }
 
     /** What the user decides about a question. */

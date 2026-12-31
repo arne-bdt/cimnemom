@@ -119,7 +119,7 @@ class ExportTest extends GridTestBase {
 
     private void loadIntoNewDataset(byte[] archive) throws Exception {
         dataset = "copy-" + UUID.randomUUID();
-        assertThat(send("PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+        assertThat(send("PUT", "/datasets/" + dataset + "?type=STUDY", "").statusCode()).isEqualTo(201);
         var loaded = load(archive, "application/zip");
         assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);
         assertThat(hour(T1)).contains("ssh 1");
@@ -152,7 +152,7 @@ class ExportTest extends GridTestBase {
             hours.add(model(UUID.randomUUID().toString(), "SteadyStateHypothesis", NORTH, "2026-01-01T%02d:30:00Z".formatted(hour), 1, "ssh hour " + hour, EQ));
         }
         load(hours.toArray(String[]::new));
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
                 "Content-Type", "application/json").statusCode()).isEqualTo(201);
         var archive = bytes("/cimxml?scenarioTime=" + T1 + "&until=2026-01-01T23:30:00Z" + mas(NORTH));
         assertThat(archive.statusCode()).isEqualTo(200);
@@ -272,7 +272,7 @@ class ExportTest extends GridTestBase {
             dataset = study;
             var archive = archive(form).body();
             dataset = "copy-" + UUID.randomUUID();
-            assertThat(send("PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+            assertThat(send("PUT", "/datasets/" + dataset + "?type=STUDY", "").statusCode()).isEqualTo(201);
             var loaded = load(archive, "application/zip");
             assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);
             content(keys).forEach((key, graph) -> assertThat(graph.isIsomorphicWith(expected.get(key))).as(form + " " + key).isTrue());
@@ -281,7 +281,7 @@ class ExportTest extends GridTestBase {
     }
 
     private void makeStudy() throws Exception {
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
                 "Content-Type", "application/json").statusCode()).isEqualTo(201);
         var name = "study-" + UUID.randomUUID();
         var created = send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\"," + DAY + "}", "Content-Type", "application/json");
@@ -318,7 +318,7 @@ class ExportTest extends GridTestBase {
         files.remove(second);
         chain.remove(second);
         dataset = "lost-" + UUID.randomUUID();
-        assertThat(send("PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+        assertThat(send("PUT", "/datasets/" + dataset + "?type=STUDY", "").statusCode()).isEqualTo(201);
         assertThat(load(zip(chain.values().toArray(String[]::new)), "application/zip").statusCode()).isBetween(400, 499);
         load(files.values().toArray(String[]::new));
         assertThat(hour(T3)).contains("ssh hour 3");
@@ -339,7 +339,7 @@ class ExportTest extends GridTestBase {
 
     private void newDataset() throws Exception {
         dataset = "receiver-" + UUID.randomUUID();
-        assertThat(send("PUT", "/datasets/" + dataset, "").statusCode()).isEqualTo(201);
+        assertThat(send("PUT", "/datasets/" + dataset + "?type=STUDY", "").statusCode()).isEqualTo(201);
     }
 
     private Map<String, byte[]> allForms() throws Exception {
@@ -503,7 +503,7 @@ class ExportTest extends GridTestBase {
     void anExportContainsAllTimesOfAPeriod() throws Exception {
         loadNorth();
         load(model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh hour 2", EQ), model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "ssh hour 3", EQ));
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"global\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
                 "Content-Type", "application/json").statusCode()).isEqualTo(201);
         var period = bytes("/cimxml?scenarioTime=" + T1 + "&until=" + T2 + mas(NORTH));
         assertThat(period.statusCode()).as(new String(period.body(), StandardCharsets.UTF_8)).isEqualTo(200);
@@ -552,12 +552,12 @@ class ExportTest extends GridTestBase {
         assertProblem(copy(T1, T1), 409, "exists");
         assertProblem(copy(T1, "tomorrow"), 400, "invalid");
         assertProblem(send("POST", "/" + dataset + "/context/copy?commit=" + UUID.randomUUID(), "{\"scenarioTime\":\"" + next + "\"}", "Content-Type", "application/json"), 400, "invalid");
-        // An EQ for all times needs no copy.
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions?branch=future", "{\"profiles\":{\"EQ\":\"global\"}}", "Content-Type", "application/json").statusCode()).isIn(200, 201);
-        var later = copy(T1, "2034-01-01T00:30:00Z");
+        // An EQ that applies to the complete day needs no copy.
+        assertThat(send("PUT", "/" + dataset + "/time-resolutions?branch=future", "{\"profiles\":{\"EQ\":\"daily\"}}", "Content-Type", "application/json").statusCode()).isIn(200, 201);
+        var later = copy(T1, "2026-01-01T05:30:00Z");
         assertThat(later.statusCode()).as(later.body()).isEqualTo(201);
-        assertThat(later.body()).contains("2034-01-01T00:30:00Z: SSH\"");
-        assertThat(profiles("2034-01-01T00:30:00Z")).containsExactlyInAnyOrder("EQ", "SSH");
+        assertThat(later.body()).contains("2026-01-01T05:30:00Z: SSH\"");
+        assertThat(profiles("2026-01-01T05:30:00Z")).containsExactlyInAnyOrder("EQ", "SSH");
     }
 
     // [utest->dsn~study-export~3]

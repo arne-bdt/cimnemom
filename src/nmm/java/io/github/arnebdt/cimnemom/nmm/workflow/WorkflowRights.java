@@ -99,7 +99,7 @@ class WorkflowRights {
      * Give an error if the workflow cannot do its steps.
      *
      * @param dataset the dataset with the definition. Its permissions also apply to a new study.
-     * @param hash    the hash of the definition, or null for a run from a time before the permissions of workflows
+     * @param hash    the hash of the definition
      */
     void require(String dataset, Definition definition, String hash, Map<String, JsonNode> inputs) {
         if (!users.hasLogin()) {
@@ -133,10 +133,6 @@ class WorkflowRights {
     }
 
     private String problemOfApproval(String dataset, String name, String hash) {
-        if (hash == null) {
-            // An earlier version of the service started the run.
-            return "This run started before the workflow had its own permissions. Start a new run.";
-        }
         return users.isApproved(dataset, name, hash) ? null : "No administrator approved this version of the definition, or a different version has the approval now."
                 + " An administrator can approve the present version on the page of the workflow.";
     }

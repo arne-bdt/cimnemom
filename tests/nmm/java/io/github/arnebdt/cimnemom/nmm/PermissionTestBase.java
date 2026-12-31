@@ -31,8 +31,8 @@ abstract class PermissionTestBase extends GridTestBase {
 
     static final LoginServer LOGIN = new LoginServer();
     static final String JSON = "application/json";
-    static final String SECRET = "cgmes:model:SSH:example.org_north:20260101T003000Z";
-    static final String OPEN = "cgmes:model:EQ:example.org_north:20260101T003000Z";
+    static final String SECRET = "cgmes:model:SSH:example.org_north";
+    static final String OPEN = "cgmes:model:EQ:example.org_north";
     /** Only one user gets SSH. No other entry contains it. */
     static final String GRANTS = """
             {"grants":[
@@ -58,10 +58,19 @@ abstract class PermissionTestBase extends GridTestBase {
     }
 
     @Override
+    String type() {
+        return "MASTER_DATA";
+    }
+
+    @Override
     @BeforeEach
     void createDataset() throws Exception {
         token = ADMIN;
         super.createDataset();
+        if (type().equals("MASTER_DATA")) {
+            permitInMasterData("SSH", "SV", "TP");
+        }
+        token = ADMIN;
         grant(GRANTS);
     }
 

@@ -28,13 +28,11 @@ class EndpointTest extends PermissionTestBase {
      */
     private static final String REQUESTS = """
             umMa GET    /datasets
-            a    PUT    /datasets/{d}
+            a    PUT    /datasets/{d}?type=STUDY
             mMa  DELETE /datasets/{d}
             mMa  POST   /datasets/{d}/load
             mMa  POST   /datasets/{d}/unload
             a    PUT    /datasets/{d}/content               application/json "OFFICIAL"
-            a    GET    /datasets/{d}/type
-            a    PUT    /datasets/{d}/type                  application/json "STUDY"
             umMa GET    /{d}/data
             umMa GET    /{d}/version/history
             umMa GET    /{d}/version/commits/{id}/saving
@@ -165,8 +163,8 @@ class EndpointTest extends PermissionTestBase {
             400 a PUT    /{d}/time-resolutions              application/json {"timeZone":"Mars","profiles":{"EQ":"daily"}}
             400 a PUT    /settings/names/default            application/json {"value":null,"canChange":true}
             400 a PUT    /datasets/{d}/content              application/json "STUDY"
-            400 a PUT    /datasets/{d}/type                 application/json "OTHER"
-            400 a PUT    /datasets/{d}/type                 application/json null
+            400 a PUT    /datasets/{d}
+            400 a PUT    /datasets/{d}?type=OTHER
             400 a PUT    /{d}/profile-types                 application/json {"profiles":{"EQ":null}}
             400 a PUT    /{d}/profile-types                 application/json {"profiles":{"EQ":"static"}}
             400 M POST   /{d}/change-sets                   application/json {"branch":null,"title":"x"}
@@ -339,7 +337,7 @@ class EndpointTest extends PermissionTestBase {
     void aMissingDatasetIsAnError() throws Exception {
         var missing = "d" + UUID.randomUUID();
         for (var line : LINES) {
-            if (!line.path().contains("{d}") || line.toString().equals("PUT /datasets/{d}")) {
+            if (!line.path().contains("{d}") || line.toString().equals("PUT /datasets/{d}?type=STUDY")) {
                 continue;
             }
             var response = send(line.users(true).getLast(), line, missing);

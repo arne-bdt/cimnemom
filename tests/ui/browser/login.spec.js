@@ -636,7 +636,7 @@ test('the pages for deliveries show only what the user can do', async ({ browser
 })
 
 // [utest->dsn~ui-move-cut~2]
-// [utest->dsn~ui-move-preview~3]
+// [utest->dsn~ui-move-preview~4]
 // [utest->dsn~move-rights~2]
 test('a user can move objects only with the permissions for the two authorities', async ({ browser, baseURL, browserName }) => {
   test.setTimeout(120_000)
@@ -668,7 +668,7 @@ test('a user can move objects only with the permissions for the two authorities'
   }).toPass()
   const all = ['READ', 'CREATE', 'UPDATE', 'DELETE']
   await test.step('the user can change one authority, and only read the other one', async () => {
-    await send(admin, 'PUT', `/datasets/${dataset}`, '', 'text/plain')
+    await send(admin, 'PUT', `/datasets/${dataset}?type=MASTER_DATA`, '', 'text/plain')
     await send(admin, 'POST', `/${dataset}/schemas`, readFileSync(schema('Equipment')), 'application/rdf+xml')
     for (const file of moveGrids()) await send(max, 'POST', `/${dataset}/cimxml`, file, 'application/rdf+xml')
     await permit({ [NORTH]: all, [SOUTH]: ['READ'] })

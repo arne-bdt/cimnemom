@@ -109,7 +109,7 @@ This is a second view of the page with many objects as a table. The first view s
 | Critical times | Yes | No, because master data has no power flow |
 | Operations on many cells | On objects and times | On one column, for example new limits for 40 lines |
 
-The type of the dataset decides. For a dataset without a type, the number of its times decides. Dates in the content, for example the target date of a project, are normal fields.
+The type of the dataset decides. Dates in the content, for example the target date of a project, are normal fields.
 
 A study with one single time shows no period, no step and no smallest or largest value.
 

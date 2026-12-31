@@ -44,6 +44,11 @@ class WorkflowPermissionTest extends PermissionTestBase {
             + "\"inputs\":[{\"name\":\"note\",\"title\":\"Note\",\"type\":\"TEXT\",\"default\":\"private note\"}],\"steps\":[{\"id\":\"copy\",\"title\":\"Copy\",\"task\":\"service/COPY\"},"
             + "{\"id\":\"flow\",\"title\":\"Power flow\",\"task\":\"test/POWER_FLOW\",\"after\":[{\"step\":\"copy\"}]}]}";
 
+    @Override
+    String type() {
+        return "STUDY";
+    }
+
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) throws Exception {
         POSTGRES.start();
@@ -285,7 +290,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
                     if (path.startsWith("/runs")) {
                         start(BOSS, "s-" + UUID.randomUUID());
                     } else {
-                        json(update(BOSS, "main", insert(OPEN, UUID.randomUUID().toString())));
+                        json(update(BOSS, "main", insert(OPEN + ":20260101T003000Z", UUID.randomUUID().toString())));
                     }
                     assertThat(other.next()).as(path).contains(path.startsWith("/runs") ? "RUN_CREATED" : "event:change");
                     for (int i = 0; other.comments() <= before; i++) {
@@ -384,7 +389,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         var other = dataset;
         dataset = "d-" + UUID.randomUUID();
         for (int i = 0; i < 2; i++) {
-            json(as(ADMIN, "PUT", "/datasets/" + dataset, null));
+            json(as(ADMIN, "PUT", "/datasets/" + dataset + "?type=STUDY", null));
             loadSecret();
             assertThat(access(ADMIN, dataset, "basic-study").get("isApproved").asBoolean()).as("dataset %d", i).isFalse();
             assertDenied(supplied(BOSS, "s-" + UUID.randomUUID()));
@@ -401,7 +406,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         approve("basic-study");
         assertThat(as(ANNA, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
         dataset = "d-" + UUID.randomUUID();
-        json(as(ADMIN, "PUT", "/datasets/" + dataset, null));
+        json(as(ADMIN, "PUT", "/datasets/" + dataset + "?type=STUDY", null));
         loadSecret();
         save("w", WORKFLOW);
         approve("w");
@@ -567,9 +572,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
             return Behavior.DONE;
         };
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
-        while (MODULE.started.isEmpty()) {
-            Thread.sleep(50);
-        }
+        waitForStarts(1);
         grant(MANAGER, OTHERS, workflow("w", "*", "[\"READ\"]"));
         assertThat(events(() -> {
             latch.countDown();
@@ -598,9 +601,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         MODULE.behavior = request -> Behavior.ENDLESS;
         var name = "s-" + UUID.randomUUID();
         var id = start(BOSS, name).get("id").asString();
-        while (MODULE.started.isEmpty()) {
-            Thread.sleep(50);
-        }
+        waitForStarts(1);
         assertDenied(as(ANNA, "POST", "/runs/" + id + "/stop", null));
         assertThat(json(as(ADMIN, "POST", "/runs/" + id + "/stop", null)).get("reason").asString()).contains("admin");
 
@@ -625,24 +626,6 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertThat(denied.get("status").asString()).as(denied.toPrettyString()).isEqualTo("FAILED");
         assertThat(as(BOSS, "GET", "/" + name + "/models", null).body()).doesNotContain("cgmes:model:SV");
         assertDenied(as(BOSS, "POST", "/runs/" + id + "/continue", null));
-    }
-
-    /** The service was updated during this run. The run ends with a clear message for all its users. */
-    // [utest->dsn~workflow-rights~3]
-    @Test
-    void aRunFromBeforeTheUpdateStops() throws Exception {
-        MODULE.behavior = request -> Behavior.ENDLESS;
-        var id = start(ANNA, "s-" + UUID.randomUUID()).get("id").asString();
-        while (MODULE.started.isEmpty()) {
-            Thread.sleep(50);
-        }
-        change("UPDATE workflow_run SET definition_hash = NULL WHERE status = 'RUNNING'");
-        change("UPDATE workflow_step SET status = 'READY', token = NULL, due = clock_timestamp() WHERE status = 'RUNNING'");
-        var run = wait(ANNA, id, "DONE|FAILED");
-        assertThat(run.get("status").asString()).isEqualTo("FAILED");
-        assertThat(run.get("reason").asString()).contains("This run started before the workflow had its own permissions. Start a new run.");
-        assertThat(run.get("steps").get(0).get("status").asString()).isEqualTo("DONE");
-        assertDenied(as(ANNA, "POST", "/runs/" + id + "/continue", null));
     }
 
     // [utest->dsn~workflow-rights~3]
@@ -677,9 +660,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     void aRunWithoutALoginStops() throws Exception {
         MODULE.behavior = request -> Behavior.ENDLESS;
         var id = start(BOSS, "s-" + UUID.randomUUID()).get("id").asString();
-        while (MODULE.started.isEmpty()) {
-            Thread.sleep(50);
-        }
+        waitForStarts(1);
         change("UPDATE workflow_run SET person = '{\"name\":null,\"displayName\":null,\"isLocal\":true}' WHERE status = 'RUNNING'");
         // The step starts again, for example after a restart of the server.
         change("UPDATE workflow_step SET status = 'READY', token = NULL, due = clock_timestamp() WHERE status = 'RUNNING'");
@@ -701,9 +682,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         }
         MODULE.behavior = request -> Behavior.ENDLESS;
         json(as(BOSS, "POST", "/runs/" + id + "/continue", null));
-        while (MODULE.started.size() < 2) {
-            Thread.sleep(50);
-        }
+        waitForStarts(2);
         assertThat(as(BOSS, "GET", "/runs/" + id, null).body()).contains("Calculation of 1 scenario time");
         assertThat(as(READER, "GET", "/runs/" + id, null).body()).doesNotContain("Calculation of 1");
         // A step that operates has no problem. Thus the page must not show the text about hidden data.
@@ -726,9 +705,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         json(as(ADMIN, "POST", "/runs/" + id + "/stop", null));
         store.reset();
         json(as(ANNA, "POST", "/runs/" + id + "/continue", null));
-        while (MODULE.started.isEmpty()) {
-            Thread.sleep(50);
-        }
+        waitForStarts(1);
         var run = json(as(ANNA, "GET", "/runs/" + id, null));
         assertThat(run.get("person").asString()).isEqualTo("anna");
         assertThat(run.get("starter").asString()).isEqualTo("boss");
@@ -768,7 +745,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertDenied(as(BEN, "POST", "/runs/" + id + "/continue", null));
     }
 
-    private static final String CHECK = "{\"format\":1,\"name\":\"check\",\"title\":\"Check\",\"appliesTo\":\"MASTER_DATA\",\"triggers\":[{\"type\":\"MANUAL\"}],"
+    private static final String CHECK = "{\"format\":1,\"name\":\"check\",\"title\":\"Check\",\"appliesTo\":\"STUDY\",\"triggers\":[{\"type\":\"MANUAL\"}],"
             + "\"inputs\":[{\"name\":\"grids\",\"title\":\"Grids\",\"type\":\"AUTHORITIES\"}],"
             + "\"steps\":[{\"id\":\"rules\",\"title\":\"Rules\",\"task\":\"service/VALIDATE\",\"authorities\":{\"input\":\"grids\"},\"parameters\":{\"ruleSet\":\"names\"}}]}";
 
@@ -824,6 +801,13 @@ class WorkflowPermissionTest extends PermissionTestBase {
         assertThat(check(BEN, "").get("steps").get(0).get("result").toString()).isEqualTo("{\"limited\":true}");
     }
 
+    private static void waitForStarts(int number) throws Exception {
+        for (int i = 0; MODULE.started.size() < number; i++) {
+            assertThat(i).isLessThan(600);
+            Thread.sleep(50);
+        }
+    }
+
     private String canceledCopy(String user, String name, String fault) throws Exception {
         store.plan(request -> request.startsWith(fault) ? Fault.AWAY : Fault.NONE);
         var id = start(user, name).get("id").asString();
@@ -853,7 +837,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
     void theNameOfADatasetGivesNoRight() throws Exception {
         var name = "s-" + UUID.randomUUID();
         canceledCopy(ANNA, name, "PUT /datasets/" + name);
-        json(as(ADMIN, "PUT", "/datasets/" + name, null));
+        json(as(ADMIN, "PUT", "/datasets/" + name + "?type=STUDY", null));
         assertDenied(as(ANNA, "DELETE", "/datasets/" + name, null));
     }
 

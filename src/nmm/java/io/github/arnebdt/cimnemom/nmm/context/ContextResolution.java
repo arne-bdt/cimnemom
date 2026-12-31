@@ -154,9 +154,8 @@ final class ContextResolution {
     List<Instant> scenarioTimes() {
         var grids = newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && data.start() != null && isRequested(data) && canRead(data)).toList();
         // Data that applies to many times does not tell which time the client wants.
-        var changing = grids.stream().filter(data -> !slots.isGlobal(data)).toList();
-        var exact = times(changing.stream().filter(data -> !data.hasPeriod()));
-        return !exact.isEmpty() ? exact : times((changing.isEmpty() ? grids : changing).stream());
+        var exact = times(grids.stream().filter(data -> !data.hasPeriod()));
+        return !exact.isEmpty() ? exact : times(grids.stream());
     }
 
     private static List<Instant> times(Stream<WorkingData> data) {
@@ -231,7 +230,6 @@ final class ContextResolution {
         var resolution = slots.of(data);
         return "the newest input" + (isInputTopology(data) ? ", because the equipment has terminals without a connection" : "") + (resolution == null || data.end() != null || time == null || time.equals(data.start()) ? ""
                 : " for the " + switch (resolution) {
-                    case GLOBAL -> "scenario time, with the resolution global";
                     case DAILY -> "day";
                     case HOURLY -> "hour";
                     case QUARTER_HOURLY -> "quarter of an hour";

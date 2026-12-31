@@ -99,7 +99,7 @@ test('the browser remembers the names of the calculated grids', () => {
 
 // [utest->dsn~ui-start~5]
 test('the start page shows the projects that need work', () => {
-  const list = [view({ id: 'a', target: '2031-01-01' }, { checks: { counts: { PARENT: { CONFLICT: 1 } } } }), view({ id: 'b' }, { checks: { counts: { MODEL: { WARNING: 1 } } } }),
+  const list = [view({ id: 'a', target: '2031-01-01' }, { checks: { counts: { PARENT: { CONFLICT: 1 } } } }), view({ id: 'b' }, { checks: { counts: { DATES: { WARNING: 1 } } } }),
     view({ id: 'c' }, { checks: { counts: { PROJECTS: { INFO: 1 } } } }), view({ id: 'd', status: 'CANCELLED' }, { checks: { counts: { DATES: { WARNING: 1 } } } })]
   expect(projectsOf(list).map(({ project }) => project.id)).toEqual(['b', 'a'])
 })

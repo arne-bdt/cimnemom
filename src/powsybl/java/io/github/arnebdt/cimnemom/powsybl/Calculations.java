@@ -47,7 +47,7 @@ import org.springframework.stereotype.Component;
 @Component
 class Calculations implements DisposableBean {
 
-    /** An older client sends no function. Then it is a power flow. */
+    /** Without a function, a request is for a power flow. */
     enum Function { POWER_FLOW, OUTAGES, CAPACITY }
 
     enum Status { WAITING, LOADING, CALCULATING, STORING, DONE, FAILED;

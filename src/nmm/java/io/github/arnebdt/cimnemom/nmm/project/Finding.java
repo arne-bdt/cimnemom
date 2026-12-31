@@ -12,7 +12,6 @@ import org.apache.jena.graph.Node;
  * Something that a planner must know about a project.
  *
  * @param graph   the working data that the finding is about, or null
- * @param from    the older working data that contains the change of the project, if it is not the same
  * @param before  the values in the common version
  * @param project the values in the project
  * @param other   the values in the parent or in the other project
@@ -20,18 +19,18 @@ import org.apache.jena.graph.Node;
  * @param message the text of a rule, or null
  * @param rules   the title of the rule set, or null
  */
-// [impl->dsn~project-checks~4]
+// [impl->dsn~project-checks~5]
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record Finding(Kind kind, String graph, String from, String subject, String predicate, List<Value> before, List<Value> project, List<Value> other,
+public record Finding(Kind kind, String graph, String subject, String predicate, List<Value> before, List<Value> project, List<Value> other,
                UUID with, String message, String rules) {
 
-    Finding(Kind kind, String graph, String from, String subject, String predicate, List<Value> before, List<Value> project, List<Value> other, UUID with) {
-        this(kind, graph, from, subject, predicate, before, project, other, with, null, null);
+    Finding(Kind kind, String graph, String subject, String predicate, List<Value> before, List<Value> project, List<Value> other, UUID with) {
+        this(kind, graph, subject, predicate, before, project, other, with, null, null);
     }
 
     /** The check that found it. Each check is one column in the list of the projects. */
     public enum Check {
-        PARENT, MODEL, PROJECTS, RULES, DATES
+        PARENT, PROJECTS, RULES, DATES
     }
 
     public enum Severity {
@@ -57,14 +56,6 @@ public record Finding(Kind kind, String graph, String from, String subject, Stri
         MISSING_NOT_EXAMINED(Check.PARENT, Severity.WARNING),
         /** The project deletes too many objects. The service did not search for STILL_USED. */
         USED_NOT_EXAMINED(Check.PARENT, Severity.WARNING),
-        /** The parent has a newer model. The change of the project is in the older one. */
-        NEWER_MODEL(Check.MODEL, Severity.WARNING),
-        /** The project contains a complete model. The service uses only its differences. */
-        COMPLETE_MODEL(Check.MODEL, Severity.INFO),
-        /** The parent changed the model that the complete model of the project replaces. */
-        COMPLETE_MODEL_OLD(Check.MODEL, Severity.WARNING),
-        /** The complete model of the project has too few objects or values in common with the model of the parent. */
-        DIFFERENT_MODEL(Check.PARENT, Severity.WARNING),
         OTHER_VALUE(Check.PROJECTS, Severity.CONFLICT),
         /** The other project deletes an object that this project changes or uses. */
         OTHER_DELETES(Check.PROJECTS, Severity.CONFLICT),
@@ -117,8 +108,8 @@ public record Finding(Kind kind, String graph, String from, String subject, Stri
         return kind.severity;
     }
 
-    static Finding ofGraph(Kind kind, Node graph, Node from, UUID with) {
-        return new Finding(kind, graph.toString(), from == null || from.equals(graph) ? null : from.toString(), null, null, null, null, null, with);
+    static Finding ofGraph(Kind kind, Node graph, UUID with) {
+        return new Finding(kind, graph.toString(), null, null, null, null, null, with);
     }
 
     /** A finding about the complete project. Each user can read it. */
@@ -127,11 +118,11 @@ public record Finding(Kind kind, String graph, String from, String subject, Stri
     }
 
     static Finding ofDates(Kind kind, UUID with) {
-        return new Finding(kind, null, null, null, null, null, null, null, with);
+        return new Finding(kind, null, null, null, null, null, null, with);
     }
 
     static Finding ofObject(Kind kind, Node graph, Node subject, Node predicate, Collection<Node> project, Collection<Node> other, UUID with) {
-        return new Finding(kind, graph.toString(), null, subject.toString(), predicate == null ? null : predicate.toString(), null,
+        return new Finding(kind, graph.toString(), subject.toString(), predicate == null ? null : predicate.toString(), null,
                 project == null ? null : Value.of(project), other == null ? null : Value.of(other), with);
     }
 }

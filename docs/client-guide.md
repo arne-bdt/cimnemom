@@ -9,14 +9,14 @@ These examples use the dataset `grid`. In PowerShell, write `curl.exe`.
 First, get the RDFS files of your profiles. ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP). For CGMES 3.0, put the files from `CGMES/RDFS` with the ending `RDFS2020.rdf` into the archive `schemas.zip`. For the network codes, use the files from `NCP/RDFS`.
 
 ```text
-curl -X PUT http://localhost:8080/datasets/grid
+curl -X PUT "http://localhost:8080/datasets/grid?type=STUDY"
 curl -X POST -H "Content-Type: application/zip" --data-binary @schemas.zip http://localhost:8080/grid/schemas
 curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip http://localhost:8080/grid/cimxml
 curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { ?s a ?class } } GROUP BY ?class" http://localhost:8080/grid/sparql
 curl http://localhost:8080/grid/version/history
 ```
 
-The new dataset has no type, thus it can contain all data. The parameter `type=STUDY` makes an [empty study](design/studies.md#selection-of-a-type).
+The parameter `type` is mandatory. A [study](design/studies.md#selection-of-a-type) can contain models with times, for example SSH. With `type=MASTER_DATA`, the dataset contains only the structure of the grid, and it can have projects.
 
 The equipment is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the schema in `cgmes:schema:EQ`. EQ is the keyword in the RDFS file. The other profiles have the same form, for example `cgmes:model:SSH`.
 
@@ -32,7 +32,7 @@ A dataset can contain many grids and many hours. The query stays the same, and t
 With a [time resolution](design/studies.md) for each profile, a request for 10:15 also finds the hourly data for 10:00. A study is a new dataset with a copy of the data for a period:
 
 ```sh
-curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"EQ":"global","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
+curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"EQ":"daily","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
 curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/studies
 ```
 
@@ -48,8 +48,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 
 | Path | Function |
 |---|---|
-| `/datasets` | List the datasets. Make a dataset with `PUT /datasets/{name}`. |
-| `/datasets/{name}/type` | Read the type or the proposal, and select a type. The type `MASTER_DATA` is [not available yet](design/studies.md#selection-of-a-type) |
+| `/datasets` | List the datasets. Make a dataset with `PUT /datasets/{name}?type=MASTER_DATA` or `?type=STUDY`. |
 | `/{dataset}/sparql` | SPARQL queries. With `view=files`, each model is [one graph with its header](design/power-flow.md#one-graph-for-each-model) |
 | `/{dataset}/update` | SPARQL updates |
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
@@ -314,27 +313,6 @@ curl -O -J http://localhost:8080/delivery-archives/day-ahead/models/MODEL/file
 The member `imports` of a set tells who sent it and when. The answers also tell what you can do: `canSend` in the list of the archives, and `canDelete` in a single import.
 
 In the overview, the member `marks` shows this with a `T`. An `S` shows that a file names an older version of a different file, for example a TP the SSH before its correction. An `L` shows a period that is only an assumption, for example because one import of a sequence is absent. A `V` shows that a file of the set also exists with different content. Also look at the member `newerImports`: it names imports with files whose authority or time is not known. The design explains the [marks](design/delivery-archive.md#marks-for-assumptions). The design explains the [characters of the overview](design/delivery-archive.md#overview-of-a-period), and contains the list of [all requests](design/delivery-archive.md#http-interface-of-the-archives).
-
-## Change your program after the new name of a study
-
-Before 29 December 2026, a study had the name "scenario". The old names do not operate now:
-
-| Subject | Old | New |
-|---|---|---|
-| Origin of a study | `GET /{dataset}/scenario` | `GET /{dataset}/study` |
-| Make a study | `POST /{dataset}/scenarios` | `POST /{dataset}/studies` |
-| Archive of a study | `GET /{dataset}/scenario/cimxml` | `GET /{dataset}/study/cimxml` |
-| Graph with the origin | `cgmes:scenario` | `cgmes:study` |
-| Member `content` of `GET /session` | `SCENARIO` | `STUDY` |
-| Member of a run in `/runs` | `scenario` | `study` |
-| Member `appliesTo` of a workflow | `SCENARIO` | `STUDY` |
-| Trigger of a workflow | `NEW_SCENARIO` | `NEW_STUDY` |
-
-The service still [accepts the two old words](design/studies.md#data-with-the-old-name) in the definition of a workflow. All names with `scenarioTime` stay, because "scenario time" is a term of CIM.
-
-## Change your program after the types of the datasets
-
-A program that ignores new members continues to operate. One request has a new error: `POST /{dataset}/projects` gives the status 400 in a study. `GET /session` has the new members `type`, `datasetTypes`, `isCopy` and `isCreator`. The member `content` keeps its values.
 
 ## Export internal data
 

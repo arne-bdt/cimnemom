@@ -1,6 +1,5 @@
 package io.github.arnebdt.cimnemom.nmm.model;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import de.soptim.opencgmes.cimvocabcheck.core.prof.ShapesInfo;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -20,7 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -42,8 +40,6 @@ public record RuleSets(List<RuleSet> rules) {
     private static final Node TITLE = WorkingData.property("title");
     private static final Node ALL = WorkingData.property("usesProfileDescriptions");
     private static final Node SHAPES = WorkingData.property("shapes");
-    /** An older version of cimnemom wrote this property. */
-    private static final Node DISABLED = WorkingData.property("disabledShape");
     private static final Node ONLY_NEW = WorkingData.property("ignoresOldResults");
     private static final Node SEVERITY = WorkingData.property("severity");
     private static final Node GATE = WorkingData.property("isQualityGate");
@@ -103,7 +99,7 @@ public record RuleSets(List<RuleSet> rules) {
      * The own severity of one rule.
      *
      * @param shape  the IRI of the node shape or the property shape
-     * @param reason the reason of the user. It is null only for an entry from an older version.
+     * @param reason the reason of the user. It is null only if a program changed the graph directly.
      * @param author the user who made the entry. The service writes it, the same as the time.
      */
     // [impl->dsn~own-severities~1]
@@ -120,14 +116,11 @@ public record RuleSets(List<RuleSet> rules) {
      * @param profiles   if true, the set contains all shapes that apply to the profiles of the data
      * @param shapes     the names of more sets of shapes, without the start "cgmes:shapes:"
      * @param severities the own severities of single rules
-     * @param disabled   the IRIs of shapes that the validation ignores, in the form of an older version. Only the request of a client can
-     *                   contain them.
      * @param gate       true for a quality gate
      * @param needs      the profiles whose data must exist for the quality gate
      * @param onlyNew    if true, only results that the old data does not have stop an action
      */
-    public record RuleSet(String name, String title, Boolean profiles, List<String> shapes, List<OwnSeverity> severities,
-                   @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) List<String> disabled, Boolean gate, List<String> needs, Mode edit, Mode commit, Mode branch,
+    public record RuleSet(String name, String title, Boolean profiles, List<String> shapes, List<OwnSeverity> severities, Boolean gate, List<String> needs, Mode edit, Mode commit, Mode branch,
                    Mode merge, Mode project, Boolean onlyNew, Severity severity) {
 
         public RuleSet {
@@ -135,7 +128,6 @@ public record RuleSets(List<RuleSet> rules) {
             profiles = profiles != null && profiles;
             shapes = shapes == null ? List.of() : shapes.stream().distinct().sorted().toList();
             severities = severities == null ? List.of() : severities.stream().sorted(Comparator.comparing(item -> String.valueOf(item == null ? null : item.shape()))).toList();
-            disabled = disabled == null ? List.of() : disabled.stream().distinct().sorted().toList();
             gate = gate != null && gate;
             needs = needs == null ? List.of() : needs.stream().distinct().sorted().toList();
             edit = Objects.requireNonNullElse(edit, Mode.OFF);
@@ -183,12 +175,12 @@ public record RuleSets(List<RuleSet> rules) {
         }
 
         private RuleSet with(List<OwnSeverity> entries) {
-            return new RuleSet(name, title, profiles, shapes, entries, null, gate, needs, edit, commit, branch, merge, project, onlyNew, severity);
+            return new RuleSet(name, title, profiles, shapes, entries, gate, needs, edit, commit, branch, merge, project, onlyNew, severity);
         }
     }
 
     /** Without a decision of an administrator, the server validates each commit and the open projects in the background with all shapes that apply. */
-    static final RuleSets DEFAULT = new RuleSets(List.of(new RuleSet("profiles", "All shapes for the profiles of the data", true, null, null, null, false, null,
+    static final RuleSets DEFAULT = new RuleSets(List.of(new RuleSet("profiles", "All shapes for the profiles of the data", true, null, null, false, null,
             Mode.OFF, Mode.BACKGROUND, Mode.OFF, Mode.OFF, Mode.BACKGROUND, true, Severity.VIOLATION)));
 
     public RuleSets {
@@ -220,7 +212,7 @@ public record RuleSets(List<RuleSet> rules) {
                     throw new VersionException(Code.INVALID, "The rule set " + rule.name() + " has two severities for the shape " + entry.shape() + ".");
                 }
             }
-            for (var iri : (Iterable<String>) Stream.concat(shapes.stream(), rule.disabled().stream())::iterator) {
+            for (var iri : shapes) {
                 if (!iri.contains(":") || iri.matches("(?s).*[\\s<>\"{}|^`\\\\].*")) {
                     throw new VersionException(Code.INVALID, "This is not the IRI of a shape: " + iri);
                 }
@@ -256,15 +248,6 @@ public record RuleSets(List<RuleSet> rules) {
                 }
                 entries.add(next);
             }
-            for (var iri : rule.disabled()) {
-                var other = entries.stream().filter(item -> item.shape().equals(iri)).findFirst().orElse(null);
-                if (other == null) {
-                    var before = known.get(iri);
-                    entries.add(before != null && before.severity() == Level.OFF ? before : new OwnSeverity(iri, Level.OFF, null, author, time));
-                } else if (other.severity() != Level.OFF) {
-                    throw new VersionException(Code.INVALID, "The rule set " + rule.name() + " has two severities for the shape " + iri + ".");
-                }
-            }
             return rule.with(entries);
         }).toList());
         int count = result.rules().stream().mapToInt(rule -> rule.severities().size()).sum();
@@ -293,7 +276,7 @@ public record RuleSets(List<RuleSet> rules) {
                     return new RuleSet(node.toString().replaceFirst("^" + START, ""), WorkingData.value(graph, node, TITLE),
                             "true".equals(WorkingData.value(graph, node, ALL)),
                             WorkingData.values(graph, node, SHAPES).stream().map(iri -> iri.replaceFirst("^" + ProfileCatalog.SHAPES, "")).toList(),
-                            severities(graph, node, entries.getOrDefault(node, List.of())), null, "true".equals(WorkingData.value(graph, node, GATE)),
+                            entries.getOrDefault(node, List.of()), "true".equals(WorkingData.value(graph, node, GATE)),
                             WorkingData.values(graph, node, NEEDS), modes.get(Trigger.EDIT), modes.get(Trigger.COMMIT), modes.get(Trigger.BRANCH),
                             modes.get(Trigger.MERGE), modes.get(Trigger.PROJECT), !"false".equals(WorkingData.value(graph, node, ONLY_NEW)), value(Severity.class, graph, node, SEVERITY));
                 }).toList());
@@ -307,13 +290,6 @@ public record RuleSets(List<RuleSet> rules) {
             return new OwnSeverity(WorkingData.value(graph, entry, SHAPE), value(Level.class, graph, entry, SEVERITY), WorkingData.value(graph, entry, REASON),
                     WorkingData.value(graph, entry, AUTHOR), time == null ? null : Part.parseTime(time));
         }, Collectors.toList())));
-    }
-
-    /** Add the disabled shapes of an older version. */
-    private static List<OwnSeverity> severities(Graph graph, Node rule, List<OwnSeverity> entries) {
-        var known = entries.stream().map(OwnSeverity::shape).collect(Collectors.toSet());
-        return Stream.concat(entries.stream(), WorkingData.values(graph, rule, DISABLED).stream().filter(iri -> !known.contains(iri))
-                .map(iri -> new OwnSeverity(iri, Level.OFF, null, null, null))).toList();
     }
 
     private static String hash(String iri) {

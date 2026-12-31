@@ -105,6 +105,7 @@ class SmallLimitsTest extends GridTestBase {
 
     @Test
     void theProjectsHaveALimitForTheirNeeds() throws Exception {
+        make("MASTER_DATA");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
         var ids = new java.util.ArrayList<String>();
         for (var name : List.of("a", "b", "c")) {

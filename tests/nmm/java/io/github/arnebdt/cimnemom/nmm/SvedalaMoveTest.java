@@ -42,8 +42,14 @@ class SvedalaMoveTest extends GridTestBase {
         set("nmm.max-import-size", () -> "60MB");
     }
 
+    @Override
+    String type() {
+        return "MASTER_DATA";
+    }
+
     @BeforeEach
     void loadGrids() throws Exception {
+        permitInMasterData("SSH", "SV", "TP");
         assertThat(load(Files.readAllBytes(Path.of("src/demo/common.zip")), "application/zip", "kind=common").statusCode()).isEqualTo(201);
         var response = load(Files.readAllBytes(Path.of("src/demo/grids.zip")), "application/zip");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
@@ -109,7 +115,7 @@ class SvedalaMoveTest extends GridTestBase {
     }
 
     // [utest->dsn~move-content~2]
-    // [utest->dsn~move-commit~3]
+    // [utest->dsn~move-commit~4]
     // [utest->dsn~move-links~5]
     // [utest->dsn~move-old-border~2]
     @ParameterizedTest
@@ -178,7 +184,7 @@ class SvedalaMoveTest extends GridTestBase {
         assertThat(context.get("missing")).as(context.toString()).isEmpty();
         assertThat(context.get("notes").findValuesAsString("named")).contains(unknown);
         assertThat(context.get("missingObjects")).as(context.get("missingObjects").toString()).isEmpty();
-        var line = "PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ:svedala.sd_CGMES:20220616T233000Z> { <urn:uuid:00000000-0000-4000-8000-000000000004> a cim:Terminal ; cim:Terminal.ConnectivityNode <" + lost + "> } }";
+        var line = "PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ:svedala.sd_CGMES> { <urn:uuid:00000000-0000-4000-8000-000000000004> a cim:Terminal ; cim:Terminal.ConnectivityNode <" + lost + "> } }";
         assertThat(send("POST", "/" + dataset + "/update", line, "Content-Type", "application/sparql-update").statusCode()).isEqualTo(201);
         context = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/context" + TIME, null).body());
         assertThat(context.get("missingObjects").findValuesAsString("object")).containsOnly(lost);

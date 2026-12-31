@@ -434,8 +434,6 @@ A module gets a [key](power-flow.md#keys-for-calculations) as for a calculation,
 
 **Without a login**, each workflow has all rights and needs no approval. If a person started the run without a login, and the service now has a login, the run fails.
 
-**Update of an existing system:** no workflow has permissions after the update. Runs that ended stay. With a login, an open run fails at its next attempt. The page then shows the text "This run started before the workflow had its own permissions. Start a new run." The complete steps and their data stay, and nobody can continue the run. Without a login, open runs continue.
-
 Covers:
 - `req~workflow-rights~2`
 

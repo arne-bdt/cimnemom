@@ -191,9 +191,9 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
         return imported == null || !info.contains(NodeFactory.createURI(imported), RDF.type.asNode(), Node.ANY);
     }
 
-    /** A dcat:Dataset is valid for a period. An md:FullModel is valid for one time. */
+    /** A dcat:Dataset is valid for a period. An md:FullModel is valid for one time. Data without a start is valid for all times. */
     public boolean hasPeriod() {
-        return form.end() != null;
+        return form.end() != null && start() != null;
     }
 
     private static Instant time(Graph graph, Node subject, Node property) {

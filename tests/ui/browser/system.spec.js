@@ -65,14 +65,15 @@ function start(page, browserName) {
     await addSchemas(...names)
     await area('Import and export')
   }
-  const files = async () => {
+  /** @param type master data gets only the equipment */
+  const files = async (type = 'Study') => {
     await test.step('make a dataset with schemas', async () => {
       await page.goto('/?view=datasets')
       await page.getByLabel('Your name').fill('Zoë')
       await page.getByLabel('Name of the new dataset').fill(dataset)
-      // [utest->dsn~ui-types~2]
-      await expect(page.getByRole('radio', { name: 'Without a type' })).toBeChecked()
-      await expect(page.getByRole('radio', { name: 'Master data' })).toHaveCount(0)
+      // [utest->dsn~ui-dataset-types~1]
+      await expect(page.getByRole('button', { name: 'New dataset' })).toBeDisabled()
+      await page.getByText(type, { exact: true }).last().click()
       await page.getByRole('button', { name: 'New dataset' }).click()
       await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
       // The old address of the page "Files" opens the page for the exchange.
@@ -86,8 +87,8 @@ function start(page, browserName) {
       await expect(page.getByRole('button', { name: 'Import models' })).toBeEnabled()
     })
     await test.step('import models', async () => {
-      await page.locator('#models').setInputFiles([data('eq.xml'), data('ssh.xml')])
-      await done('ssh.xml')
+      await page.locator('#models').setInputFiles([data('eq.xml'), ...type === 'Study' ? [data('ssh.xml')] : []])
+      await done(type === 'Study' ? 'ssh.xml' : 'eq.xml')
       await expect(table('Last imports and exports')).toContainText('Zoë')
     })
   }
@@ -216,15 +217,6 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(page.getByRole('group', { name: 'Preview', exact: true })).toBeVisible()
     await page.mouse.move(0, 0)
   })
-  // [utest->dsn~official-data~2]
-  await test.step('mark the data as official', async () => {
-    await page.goto(`/?dataset=${dataset}&view=datasets`)
-    await expect(page.locator('.bar')).toContainText('Test data')
-    await page.getByRole('button', { name: 'Mark as official data' }).click()
-    await expect(page.locator('.bar .content')).toHaveText('Official data')
-    // [utest->dsn~ui-version-names~2]
-    await expect(page.getByLabel('Version', { exact: true }).locator('option').first()).toHaveText('Official data (main)')
-  })
   await test.step('see the result of the last selection, also if an older request is slow', async () => {
     let isFirst = true
     // This query gets the descriptions of the types. It is the last part of the list.
@@ -287,7 +279,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await page.getByRole('button', { name: 'Unload the branch' }).click()
     await done('Unload')
     await area('Models')
-    await expect(heading('Official data (main) is not loaded')).toBeVisible()
+    await expect(heading('Study data (main) is not loaded')).toBeVisible()
     await page.getByRole('link', { name: 'Load the branch' }).click()
     await page.getByRole('button', { name: 'Load', exact: true }).click()
     await done('Load')
@@ -1048,19 +1040,17 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
       await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
     }
   })
-  // [utest->dsn~ui-types~2]
-  await test.step('confirm the types of the profiles', async () => {
-    // The dataset has no type. A study always has one.
-    await page.goto(`/?view=datasets&dataset=${dataset}`)
-    await expect(page.getByText('This dataset has no type.')).toBeVisible()
-    await expect(page.getByLabel('Type of SSH')).toBeDisabled()
+  // [utest->dsn~ui-dataset-types~1]
+  await test.step('see and change the types of the profiles', async () => {
     await page.goto(`/?view=datasets&dataset=${one}`)
-    await expect(table('Types of the profiles').getByRole('row', { name: /^SSH/ })).toContainText('Proposal: Most of its objects belong to other profiles.')
+    const row = table('Types of the profiles').getByRole('row', { name: /^SSH/ })
+    await expect(row).toContainText('Most of its objects belong to other profiles.')
     await expect(page.getByLabel('Type of SSH')).toHaveValue('market-time-unit')
-    await button('Confirm the types').click()
+    await expect(button('Save the types')).toBeDisabled()
+    await page.getByLabel('Type of SSH').selectOption('schedule')
+    await button('Save the types').click()
     await done('Types of the profiles')
-    await expect(table('Types of the profiles').getByRole('row', { name: /^EQ/ })).toContainText('confirmed')
-    await expect(button('Confirm the types')).toBeDisabled()
+    await expect(row).toContainText('Selected here.')
     await page.goto(`/?view=studies&dataset=${dataset}`)
   })
   // [utest->dsn~ui-export~6]
@@ -1819,7 +1809,16 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
   const send = async (path, body, type = 'application/json') => { const answer = await page.request.post(`/${dataset}/${path}`, { data: body, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
   let graph
   const rename = (branch, name) => send(`update?branch=${branch}`, `PREFIX cim: <http://iec.ch/TC57/CIM100#> WITH <${graph}> DELETE { <${STATION}> cim:IdentifiedObject.name ?n } INSERT { <${STATION}> cim:IdentifiedObject.name '${name}' } WHERE { <${STATION}> cim:IdentifiedObject.name ?n }`, 'application/sparql-update')
-  await files()
+  await files('Master data')
+  // [utest->dsn~official-data~2]
+  await test.step('mark the data as official', async () => {
+    await page.goto(`/?dataset=${dataset}&view=datasets`)
+    await expect(page.locator('.bar')).toContainText('Test data')
+    await page.getByRole('button', { name: 'Mark as official data' }).click()
+    await expect(page.locator('.bar .content')).toHaveText('Official data')
+    // [utest->dsn~ui-version-names~2]
+    await expect(page.getByLabel('Version', { exact: true }).locator('option').first()).toHaveText('Official data (main)')
+  })
   graph = (await (await page.request.get(`/${dataset}/models`)).json()).map((entry) => entry.data.data).find((name) => name.includes(':EQ:'))
   await test.step('make a project', async () => {
     await area('Projects')
@@ -1901,17 +1900,6 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
     await expect(heading('Wind Station')).toBeVisible()
     await expect(button('Edit')).toHaveCount(0)
   })
-  await test.step('keep the grid in a branch, with its own scenario time', async () => {
-    await page.goto(`/?dataset=${dataset}&view=projects`)
-    await page.getByLabel('Date', { exact: true }).fill('2051-01-01')
-    await button('Calculate').click()
-    await expect(page.getByLabel('Name of a new branch')).toHaveValue('grid-2051-01-01')
-    await button('Make the branch').click()
-    await expect(page.getByLabel('Version', { exact: true })).toHaveValue('branch=grid-2051-01-01')
-    expect(page.url()).toContain('scenarioTime=2051-01-01T00')
-    const models = await (await page.request.get(`/${dataset}/context?branch=grid-2051-01-01&scenarioTime=2051-01-01T00:00:00Z`)).json()
-    expect(models.models.map(({ profile }) => profile).sort()).toEqual(['EQ', 'SSH'])
-  })
   await test.step('solve a conflict between two projects with one as the parent', async () => {
     await send('projects', { title: 'Second name', branch: 'second-name', target: '2049-06-01' })
     await rename('second-name', 'Second Station')
@@ -1938,7 +1926,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
   const zip = (name) => readFileSync(new URL(`../../../src/demo/${name}.zip`, import.meta.url))
   const button = (name) => page.getByRole('button', { name, exact: true })
   await test.step('load the grids of the demo', async () => {
-    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+    await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
     for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, readFileSync(schema(name)), 'application/rdf+xml')
     await send('POST', `/${dataset}/cimxml?kind=common`, zip('common'), 'application/zip')
     await send('POST', `/${dataset}/cimxml`, zip('grids'), 'application/zip')
@@ -2230,7 +2218,7 @@ test('a user can find the critical times of a calculation', async ({ page, brows
   const zip = (name) => readFileSync(new URL(`../../../src/demo/${name}.zip`, import.meta.url))
   const result = page.getByRole('region', { name: 'Result', exact: true })
   await test.step('load hours, quarter hours, a gap, and a time without a solution', async () => {
-    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+    await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
     for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, readFileSync(schema(name)), 'application/rdf+xml')
     await send('POST', `/${dataset}/cimxml?kind=common`, zip('common'), 'application/zip')
     await send('POST', `/${dataset}/cimxml`, zip('grids'), 'application/zip')
@@ -2384,7 +2372,7 @@ test('a user can copy and extend a line of a bus-branch grid', async ({ page, br
     .replace('</md:FullModel>', '<md:Model.DependentOn rdf:resource="urn:uuid:11111111-1111-4111-8111-111111111111"/></md:FullModel>')
     + terminals.map(([terminal, , node]) => `<cim:Terminal rdf:about="#_${uuid(terminal)}">${link('Terminal.TopologicalNode', node)}</cim:Terminal>${named('TopologicalNode', `rdf:ID="_${uuid(node)}"`, `Node ${node}`)}`).join('') + '</rdf:RDF>'
   await test.step('load a bus-branch grid', async () => {
-    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
+    await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
     for (const name of ['Equipment', 'Topology']) await send('POST', `/${dataset}/schemas`, readFileSync(schema(name)), 'application/rdf+xml')
     await send('POST', `/${dataset}/cimxml`, equipment.replace('</rdf:RDF>', terminals.map(([terminal, name]) => named('Terminal', `rdf:ID="_${uuid(terminal)}"`, `Line 1 ${name}`, link('Terminal.ConductingEquipment', '5'))).join('') + '</rdf:RDF>'), 'application/rdf+xml')
     await send('POST', `/${dataset}/cimxml`, topology, 'application/rdf+xml')

@@ -88,7 +88,7 @@ final class TestServices implements AutoCloseable {
 
     String dataset() throws Exception {
         var dataset = "d" + UUID.randomUUID();
-        assertThat(send("PUT", "/datasets/" + dataset, new byte[0], "text/plain").statusCode()).isEqualTo(201);
+        assertThat(send("PUT", "/datasets/" + dataset + "?type=STUDY", new byte[0], "text/plain").statusCode()).isEqualTo(201);
         return dataset;
     }
 

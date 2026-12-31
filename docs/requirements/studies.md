@@ -17,17 +17,13 @@ Covers:
 Needs: dsn
 
 ### Type of a Dataset
-`req~dataset-type~2`
+`req~dataset-type~3`
 
 Status: approved
 
-A dataset must be master data or a study. A user who makes a dataset must be able to select the type. The server must tell the type to each user of the dataset.
+A dataset must be master data or a study. A user who makes a dataset must select the type, and the type must not change after this. The server must tell the type to each user of the dataset. A copy of a different dataset must always be a study.
 
-While an import writes times into the data, the server must not give the type master data to a dataset. An operator can permit it for tests.
-
-An older dataset without a type must operate as before. The server must propose a type for it with a reason. Only a model administrator can confirm a type. The server must reject a type that does not agree with the data of the dataset. The type must not change while the dataset contains data. A copy of a different dataset must always be a study.
-
-Rationale: Master data has projects and no times in its data. A study has times and no projects. A wrong type without a question would change what users can do with their data. Master data with times would contradict its type, and the type could not change any more.
+Rationale: Master data has projects and no times in its data. A study has times and no projects.
 
 Covers:
 - `feat~studies~1`
@@ -35,11 +31,11 @@ Covers:
 Needs: dsn
 
 ### Type of a Profile
-`req~profile-type~1`
+`req~profile-type~2`
 
 Status: approved
 
-Each profile of a dataset must have one of three types: Structural, Schedule or Market Time Unit. The server must propose a type with a reason, and only a model administrator can confirm it. A study must get a copy of the types.
+Each profile of a dataset must have one of three types: Structural, Schedule or Market Time Unit. When a person adds the schema of a profile, the server must give the profile a type and tell the reason. Only a model administrator can change it. A study must get a copy of the types.
 
 The server must reject a change of a type if the data of this profile does not agree with the new type.
 
@@ -52,13 +48,13 @@ Covers:
 Needs: dsn
 
 ### Time Resolution of a Profile
-`req~time-resolution~1`
+`req~time-resolution~2`
 
 Status: approved
 
-A client can set one time resolution for each profile of a dataset: global, daily, hourly or quarter-hourly.
+A client can set one time resolution for each profile of a dataset: daily, hourly or quarter-hourly.
 
-Rationale: Master data stays the same for a long time. An operating state changes each hour or each quarter of an hour.
+Rationale: Some data applies to a complete day. An operating state changes each hour or each quarter of an hour.
 
 Covers:
 - `feat~contexts~1`

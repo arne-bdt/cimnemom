@@ -13,7 +13,7 @@ async function start(page, browserName, stored = [], address = '') {
   // The tests start at the same time.
   const dataset = `editor-${browserName}-${test.info().workerIndex}-${Date.now()}`
   const save = async (definition) => { const answer = await page.request.put(`/${dataset}/workflows/${definition.name}`, { data: definition }); expect(answer.ok(), await answer.text()).toBe(true) }
-  expect((await page.request.put(`/datasets/${dataset}`)).ok()).toBe(true)
+  expect((await page.request.put(`/datasets/${dataset}?type=STUDY`)).ok()).toBe(true)
   for (const definition of stored) await save(definition)
   const diagram = page.getByRole('group', { name: 'Diagram of the steps' })
   const read = async (name) => (await (await page.request.get(`/${dataset}/workflows`)).json()).workflows.find((item) => item.name === name)

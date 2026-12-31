@@ -35,7 +35,7 @@
         <tr><th scope="row">{name}</th><td><Select size="sm" hideLabel labelText={`Time resolution of ${name}`} disabled={!canEdit} selected={now.profiles[name] ?? ''}
           on:update={(event) => event.detail !== (now.profiles[name] ?? '') && (edited = { ...now, profiles: { ...now.profiles, [name]: event.detail } })}>
           <SelectItem value="" text="exactly its scenario time" />
-          {#each RESOLUTIONS as value (value)}<SelectItem {value} text={{ global: 'all times (global)', daily: 'one day (daily)', hourly: 'one hour (hourly)', 'quarter-hourly': '15 minutes (quarter-hourly)' }[value]} />{/each}
+          {#each RESOLUTIONS as value (value)}<SelectItem {value} text={{ daily: 'one day (daily)', hourly: 'one hour (hourly)', 'quarter-hourly': '15 minutes (quarter-hourly)' }[value]} />{/each}
         </Select></td></tr>
       {/each}
     </Table>

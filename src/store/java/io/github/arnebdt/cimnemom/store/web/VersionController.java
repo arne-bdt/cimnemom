@@ -448,9 +448,7 @@ class VersionController {
             var trial = visibleConflicts(request, () -> store.attemptMerge(body.into(), from, version.expected(), ours(body.ours())));
             if (Version.hasReferences(request)) {
                 trial.changes().referTo(settings.temporaryData().minStatements());
-                if (Version.hasReplacements(request)) {
-                    trial.changes().referToReplacements(settings.temporaryData().minStatements());
-                }
+                trial.changes().referToReplacements(settings.temporaryData().minStatements());
             }
             Version.write(response, body.into(), info, trial);
             return null;

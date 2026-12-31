@@ -409,7 +409,7 @@ After an error, the old value of the property stays, and the report tells the re
 | This sum is not less than 100 % | warning | report |
 | All targets of a series have the same unit | yes | – |
 | The profile and the property exist in the schemas of the dataset. The profile is an input, and not a result such as SV | – | yes |
-| The profile does not have the time resolution `global`. One value for all times cannot contain 24 different hours | – | yes |
+| The profile does not have the type "Structural". One value for all times cannot contain 24 different hours | – | yes |
 | The property has the correct type for its target. The class of the object can have it. A load has no `RotatingMachine.p` | – | yes |
 | The configuration of the provider [permits the series](#permissions) for this authority | – | yes |
 | The object has an entry in the SSH of this time, in the data of the [same authority](#one-mapping-for-each-authority) | – | yes |

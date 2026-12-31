@@ -20,12 +20,12 @@ Covers:
 
 Needs: dsn
 
-### No New Projects in a Study
-`req~no-study-projects~1`
+### No Projects in a Study
+`req~no-study-projects~2`
 
 Status: approved
 
-The server must reject a new project in a study. A project that is already there must stay readable, and users must be able to change it and to complete it.
+The server must reject a project in a study.
 
 Rationale: A project is a plan for the master data. A study is a copy for a period.
 
@@ -54,7 +54,7 @@ Covers:
 Needs: dsn
 
 ### Newest Data of the Parent
-`req~project-update~1`
+`req~project-update~2`
 
 Status: approved
 
@@ -62,9 +62,7 @@ A user must be able to put the changes of a project on top of the newest data of
 
 If the project and its parent changed the same property in different ways, the user must decide. Without a decision about each conflict, the server must not change the project.
 
-The server must not merge a project into its parent while the parent has a newer model than the project.
-
-Rationale: Without this function, the changes of a project stay in an old model, and the new model does not contain them.
+Rationale: The project then shows its changes together with the newest grid.
 
 Covers:
 - `feat~projects~1`

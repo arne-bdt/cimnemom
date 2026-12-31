@@ -61,7 +61,7 @@ We use option 2, option D and option I. This replaces the first proposal, which 
 - The code of the NMM service knows the classes of its own profile. It still contains no list of CIM classes of the grid.
 - The namespace of the profile must agree with the CIM version of the grid. Grids in CGMES 2.4.15 need an additional step.
 - A provider can use any language. One common test with constant data must pass for each provider.
-- Each property with a number or a boolean in an input profile can get values. A profile with the time resolution `global` cannot.
+- Each property with a number or a boolean in an input profile can get values. A profile with the type "Structural" cannot.
 - The program that fills the database must tell the covered period of each run.
 - The values in the study are the truth for a calculation. A provider can delete old runs.
 - The master data needs no headers of time series.

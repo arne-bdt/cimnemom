@@ -172,7 +172,7 @@ final class Contents {
         });
     }
 
-    /** Get the description of a content. An earlier version of the server did not write it. */
+    /** Get the description of a content. The first commit of a graph can store the content without it. */
     // [impl->dsn~graph-files~3]
     private Description describe(long id) {
         var known = database.read(connection -> {

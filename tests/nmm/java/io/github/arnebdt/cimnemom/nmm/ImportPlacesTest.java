@@ -38,6 +38,11 @@ class ImportPlacesTest extends PermissionTestBase {
     @Autowired
     private FileReading reading;
 
+    @Override
+    String type() {
+        return "STUDY";
+    }
+
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) {
         POSTGRES.start();

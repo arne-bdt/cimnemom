@@ -58,7 +58,7 @@ class RightsInterceptor implements HandlerInterceptor {
                     : "You do not have the necessary right. The request needs " + Arrays.stream(needs.value()).map(Enum::name).collect(Collectors.joining(" or ")) + ".");
         }
         // The answer is the same as for a dataset that does not exist.
-        // [impl->dsn~dataset-permissions~1]
+        // [impl->dsn~dataset-permissions~2]
         if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables) {
             for (var name : List.of("dataset", "name")) {
                 if (variables.get(name) instanceof String dataset && (name.equals("dataset") || String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)).startsWith("/datasets/{name}")) && !users.canSee(dataset)) {

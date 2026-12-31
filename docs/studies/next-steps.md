@@ -155,20 +155,19 @@ The project owner decided this order on 2026-12-30 and changed it on 2026-12-31.
 
 ### G. Master data and studies
 
-The [concept](master-data-and-scenarios.md#steps) contains the steps TY0 to TY7, their sizes and their dependencies. This block is a proposal. Its letter does not show its place in the sequence:
+The [concept](master-data-and-scenarios.md#steps) contains the steps TY0 to TY6, their sizes and their dependencies. This block is a proposal. Its letter does not show its place in the sequence:
 
 | Steps | Place | Reason |
 |---|---|---|
 | TY0 | Complete | The project owner decided this. New functions start with the new word |
 | TY6a | At any time | It closes a gap of the present quality gates |
-| TY1 | Complete. The type master data waits for TY2 and TY3 | It is the base of the other steps |
+| TY1 | Complete | It is the base of the other steps |
 | TY2, TY3 | After SZ7, at the same time as D1, D2 and D8. Before D3, D5, TS10 and WF1 | The last four steps make or fill a study. Without the types, we build them for mixed datasets and then change them |
 | TY6b | With TY2 | A gate for a power flow can never pass in master data |
 | TY4 | After TY3 | The demo needs the two types |
 | TY5 | After TY4 | Users first need studies from their master data |
-| TY7 | After TY3, and before MI4 | Without old projects with times, the migration of projects has fewer cases |
 
-**First usable result:** TY3. Only then, a dataset can have the type master data.
+**First usable result:** TY3. Only then, a user can make a study from typed master data and calculate it.
 
 ### H. Views over time
 

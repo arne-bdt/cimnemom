@@ -57,7 +57,7 @@ class FailedCopyTest extends PermissionTestBase {
                 as(ANNA, "POST", "/" + name + "/version/merge", "{\"into\":\"main\",\"from\":\"work\"}", "Content-Type", JSON).statusCode());
     }
 
-    // [utest->dsn~dataset-types~3]
+    // [utest->dsn~dataset-types~4]
     // [utest->dsn~protected-branches~1]
     @Test
     void theAnswersAreEqualAfterAFailedCopy() throws Exception {
@@ -74,7 +74,7 @@ class FailedCopyTest extends PermissionTestBase {
         var problem = as(BOSS, "GET", "/" + failed + "/study", null);
         assertProblem(problem, 404, "not_found");
         assertThat(problem.body()).contains("does not contain the period of a study").doesNotContain("is not a study");
-        // [utest->dsn~session-interface~4]
+        // [utest->dsn~session-interface~5]
         assertSession(BOSS, failed, true, true);
         assertSession(ANNA, failed, true, false);
         assertSession(BOSS, dataset, false, false);
@@ -85,12 +85,12 @@ class FailedCopyTest extends PermissionTestBase {
         for (var name : List.of(failed, complete)) {
             // The data does not contain the creator after a failed copy, but the service remembers it.
             assertThat(as(BOSS, "DELETE", "/datasets/" + name, null).statusCode()).isEqualTo(204);
-            assertThat(as(ADMIN, "PUT", "/datasets/" + name, null).statusCode()).isEqualTo(201);
+            assertThat(as(ADMIN, "PUT", "/datasets/" + name + "?type=MASTER_DATA", null).statusCode()).isEqualTo(201);
             assertThat(answers(name)).isEqualTo(MASTER_DATA);
         }
     }
 
-    // [utest->dsn~dataset-types~3]
+    // [utest->dsn~dataset-types~4]
     @Test
     void aStudyCanHaveTheNameOfItsDeletedSource() throws Exception {
         loadSecret();
@@ -101,30 +101,8 @@ class FailedCopyTest extends PermissionTestBase {
         assertThat(answers(dataset)).isEqualTo(STUDY);
     }
 
-    /** An import still writes times into the names of the graphs. Thus this type would be wrong after the first import. */
-    // [utest->dsn~dataset-type-choice~2]
-    // [utest->dsn~session-interface~4]
-    @Test
-    void theTypeMasterDataIsNotAvailableYet() throws Exception {
-        assertThat(json(as(ADMIN, "GET", "/session", null)).get("datasetTypes").toString()).isEqualTo("[\"STUDY\"]");
-        var name = "new-" + dataset;
-        var wrong = as(ADMIN, "PUT", "/datasets/" + name + "?type=MASTER_DATA", null);
-        assertProblem(wrong, 400, "invalid");
-        assertThat(wrong.body()).contains("The type master data is not available yet. Use a dataset without a type.");
-        assertProblem(as(ADMIN, "GET", "/datasets/" + name + "/type", null), 404, "not_found");
-        var proposal = json(as(ADMIN, "GET", "/datasets/" + dataset + "/type", null));
-        assertThat(proposal.has("proposal")).isFalse();
-        assertThat(proposal.get("reason").asString()).contains("not available yet");
-        assertProblem(as(ADMIN, "PUT", "/datasets/" + dataset + "/type", "\"MASTER_DATA\"", "Content-Type", JSON), 400, "invalid");
-
-        assertThat(as(ADMIN, "PUT", "/datasets/" + name + "?type=STUDY", null).statusCode()).isEqualTo(201);
-        var study = json(as(ADMIN, "GET", "/datasets/" + name + "/type", null));
-        assertThat(study.get("reason").asString()).contains("delete the dataset on the page");
-        assertSession(BOSS, name, false, false);
-    }
-
     /** Only an administrator can make such a dataset, and it is not the study of the former creator. */
-    // [utest->dsn~dataset-types~3]
+    // [utest->dsn~dataset-types~4]
     @Test
     void theFormerCreatorCannotDeleteOtherData() throws Exception {
         loadSecret();
@@ -133,16 +111,16 @@ class FailedCopyTest extends PermissionTestBase {
         for (var graph : List.of(OPEN, SECRET)) {
             json(as(BOSS, "DELETE", "/" + copy + "/data?graph=" + encode(graph), null));
         }
-        assertProblem(as(ADMIN, "PUT", "/datasets/" + copy + "/type", "\"MASTER_DATA\"", "Content-Type", JSON), 400, "invalid");
-        // An old or damaged table can still contain this combination.
-        sources.setType(copy, DatasetType.MASTER_DATA);
+        // A damaged table can contain this combination.
+        var entry = sources.find(copy).orElseThrow();
+        sources.put(copy, new DatasetSources.Entry(entry.source(), DatasetType.MASTER_DATA, entry.creator()));
         assertDenied(as(BOSS, "DELETE", "/datasets/" + copy, null));
-        sources.setType(copy, DatasetType.STUDY);
+        sources.put(copy, entry);
         assertThat(as(BOSS, "DELETE", "/datasets/" + copy, null).statusCode()).isEqualTo(204);
     }
 
     /** A different person saves data in the empty dataset. */
-    // [utest->dsn~dataset-types~3]
+    // [utest->dsn~dataset-types~4]
     @Test
     void theCreatorCannotDeleteTheDataOfADifferentPerson() throws Exception {
         loadSecret();

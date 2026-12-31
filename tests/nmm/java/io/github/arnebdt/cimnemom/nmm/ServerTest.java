@@ -60,9 +60,9 @@ class ServerTest extends ServerTestBase {
     @Test
     void managesDatasets() throws Exception {
         assertThat(send("GET", "/datasets", null).body()).contains(dataset);
-        assertProblem(send("PUT", "/datasets/" + dataset, null), 409, "exists");
-        assertProblem(send("PUT", "/datasets/datasets", null), 400, "invalid");
-        assertProblem(send("PUT", "/datasets/a%20b", null), 400, "invalid");
+        assertProblem(send("PUT", "/datasets/" + dataset + "?type=STUDY", null), 409, "exists");
+        assertProblem(send("PUT", "/datasets/datasets?type=STUDY", null), 400, "invalid");
+        assertProblem(send("PUT", "/datasets/a%20b?type=STUDY", null), 400, "invalid");
         assertProblem(send("GET", "/none/sparql?query=ASK%7B%7D", null), 404, "not_found");
         assertProblem(send("GET", "/a/b/c", null), 404, "invalid");
     }
@@ -876,7 +876,7 @@ class ServerTest extends ServerTestBase {
         assertThat(json("/merge", "{\"into\":\"main\",\"from\":\"work\"}").body()).contains("NOTHING_TO_DO");
         assertThat(json("/merge", "{\"into\":\"work\",\"from\":\"main\"}").body()).contains("MOVED_BRANCH");
         assertThat(update("CLEAR GRAPH <cgmes:model:EQ>").statusCode()).isEqualTo(201);
-        assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) }", "")).isEqualTo("g\n");
+        assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) }", "")).isEqualTo("g\ncgmes:profile-types\n");
     }
 
     /** The identifier of the exchanged model, or null if the data changed after the last exchange. */

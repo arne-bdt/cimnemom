@@ -209,6 +209,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     void aTimeWithoutLoadDataHasNoResult() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ), solved(model(SV, "StateVariables", NORTH, T1, 1, "good", SSH1)),
                 model(id('5'), "Operation", NORTH, T2, 1, "good", EQ));
+        assertThat(send("PUT", "/" + dataset + "/profile-types", "{\"profiles\":{\"OP\":\"market-time-unit\"}}", "Content-Type", JSON).statusCode()).isEqualTo(201);
         POWER_FLOW.behavior = request -> request.get("scenarioTime").asString().equals(T2) ? Behavior.FAILED : Behavior.DONE;
         var run = newStudy(name());
         assertEnd(run, "DONE FAILED cgmes-3.0 missing FAILED", "FAILED", "Power flow: 1 of 2 scenario times have no result. The first reason: The power flow has no solution.");
@@ -239,7 +240,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     void aResultWithoutTheNameOfItsLoadDataStays() throws Exception {
         for (var needs : List.of(new String[] {EQ}, new String[0])) {
             dataset = "d-" + UUID.randomUUID();
-            json(send("PUT", "/datasets/" + dataset, null));
+            json(send("PUT", "/datasets/" + dataset + "?type=STUDY", null));
             load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ),
                     solved(model(SV, "StateVariables", NORTH, T1, 1, "delivered", needs)));
             var name = name();

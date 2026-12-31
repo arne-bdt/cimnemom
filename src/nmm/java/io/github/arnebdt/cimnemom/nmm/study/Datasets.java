@@ -53,11 +53,7 @@ public class Datasets {
         this.exchanges = exchanges;
     }
 
-    /**
-     * Make an empty dataset that is no copy.
-     *
-     * @param type the type that the user selected, or null
-     */
+    /** Make an empty dataset that is no copy. */
     public void create(String name, DatasetType type) {
         create(name, new Entry(name, type, null), null, Runnable::run);
     }

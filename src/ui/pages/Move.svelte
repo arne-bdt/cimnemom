@@ -27,7 +27,6 @@
   import SaveWait from '../parts/SaveWait.svelte'
   import Table from '../parts/Table.svelte'
   import Target from '../parts/Target.svelte'
-  import Time from '../parts/Time.svelte'
   /** The preview of a move with its questions, and after the move its result. The calculation is in the service. */
   let { selection, data, navigate, reload } = $props()
   const ROWS = 50
@@ -166,10 +165,7 @@
         <p><span class="bx--label">{PAGE.from}</span><strong>{nameOfPlace(wanted.from)}</strong></p>
         <Target id="target" {groups} selected={selection.to} onselect={(target) => target && navigate({ to: target })} />
       </div>
-      <p><strong>{PAGE.summary(preview.objects.length, preview.statements.reduce((sum, { statements }) => sum + statements, 0))}</strong> {PAGE.times(preview.times)} {#if preview.times.length}<Time time={preview.times[0]} />.{/if}</p>
-      {#if preview.earlierTimes.length || choices.times === 'ALL'}
-        <p><Checkbox labelText={PAGE.allTimes(preview.earlierTimes.length)} checked={choices.times === 'ALL'} on:check={(event) => { if (event.detail !== (choices.times === 'ALL')) change({ ...choices, times: event.detail ? 'ALL' : 'LATER' }) }} /></p>
-      {/if}
+      <p><strong>{PAGE.summary(preview.objects.length, preview.statements.reduce((sum, { statements }) => sum + statements, 0))}</strong></p>
 
       {#if problems.length}
         <section class="problem failure" role="alert"><h2>{PAGE.notPossible}</h2>
@@ -227,7 +223,7 @@
       {#if preview.openLinkCount}<h2>{PAGE.open} <span class="quiet">{preview.openLinkCount.toLocaleString('en')}</span></h2><p>{PAGE.openLead}</p><LinkTable {selection} links={preview.openLinks} count={preview.openLinkCount} label={PAGE.open} entries={data.entries} />{/if}
       {#if preview.brokenLinks.length}<h2>{PAGE.broken} <span class="quiet">{preview.brokenLinks.length.toLocaleString('en')}</span></h2><p>{PAGE.brokenLead}</p><LinkTable {selection} links={preview.brokenLinks} label={PAGE.broken} entries={data.entries} />{/if}
 
-      <!-- [impl->dsn~ui-move-preview~3] -->
+      <!-- [impl->dsn~ui-move-preview~4] -->
       <h2>{PAGE.effects}</h2>
       <ul>
         {#each preview.emptied as graph (graph)}<li>{PAGE.emptied(dataOf(graph))}</li>{/each}

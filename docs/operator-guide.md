@@ -28,7 +28,6 @@ These parts operate after the start. The files `compose.yaml`, `compose.sparlect
 - A module for calculations cannot connect to `store` and `database`. If you add a module in a file of your own, use the network `modules`.
 - Use only [one active container](arc42/07-deployment.md#one-active-container) of `store` and of `nmm`. A restart deletes unsaved work, and it ends the calculations. Tell the users before a restart.
 - cimnemom contains no grid data and no schemas. A new dataset contains test data until an administrator marks it as official in "Datasets".
-- A dataset of an older version has no [type](design/studies.md#selection-of-a-type), and it operates as before. An administrator can confirm the type "study" in "Datasets". The type "master data" is [not available yet](design/studies.md#selection-of-a-type). If the page has no proposal, keep the dataset without a type.
 - Each dataset shows the workflow "Basic steps for a study". Without a login, each user can start it. With a login, it can do nothing before an administrator gives it [permissions and an approval](#supplied-workflow).
 - An administrator can write a notice in "Settings". Each user must confirm it after a login.
 
@@ -105,9 +104,9 @@ In a bus-branch grid, the topology (TP) is an input and not a result. The servic
 
 If a calculation tells that the topology of a node-breaker grid is an input, some terminals in EQ have no connectivity node. The message contains their number and an example. Correct EQ, and calculate again.
 
-Usually, one topology of a bus-branch grid applies to all times. Then set the time resolution of the profile TP to `global` on the page "Datasets". Without a time resolution, a topology applies only to exactly its scenario time, and [projects](design/projects.md) do not examine its changes. If the dataset has types for its profiles, also set the [type of TP](design/studies.md#types-of-the-profiles) to "Structural". The service proposes "Market Time Unit", because it cannot see in the schema that your topology is an input.
+Usually, one topology of a bus-branch grid applies to all times. Then set the [type of TP](design/studies.md#types-of-the-profiles) to "Structural" in the master data, on the page "Datasets". The service proposes "Market Time Unit", because it cannot see in the schema that your topology is an input. The topology then has no time, and a study gets it as a part of the structure.
 
-This resolution applies to all authorities of the dataset. If the dataset also contains node-breaker grids of CGMES 2.4.15, give a topology for each hour, or delete the old ones. Such a topology does not name SSH. Thus with `global`, the context of a later time can contain it, although the switches changed.
+This type applies to all authorities of the dataset. If the dataset also contains node-breaker grids of CGMES 2.4.15, give a topology for each hour, or delete the old ones. Such a topology does not name SSH. Thus the context of a later time can contain it, although the switches changed.
 
 ## Keep internal data in the system
 
@@ -241,7 +240,7 @@ There are no releases yet, thus there is no list of changes. The branch `main` c
 5. Stop all services with `docker compose down`. This keeps the data. Never let services of two versions operate at the same time.
 6. Use the three commands in [Keep the system safe](#keep-the-system-safe).
 
-At the start, the services update their tables. An older version [does not start](design/operation.md#older-version) with newer tables. Versions from before 28 December 2026 only write a warning, thus always restore the backup. To go back:
+At the start, the services update their tables. An older version [does not start](design/operation.md#older-version) with newer tables. To go back:
 
 1. Stop the services with `docker compose down`. This keeps the data.
 2. Use `git checkout` with the old commit.

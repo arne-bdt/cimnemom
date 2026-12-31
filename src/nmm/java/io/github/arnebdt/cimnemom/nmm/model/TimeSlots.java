@@ -30,14 +30,14 @@ import org.apache.jena.sparql.graph.GraphFactory;
  * @param profiles the resolutions, by the short names of the profiles
  * @param types    the types of the profiles
  */
-// [impl->dsn~time-slots~4]
+// [impl->dsn~time-slots~5]
 public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles, ProfileTypes types) {
 
     /** The length of a time slot. */
     public enum Resolution {
-        GLOBAL(null), DAILY(Period.ofDays(1)), HOURLY(Duration.ofHours(1)), QUARTER_HOURLY(Duration.ofMinutes(15));
+        DAILY(Period.ofDays(1)), HOURLY(Duration.ofHours(1)), QUARTER_HOURLY(Duration.ofMinutes(15));
 
-        /** The length of a slot, or null if there is only one slot. */
+        /** The length of a slot. */
         private final TemporalAmount length;
 
         Resolution(TemporalAmount length) {
@@ -103,18 +103,8 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles, ProfileTy
      * Tell if some data describes the grid and not the operation at one time. Only this data is important for a grid of the future.
      * The result of a calculation is never such data, but this class does not know the results.
      */
-    // [impl->dsn~project-complete-models~5]
     public boolean isStructure(WorkingData data) {
-        if (data.part().kind() != Part.Kind.GRID) {
-            return true;
-        }
-        // Data for all times has no time of its own, whatever its type is. An example is the topology of a bus-branch grid.
-        if (isGlobal(data)) {
-            return true;
-        }
-        // The decision of an administrator is better than each assumption.
-        var type = types.of(data.part().profile());
-        return type != null ? type == ProfileType.STRUCTURAL : of(data) == null && !needsOtherProfile(data);
+        return data.part().kind() != Part.Kind.GRID || types.of(data.part().profile()) == ProfileType.STRUCTURAL;
     }
 
     /** Without a resolution, such data can apply to one time only, for example SSH. An EQ can need a different EQ. */
@@ -129,10 +119,6 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles, ProfileTy
     // [impl->dsn~workflow-tasks~3]
     public boolean isSelectedByTime(WorkingData data) {
         return !isStructure(data) || data.hasPeriod() || of(data) != null || needsOtherProfile(data);
-    }
-
-    public boolean isGlobal(WorkingData data) {
-        return of(data) == Resolution.GLOBAL;
     }
 
     /** Test if some data can apply at a time. Data without a time always applies. */
@@ -166,20 +152,17 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles, ProfileTy
             return Applies.ALWAYS;
         }
         var resolution = of(data);
-        boolean isSlot = resolution != null && resolution.length != null;
+        boolean isSlot = resolution != null;
         if (data.hasPeriod()) {
             return new Applies(start, data.end() != null || !isSlot ? data.end() : end(resolution, start(resolution, start)));
         }
         if (data.part().kind() != Part.Kind.GRID) {
             return new Applies(start, null);
         }
-        return resolution == null ? new Applies(start, start) : !isSlot ? Applies.ALWAYS : new Applies(start(resolution, start), end(resolution, start(resolution, start)));
+        return resolution == null ? new Applies(start, start) : new Applies(start(resolution, start), end(resolution, start(resolution, start)));
     }
 
     private boolean isInSlot(Resolution resolution, Instant dataStart, Instant time) {
-        if (resolution.length == null) {
-            return true;
-        }
         var start = start(resolution, dataStart);
         return !time.isBefore(start) && time.isBefore(end(resolution, start));
     }
@@ -208,7 +191,7 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles, ProfileTy
         if (data.end() != null) {
             times = Stream.concat(times, Stream.of(data.end()));
         }
-        return resolution == null || resolution.length == null ? times
+        return resolution == null ? times
                 : Stream.concat(times, Stream.of(start(resolution, data.start()), end(resolution, start(resolution, data.start()))));
     }
 

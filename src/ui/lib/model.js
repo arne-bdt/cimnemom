@@ -1,5 +1,5 @@
 import { contextOfPage, contextOfPeriod, nearestTime } from './times.js'
-import { FIRST, OLD_VIEWS, VIEWS } from './views.js'
+import { FIRST, VIEWS } from './views.js'
 
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
 
@@ -17,7 +17,6 @@ export function readSelection(search) {
   const parameters = new URLSearchParams(search)
   const selection = Object.fromEntries(SINGLE.map((name) => [name, parameters.get(name) ?? '']))
   selection.mas = parameters.getAll('mas')
-  selection.view = OLD_VIEWS.get(selection.view) ?? selection.view
   if (!Object.hasOwn(VIEWS, selection.view)) selection.view = FIRST
   return selection
 }

@@ -131,7 +131,7 @@ public class StudyCopy {
                 .toList().reversed();
         var source = users.source(dataset);
         if (source == null) {
-            throw new VersionException(Code.INVALID, "The source of the study " + dataset + " is not known. Load its branch main first.");
+            throw new VersionException(Code.INVALID, "The source of the study " + dataset + " is not known.");
         }
         return new Prepared(study, id, new DatasetSources.Entry(source, DatasetType.STUDY, author), content, models);
     }

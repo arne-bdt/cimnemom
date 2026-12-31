@@ -59,16 +59,11 @@ record Version(String dataset, Selector selector, UUID expected, Commit.Info inf
         return Access.decode(request.getHeader(Access.HEADER));
     }
 
-    /** Tell if the client is a service that can use references to the graphs of the merged commit. */
+    /** Tell if the client is a service that can use references to the graphs of the merged commit, and to the changes of large existing graphs. */
     // [impl->dsn~graph-references~2]
+    // [impl->dsn~replaced-graphs~1]
     static boolean hasReferences(HttpServletRequest request) {
         return request.getHeader(VersionHeaders.REFERENCES) != null;
-    }
-
-    /** Tell if this client also knows references to the changes of existing graphs. A client of an earlier version does not. */
-    // [impl->dsn~replaced-graphs~1]
-    static boolean hasReplacements(HttpServletRequest request) {
-        return VersionHeaders.ALL_REFERENCES.equals(request.getHeader(VersionHeaders.REFERENCES));
     }
 
     static View view(HttpServletRequest request, VersionStore store) {

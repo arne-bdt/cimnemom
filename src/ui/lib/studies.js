@@ -51,6 +51,6 @@ export function compareChanges(here, there) {
 }
 
 // [impl->dsn~ui-time-resolutions~1]
-export const RESOLUTIONS = ['global', 'daily', 'hourly', 'quarter-hourly']
+export const RESOLUTIONS = ['daily', 'hourly', 'quarter-hourly']
 /** The settings for the service. A profile without a resolution is not in the list. */
 export const settingsOf = (timeZone, profiles) => ({ timeZone: timeZone.trim() || 'UTC', profiles: Object.fromEntries(Object.entries(profiles).filter(([, resolution]) => resolution)) })

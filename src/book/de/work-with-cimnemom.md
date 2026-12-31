@@ -1,5 +1,5 @@
 ---
-original: "9da45efe4190"
+original: "397fed82f390"
 ---
 
 # Arbeiten mit cimnemom
@@ -210,7 +210,7 @@ Für einen eigenen Plan klicken Sie auf „New project“. Er bekommt einen neue
 
 Und wie sieht das Netz an einem bestimmten Tag aus? Geben Sie unter „Future grid“ ein Datum ein und klicken Sie auf „Calculate“. Der Server geht von `main` aus und baut alle vereinbarten Projekte bis zu diesem Datum ein, auf Wunsch auch solche, die erst geplant sind. Das Ergebnis ist ein eigenes Netz, das Sie öffnen und validieren können. `main` selbst bleibt, wie es ist. Lässt sich ein Projekt nicht einbauen, steht es mit dem Grund auf der Seite.
 
-Nach einiger Zeit löscht der Server dieses Netz. Wenn Sie es länger brauchen, klicken Sie auf „Keep this grid“. Es bekommt dann einen eigenen Branch und einen eigenen Szenariozeitpunkt, und Sie können damit rechnen und es versenden wie jedes andere Modell.
+Nach einiger Zeit löscht der Server dieses Netz. Wenn Sie es wieder brauchen, lassen Sie es einfach neu berechnen.
 
 ## Das Netz mit Zeitreihen verbinden {#connect-the-grid-with-time-series}
 
