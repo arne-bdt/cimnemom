@@ -138,11 +138,11 @@ Covers:
 Needs: dsn
 
 ### Types in the Browser
-`req~ui-types~1`
+`req~ui-types~2`
 
 Status: approved
 
-The web interface must show the type of the dataset, and the type of each profile. A user who makes a dataset must select its type. A model administrator must see each proposal with its reason, and must be able to confirm or change it.
+The web interface must show the type of the dataset, and the type of each profile. A user who makes a dataset must be able to select each type that the server permits. If the server does not permit the type master data, the usual selection must be a dataset without a type. A model administrator must see each proposal with its reason, and must be able to confirm it. The administrator must be able to correct a wrong type while the dataset is empty.
 
 Rationale: A user must see if a dataset is master data or a study before the user works with it.
 

@@ -13,6 +13,7 @@ import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.settings.SettingsStore;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.nmm.study.TypeChoices;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,9 +43,14 @@ class AccessController {
      * @param protectedBranches the branches of the dataset that need the right APPROVE
      * @param internalProfiles  the profiles whose data must not leave the system without a decision of a user
      * @param parallelImports   the number of files that the page can send at the same time
+     * @param datasetTypes      the types that a user can select for a new dataset
+     * @param type              the type of the dataset, or null
+     * @param isCopy            true if the dataset is a copy of a different one, also if the copy failed
+     * @param isCreator         true if the service remembers this user as the creator of the study
      */
     record Session(boolean login, String user, String name, List<String> roles, Set<Right> rights, List<Grants.Grant> grants,
-                   List<String> protectedBranches, List<String> internalProfiles, int parallelImports, String notice, Content content, DatasetType type) {
+                   List<String> protectedBranches, List<String> internalProfiles, int parallelImports, String notice, Content content,
+                   List<DatasetType> datasetTypes, DatasetType type, boolean isCopy, boolean isCreator) {
     }
 
     /** A study is an isolated copy. Thus it never contains official data. */
@@ -59,6 +65,7 @@ class AccessController {
 
     private final Users users;
     private final DatasetTypes types;
+    private final TypeChoices choices;
     private final GrantLog log;
     private final SettingsStore settings;
     private final OfficialDatasets official;
@@ -67,7 +74,8 @@ class AccessController {
     private final int parallelImports;
 
     AccessController(Users users, GrantLog log, SettingsStore settings, OfficialDatasets official, InternalProfiles internal, StoreClient store,
-                     NmmSettings nmm, DatasetTypes types) {
+                     NmmSettings nmm, DatasetTypes types, TypeChoices choices) {
+        this.choices = choices;
         this.types = types;
         this.parallelImports = nmm.pageImports();
         this.store = store;
@@ -78,21 +86,26 @@ class AccessController {
         this.log = log;
     }
 
-    // [impl->dsn~session-interface~3]
+    // [impl->dsn~session-interface~4]
     @Needs({})
     @GetMapping("/session")
     Session session(@RequestParam(required = false) String dataset, HttpServletRequest request) {
         var user = users.current();
         if (user.isLocal()) {
             return new Session(false, null, null, List.of(), users.rights(), List.of(), List.of(), internal.names(), parallelImports, null, dataset == null ? null : content(dataset),
-                    dataset == null ? null : types.selected(dataset).orElse(null));
+                    choices.permitted(), dataset == null ? null : types.selected(dataset).orElse(null), isCopy(dataset), false);
         }
         var isVisible = dataset != null && users.canSee(dataset);
         // Without a dataset, the answer contains the permissions for all datasets.
         var grants = isVisible ? users.grants(dataset) : log.newest().grants();
         return new Session(true, user.name(), user.displayName(), user.roles().stream().map(Role::id).sorted().toList(), users.rights(),
                 grants.grants().stream().filter(grant -> grant.appliesTo(user)).toList(), users.protectedBranches(isVisible ? dataset : null),
-                internal.names(), parallelImports, openNotice(request), isVisible ? content(dataset) : null, isVisible ? types.selected(dataset).orElse(null) : null);
+                internal.names(), parallelImports, openNotice(request), isVisible ? content(dataset) : null,
+                choices.permitted(), isVisible ? types.selected(dataset).orElse(null) : null, isVisible && isCopy(dataset), isVisible && types.isRecordedCreator(dataset, user.name()));
+    }
+
+    private boolean isCopy(String dataset) {
+        return dataset != null && types.isKnownStudy(dataset) && types.isCopy(dataset);
     }
 
     // [impl->dsn~official-data~2]

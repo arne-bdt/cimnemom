@@ -278,7 +278,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
 | TY0 | Complete: [renaming](#renaming) from scenario to study | Read one clear word | L | – |
-| TY1 | [Complete](../design/studies.md#selection-of-a-type): type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No new projects in a study | See if a dataset is master data or a study | M | – |
+| TY1 | [Complete](../design/studies.md#selection-of-a-type): type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No new projects in a study. The type master data waits for TY2 and TY3 | See if a dataset is a study | M | – |
 | TY2 | Master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
 | TY3 | Study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
 | TY4 | Pages without a time in master data, demo with two datasets, and new text in the book | Learn the two types with the demo | M | TY3 |
@@ -288,6 +288,12 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | TY7 | Change of existing datasets. After it, removal of the special code for projects | Use the new rules with old data | L | TY2, TY3 |
 
 TY2 needs a new decision that replaces parts of ADR 13 and ADR 27. The requirements for working data, studies and projects then need new revisions. If TY2 is in a release without TY3, a planner has no way to calculate a project in typed master data. Thus the two steps are one release, or administrators give types only after TY3.
+
+**Decision for TY1:** nobody can give the type master data before TY2 and TY3 are complete. Otherwise, each import would write times into a dataset with this type, and TY2 would find the old names there. TY7 could not change such a dataset, because it starts only for a dataset without a type. The setting `nmm.master-data-type` permits the type for tests. TY2 and TY3 do these things:
+
+- They delete the setting. The page then offers "Master data" for a new dataset.
+- TY2 deletes the type of each master data dataset whose graphs contain times. The dataset then operates as before, and TY7 can change it.
+- The first steps in the book and in the client guide make two datasets.
 
 ## Renaming
 

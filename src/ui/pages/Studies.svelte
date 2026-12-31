@@ -66,8 +66,12 @@
       // A study without a copy from master data has no period. Only the session tells its type.
       const without = datasets.filter((_, i) => answers[i].error?.code === 'not_found')
       const sessions = await inParallel(without.map((dataset) => () => readSession(dataset)))
-      return datasets.map((dataset, i) => ({ dataset, study: answers[i].value ?? null, isLoaded: answers[i].error?.code !== 'not_loaded',
-        isStudy: Boolean(answers[i].value) || sessions[without.indexOf(dataset)]?.value?.type === 'STUDY' }))
+      return datasets.map((dataset, i) => {
+        const session = sessions[without.indexOf(dataset)]?.value
+        // Only the creator and an administrator can delete such a study.
+        const origin = session?.type !== 'STUDY' ? 'not a study' : session.isCopy ? 'copy not complete' : 'no copy of master data'
+        return { dataset, study: answers[i].value ?? null, isLoaded: answers[i].error?.code !== 'not_loaded', origin, isCreator: Boolean(session?.isCreator) }
+      })
     }
   })
   async function run(list) {
@@ -130,14 +134,14 @@
 <Loader {load} title="The studies did not load">
   {#snippet children(list)}
     <Table label="Datasets" columns={['Name', 'Made from', 'Period', 'Authorities', 'Action']}>
-      {#each list as { dataset, study, isLoaded, isStudy } (dataset)}
+      {#each list as { dataset, study, isLoaded, origin, isCreator } (dataset)}
         <tr><th scope="row"><a href={model.writeSelection(open(dataset))}>{dataset}</a></th>
-          <td>{#if study}{study.source}, commit {study.sourceCommit.slice(-8)}{:else if !isLoaded}<span class="quiet">not loaded</span>{:else}<span class="quiet">{isStudy ? 'no copy of master data' : 'not a study'}</span>{/if}</td>
+          <td>{#if study}{study.source}, commit {study.sourceCommit.slice(-8)}{:else if !isLoaded}<span class="quiet">not loaded</span>{:else}<span class="quiet">{origin}</span>{/if}</td>
           <td>{#if study}<Time time={study.start} /> to <Time time={study.end} />{/if}</td>
           <td class="text">{study ? study.mas.map(model.showAuthority).join(', ') || 'all' : ''}</td>
           <td>{#if study}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare {dataset}</a>
               <Button size="small" kind="ghost" aria-label={`Export ${dataset}`} disabled={Boolean(task)} on:click={() => { internal = []; exported = dataset }}>Export …</Button>{/if}
-            {#if may('CONFIGURE') || isStudy && may('EDIT')}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/if}</td></tr>
+            {#if may('CONFIGURE') || (study || isCreator) && may('EDIT')}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/if}</td></tr>
       {/each}
     </Table>
   {/snippet}

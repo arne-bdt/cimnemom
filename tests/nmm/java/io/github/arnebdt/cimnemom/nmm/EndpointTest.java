@@ -34,7 +34,7 @@ class EndpointTest extends PermissionTestBase {
             mMa  POST   /datasets/{d}/unload
             a    PUT    /datasets/{d}/content               application/json "OFFICIAL"
             a    GET    /datasets/{d}/type
-            a    PUT    /datasets/{d}/type                  application/json "MASTER_DATA"
+            a    PUT    /datasets/{d}/type                  application/json "STUDY"
             umMa GET    /{d}/data
             umMa GET    /{d}/version/history
             umMa GET    /{d}/version/commits/{id}/saving

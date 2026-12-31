@@ -380,7 +380,7 @@ class ProjectTest extends GridTestBase {
         update(branch, insert("cgmes:model:EQ:example.org_north:" + time.replaceAll("[-:]", ""), stations));
     }
 
-    // [utest->dsn~project-complete-models~4]
+    // [utest->dsn~project-complete-models~5]
     @Test
     void aCompleteModelIsAListOfChanges() throws Exception {
         var a = project("a", "2030-01-01", "");
@@ -412,7 +412,7 @@ class ProjectTest extends GridTestBase {
         assertThat(names(NEW, "b")).isEqualTo("n A by a B by b eq");
     }
 
-    // [utest->dsn~project-complete-models~4]
+    // [utest->dsn~project-complete-models~5]
     @Test
     void otherDataFollowsTheChangesOfACompleteModel() throws Exception {
         var id = project("a", "2030-01-01", "");
@@ -511,7 +511,7 @@ class ProjectTest extends GridTestBase {
         assertThat(query(POSTAL_CODES, "&branch=address")).isEqualTo("c\n");
     }
 
-    // [utest->dsn~project-complete-models~4]
+    // [utest->dsn~project-complete-models~5]
     @Test
     void aCompleteModelKeepsTheBlankNodes() throws Exception {
         var address = "<%s> cim:Test.address [ a cim:StreetAddress ; cim:Test.code '%s' ] . ";

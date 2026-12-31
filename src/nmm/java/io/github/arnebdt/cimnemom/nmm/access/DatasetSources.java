@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * here are in lower case.
  */
 // [impl->dsn~dataset-permissions~1]
-// [impl->dsn~dataset-types~2]
+// [impl->dsn~dataset-types~3]
 public interface DatasetSources {
 
     /**

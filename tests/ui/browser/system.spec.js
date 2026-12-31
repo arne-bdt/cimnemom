@@ -74,9 +74,9 @@ function start(page, browserName) {
       await page.goto('/?view=datasets')
       await page.getByLabel('Your name').fill('Zoë')
       await page.getByLabel('Name of the new dataset').fill(dataset)
-      // [utest->dsn~ui-types~1]
-      await expect(page.getByRole('button', { name: 'Make a dataset' })).toBeDisabled()
-      await page.locator('label').filter({ hasText: /^\s*Master data/ }).click()
+      // [utest->dsn~ui-types~2]
+      await expect(page.getByRole('radio', { name: 'Without a type' })).toBeChecked()
+      await expect(page.getByRole('radio', { name: 'Master data' })).toHaveCount(0)
       await page.getByRole('button', { name: 'Make a dataset' }).click()
       await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
       // The old address of the page "Files" opens the page for the exchange.
@@ -223,7 +223,6 @@ test('a user can import, find, compare and export data', async ({ page, browserN
   // [utest->dsn~official-data~2]
   await test.step('mark the data as official', async () => {
     await page.goto(`/?dataset=${dataset}&view=datasets`)
-    await expect(page.locator('.bar')).toContainText('Master data')
     await expect(page.locator('.bar')).toContainText('Test data')
     await page.getByRole('button', { name: 'Mark as official data' }).click()
     await expect(page.locator('.bar .content')).toHaveText('Official data')
@@ -1035,15 +1034,6 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
     await page.reload()
     await expect(page.getByLabel('Time resolution of SSH')).toHaveValue('hourly')
   })
-  // [utest->dsn~ui-types~1]
-  await test.step('confirm the types of the profiles', async () => {
-    await expect(table('Types of the profiles').getByRole('row', { name: /^SSH/ })).toContainText('Proposal: Most of its objects belong to other profiles.')
-    await expect(page.getByLabel('Type of SSH')).toHaveValue('market-time-unit')
-    await button('Confirm the types').click()
-    await done('Types of the profiles')
-    await expect(table('Types of the profiles').getByRole('row', { name: /^EQ/ })).toContainText('confirmed')
-    await expect(button('Confirm the types')).toBeDisabled()
-  })
   await test.step('make two studies', async () => {
     await area('Studies')
     // The list is above the form. While it loads, the button moves, and a click can miss it.
@@ -1057,6 +1047,21 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
       await expect(page.getByRole('link', { name: `Open the study ${name}` })).toHaveAttribute('href', new RegExp(`dataset=${name}(&|$)`))
       await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
     }
+  })
+  // [utest->dsn~ui-types~2]
+  await test.step('confirm the types of the profiles', async () => {
+    // The dataset has no type. A study always has one.
+    await page.goto(`/?view=datasets&dataset=${dataset}`)
+    await expect(page.getByText('This dataset has no type.')).toBeVisible()
+    await expect(page.getByLabel('Type of SSH')).toBeDisabled()
+    await page.goto(`/?view=datasets&dataset=${one}`)
+    await expect(table('Types of the profiles').getByRole('row', { name: /^SSH/ })).toContainText('Proposal: Most of its objects belong to other profiles.')
+    await expect(page.getByLabel('Type of SSH')).toHaveValue('market-time-unit')
+    await button('Confirm the types').click()
+    await done('Types of the profiles')
+    await expect(table('Types of the profiles').getByRole('row', { name: /^EQ/ })).toContainText('confirmed')
+    await expect(button('Confirm the types')).toBeDisabled()
+    await page.goto(`/?view=studies&dataset=${dataset}`)
   })
   // [utest->dsn~ui-export~6]
   await test.step('export a study', async () => {

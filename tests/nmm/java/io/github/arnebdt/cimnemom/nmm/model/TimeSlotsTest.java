@@ -112,13 +112,16 @@ class TimeSlotsTest {
         assertThat(TimeSlots.of(slots.graph())).isEqualTo(slots);
     }
 
-    // [utest->dsn~project-complete-models~4]
+    // [utest->dsn~project-complete-models~5]
     @Test
     void theTypeOfAProfileTellsIfItsDataIsStructural() {
         var slots = TimeSlots.of(null, Map.of("SSH", "global"));
         var data = model("2026-01-01T00:30:00Z");
+        assertThat(TimeSlots.NONE.isStructure(data)).isTrue();
+        assertThat(TimeSlots.NONE.with(ProfileTypes.of(Map.of("SSH", "market-time-unit"))).isStructure(data)).isFalse();
+        // Data for all times has no time of its own, for example the topology of a bus-branch grid.
         assertThat(slots.isStructure(data)).isTrue();
-        assertThat(slots.with(ProfileTypes.of(Map.of("SSH", "market-time-unit"))).isStructure(data)).isFalse();
+        assertThat(slots.with(ProfileTypes.of(Map.of("SSH", "market-time-unit"))).isStructure(data)).isTrue();
         assertThat(TimeSlots.of(null, Map.of("SSH", "hourly")).with(ProfileTypes.of(Map.of("SSH", "structural"))).isStructure(data)).isTrue();
         assertThat(slots.with(ProfileTypes.of(Map.of("SSH", "schedule"))).isStructure(data("boundary", CimHeaderForm.FULL_MODEL, null, null))).isTrue();
     }

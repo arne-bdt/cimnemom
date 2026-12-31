@@ -22,10 +22,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
 /** The type of a dataset, and the types of its profiles. */
-// [impl->dsn~dataset-type-choice~1]
-// [impl->dsn~profile-types~1]
+// [impl->dsn~dataset-type-choice~2]
+// [impl->dsn~profile-types~2]
 @RestController
 class TypeController {
 
@@ -63,8 +64,8 @@ class TypeController {
 
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}/type")
-    ResponseEntity<Void> put(@PathVariable String name, @RequestBody DatasetType type) {
-        choices.select(name, type);
+    ResponseEntity<Void> put(@PathVariable String name, @RequestBody JsonNode type) {
+        choices.select(name, DatasetType.of(type.asString("")));
         return ResponseEntity.noContent().build();
     }
 

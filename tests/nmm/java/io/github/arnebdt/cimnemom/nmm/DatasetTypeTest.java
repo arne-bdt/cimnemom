@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 /** A user selects the type of a dataset, and an administrator confirms the types of old datasets and of the profiles. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
-        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "nmm.master-data-type=true"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DatasetTypeTest extends GridTestBase {
 
     private static final String JSON = "application/json";
@@ -43,14 +44,14 @@ class DatasetTypeTest extends GridTestBase {
         return get("/session?dataset=" + dataset);
     }
 
-    // [utest->dsn~dataset-type-choice~1]
-    // [utest->dsn~session-interface~3]
+    // [utest->dsn~dataset-type-choice~2]
+    // [utest->dsn~session-interface~4]
     @Test
     void aUserSelectsTheTypeOfANewDataset() throws Exception {
         assertThat(session()).contains("\"content\":\"TEST\"", "\"type\":null");
         assertThat(get("/session")).contains("\"type\":null");
         make("MASTER_DATA");
-        assertThat(session()).contains("\"content\":\"TEST\"", "\"type\":\"MASTER_DATA\"");
+        assertThat(session()).contains("\"content\":\"TEST\"", "\"type\":\"MASTER_DATA\"", "\"datasetTypes\":[\"MASTER_DATA\",\"STUDY\"]", "\"isCopy\":false", "\"isCreator\":false");
         assertThat(proposal()).isEqualTo("{\"type\":\"MASTER_DATA\",\"problems\":{}}");
         // Without data, the decision can change.
         assertThat(select("STUDY").statusCode()).isEqualTo(204);
@@ -59,12 +60,15 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(session()).contains("\"content\":\"STUDY\"", "\"type\":\"STUDY\"");
         assertProblem(send("GET", "/" + dataset + "/study", null), 404, "not_found");
         assertProblem(send("PUT", "/datasets/" + dataset + "/content", "\"OFFICIAL\"", "Content-Type", JSON), 400, "invalid");
-        assertThat(send("PUT", "/datasets/other-" + dataset + "?type=OTHER", null).statusCode()).isEqualTo(400);
+        var wrong = send("PUT", "/datasets/other-" + dataset + "?type=OTHER", null);
+        assertProblem(wrong, 400, "invalid");
+        assertThat(wrong.body()).contains("OTHER. Use MASTER_DATA or STUDY.");
+        assertThat(select("OTHER").body()).contains("OTHER. Use MASTER_DATA or STUDY.");
         assertThat(send("GET", "/other-" + dataset + "/models", null).statusCode()).isEqualTo(404);
         assertProblem(send("GET", "/datasets/other-" + dataset + "/type", null), 404, "not_found");
     }
 
-    // [utest->dsn~dataset-type-choice~1]
+    // [utest->dsn~dataset-type-choice~2]
     @Test
     void theServiceProposesATypeForAnOldDataset() throws Exception {
         assertThat(proposal()).contains("\"proposal\":\"MASTER_DATA\"", "no operating data and no times");
@@ -82,13 +86,13 @@ class DatasetTypeTest extends GridTestBase {
 
         assertThat(select("STUDY").statusCode()).isEqualTo(204);
         assertThat(select("STUDY").statusCode()).isEqualTo(204);
-        assertThat(proposal()).isEqualTo("{\"type\":\"STUDY\",\"problems\":{}}");
+        assertThat(proposal()).startsWith("{\"type\":\"STUDY\",\"problems\":{\"MASTER_DATA\":\"The dataset contains data, thus its type cannot change.");
         var change = select("MASTER_DATA");
         assertProblem(change, 400, "invalid");
         assertThat(change.body()).contains("its type cannot change. Its type is study.");
     }
 
-    // [utest->dsn~dataset-type-choice~1]
+    // [utest->dsn~dataset-type-choice~2]
     @Test
     void theServiceExaminesAllBranches() throws Exception {
         assertThat(send("POST", "/" + dataset + "/version/branches", "{\"name\":\"work\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
@@ -121,7 +125,7 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(send("POST", "/" + dataset + "/projects", PROJECT, "Content-Type", JSON).statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~profile-types~1]
+    // [utest->dsn~profile-types~2]
     @Test
     void anAdministratorConfirmsTheTypesOfTheProfiles() throws Exception {
         assertThat(profiles("{\"EQ\":\"structural\"}").body()).contains("Select the type of the dataset first");
@@ -144,7 +148,77 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(profiles("{\"EQ\":\"structural\",\"SSH\":\"schedule\"}").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~profile-types~1]
+    /** Without its models, a copy still has its origin. */
+    // [utest->dsn~dataset-type-choice~2]
+    // [utest->dsn~session-interface~4]
+    @Test
+    void aCopyIsAlwaysAStudy() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        var study = "week-" + dataset;
+        assertThat(send("POST", "/" + dataset + "/studies", "{\"name\":\"" + study + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        dataset = study;
+        for (var graph : List.of("cgmes:model:EQ:example.org_north:20260101T003000Z", "cgmes:header:EQ:example.org_north:20260101T003000Z", "cgmes:info:EQ:example.org_north:20260101T003000Z")) {
+            send("DELETE", "/" + dataset + "/data?graph=" + encode(graph), null);
+        }
+        assertThat(get("/" + dataset + "/models")).isEqualTo("[]");
+        assertThat(proposal()).contains("The dataset is a copy of a different one");
+        assertProblem(select("MASTER_DATA"), 400, "invalid");
+        assertThat(session()).contains("\"type\":\"STUDY\"", "\"isCopy\":true");
+        assertThat(get("/" + dataset + "/study")).contains("\"source\"");
+    }
+
+    /** The request replaces all types. A profile that is not in it gets its proposal again. */
+    // [utest->dsn~profile-types~2]
+    @Test
+    void aTypeCannotDisappearIfTheDataNeedsIt() throws Exception {
+        make("MASTER_DATA");
+        assertThat(profiles("{\"EQ\":\"structural\",\"TP\":\"structural\"}").statusCode()).isEqualTo(201);
+        load(model(TP, "Topology", NORTH, T1, 1, "tp"));
+        for (var types : List.of("{\"EQ\":\"structural\",\"TP\":\"market-time-unit\"}", "{\"EQ\":\"structural\"}", "{}")) {
+            var wrong = profiles(types);
+            assertProblem(wrong, 400, "invalid");
+            assertThat(wrong.body()).contains("The dataset contains data with the profile TP");
+        }
+        assertThat(profiles("{\"TP\":\"structural\"}").statusCode()).isEqualTo(201);
+    }
+
+    // [utest->dsn~profile-types~2]
+    @Test
+    void operatingDataInAStudyNeedsATime() throws Exception {
+        make("STUDY");
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        assertThat(profiles("{\"EQ\":\"schedule\"}").statusCode()).isEqualTo(201);
+        assertThat(profiles("{\"EQ\":\"structural\"}").statusCode()).isEqualTo(201);
+        load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh").replaceFirst("<md:Model.scenarioTime>[^<]*</md:Model.scenarioTime>", ""));
+        assertThat(get("/" + dataset + "/models")).contains("\"cgmes:model:SSH:example.org_north\"");
+        var wrong = profiles("{\"SSH\":\"schedule\"}");
+        assertProblem(wrong, 400, "invalid");
+        assertThat(wrong.body()).contains("without a time");
+    }
+
+    // [utest->dsn~profile-types~2]
+    @Test
+    void anUnknownTypeDoesNotStopTheBranch() throws Exception {
+        make("STUDY");
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        var graph = "/" + dataset + "/data?graph=" + encode("cgmes:profile-types");
+        assertThat(profiles("{\"EQ\":\"structural\"}").statusCode()).isEqualTo(201);
+        // The service rejects the text in each change. Only a request to the store can write it.
+        var wrong = get(graph).replace("\"structural\"", "\"Structural\"");
+        assertProblem(send("PUT", graph, wrong, "Content-Type", TURTLE), 400, "invalid");
+        assertProblem(send("POST", "/" + dataset + "/update", "DELETE { GRAPH ?g { ?s ?p ?o } } INSERT { GRAPH ?g { ?s ?p 'Structural' } } WHERE { VALUES ?g { <cgmes:profile-types> } GRAPH ?g { ?s ?p ?o } }",
+                "Content-Type", "application/sparql-update"), 400, "invalid");
+        storeGraph("cgmes:profile-types", wrong);
+        assertThat(get(graph)).contains("\"Structural\"");
+        for (var path : List.of("/models", "/context", "/time-resolutions")) {
+            get("/" + dataset + path);
+        }
+        assertThat(get("/" + dataset + "/profile-types")).startsWith("{\"profiles\":{},");
+        assertThat(profiles("{\"EQ\":\"structural\"}").statusCode()).isEqualTo(201);
+        assertThat(get(graph)).contains("\"structural\"").doesNotContain("\"Structural\"");
+    }
+
+    // [utest->dsn~profile-types~2]
     @Test
     void operatingDataDoesNotPreventTheConfirmationOfTheProposals() throws Exception {
         make("MASTER_DATA");
@@ -153,7 +227,7 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(profiles("{\"EQ\":\"structural\",\"SSH\":\"market-time-unit\"}").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~profile-types~1]
+    // [utest->dsn~profile-types~2]
     // [utest->dsn~study-copy~6]
     @Test
     void aStudyGetsTheTypesOfItsSource() throws Exception {

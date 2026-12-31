@@ -298,11 +298,11 @@ Covers:
 Needs: impl, utest
 
 ### Data about the Session
-`dsn~session-interface~3`
+`dsn~session-interface~4`
 
 Status: approved
 
-`GET /session` returns the user, the roles, the rights, the permissions, the protected branches of a dataset, its [content](studies.md#mark-for-official-data), its [type](studies.md#selection-of-a-type) and the [internal profiles](#internal-profiles). The web interface uses them to hide functions. The service always examines the permissions itself.
+`GET /session` returns the user, the roles, the rights, the permissions and the [internal profiles](#internal-profiles). For a dataset, it returns the protected branches, the [content](studies.md#mark-for-official-data) and the facts about its [type](studies.md#selection-of-a-type). The web interface uses them to hide functions. The service always examines the permissions itself.
 
 Covers:
 - `req~roles~1`

@@ -103,20 +103,32 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles, ProfileTy
      * Tell if some data describes the grid and not the operation at one time. Only this data is important for a grid of the future.
      * The result of a calculation is never such data, but this class does not know the results.
      */
-    // [impl->dsn~project-complete-models~4]
+    // [impl->dsn~project-complete-models~5]
     public boolean isStructure(WorkingData data) {
         if (data.part().kind() != Part.Kind.GRID) {
             return true;
         }
+        // Data for all times has no time of its own, whatever its type is. An example is the topology of a bus-branch grid.
+        if (isGlobal(data)) {
+            return true;
+        }
         // The decision of an administrator is better than each assumption.
         var type = types.of(data.part().profile());
-        if (type != null) {
-            return type == ProfileType.STRUCTURAL;
-        }
-        var resolution = of(data);
-        return resolution == Resolution.GLOBAL
-                // Without a resolution, data that needs a different profile can apply to one time only, for example SSH. An EQ can need a different EQ.
-                || resolution == null && data.links().stream().noneMatch(link -> link.part().kind() == Part.Kind.GRID && !link.part().profile().equals(data.part().profile()));
+        return type != null ? type == ProfileType.STRUCTURAL : of(data) == null && !needsOtherProfile(data);
+    }
+
+    /** Without a resolution, such data can apply to one time only, for example SSH. An EQ can need a different EQ. */
+    private static boolean needsOtherProfile(WorkingData data) {
+        return data.links().stream().anyMatch(link -> link.part().kind() == Part.Kind.GRID && !link.part().profile().equals(data.part().profile()));
+    }
+
+    /**
+     * Tell if the time selects some data. If not, the data applies only because of the links of other data, for example an EQ without a
+     * resolution. Nothing refers to structural data that needs a different profile, for example SC. Thus its time selects it.
+     */
+    // [impl->dsn~workflow-tasks~3]
+    public boolean isSelectedByTime(WorkingData data) {
+        return !isStructure(data) || data.hasPeriod() || of(data) != null || needsOtherProfile(data);
     }
 
     public boolean isGlobal(WorkingData data) {

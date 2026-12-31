@@ -33,6 +33,7 @@
   {#snippet children(stored)}
     {const rows = $derived(typeRows(stored, edited))}
     {const isOpen = $derived(rows.some(({ isConfirmed }) => !isConfirmed))}
+    {#if !hasType}<p class="reason">Select the <a href="#dataset-type" onclick={(event) => { event.preventDefault(); document.getElementById('dataset-type').scrollIntoView() }}>type of the dataset</a> first.</p>{/if}
     <Table label="Types of the profiles" columns={['Profile', 'Type', 'State']}>
       {#each rows as { name, type, isFixed, isConfirmed, reason } (name)}
         <tr><th scope="row">{name}</th><td><Select size="sm" hideLabel labelText={`Type of ${name}`} disabled={!canEdit || !hasType || isFixed} selected={type}
@@ -41,7 +42,6 @@
         </Select></td><td class="text">{name in edited ? 'changed' : isConfirmed ? 'confirmed' : `Proposal: ${reason}`}</td></tr>
       {/each}
     </Table>
-    {#if !hasType}<p class="reason">Select the type of the dataset first.</p>
-    {:else if canEdit}<div class="row"><Button size="small" kind="tertiary" disabled={isBusy || !isOpen} on:click={() => save(rows)}>Confirm the types</Button></div>{/if}
+    {#if hasType && canEdit}<div class="row"><Button size="small" kind="tertiary" disabled={isBusy || !isOpen} on:click={() => save(rows)}>Confirm the types</Button></div>{/if}
   {/snippet}
 </Loader>

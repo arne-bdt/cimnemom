@@ -222,20 +222,21 @@ Covers:
 Needs: impl, utest
 
 ### Types in the Web Interface
-`dsn~ui-types~1`
+`dsn~ui-types~2`
 
 Status: approved
 
 The page "Datasets and branches" shows the [type of the dataset](studies.md#selection-of-a-type). The bar above each page also shows "Master data". For a study, it shows "Study" as before.
 
-- **New dataset:** the user must select "Master data" or "Study". There is no default.
+- **New dataset:** the user selects "Without a type" or "Study". "Without a type" is the default, because it is no decision. For a study, the page has a link to the page "Studies", which copies data. If the service [permits the type master data](studies.md#selection-of-a-type), "Master data" replaces "Without a type", and there is no default.
 - **Dataset without a type:** an administrator sees the proposal with its reason, and one button for each type that is possible. A dialog tells the effect before the page saves the type. Other users see only that the dataset has no type.
-- **Profiles:** a table above the time resolutions contains the [type of each profile](studies.md#types-of-the-profiles). Without a confirmed type, it shows the proposal and its reason. One button confirms all types of the table.
+- **Dataset with a type:** while it is empty, an administrator sees a button that changes the type. If this is not possible, the page tells the administrator to delete the dataset and to make it again.
+- **Profiles:** a table below the type of the dataset and above the time resolutions contains the [type of each profile](studies.md#types-of-the-profiles). Without a confirmed type, it shows the proposal and its reason. One button confirms all types of the table.
 
-In a study, the page "Projects" has no button for a new project. The page "Studies" also shows a study that is not a copy of master data.
+In a study, the page "Projects" has no button for a new project. The page "Studies" also shows a study that is not a copy of master data, and a copy that is not complete. The button for the deletion of such a study is there only for its creator and for an administrator.
 
 Covers:
-- `req~ui-types~1`
+- `req~ui-types~2`
 - `req~no-study-projects~1`
 
 Needs: impl, utest

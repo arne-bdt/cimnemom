@@ -9,14 +9,14 @@ These examples use the dataset `grid`. In PowerShell, write `curl.exe`.
 First, get the RDFS files of your profiles. ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP). For CGMES 3.0, put the files from `CGMES/RDFS` with the ending `RDFS2020.rdf` into the archive `schemas.zip`. For the network codes, use the files from `NCP/RDFS`.
 
 ```text
-curl -X PUT "http://localhost:8080/datasets/grid?type=MASTER_DATA"
+curl -X PUT http://localhost:8080/datasets/grid
 curl -X POST -H "Content-Type: application/zip" --data-binary @schemas.zip http://localhost:8080/grid/schemas
 curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip http://localhost:8080/grid/cimxml
 curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { ?s a ?class } } GROUP BY ?class" http://localhost:8080/grid/sparql
 curl http://localhost:8080/grid/version/history
 ```
 
-The parameter `type` tells if the dataset is master data or a study (`STUDY`). Without it, the dataset [has no type](design/studies.md#selection-of-a-type).
+The new dataset has no type, thus it can contain all data. The parameter `type=STUDY` makes an [empty study](design/studies.md#selection-of-a-type).
 
 The equipment is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the schema in `cgmes:schema:EQ`. EQ is the keyword in the RDFS file. The other profiles have the same form, for example `cgmes:model:SSH`.
 
@@ -48,8 +48,8 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 
 | Path | Function |
 |---|---|
-| `/datasets` | List the datasets. Make a dataset with `PUT /datasets/{name}?type=MASTER_DATA`, or with `type=STUDY`. |
-| `/datasets/{name}/type` | Read the type or the proposal, and select a type |
+| `/datasets` | List the datasets. Make a dataset with `PUT /datasets/{name}`. |
+| `/datasets/{name}/type` | Read the type or the proposal, and select a type. The type `MASTER_DATA` is [not available yet](design/studies.md#selection-of-a-type) |
 | `/{dataset}/sparql` | SPARQL queries. With `view=files`, each model is [one graph with its header](design/power-flow.md#one-graph-for-each-model) |
 | `/{dataset}/update` | SPARQL updates |
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
@@ -323,7 +323,7 @@ The service still [accepts the two old words](design/studies.md#data-with-the-ol
 
 ## Change your program after the types of the datasets
 
-A program that ignores new members continues to operate. One request has a new error: `POST /{dataset}/projects` gives the status 400 in a study. `GET /session` has the new member `type`. The member `content` keeps its values.
+A program that ignores new members continues to operate. One request has a new error: `POST /{dataset}/projects` gives the status 400 in a study. `GET /session` has the new members `type`, `datasetTypes`, `isCopy` and `isCreator`. The member `content` keeps its values.
 
 ## Export internal data
 

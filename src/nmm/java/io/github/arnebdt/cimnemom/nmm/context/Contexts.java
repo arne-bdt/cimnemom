@@ -190,8 +190,7 @@ public class Contexts {
                 && access.canRead(data.part().model()) && !sources.roles().isResult(dataset, commit, data)).toList();
         // The equipment alone does not make a time. For example, a calculation is not possible in a gap of the hourly data.
         var operation = inputs.stream().filter(data -> !slots.isStructure(data)).toList();
-        // Equipment without a resolution and without a period applies because of the links of the other data, and not because of its time.
-        var selected = inputs.stream().filter(data -> !slots.isStructure(data) || data.hasPeriod() || slots.of(data) != null).toList();
+        var selected = inputs.stream().filter(slots::isSelectedByTime).toList();
         // The time selects the boundaries and the common data. Thus a new version is a change of the inputs.
         // [impl->dsn~shared-versions~1]
         var shared = new SharedVersions(newest.values(), dependencies(dataset, new Selector(null, commit, null, null)), sources.boundaryUsers());

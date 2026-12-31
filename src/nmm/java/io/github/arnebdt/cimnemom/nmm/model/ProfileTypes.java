@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.model;
 
+import io.github.arnebdt.cimnemom.version.Changes;
 import java.util.Map;
 import java.util.TreeMap;
 import org.apache.jena.graph.Graph;
@@ -12,7 +13,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
  *
  * @param profiles the types, by the short names of the profiles
  */
-// [impl->dsn~profile-types~1]
+// [impl->dsn~profile-types~2]
 public record ProfileTypes(Map<String, ProfileType> profiles) {
 
     public static final Node GRAPH = NodeFactory.createURI("cgmes:profile-types");
@@ -25,11 +26,23 @@ public record ProfileTypes(Map<String, ProfileType> profiles) {
         return new ProfileTypes(types);
     }
 
-    /** Read the graph with the types. */
+    /**
+     * Read the graph with the types. An unknown text is not a confirmed type. An error here would make the complete branch unusable, and nobody
+     * could replace the text.
+     */
     public static ProfileTypes of(Graph graph) {
-        var profiles = new TreeMap<String, String>();
-        graph.find(Node.ANY, TYPE, Node.ANY).forEach(t -> profiles.put(t.getSubject().toString().replaceFirst("^" + Schemas.START, ""), WorkingData.text(t.getObject())));
-        return of(profiles);
+        var profiles = new TreeMap<String, ProfileType>();
+        graph.find(Node.ANY, TYPE, Node.ANY).forEach(t -> ProfileType.find(WorkingData.text(t.getObject()))
+                .ifPresent(type -> profiles.put(t.getSubject().toString().replaceFirst("^" + Schemas.START, ""), type)));
+        return new ProfileTypes(profiles);
+    }
+
+    /** Give an error if a change writes an unknown text, for example with SPARQL Update. */
+    public static void requireKnown(Changes changes) {
+        var change = changes.graphs().get(GRAPH);
+        if (change != null) {
+            change.additions().stream().filter(t -> t.getPredicate().equals(TYPE)).forEach(t -> ProfileType.of(WorkingData.text(t.getObject())));
+        }
     }
 
     public Graph graph() {

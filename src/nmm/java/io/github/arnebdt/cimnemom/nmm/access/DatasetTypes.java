@@ -20,7 +20,7 @@ import org.springframework.web.client.ResourceAccessException;
  * <p>The table contains the type that a user selected. A dataset of an old version of this service can have none. Then the graph with the origin
  * can still tell that it is a study.
  */
-// [impl->dsn~dataset-types~2]
+// [impl->dsn~dataset-types~3]
 @Component
 public class DatasetTypes {
 
@@ -109,7 +109,17 @@ public class DatasetTypes {
      * it can contain the data of a different person.
      */
     public boolean isMadeBy(String dataset, String user) {
-        return Study.isCreator(origin(dataset), user) || sources.find(dataset).filter(entry -> user.equals(entry.creator())).isPresent() && store.isEmpty(dataset);
+        return (Study.isCreator(origin(dataset), user) || isRecordedCreator(dataset, user) && store.isEmpty(dataset)) && of(dataset) == DatasetType.STUDY;
+    }
+
+    /** Tell if the table contains this user as the creator of the study. */
+    public boolean isRecordedCreator(String dataset, String user) {
+        return sources.find(dataset).filter(entry -> entry.creator() != null && entry.creator().equals(user)).isPresent();
+    }
+
+    /** Tell if a dataset is a copy of a different one, also if the copy failed. Nobody can make master data from it. */
+    public boolean isCopy(String dataset) {
+        return sources.find(dataset).filter(entry -> entry.creator() != null || !entry.source().equalsIgnoreCase(dataset)).isPresent() || !origin(dataset).isEmpty();
     }
 
     /** Tell if a change deletes the origin of a study. */

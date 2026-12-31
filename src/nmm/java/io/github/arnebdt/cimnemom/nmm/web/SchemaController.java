@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile;
 import io.github.arnebdt.cimnemom.nmm.study.Datasets;
+import io.github.arnebdt.cimnemom.nmm.study.TypeChoices;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
@@ -49,9 +50,11 @@ class SchemaController {
     private final ImportBodies bodies;
     private final String solution;
     private final Datasets datasets;
+    private final TypeChoices choices;
 
     SchemaController(StoreClient store, ModelChanges changes, SchemaCache cache, Schemas newSchemas, NmmSettings settings,
-                     Datasets datasets, ImportBodies bodies) {
+                     Datasets datasets, ImportBodies bodies, TypeChoices choices) {
+        this.choices = choices;
         this.datasets = datasets;
         this.store = store;
         this.changes = changes;
@@ -64,8 +67,12 @@ class SchemaController {
     /** Make a dataset. Without a type, it operates as before the types existed, and an administrator can select one later. It contains the schemas from the directory of the operator, if there is one. */
     @Needs(Right.CONFIGURE)
     @PutMapping("/datasets/{name}")
-    ResponseEntity<Void> create(@PathVariable String name, @RequestParam(required = false) DatasetType type) {
-        datasets.create(name, type);
+    ResponseEntity<Void> create(@PathVariable String name, @RequestParam(required = false) String type) {
+        var selected = type == null ? null : DatasetType.of(type);
+        if (selected != null) {
+            choices.requirePermitted(selected);
+        }
+        datasets.create(name, selected);
         if (!newSchemas.isEmpty()) {
             add(name, new Version(new Selector(Selector.MAIN, null, null, null), null, new Commit.Info("cimnemom", MESSAGE)), newSchemas.profiles());
         }

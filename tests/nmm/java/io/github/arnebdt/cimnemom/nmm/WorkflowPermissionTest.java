@@ -56,6 +56,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
             set("nmm.modules." + name, MODULE::address);
         }
         set("nmm.events.heartbeat", () -> "300ms");
+        set("nmm.input-profiles", () -> "EQ,SSH,OP");
     }
 
     /** A client with the header "X-Stops" does not read any more while this is not null. A real connection then stops each message after its buffers are full. */
@@ -450,14 +451,14 @@ class WorkflowPermissionTest extends PermissionTestBase {
         grant(MANAGER, OTHERS, workflow("w", "EQ", "[\"READ\"]"), entry("workflow:w", "other", "*", ALL, false));
         approve("w");
         var missing = access(ANNA, dataset, "w").get("missing");
-        assertThat(missing.toString()).contains("to read the profile SSH", "saves its results in the profile SV").doesNotContain("the profile EQ");
+        assertThat(missing.toString()).contains("to read the profile SSH", "to read the profile OP", "saves its results in the profile SV").doesNotContain("the profile EQ");
         assertThat(missing.valueStream().map(item -> item.get("step").asString()).distinct().toList()).isEqualTo(List.of("flow"));
         denied = request(BOSS);
         assertDenied(denied);
         assertThat(denied.body()).contains("The workflow w cannot start. Step flow: The workflow has no permission to read the profile SSH.");
 
         // The TP is only a result for some grids. Thus the workflow can start.
-        grant(MANAGER, OTHERS, workflow("w", "EQ", "[\"READ\"]"), workflow("w", "SSH", "[\"READ\"]"), workflow("w", "SV", ALL));
+        grant(MANAGER, OTHERS, workflow("w", "EQ", "[\"READ\"]"), workflow("w", "SSH", "[\"READ\"]"), workflow("w", "OP", "[\"READ\"]"), workflow("w", "SV", ALL));
         missing = access(ANNA, dataset, "w").get("missing");
         assertThat(missing).hasSize(1);
         assertThat(missing.get(0).get("text").asString()).contains("in the profile TP, if the grid has connectivity nodes");
@@ -465,7 +466,7 @@ class WorkflowPermissionTest extends PermissionTestBase {
         // Anna cannot read SSH. Thus she does not see that the workflow can read it.
         assertThat(access(ANNA, dataset, "w").get("permissions").toString()).contains("EQ").doesNotContain("SSH", "SV");
         assertThat(access(ANNA, dataset, "w").get("hasMore").asBoolean()).isTrue();
-        assertThat(access(ADMIN, dataset, "w").get("permissions")).hasSize(3);
+        assertThat(access(ADMIN, dataset, "w").get("permissions")).hasSize(4);
         assertThat(wait(ANNA, json(request(ANNA)).get("id").asString(), "DONE|FAILED").get("status").asString()).isEqualTo("DONE");
     }
 

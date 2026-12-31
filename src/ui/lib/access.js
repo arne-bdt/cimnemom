@@ -1,9 +1,10 @@
 import { change, read } from './api.js'
+import { TYPES } from './datasets.js'
 
 /** The user of the page, and the permissions of all users. */
 
 /** Without a login, the user has all rights. */
-const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'RULES', 'GRANT'], grants: [], protectedBranches: [], internalProfiles: [], parallelImports: 1, notice: null, content: null, type: null }
+const LOCAL = { login: false, user: null, name: null, roles: [], rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE', 'RULES', 'GRANT'], grants: [], protectedBranches: [], internalProfiles: [], parallelImports: 1, notice: null, content: null, datasetTypes: [], type: null, isCopy: false, isCreator: false }
 let session = LOCAL
 export const getSession = () => session
 export const setSession = (value) => { session = value ? { internalProfiles: [], ...value } : LOCAL }
@@ -26,7 +27,7 @@ export const confirmNotice = (text) => change('/session/notice', { type: 'applic
 export const CONTENTS = {
   OFFICIAL: ['Official data', 'The data that your organization uses for its work.'],
   TEST: ['Test data', 'Data for tests and exercises. It is not official.'],
-  STUDY: ['Study', 'An isolated copy of the data for a period. It is never official.'],
+  STUDY: TYPES.STUDY,
 }
 export const saveContent = (dataset, content) => change(`/datasets/${encodeURIComponent(dataset)}/content`, { method: 'PUT', type: 'application/json', body: JSON.stringify(content) })
 export const may = (right) => session.rights.includes(right)

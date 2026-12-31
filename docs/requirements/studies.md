@@ -17,15 +17,17 @@ Covers:
 Needs: dsn
 
 ### Type of a Dataset
-`req~dataset-type~1`
+`req~dataset-type~2`
 
 Status: approved
 
 A dataset must be master data or a study. A user who makes a dataset must be able to select the type. The server must tell the type to each user of the dataset.
 
-An older dataset without a type must operate as before. The server must propose a type for it with a reason. Only a model administrator can confirm a type. The server must reject a type that does not agree with the data of the dataset. The type must not change while the dataset contains data.
+While an import writes times into the data, the server must not give the type master data to a dataset. An operator can permit it for tests.
 
-Rationale: Master data has projects and no times in its data. A study has times and no projects. A wrong type without a question would change what users can do with their data.
+An older dataset without a type must operate as before. The server must propose a type for it with a reason. Only a model administrator can confirm a type. The server must reject a type that does not agree with the data of the dataset. The type must not change while the dataset contains data. A copy of a different dataset must always be a study.
+
+Rationale: Master data has projects and no times in its data. A study has times and no projects. A wrong type without a question would change what users can do with their data. Master data with times would contradict its type, and the type could not change any more.
 
 Covers:
 - `feat~studies~1`

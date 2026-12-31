@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.config;
 
 import io.github.arnebdt.cimnemom.nmm.access.LoginSettings;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileType;
+import io.github.arnebdt.cimnemom.nmm.model.TypeProposals;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
@@ -8,6 +10,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -187,14 +192,40 @@ class SettingsTest {
         assertThat(own.disagreements()).singleElement().asString().contains("nmm.engine.steps-for-person", "nmm.workflow-threads");
     }
 
-    // [utest->dsn~profile-types~1]
+    // [utest->dsn~profile-types~2]
+    @Test
+    void theTypeOfAProfileHasACheck() throws IOException {
+        for (var wrong : List.of("Schedule", "")) {
+            var types = TestSettings.with(Map.of("nmm.profile-types.SM", wrong)).profileTypes();
+            assertThatThrownBy(() -> TypeProposals.known("nmm.profile-types", types)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith("The setting nmm.profile-types.SM has the value \"" + wrong + "\".").hasMessageContaining("market-time-unit");
+        }
+        // The variable NMM_PROFILE_TYPES_PS gives the name in lower case.
+        var types = TestSettings.with(Map.of("nmm.profile-types.ps", "schedule")).profileTypes();
+        assertThat(TypeProposals.known("nmm.profile-types", types).get("PS")).isEqualTo(ProfileType.SCHEDULE);
+        assertThat(TestSettings.supplied().masterDataType()).isFalse();
+    }
+
+    /** The supplied file writes "SM", and the variable gives "sm". The variable has the priority. */
+    // [utest->dsn~profile-types~2]
+    @Test
+    void anEnvironmentVariableReplacesTheSuppliedTypeOfAProfile() {
+        var environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new MapPropertySource("supplied", Map.of("nmm.profile-types.SM", "schedule", "nmm.profile-types.SC", "structural")));
+        environment.getPropertySources().addFirst(new SystemEnvironmentPropertySource("variables-systemEnvironment", Map.of("NMM_PROFILE_TYPES_SM", "structural")));
+        var types = Binder.get(environment).bindOrCreate("nmm", NmmSettings.class).profileTypes();
+        assertThat(types).hasSize(2);
+        assertThat(types.get("SM")).isEqualTo("structural");
+    }
+
+    // [utest->dsn~profile-types~2]
     @Test
     void theArchiveAgreesWithTheTypesOfTheProfiles() throws IOException {
         var supplied = TestSettings.supplied();
         assertThat(supplied.archive().structuralProfiles()).contains("EQ", "SC");
         assertThat(supplied.inputProfiles()).containsExactly("EQ", "SSH");
         assertThat(supplied.disagreements()).isEmpty();
-        for (var other : List.of(Map.of("nmm.profile-types.OP", "schedule"), Map.of("nmm.result-profiles", "TP,OP"), Map.of("nmm.solution-profile", "OP"))) {
+        for (var other : List.of(Map.of("nmm.profile-types.OP", "schedule"), Map.of("nmm.profile-types.op", "schedule"), Map.of("nmm.result-profiles", "TP,OP"), Map.of("nmm.solution-profile", "OP"))) {
             var values = new HashMap<>(other);
             values.put("nmm.archive.structural-profiles", "EQ,OP");
             values.put("nmm.profile-types.EQ", "structural");

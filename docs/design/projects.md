@@ -134,7 +134,7 @@ A rule set has the member [`project`](validation.md#rule-sets) with the value `O
 
 For each stage, the service applies the rules only to the authorities whose grid changes. It compares the results with the stage before. A new result is a finding with the kind `RULE`. It belongs to the projects of this stage that change its object. If there are none, it belongs to all projects of this stage that change the grid of this authority.
 
-In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data whose profile has the selected [type](studies.md#types-of-the-profiles) `structural`. If nobody selected a type, the structure is all data with the time resolution `global`. Data without a resolution is also structure, if it needs no grid data with a different profile. For example, an EQ can need a different EQ. A result is never structure. But a [topology that is an input](contexts.md#role-of-a-topology) and applies to all times is structure.
+In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data with the time resolution `global`. All other data is structure if its profile has the selected [type](studies.md#types-of-the-profiles) `structural`. If nobody selected a type, data without a resolution is also structure, if it needs no grid data with a different profile. For example, an EQ can need a different EQ. A result is never structure. But a [topology that is an input](contexts.md#role-of-a-topology) and applies to all times is structure.
 
 The member `rules` tells the status and the date of the grid:
 
@@ -156,7 +156,7 @@ Covers:
 Needs: impl, utest
 
 ### Complete Models
-`dsn~project-complete-models~4`
+`dsn~project-complete-models~5`
 
 Status: approved
 

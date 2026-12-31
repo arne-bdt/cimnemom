@@ -1,5 +1,5 @@
 ---
-original: "913364d224bd"
+original: "07be1f70ced0"
 ---
 
 # Travailler avec cimnemom
@@ -43,7 +43,7 @@ Perdu ? Allez sur « Start ». Vous y voyez combien de postes, de lignes et 
 
 Dans la démo, cette étape est déjà faite. Pour votre propre réseau, utilisez une installation sans authentification, où vous avez tous les droits. Les deux premières étapes se passent sur la page « Datasets and branches », les autres sur « Import and export » :
 
-1. **Un jeu de données.** Entrez un nom, choisissez le type « Master data » et cliquez sur « Make a dataset ». C’est un conteneur qui a son propre historique.
+1. **Un jeu de données.** Entrez un nom et cliquez sur « Make a dataset ». C’est un conteneur qui a son propre historique.
 2. **Les schémas.** Cliquez sur « Add schemas » et prenez les fichiers RDFS de vos profils chez [ENTSO-E](https://github.com/entsoe/CGMES-AP). Ils forment le [dictionnaire](./dictionary) : c’est là que le serveur apprend les types et les unités.
 3. **Les données communes et les frontières.** Ce sont les objets que [tous les réseaux partagent](./boundaries).
 4. **Les réseaux.** EQ, SSH, puis TP et SV si vous les avez. Une archive ZIP avec le tout convient très bien.

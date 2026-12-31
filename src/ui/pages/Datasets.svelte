@@ -2,7 +2,7 @@
   import { Button, Modal, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { CONTENTS, isInternal, may, mayMerge, saveContent } from '../lib/access.js'
   import { change, read } from '../lib/api.js'
-  import { TYPES } from '../lib/datasets.js'
+  import { NO_TYPE, newTypes } from '../lib/datasets.js'
   import { loadPath, typeOf } from '../lib/files.js'
   import * as model from '../lib/model.js'
   import { createBranch, deleteBranchWithData, isEdit, problemOfBranch, readAuthor, unsavedText, writeAuthor } from '../lib/session.js'
@@ -23,7 +23,10 @@
   let newBranch = $state('')
   const branchProblem = $derived(problemOfBranch(newBranch.trim(), data.refs))
   let newDataset = $state('')
-  let newType = $state('')
+  const choices = $derived(newTypes(data.session.datasetTypes ?? []))
+  /** "Without a type" is no decision, thus it is the default if it is there. */
+  const usualType = () => choices.some(([value]) => value === NO_TYPE) ? NO_TYPE : ''
+  let newType = $state(usualType())
   const datasetProblem = $derived(!newDataset.trim() ? 'Enter a name.' : newType ? '' : 'Select a type.')
   const steps = new Steps(() => reload())
   const run = steps.run
@@ -34,9 +37,9 @@
     event.preventDefault()
     const name = newDataset.trim()
     if (!datasetProblem) run([[`Make the dataset ${name}`, async () => {
-      await change(`/datasets/${encodeURIComponent(name)}?${new URLSearchParams({ type: newType })}`, { method: 'PUT', author })
+      await change(`/datasets/${encodeURIComponent(name)}${newType !== NO_TYPE ? `?${new URLSearchParams({ type: newType })}` : ''}`, { method: 'PUT', author })
       newDataset = ''
-      newType = ''
+      newType = usualType()
       navigate({ ...model.NO_DETAILS, view: 'datasets', dataset: name, at: '', mas: [], scenarioTime: '', start: '', version: '' })
       return 'The dataset is ready.'
     }]])
@@ -215,10 +218,8 @@
     {/if}
   </Modal>
 
-  {#if schemas?.length || schemaProblem}{@render schemaSection()}{/if}
-
   {#if CONTENTS[data.session.content]}
-    <section>
+    <section id="dataset-type">
       <h2>Type of the dataset</h2>
       <DatasetType dataset={data.dataset} type={data.session.type} isBusy={Boolean(steps.text)} count={steps.count} {run} />
       {#if data.session.content !== 'STUDY'}
@@ -231,6 +232,7 @@
     </section>
   {/if}
 
+  {#if schemas?.length || schemaProblem}{@render schemaSection()}{/if}
 {/if}
 
 {#if may('CONFIGURE')}<section>
@@ -238,9 +240,10 @@
   <form class="row" onsubmit={createDataset}>
     <TextInput size="sm" labelText="Name of the new dataset" bind:value={newDataset} />
     <RadioButtonGroup class="explained" orientation="vertical" legendText="Type" bind:selected={newType}>
-      {#each Object.entries(TYPES) as [value, [text, explanation]] (value)}<RadioButton {value}><svelte:fragment slot="labelChildren">{text} <span class="bx--form__helper-text">{explanation}</span></svelte:fragment></RadioButton>{/each}
+      {#each choices as [value, text, explanation] (value)}<RadioButton {value}><svelte:fragment slot="labelChildren">{text} <span class="bx--form__helper-text">{explanation}</span></svelte:fragment></RadioButton>{/each}
     </RadioButtonGroup>
     <Button type="submit" size="small" disabled={Boolean(steps.text) || Boolean(datasetProblem)}>Make a dataset</Button>
     {#if datasetProblem}<span class="reason" role="status">{datasetProblem}</span>{/if}
   </form>
+  {#if newType === 'STUDY'}<p>To copy the data of a dataset for a period, use the page <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'studies' })}>Studies</a>.</p>{/if}
 </section>{/if}

@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Views;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
@@ -309,6 +310,7 @@ public class ModelChanges {
     // [impl->dsn~validation-gate~3]
     private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access, Runnable before) {
         requireIndependent(dataset, head, changes);
+        ProfileTypes.requireKnown(changes);
         if (!options.isBeside()) {
             guard.beforeChange(dataset, branch);
         }

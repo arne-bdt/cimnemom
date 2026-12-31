@@ -2,15 +2,24 @@ import { change, read } from './api.js'
 
 /** The types of the datasets and of the profiles, and the dataset that opens if the address does not name one. */
 
-// [impl->dsn~ui-types~1]
+// [impl->dsn~ui-types~2]
 /** The name of a type, its explanation, and the effects of the decision */
 export const TYPES = {
   MASTER_DATA: ['Master data', 'The structure of the grid, with projects and without operating data.', 'Use it for the structure of the grid. Operating data belongs in a study.'],
-  STUDY: ['Study', 'Data with times, for example for a power flow.', 'A study has no protected branches and no new projects. It is never official.'],
+  STUDY: ['Study', 'Data with times. It is never official.', 'A study has no protected branches and no new projects. It is never official.'],
 }
+export const NO_TYPE = 'NONE'
+/**
+ * The choices for a new dataset. Before the service can give the type "master data", a dataset for a grid has no type.
+ * @param permitted the types that the service gives now
+ */
+export const newTypes = (permitted) => [permitted.includes('MASTER_DATA') ? ['MASTER_DATA', ...TYPES.MASTER_DATA.slice(0, 2)] : [NO_TYPE, 'Without a type', 'For the data of your grid, with projects, times and calculations.'],
+  ['STUDY', TYPES.STUDY[0], 'Empty, for your own files with times.']]
 const typePath = (dataset) => `/datasets/${encodeURIComponent(dataset)}/type`
 export const readType = (dataset, signal) => read(typePath(dataset), signal)
 export const saveType = (dataset, type) => change(typePath(dataset), { method: 'PUT', type: 'application/json', body: JSON.stringify(type) })
+/** The name of a type in a sentence */
+export const typeText = (type) => type === 'STUDY' ? 'a study' : 'master data'
 export const PROFILE_TYPES = { structural: 'Structural', schedule: 'Schedule', 'market-time-unit': 'Market Time Unit' }
 /** One row for each profile. Without a decision of an administrator, the row contains the proposal. */
 export const typeRows = ({ profiles, proposals }, edited = {}) => Object.entries(proposals).map(([name, { type, reason, isFixed }]) =>

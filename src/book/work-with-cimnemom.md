@@ -39,7 +39,7 @@ If you are lost, go to "Start". It shows how many substations, lines and loads t
 
 In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Datasets and branches" for the first two steps, and to "Import and export" for the others:
 
-1. **A dataset.** Enter a name, select the type "Master data", and then select "Make a dataset". It is a container with a history of its own.
+1. **A dataset.** Enter a name and select "Make a dataset". It is a container with a history of its own.
 2. **Schemas.** Select "Add schemas" and take the RDFS files of your profiles from [ENTSO-E](https://github.com/entsoe/CGMES-AP). They are the [dictionary](./dictionary): from them, the server knows types and units.
 3. **Common data and boundaries.** These are the objects that [all grids share](./boundaries).
 4. **Grids.** EQ, SSH, and then TP and SV if you have them. A ZIP archive with all of them is fine.

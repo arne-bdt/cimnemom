@@ -66,7 +66,7 @@ class DatasetTypesTest {
         assertThat(types.selected("week")).contains(DatasetType.STUDY);
     }
 
-    // [utest->dsn~dataset-types~2]
+    // [utest->dsn~dataset-types~3]
     @Test
     void theRecordIsSufficient() {
         assertRecordedTypes();
@@ -80,7 +80,7 @@ class DatasetTypesTest {
         assertThatThrownBy(() -> types.of("old")).isInstanceOf(ResourceAccessException.class);
     }
 
-    // [utest->dsn~dataset-types~2]
+    // [utest->dsn~dataset-types~3]
     @Test
     void aUserSelectsTheType() {
         assertThat(types.selected("grid")).isEmpty();
@@ -95,7 +95,7 @@ class DatasetTypesTest {
         assertThatThrownBy(() -> types.select("older", DatasetType.STUDY)).isInstanceOf(VersionException.class).hasMessageContaining("Load its branch main first");
     }
 
-    // [utest->dsn~dataset-types~2]
+    // [utest->dsn~dataset-types~3]
     @Test
     void anUnknownTypeIsAnError() {
         for (int problem : new int[] {404, 409}) {

@@ -86,7 +86,7 @@ class PermissionTablesTest {
     }
 
     /** An old study gets its type without a question. For all other datasets, an administrator decides. */
-    // [utest->dsn~dataset-types~2]
+    // [utest->dsn~dataset-types~3]
     @Test
     void anUpdateGivesATypeOnlyToStudies() throws Exception {
         var url = POSTGRES.getJdbcUrl();

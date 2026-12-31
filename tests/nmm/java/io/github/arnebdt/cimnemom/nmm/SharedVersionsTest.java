@@ -438,6 +438,24 @@ class SharedVersionsTest extends ValidationTestBase {
         assertThat(times(NORTH)).containsExactly(T1);
     }
 
+    /** Nothing refers to SC. Thus its own time tells when a new version applies, also after an administrator confirmed that it is structural. */
+    // [utest->dsn~workflow-tasks~3]
+    // [utest->dsn~profile-types~2]
+    @Test
+    void newStructuralDataIsANewScenarioTimeOfAWorkflow() throws Exception {
+        var noon = "2026-01-01T12:00:00Z";
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ),
+                model(id('5'), "ShortCircuit", NORTH, T1, 1, "sc 1", EQ), model(id('6'), "ShortCircuit", NORTH, noon, 1, "sc 2", EQ));
+        resolutions("\"SSH\":\"daily\"");
+        assertThat(times(NORTH)).containsExactly(T1, noon);
+        assertThat(send("PUT", "/datasets/" + dataset + "/type", "\"STUDY\"", "Content-Type", "application/json").statusCode()).isEqualTo(204);
+        assertThat(send("PUT", "/" + dataset + "/profile-types", "{\"profiles\":{\"EQ\":\"structural\",\"SC\":\"structural\",\"SSH\":\"market-time-unit\"}}", "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        assertThat(times(NORTH)).containsExactly(T1, noon);
+        // Structural data alone is no calculation.
+        resolutions("\"SSH\":\"hourly\"");
+        assertThat(times(NORTH)).contains(T1).doesNotContain(noon);
+    }
+
     // [utest->dsn~model-export~6]
     @Test
     void anExportOfAPeriodNamesTheSameBoundaryAsAnExportOfOneTime() throws Exception {

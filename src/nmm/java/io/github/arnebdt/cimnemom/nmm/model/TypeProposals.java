@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.model;
 
 import de.soptim.opencgmes.cimxml.graph.CimProfile;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.util.Collection;
 import java.util.Map;
 import java.util.SortedMap;
@@ -14,7 +15,7 @@ import org.apache.jena.vocabulary.RDFS;
  * Proposes a type for each profile. The schema tells most of them. The operator can write the others into the settings, thus the program
  * contains no list of profiles.
  */
-// [impl->dsn~profile-types~1]
+// [impl->dsn~profile-types~2]
 public final class TypeProposals {
 
     /**
@@ -43,6 +44,24 @@ public final class TypeProposals {
     public TypeProposals(Map<String, ProfileType> known, Collection<String> results) {
         this.known = known;
         this.results = results;
+    }
+
+    /**
+     * Read the setting with the types.
+     *
+     * @param setting the name of the setting, for the message about a wrong value
+     * @param values  the types, by the short names of the profiles
+     */
+    public static Map<String, ProfileType> known(String setting, Map<String, String> values) {
+        var result = new TreeMap<String, ProfileType>(String.CASE_INSENSITIVE_ORDER);
+        values.forEach((profile, text) -> {
+            try {
+                result.put(profile, ProfileType.of(text));
+            } catch (VersionException e) {
+                throw new IllegalArgumentException("The setting " + setting + "." + profile + " has the value \"" + text + "\". " + e.getMessage(), e);
+            }
+        });
+        return result;
     }
 
     /** The proposals for all profiles of a dataset. A profile for the header of a file has no data, thus it has no type. */

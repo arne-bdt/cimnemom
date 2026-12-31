@@ -1,5 +1,5 @@
 ---
-original: "913364d224bd"
+original: "07be1f70ced0"
 ---
 
 # Werken met cimnemom
@@ -43,7 +43,7 @@ De weg kwijt? Ga naar "Start". Daar zie je hoeveel stations, lijnen en belasting
 
 In de demo is deze stap al gedaan. Voor je eigen net gebruik je een installatie zonder login, waar je alle rechten hebt. Ga naar "Datasets and branches" voor de eerste twee stappen, en naar "Import and export" voor de andere:
 
-1. **Een dataset.** Vul een naam in, kies het type "Master data" en klik op "Make a dataset". Dat is een container met een eigen geschiedenis.
+1. **Een dataset.** Vul een naam in en klik op "Make a dataset". Dat is een container met een eigen geschiedenis.
 2. **Schema's.** Klik op "Add schemas" en neem de RDFS-bestanden van je profielen van [ENTSO-E](https://github.com/entsoe/CGMES-AP). Dat is het [woordenboek](./dictionary): daar haalt de server de types en eenheden vandaan.
 3. **Gemeenschappelijke data en boundaries.** Dat zijn de objecten die [alle netten delen](./boundaries).
 4. **Netten.** EQ, SSH, en daarna TP en SV als je ze hebt. Een ZIP-archief met alles erin mag ook.

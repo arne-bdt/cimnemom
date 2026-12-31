@@ -440,8 +440,10 @@ class PermissionTest extends PermissionTestBase {
     @Test
     void onlyAnAdministratorChangesTheSettings() throws Exception {
         var shapes = "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names");
-        var requests = Map.of("/" + dataset + "/rule-sets", "{\"rules\":[]}", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"SSH\":\"quarter-hourly\"}}", shapes, "<urn:a> <urn:b> 1 .",
+        var requests = Map.of("/" + dataset + "/rule-sets", "{\"rules\":[]}", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"SSH\":\"quarter-hourly\"}}", "/" + dataset + "/profile-types", "{\"profiles\":{\"SSH\":\"schedule\"}}",
+                shapes, "<urn:a> <urn:b> 1 .",
                 "/datasets/x" + UUID.randomUUID(), "");
+        assertThat(as(ADMIN, "PUT", "/datasets/" + dataset + "/type", "\"STUDY\"", "Content-Type", JSON).statusCode()).isEqualTo(204);
         for (var request : requests.entrySet()) {
             var type = request.getKey().equals(shapes) ? TURTLE : JSON;
             for (var user : List.of(BOSS, ANNA, READER)) {
@@ -450,6 +452,8 @@ class PermissionTest extends PermissionTestBase {
             assertThat(as(ADMIN, "PUT", request.getKey(), request.getValue(), "Content-Type", type).statusCode()).as(request.getKey()).isBetween(200, 299);
         }
         assertThat(as(ANNA, "GET", shapes, null).statusCode()).isEqualTo(200);
+        // [utest->dsn~profile-types~2]
+        assertThat(as(ANNA, "GET", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), null).body()).contains("schedule");
         assertDenied(as(BOSS, "DELETE", "/datasets/" + dataset, null));
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
     }
