@@ -99,3 +99,26 @@ describe('the scenario time', () => {
     expect(timeOfAddress()).toBe(at('14:30'))
   })
 })
+
+// [utest->dsn~ui-absent-authorities~1]
+describe('authorities without data at the scenario time', () => {
+  it('are in the bar, and an empty search names their nearest time', async () => {
+    serviceWith(times)
+    open(App, `?dataset=grid&view=objects&search=T1&scenarioTime=${at('14:30')}`)
+    await vi.waitFor(() => expect(text()).toContain('No object was found.'))
+    expect(text()).toContain('All (1 of 2 has data at this time)')
+    const link = [...document.querySelectorAll('a')].find((item) => item.closest('li')?.textContent.includes('south.example. Nearest time:'))
+    expect(new URLSearchParams(link.getAttribute('href')).get('scenarioTime')).toBe(at('13:30'))
+    link.click()
+    await vi.waitFor(() => expect(text()).not.toContain('at this time'))
+    await vi.waitFor(() => expect(text()).toContain('No object was found.'))
+    expect(text()).not.toContain('Nearest time')
+  })
+  it('do not cause an error if the user selects only them', async () => {
+    const requests = serviceWith(times)
+    open(App, `?dataset=grid&view=objects&mas=${SOUTH}&scenarioTime=${at('14:30')}`)
+    await vi.waitFor(() => expect(text()).toContain('Nearest time:'))
+    expect(linesOf(requests, 'POST /grid/sparql?').filter((line) => line.includes('mas='))).toEqual([])
+    expect(text()).toContain('south.example (no data)')
+  })
+})

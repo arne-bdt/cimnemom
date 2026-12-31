@@ -177,6 +177,21 @@ Covers:
 
 Needs: dsn
 
+### Authorities without Data at a Time
+`req~ui-absent-authorities~1`
+
+Status: approved
+
+If a selected authority has no data at the scenario time, the web interface must tell this. It must also offer a time with data of this authority.
+
+Rationale: Without this information, a user thinks that an object or a grid does not exist.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~contexts~1`
+
+Needs: dsn
+
 ### Readable Names for Versions
 `req~ui-version-names~1`
 

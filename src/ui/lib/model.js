@@ -1,4 +1,4 @@
-import { withTime, nearestTime } from './times.js'
+import { contextOfPage, nearestTime } from './times.js'
 import { FIRST, OLD_VIEWS, VIEWS } from './views.js'
 
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
@@ -42,7 +42,7 @@ export function versionParameters(at) {
  */
 export function contextParameters(selection, data) {
   if (!data?.entries) throw new TypeError('A context needs the data of its version, because this data gives the scenario time.')
-  const context = withTime(selection, data)
+  const context = contextOfPage(selection, data)
   const parameters = new URLSearchParams(versionParameters(context.at))
   for (const authority of context.mas) parameters.append('mas', authority)
   for (const name of ['scenarioTime', 'start', 'version']) if (context[name]) parameters.set(name, context[name])

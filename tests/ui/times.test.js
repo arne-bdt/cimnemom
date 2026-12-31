@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { choicesOfTime } from '../../src/ui/lib/contextbar.js'
+import { authoritiesText, choicesOfTime } from '../../src/ui/lib/contextbar.js'
 import { showClock } from '../../src/ui/lib/model.js'
-import { lastTime, rememberTime, scenarioTimes, timeOfNow, withTime } from '../../src/ui/lib/times.js'
+import { authoritiesAt, contextOfPage, lastTime, nearestTime, rememberTime, scenarioTimes, timeOfNow, withTime } from '../../src/ui/lib/times.js'
 
 const at = (clock, day = '01') => `2026-03-${day}T${clock}:00Z`
 const now = Date.parse(at('14:40'))
@@ -72,6 +72,34 @@ describe('the scenario time of a page', () => {
     expect(lastTime('grid', 'ann', storage)).toBe('')
     values.set('cimnemom.times', '{')
     expect([lastTime('grid', 'ann', storage), lastTime('grid', 'ann', null)]).toEqual(['', ''])
+  })
+})
+
+// [utest->dsn~ui-absent-authorities~1]
+describe('the authorities without data at a time', () => {
+  const entries = [entry('a', at('08:30')), entry('b', at('09:30')), entry('b', at('12:30')), entry('c', at('00:00'), {}, { period: true })]
+  it('have their nearest time', () => {
+    expect(authoritiesAt(entries, { mas: [], scenarioTime: at('08:30') })).toEqual({ all: ['a', 'b', 'c'], absent: [{ mas: 'b', time: at('09:30') }] })
+    expect(authoritiesAt(entries, { mas: ['b'], scenarioTime: at('12:30') }).absent).toEqual([])
+    expect(nearestTime([at('10:00'), at('08:00'), at('12:30')], at('09:00'))).toBe(at('08:00'))
+  })
+  it('follow the periods of the service, without their end', () => {
+    const day = [slot('a', at('06:00'), at('06:00'), at('06:00', '02')), entry('b', at('07:00'), { from: at('07:00') })]
+    const absent = (time) => authoritiesAt(day, { mas: [], scenarioTime: time }).absent.map(({ mas }) => mas)
+    expect([at('05:00'), at('06:00'), at('07:00'), at('06:00', '02')].map(absent)).toEqual([['a', 'b'], ['b'], [], ['a']])
+  })
+  it('are in the text of the bar, but only if there are some', () => {
+    const text = (mas, scenarioTime) => authoritiesText({ mas, scenarioTime }, entries)
+    expect(text([], at('08:30'))).toBe('All (2 of 3 have data at this time)')
+    expect(authoritiesText({ mas: [], scenarioTime: at('08:30') }, entries.slice(0, 3))).toBe('All (1 of 2 has data at this time)')
+    expect([text(['a'], at('08:30')), text(['a', 'c'], at('08:30')), text(['b'], at('08:30')), text(['a', 'b'], at('08:30')), text(['a', 'b', 'c'], at('09:30'))]).toEqual(['a', 'a, c', 'b (no data)', '2 selected (1 of 2 has data at this time)', '3 selected (2 of 3 have data at this time)'])
+  })
+  it('are not in a request, because the service rejects them', () => {
+    const wanted = { ...selection, mas: ['a', 'b', 'unknown'], scenarioTime: at('08:30') }
+    expect(contextOfPage(wanted, { at: '', entries }).mas).toEqual(['a', 'unknown'])
+    // If nobody has data, the request does not become a request for all authorities. The entries of a different version tell nothing.
+    expect(contextOfPage({ ...wanted, mas: ['b'] }, { at: '', entries }).mas).toEqual(['b'])
+    expect(contextOfPage(wanted, { at: 'branch=x', entries }).mas).toEqual(wanted.mas)
   })
 })
 

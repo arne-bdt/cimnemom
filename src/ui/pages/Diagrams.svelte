@@ -8,6 +8,7 @@
   import { openContext, readAvailable, reasonOf } from '../lib/view.js'
   import { branchOf, isEdit } from '../lib/session.js'
   import Gaps from '../parts/Gaps.svelte'
+  import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
   import Loader from '../parts/Loader.svelte'
   import Table from '../parts/Table.svelte'
   let { selection, data } = $props()
@@ -40,5 +41,6 @@
         {#each result.diagrams as diagram (diagram.id)}<tr><th scope="row"><a href={link({ view: 'diagram', object: diagram.id })}>{diagram.name}</a></th><td class="number">{diagram.count.toLocaleString('en')}</td></tr>{/each}
       </Table>
     {:else}<p>There are no diagrams. {reasonOf(result.functions.diagrams.show, result.report)}</p>{/if}
+    {#if !result.locations || !result.diagrams.length}<AbsentAuthorities {selection} entries={data.entries} />{/if}
   {/snippet}
 </Loader>

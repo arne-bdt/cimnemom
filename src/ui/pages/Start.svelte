@@ -4,6 +4,7 @@
   import { read } from '../lib/api.js'
   import { readContext } from '../lib/find.js'
   import * as model from '../lib/model.js'
+  import { authoritiesAt } from '../lib/times.js'
   import { readChangeSets } from '../lib/reviews.js'
   import { counted } from '../lib/names.js'
   import { ALL_RULE_SETS, readForContext, resultsOf } from '../lib/gates.js'
@@ -50,6 +51,8 @@
   const edits = $derived(readEdits().filter((edit) => edit.dataset === data.dataset))
   const problems = $derived(problemsOf(data.entries))
   const authorities = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid' && entry.data.mas).map((entry) => entry.data.mas))].sort())
+  /** An authority without data at this time opens at its nearest time. */
+  const timeOf = $derived(new Map(authoritiesAt(data.entries, all).absent.map(({ mas, time }) => [mas, time])))
 </script>
 
 <svelte:head><title>{selection.dataset} – cimnemom</title></svelte:head>
@@ -105,7 +108,7 @@
     </Loader>
     <section class="tile">
       <h2>Grids</h2>
-      <ul>{#each authorities.slice(0, 10) as authority (authority)}<li><a href={link({ view: 'objects', mas: [authority], start: '', version: '' })}>{model.showAuthority(authority)}</a></li>{/each}</ul>
+      <ul>{#each authorities.slice(0, 10) as authority (authority)}<li><a href={link({ view: 'objects', mas: [authority], ...timeOf.has(authority) ? { scenarioTime: timeOf.get(authority) } : {} })}>{model.showAuthority(authority)}</a></li>{/each}</ul>
       <p><a href={link({ view: 'structure', mas: [], start: '', version: '' })}>Grid structure</a>{' '}<a href={link({ view: 'objects', mas: [], start: '', version: '' })}>All types</a>{' '}<a href={link({ view: 'diagrams', mas: [], start: '', version: '' })}>Diagrams and map</a>{' '}<a href={link({ view: 'overview' })}>All models</a></p>
       {#if selection.scenarioTime}<p class="quiet">Scenario time: <Time time={selection.scenarioTime} /></p>{/if}
     </section>

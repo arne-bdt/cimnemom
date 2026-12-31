@@ -14,6 +14,7 @@
   import Problem from './parts/Problem.svelte'
   import NextPeriod from './parts/NextPeriod.svelte'
   import Notice from './parts/Notice.svelte'
+  import AbsentAuthorities from './parts/AbsentAuthorities.svelte'
   import RunNotice from './parts/RunNotice.svelte'
   import SearchField from './parts/SearchField.svelte'
   import Updates from './parts/Updates.svelte'
@@ -30,7 +31,7 @@
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
   import { isUnsaved } from './lib/unsaved.js'
   import { makeTerms } from './lib/terms.svelte.js'
-  import { lastTime, rememberTime, withTime } from './lib/times.js'
+  import { authoritiesAt, lastTime, rememberTime, withTime } from './lib/times.js'
   import { FIRST, VIEWS, areaOf, bookOf, hasContext, keyOf } from './lib/views.js'
 
   const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
@@ -251,9 +252,15 @@
   const editCount = $derived(shownEdits.length && shownEdits.every(({ branch }) => typeof counts.get(branch) === 'number') ? shownEdits.reduce((sum, { branch }) => sum + counts.get(branch), 0) : null)
   const editLink = $derived(shownEdits.length === 1 ? { at: `branch=${shownEdits[0].branch}`, into: shownEdits[0].into } : { at: selection.at, into: selection.into })
   /** While the data of a different version loads, the messages would not agree with the page. */
-  const events = $derived(data?.commit && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(current, data) : null)
+  const events = $derived(data?.commit && !isEmpty && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(current, data) : null)
   const Page = $derived(files[`./pages/${view.page}.svelte`])
   const current = $derived(data && withTime({ ...selection, dataset: data.dataset }, data))
+  /** All selected authorities have no data at this time. Then no request can succeed. */
+  const isEmpty = $derived.by(() => {
+    if (!data || !hasContext(current)) return false
+    const { all, absent } = authoritiesAt(data.entries, current)
+    return all.length > 0 && all.length === absent.length
+  })
   $effect(() => {
     if (!data?.dataset || !hasTime(selection) || !selection.scenarioTime || selection.dataset !== data.dataset) return
     data.lastTime = selection.scenarioTime
@@ -389,6 +396,9 @@
   {:else if !data.datasets.length && !view.isGlobal}
     <h1>Welcome</h1>
     <p>There is no dataset. {#if session?.rights.includes('CONFIGURE')}<a href="?view=datasets">Make the first dataset</a>.{:else}A model administrator can make the first dataset.{/if}</p>
+  {:else if isEmpty}
+    <h1>{view.title}</h1>
+    <AbsentAuthorities selection={current} entries={data.entries} />
   {:else}
     <!-- The content of one object or one commit is never visible below the address of a different one. -->
     {#key keyOf(selection)}

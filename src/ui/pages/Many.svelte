@@ -24,6 +24,7 @@
   import CsvFiles from '../parts/CsvFiles.svelte'
   import Gaps from '../parts/Gaps.svelte'
   import LinkCell from '../parts/LinkCell.svelte'
+  import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Pages from '../parts/Pages.svelte'
@@ -219,6 +220,7 @@
       {#if isPreview}<!-- The preview replaces the table. -->
       {:else if !result.objects.length}
         <p>{selection.search ? 'No object was found.' : 'This context contains no objects of this type.'} To add many objects, save the empty file, fill it in a spreadsheet, and import it.</p>
+        <AbsentAuthorities {selection} entries={data.entries} />
       {:else}
       <p role="status">{result.absent ? 'More than ' : ''}{counted(result.objects.length, 'object')}.</p>
       {#if result.absent}<p class="problem">{result.absent}</p>{/if}

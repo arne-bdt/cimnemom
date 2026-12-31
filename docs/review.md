@@ -920,6 +920,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1334 | 2026-12-31 | A page always shows one specific scenario time. The default is the time of now, then the last time of the user in this dataset, then the first time. The address contains it. (Decision of the project owner) | The project owner always looks at one specific time. The newest time has no meaning for this. | [Scenario time of a page](design/web-interface.md#scenario-time-of-a-page). It replaces R210. |
 | R1335 | 2026-12-31 | For the time of now, a time without a time resolution stands for its hour. If more than one period contains the present moment, the shortest one applies. | Most grids have one time in the middle of each hour. A daily EQ must not hide the hour of an SSH. | [Scenario time of a page](design/web-interface.md#scenario-time-of-a-page) |
 | R1336 | 2026-12-31 | The quality gates on all pages use the scenario time of the page. The table "All authorities and times" still shows each time. | One page must not mix two times. The HTTP interface keeps its default. | [Overview of the quality gates](design/web-interface-validation.md#overview-of-the-quality-gates) |
+| R1337 | 2026-12-31 | The bar and empty lists name the authorities without data at the scenario time. The requests of the page do not contain them. | The service rejects such a request, thus the user also lost the data of the other authorities. | [Authorities without data at a time](design/web-interface.md#authorities-without-data-at-a-time) |
 
 ## Questions
 

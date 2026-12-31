@@ -140,7 +140,7 @@ Status: approved
 The bar above each page contains the dataset and the version. On a page with data of a [context](contexts.md), it also contains the authorities and the scenario time. The list of the pages tells which pages these are.
 
 - Without a selected authority, all authorities apply. The list stays open while the user selects more than one.
-- The bar always shows a real [scenario time](#scenario-time-of-a-page).
+- The bar always shows a real [scenario time](#scenario-time-of-a-page), and tells if [authorities have no data](#authorities-without-data-at-a-time) at this time.
 - The page "Context" can also limit the data to a start or to an exchanged version. The bar then shows this limit on all pages, and a button ends it.
 
 The page "Import and export" has the same selection in the form for the export, because the import does not use it. The form for an object shows no selection, because the object already decides it.
@@ -173,6 +173,23 @@ The list offers the time of now first, as "Now (HH:MM)". All other times have th
 
 Covers:
 - `req~ui-scenario-time~1`
+
+Needs: impl, utest
+
+### Authorities without Data at a Time
+`dsn~ui-absent-authorities~1`
+
+Status: approved
+
+An authority has data at a time if the member `applies` of one of its models contains this time. This is the rule of the [service](studies.md#time-slots).
+
+- The bar adds the number, for example "All (1 of 2 has data at this time)". If all authorities have data, it adds nothing.
+- An empty list or an empty search names the authorities without data. For each one, a link leads to its nearest time.
+- If no selected authority has data, the page shows only these names and links, and sends no request.
+- The service rejects a request with an authority without data. Thus the requests contain only the other selected authorities.
+
+Covers:
+- `req~ui-absent-authorities~1`
 
 Needs: impl, utest
 

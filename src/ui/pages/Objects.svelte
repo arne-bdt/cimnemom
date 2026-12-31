@@ -21,6 +21,7 @@
   import Chosen from '../parts/Chosen.svelte'
   import Columns from '../parts/Columns.svelte'
   import Copy from '../parts/Copy.svelte'
+  import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
   import PageParts from '../parts/PageParts.svelte'
   import Pages from '../parts/Pages.svelte'
   import Profile from '../parts/Profile.svelte'
@@ -143,6 +144,7 @@
     <Gaps report={result.report} {selection} />
     {#if result.mode === 'empty'}
       <p>This selection contains no data. Select other authorities or a different scenario time above, or <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'files' })}>import files</a>.</p>
+      <AbsentAuthorities {selection} entries={data.entries} />
     {:else if result.mode === 'types'}
       {#if result.usual.length}<TypeTiles types={result.usual} {selection} />{/if}
       {@render actions()}
@@ -161,6 +163,7 @@
     {:else if result.mode === 'search'}
       {#if result.types?.length}<h2>Types</h2><TypeTiles types={result.types} {selection} /><h2>Objects</h2>{/if}
       <p role="status">{result.objects.length === 0 ? 'No object was found. A search without a star finds the text at each position in the name. The search uses only the authorities and the scenario time above.' : `${Math.min(result.objects.length, 200)} of ${result.isComplete ? '' : 'more than '}${counted(result.objects.length, 'object')}.`}</p>
+      {#if !result.objects.length}<AbsentAuthorities {selection} entries={data.entries} />{/if}
       {#if result.objects.length}
         <Chosen {selection} {data} />
         <Table label="Objects that were found" columns={['Name', ...result.found?.size ? ['Name in other systems'] : [], 'Type', 'Profile', 'Identifier']}>
@@ -172,6 +175,7 @@
     {:else if !result.type?.total}
       {@render actions(result.type, result.canAdd)}
       <p>This context contains no objects of this type.</p>
+      <AbsentAuthorities {selection} entries={data.entries} />
     {:else}
       {@render actions(result.type)}
       <p role="status">{counted(result.type.total, 'object')} from {profiles(result.members.graphs)}.</p>

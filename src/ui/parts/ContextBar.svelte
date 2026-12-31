@@ -26,7 +26,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions (the key "Escape" closes the list) -->
   <div class="chooser" onkeydown={close}>
     <span class="bx--label" id="authorities-label">Authorities</span>
-    <button type="button" id="authorities-value" bind:this={opener} aria-labelledby="authorities-label authorities-value" aria-expanded={isOpen} aria-controls="authorities" onclick={() => { isOpen = !isOpen }}>{authoritiesText(selection)}</button>
+    <button type="button" id="authorities-value" bind:this={opener} aria-labelledby="authorities-label authorities-value" aria-expanded={isOpen} aria-controls="authorities" onclick={() => { isOpen = !isOpen }}>{authoritiesText(selection, entries)}</button>
     {#if isOpen}
       <div class="choice-list" id="authorities" role="group" aria-labelledby="authorities-label">
         <Checkbox labelText="All" checked={!selection.mas.length} disabled={!selection.mas.length} on:check={(event) => event.detail && selection.mas.length && navigate({ page: '', mas: [] })} />

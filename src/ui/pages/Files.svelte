@@ -17,6 +17,7 @@
   import ImportFiles from '../parts/ImportFiles.svelte'
   import InternalChoice from '../parts/InternalChoice.svelte'
   import Loader from '../parts/Loader.svelte'
+  import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
   import StepResults from '../parts/StepResults.svelte'
   let { selection, data, navigate, reload } = $props()
 
@@ -173,6 +174,7 @@
       <p>The export contains all models of the context. A result that does not agree with newer data is not in it.
         {format === 'cimxml' ? 'Changed data gets a new version and a new model identifier.' : 'Each profile is one named graph, with the same names as in the queries here.'}</p>
       <ContextForm entries={data.entries} {selection} {navigate} isComplete />
+      <AbsentAuthorities {selection} entries={data.entries} />
       <Select size="sm" labelText="Format" bind:selected={format}>
         {#each FORMATS as [value, text] (value)}<SelectItem {value} {text} />{/each}
       </Select>

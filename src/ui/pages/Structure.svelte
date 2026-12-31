@@ -12,6 +12,7 @@
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import PageParts from '../parts/PageParts.svelte'
+  import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Profile from '../parts/Profile.svelte'
   import Table from '../parts/Table.svelte'
@@ -75,6 +76,7 @@
 <Loader {load} title="The grid structure did not load">
   {#snippet children({ report, show, roots, read, open, object, children: containers, content })}
     <Gaps {report} {selection} />
+    {#if !show.isAvailable || !roots.length || selection.object && !object}<AbsentAuthorities {selection} entries={data.entries} />{/if}
     {#if !show.isAvailable}
       <section class="problem"><h2>The grid structure is not available</h2>
         <p>{reasonOf(show, report)}</p>

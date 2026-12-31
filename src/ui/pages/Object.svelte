@@ -24,6 +24,7 @@
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import StartEdit from '../parts/StartEdit.svelte'
+  import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
   import Table from '../parts/Table.svelte'
   import Path from '../parts/Path.svelte'
@@ -72,6 +73,7 @@
       <h1>Object</h1>
       <Gaps {report} {selection} />
       <p role="status">This context contains no facts about <code>{selection.object}</code>. {#if users?.length}Other objects refer to it.{/if}</p>
+      <AbsentAuthorities {selection} entries={data.entries} />
     {:else}
       {const labels = $derived(namesOfProperties(object.groups.flatMap((group) => group.properties.map(({ property }) => property)), terms.mode))}
       <Path {context} {object} {selection} />

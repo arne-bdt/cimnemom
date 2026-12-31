@@ -1,4 +1,4 @@
-/** The scenario time of a page. */
+/** The scenario time of a page: which time it shows, and which authorities have data at this time. */
 
 const HOUR = 3600 * 1000
 const isGrid = (entry) => entry.kind === 'grid'
@@ -56,6 +56,36 @@ export function withTime(selection, data, now = Date.now()) {
 
 /** The time with the smallest distance. Of two equal distances, the earlier one. */
 export const nearestTime = (times, time) => times.toSorted((a, b) => Math.abs(Date.parse(a) - Date.parse(time)) - Math.abs(Date.parse(b) - Date.parse(time)) || Date.parse(a) - Date.parse(b))[0] ?? ''
+
+/** The same rule as in the service. The end is not a part of a period. */
+function isAt({ applies, data }, time) {
+  const [now, from, until] = [time, applies ? applies.from : data.scenarioTime, applies ? applies.until : data.scenarioTime].map((value) => value ? Date.parse(value) : null)
+  if (from !== null && from === until) return now === from
+  return (from === null || from <= now) && (until === null || now < until)
+}
+
+// [impl->dsn~ui-absent-authorities~1]
+/**
+ * Which of the selected authorities have data at the time of the selection.
+ * @returns the authorities that the dataset contains, and those without data at this time, each with its nearest time
+ */
+export function authoritiesAt(entries, { mas, scenarioTime }) {
+  const groups = Map.groupBy(ownOf(entries, mas).filter((entry) => entry.data.mas), (entry) => entry.data.mas)
+  const absent = scenarioTime ? [...groups].filter(([, own]) => !own.some((entry) => isAt(entry, scenarioTime))) : []
+  return { all: [...groups.keys()], absent: absent.map(([name, own]) => ({ mas: name, time: nearestTime(startsOf(own), scenarioTime) })) }
+}
+
+/**
+ * What a request must contain: the real time, and only the authorities with data at this time. The service rejects the others.
+ * If none has data, or if the entries belong to a different version, all of them stay.
+ */
+export function contextOfPage(selection, data) {
+  const wanted = withTime(selection, data)
+  if (!wanted.mas.length || data.at !== undefined && data.at !== selection.at) return wanted
+  const { absent } = authoritiesAt(data.entries, wanted)
+  const mas = wanted.mas.filter((name) => !absent.some((item) => item.mas === name))
+  return mas.length && absent.length ? { ...wanted, mas } : wanted
+}
 
 const LAST = 'cimnemom.times'
 const readAll = (storage) => { try { return JSON.parse(storage?.getItem(LAST)) ?? {} } catch { return {} } }

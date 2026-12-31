@@ -14,7 +14,7 @@ The page has these parts:
 - The [quality gates](web-interface-validation.md#overview-of-the-quality-gates) at this time.
 - The models that are outdated or that need unknown models, and the result of each rule set that is not a quality gate. Each result has the name of its rule set. If there is more than one authority, the worst result is visible.
 - The open [projects](projects.md) with a conflict, with an older model than their parent, or with a problem of their dates.
-- The authorities and the scenario time.
+- The authorities and the scenario time. The link of an authority without data at this time leads to its nearest time.
 - The five newest commits.
 
 Each entry is a link to the page with the next step.

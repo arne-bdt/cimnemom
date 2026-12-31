@@ -2,7 +2,7 @@ import { change, read } from './api.js'
 import { adviceFor } from './limits.js'
 import { counted } from './names.js'
 import { showAuthority, showTime, versionParameters } from './model.js'
-import { scenarioTimes, withTime } from './times.js'
+import { contextOfPage, scenarioTimes, withTime } from './times.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
@@ -56,7 +56,7 @@ export const valueText = (value) => /^[A-Z][A-Z0-9_]*_[A-Z0-9_]*$|^[A-Z]{4,}$/.t
 
 /** @param times the times for a calculation of more than one time. With an empty list, the calculation uses the selected time. */
 export function startCalculation(base, selection, data, { module, parameters, authority, incomplete, times = [], function: name }) {
-  const { mas, scenarioTime } = times.length ? { mas: selection.mas, scenarioTime: '' } : withTime(selection, data)
+  const { mas, scenarioTime } = times.length ? { mas: selection.mas, scenarioTime: '' } : contextOfPage(selection, data)
   const address = new URLSearchParams([...new URLSearchParams(versionParameters(selection.at)), ...mas.map((name) => ['mas', name]), ...scenarioTime ? [['scenarioTime', scenarioTime]] : []])
   return change(`${base}/calculations?${address}`, { type: 'application/json', body: JSON.stringify({ module, ...name ? { function: name } : {}, parameters, ...authority ? { authority } : {}, ...times.length ? { scenarioTimes: times } : {}, incomplete }) })
 }

@@ -1,6 +1,6 @@
 import { ServiceError, change, read, readWithCommit } from './api.js'
 import { versionParameters } from './model.js'
-import { withTime } from './times.js'
+import { contextOfPage } from './times.js'
 import { shapesName } from './shapes.js'
 
 /** Rule sets, descriptions of profiles, and the validations that the service does. */
@@ -90,7 +90,7 @@ export function scopeOf(selection, data) {
   const grids = data.entries.filter((entry) => entry.kind === 'grid')
   const authorities = [...new Set(grids.map((entry) => entry.data.mas).filter(Boolean))]
   const mas = selection.mas.length || authorities.length !== 1 ? selection.mas : authorities
-  const context = withTime({ ...selection, mas }, data)
+  const context = contextOfPage({ ...selection, mas }, data)
   return { mas: context.mas, scenarioTime: context.scenarioTime }
 }
 
