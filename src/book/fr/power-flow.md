@@ -1,5 +1,5 @@
 ---
-original: "7270016c1276"
+original: "739a04a71050"
 ---
 
 # Lire un résultat de calcul de répartition
@@ -78,14 +78,14 @@ Regardez maintenant l’ampleur de l’écart : 399 MW au nœud bilan, alors q
 
 À l’extrémité 1, la ligne CL1 prend 491,567 MW à son nœud. À l’extrémité 2, la valeur est de −480,449 MW : la ligne y rend de la puissance. Le flux va donc de l’extrémité 1 à l’extrémité 2, de 14,3 à 2,6 degrés. L’eau descend bien la pente.
 
-<DownhillLine />
-
 Dans FL11, le flux va de l’extrémité 2 à l’extrémité 1. Les numéros des extrémités ne disent rien du sens. Seul le signe compte.
 
 **Additionnez les deux valeurs**, et vous avez les pertes :
 
 - CL1 : 491,567 − 480,449 = 11,118 MW
 - FL11 : 410,045 − 391,892 = 18,153 MW
+
+<DownhillLine />
 
 Cette puissance ne fait que chauffer l’air. Pour la puissance active, la somme ne doit pas être négative, car une ligne ne produit pas d’énergie. Faites de même avec la dernière colonne, et vous obtenez −50 Mvar pour CL1. Ce n’est pas une erreur. Une longue ligne est aussi un condensateur. Tant qu’elle transporte moins que sa puissance naturelle, elle fournit de la puissance réactive. En 400 kV, cela peut rester le cas jusqu’à plusieurs centaines de mégawatts.
 

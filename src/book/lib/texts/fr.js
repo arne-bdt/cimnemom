@@ -164,7 +164,7 @@ export default {
       + 'par des organes de coupure fermés. Le jeu de barres A130 est à {voltage} kilovolts, et l’alternateur fournit {power} mégawatts. Quatre organes de coupure ouverts séparent le jeu de barres C130 du reste. Il est hors tension.',
     noVoltage: 'hors tension',
     line: 'Ligne {name}',
-    caption: 'Le niveau 135 kV de Storfors. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Un symbole plein est fermé, un symbole vide est ouvert.',
+    caption: 'Le niveau 135 kV de Storfors. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Symbole plein : fermé ; symbole vide : ouvert.',
   },
   svedala: {
     label: 'Carte schématique du réseau de Svedala. Un réseau 400 kilovolts relie 19 postes, de Hällan et Aggan au nord jusqu’à Sydbäck au sud. '
@@ -204,7 +204,7 @@ export default {
     isClosed: '{name} est fermé.',
     hint: 'Cliquez sur un organe de coupure pour l’ouvrir ou le fermer. Commencez par AC130‑S.',
     reset: 'Réinitialiser',
-    caption: 'À vous de traiter la topologie. Les nœuds de connectivité qui portent le même numéro forment un seul nœud électrique. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Un symbole plein est fermé. Dans un vrai poste, n’ouvrez surtout pas un sectionneur en charge.',
+    caption: 'À vous de traiter la topologie. Les nœuds de connectivité qui portent le même numéro forment un seul nœud électrique. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Symbole plein : fermé. Dans un vrai poste, n’ouvrez surtout pas un sectionneur en charge.',
   },
   downhill: {
     label: 'La ligne CL1, dessinée comme un chemin qui descend une colline. Elle part d’{from}, où la phase est de {high} degrés, et arrive à {to}, où elle est de {low} degrés. À l’extrémité 1, {into} mégawatts entrent dans la ligne. À l’extrémité 2, {out} mégawatts en sortent. '
@@ -213,7 +213,7 @@ export default {
     heat: 'de chaleur',
     end1: 'Extrémité 1 : entrée',
     end2: 'Extrémité 2 : sortie',
-    caption: 'La hauteur représente la phase de la tension, à l’échelle. Avec les pertes, on pourrait chauffer environ {ovens} fours de 3 kW. La brioche ne fait pas partie des données d’ENTSO-E.',
+    caption: 'La hauteur représente la phase de la tension, à l’échelle. Avec les pertes, on pourrait alimenter environ {ovens} fours de 3 kW. La brioche ne fait pas partie des données d’ENTSO-E.',
   },
   termTable: {
     filter: 'Filtrer les termes',

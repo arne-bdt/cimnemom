@@ -187,9 +187,9 @@ export default {
       + 'TP zeigt zwei Flächen: Auf der 50-Kilovolt-Seite ist alles ein einziger Punkt, auf der 10-Kilovolt-Seite ebenso. SV ergänzt {high} und {low} Kilovolt und {flow} Megawatt, die durch den Transformator zur 50-Kilovolt-Seite fließen. Eine Nadel geht auf allen vier Folien durch das Terminal der Last.',
     EQ: { content: 'Gebaut', age: 'Bleibt jahrelang gleich' },
     SSH: { content: 'Angenommen', age: 'Neu für jede Stunde' },
-    TP: { content: 'Verbunden', age: 'Neu, sobald jemand schaltet' },
+    TP: { content: 'Zusammengefasst', age: 'Neu, sobald jemand schaltet' },
     SV: { content: 'Berechnet', age: 'Neu nach jeder Berechnung' },
-    caption: 'Hammarvattnet auf vier Folien. Die Nadel geht durch das Terminal der Last. Es hat auf jeder Folie dieselbe Kennung, und das hält den Stapel zusammen. In EQ sind die Schalter grau, weil ihr aktueller Schaltzustand dort nicht steht. Die Trennschalter sind nicht eingezeichnet.',
+    caption: 'Hammarvattnet auf vier Folien. Die Nadel geht durch das Terminal der Last. Es hat auf jeder Folie denselben Identifikator, und das hält den Stapel zusammen. In EQ sind die Schalter grau, weil ihr aktueller Schaltzustand dort nicht steht. Die Trennschalter sind nicht eingezeichnet.',
   },
   busFinder: {
     label: 'Die 135-Kilovolt-Ebene von Storfors mit {switches} Schaltern, die Sie öffnen und schließen können. Die Zahl an jedem der {nodes} Verbindungsknoten nennt seinen topologischen Knoten. Nach der Zeichnung folgt eine Liste der topologischen Knoten.',
@@ -213,7 +213,7 @@ export default {
     heat: 'Wärme',
     end1: 'Ende 1: in die Leitung',
     end2: 'Ende 2: aus der Leitung',
-    caption: 'Die Höhe entspricht dem Spannungswinkel und ist maßstäblich. Mit den Verlusten könnte man rund {ovens} Backöfen mit je 3 kW heizen. Die Zimtschnecke gehört nicht zu den Daten von ENTSO-E.',
+    caption: 'Die Höhe entspricht dem Spannungswinkel und ist maßstäblich. Mit den Verlusten könnte man rund {ovens} Backöfen mit je 3 kW betreiben. Die Zimtschnecke gehört nicht zu den Daten von ENTSO-E.',
   },
   termTable: {
     filter: 'Begriffe filtern',

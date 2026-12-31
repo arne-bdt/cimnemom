@@ -187,12 +187,12 @@ export default {
       + 'TP toont twee vlakken: aan de 50 kilovolt-kant is alles één punt, en aan de 10 kilovolt-kant ook. SV voegt {high} en {low} kilovolt toe, en {flow} megawatt door de transformator naar de 50 kilovolt-kant. Op alle vier de vellen gaat een naald door de terminal van de belasting.',
     EQ: { content: 'Gebouwd', age: 'Blijft jarenlang hetzelfde' },
     SSH: { content: 'Aangenomen', age: 'Nieuw voor elk uur' },
-    TP: { content: 'Verbonden', age: 'Nieuw zodra iemand schakelt' },
+    TP: { content: 'Gegroepeerd', age: 'Nieuw zodra iemand schakelt' },
     SV: { content: 'Berekend', age: 'Nieuw na elke berekening' },
     caption: 'Hammarvattnet op vier vellen. De naald gaat door de terminal van de belasting. Die heeft op elk vel dezelfde identificatie, en dat houdt de stapel bij elkaar. Op EQ zijn de schakelaars grijs, omdat hun huidige stand daar niet in staat. De scheiders zijn weggelaten.',
   },
   busFinder: {
-    label: 'Het 135 kilovolt-niveau van Storfors met {switches} schakelaars die je kunt openen en sluiten. Het cijfer bij elk van de {nodes} verbindingsknooppunten geeft het topologische knooppunt aan. Na de tekening volgt een lijst van de topologische knooppunten.',
+    label: 'Het 135 kilovolt-niveau van Storfors met {switches} schakelaars die je kunt openen en sluiten. Het nummer bij elk van de {nodes} verbindingsknooppunten geeft het topologische knooppunt aan. Na de tekening volgt een lijst van de topologische knooppunten.',
     result: '{nodes} verbindingsknooppunten, {buses}',
     buses: { one: '{count} topologisch knooppunt', other: '{count} topologische knooppunten' },
     bus: 'Topologisch knooppunt {bus}: {names}',
@@ -204,7 +204,7 @@ export default {
     isClosed: '{name} is gesloten.',
     hint: 'Klik op een schakelaar om hem te openen of te sluiten. Begin met AC130‑S.',
     reset: 'Herstellen',
-    caption: 'Nu ben jij de topologieprocessor. Verbindingsknooppunten met hetzelfde cijfer vormen samen één topologisch knooppunt. Vierkanten zijn vermogensschakelaars en cirkels zijn scheiders. Gevuld betekent gesloten. Open in een echt station liever geen scheider onder belasting.',
+    caption: 'Nu ben jij de topologieprocessor. Verbindingsknooppunten met hetzelfde nummer vormen samen één topologisch knooppunt. Vierkanten zijn vermogensschakelaars en cirkels zijn scheiders. Gevuld betekent gesloten. Open in een echt station liever geen scheider onder belasting.',
   },
   downhill: {
     label: 'Lijn CL1 als een weg heuvelafwaarts. De lijn begint in {from} bij een hoek van {high} graden en eindigt in {to} bij {low} graden. Aan uiteinde 1 gaat {into} megawatt de lijn in, en aan uiteinde 2 komt er {out} megawatt uit. '
@@ -213,7 +213,7 @@ export default {
     heat: 'warmte',
     end1: 'Uiteinde 1: de lijn in',
     end2: 'Uiteinde 2: de lijn uit',
-    caption: 'De hoogte is de spanningshoek, op schaal getekend. Met de verliezen kun je ongeveer {ovens} ovens van 3 kW verwarmen. Het kaneelbroodje hoort niet bij de data van ENTSO-E.',
+    caption: 'De hoogte is de spanningshoek, op schaal getekend. Met de verliezen kun je ongeveer {ovens} ovens van 3 kW laten draaien. Het kaneelbroodje hoort niet bij de data van ENTSO-E.',
   },
   termTable: {
     filter: 'Begrippen filteren',

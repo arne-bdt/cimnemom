@@ -74,14 +74,14 @@ Now look at the size. The slack moved by 399 MW, and all other machines kept the
 
 At end 1, the line CL1 takes 491.567 MW from its bus. At end 2, it has −480.449 MW, so it gives power back. The flow is from end 1 to end 2, from 14.3 to 2.6 degrees. Downhill.
 
-<DownhillLine />
-
 In FL11, the flow is from end 2 to end 1. The numbers of the ends say nothing about the direction. Only the sign does.
 
 **Add the two values**, and you have the losses:
 
 - CL1: 491.567 − 480.449 = 11.118 MW
 - FL11: 410.045 − 391.892 = 18.153 MW
+
+<DownhillLine />
 
 This heats the air. For the active power, the sum must not be negative, because a line does not produce energy. Do the same with the last column, and you get −50 Mvar for CL1. That is not an error. A long line is also a capacitor. As long as it carries less than its natural load, it supplies reactive power. At 400 kV, this can be true for several hundred megawatts.
 

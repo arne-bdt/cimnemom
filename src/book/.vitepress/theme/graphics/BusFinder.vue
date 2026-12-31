@@ -17,7 +17,7 @@ const summary = computed(() => fill(t.value.result, { nodes: formatNumber(lang.v
 const describe = ({ name, breaker, open }) => `${name}, ${breaker ? t.value.breaker : t.value.disconnector}, ${open ? t.value.open : t.value.closed}`
 const state = computed(() => {
   const item = switches.value.find(({ name }) => name === last.value)
-  return item && fill(item.open ? t.value.isOpen : t.value.isClosed, { name: item.name })
+  return item && fill(item.open ? t.value.isOpen : t.value.isClosed, { name: item.name.replace('AT131_', '') })
 })
 function toggle({ name }) {
   switches.value = switches.value.map((item) => (item.name === name ? { ...item, open: !item.open } : item))

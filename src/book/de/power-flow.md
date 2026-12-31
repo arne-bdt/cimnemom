@@ -1,5 +1,5 @@
 ---
-original: "7270016c1276"
+original: "739a04a71050"
 ---
 
 # Das Ergebnis einer Lastflussberechnung lesen
@@ -78,14 +78,14 @@ Bemerkenswert ist auch die Größe der Abweichung. Alle anderen Maschinen haben 
 
 An Ende 1 nimmt die Leitung CL1 491,567 MW aus ihrem Knoten auf. An Ende 2 stehen −480,449 MW, dort gibt sie also Leistung ab. Die Leistung fließt von Ende 1 nach Ende 2, von 14,3 zu 2,6 Grad: bergab.
 
-<DownhillLine />
-
 Bei FL11 ist es umgekehrt, dort fließt sie von Ende 2 nach Ende 1. Die Nummern der Enden sagen nichts über die Richtung, das tut nur das Vorzeichen.
 
 **Addieren Sie die beiden Werte**, und Sie haben die Verluste:
 
 - CL1: 491,567 − 480,449 = 11,118 MW
 - FL11: 410,045 − 391,892 = 18,153 MW
+
+<DownhillLine />
 
 Damit heizen die Leitungen die Luft. Bei der Wirkleistung darf die Summe nicht negativ sein, denn eine Leitung erzeugt keine Energie. Dieselbe Rechnung mit der letzten Spalte ergibt für CL1 −50 Mvar. Das ist kein Fehler. Eine lange Leitung ist auch ein Kondensator. Solange sie weniger als ihre natürliche Leistung überträgt, liefert sie Blindleistung. Bei 400 kV kann das noch bei mehreren hundert Megawatt so sein.
 

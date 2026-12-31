@@ -1,5 +1,5 @@
 ---
-original: "7270016c1276"
+original: "739a04a71050"
 ---
 
 # Een loadflowresultaat lezen
@@ -78,14 +78,14 @@ Kijk nu eens hoe groot het verschil is. De slack is 399 MW verschoven, terwijl a
 
 Aan uiteinde 1 haalt lijn CL1 491,567 MW uit het knooppunt. Aan uiteinde 2 staat −480,449 MW, dus daar geeft de lijn vermogen terug. Het vermogen stroomt van uiteinde 1 naar uiteinde 2, van 14,3 naar 2,6 graden. Keurig bergafwaarts.
 
-<DownhillLine />
-
 In FL11 stroomt het vermogen van uiteinde 2 naar uiteinde 1. De nummers van de uiteinden zeggen niets over de richting, alleen het teken doet dat.
 
 **Tel de twee waarden op** en je hebt de verliezen:
 
 - CL1: 491,567 − 480,449 = 11,118 MW
 - FL11: 410,045 − 391,892 = 18,153 MW
+
+<DownhillLine />
 
 Daar wordt de buitenlucht een beetje warmer van. Bij werkzaam vermogen mag de som niet negatief zijn, want een lijn produceert geen energie. Doe je hetzelfde met de laatste kolom, dan krijg je voor CL1 −50 Mvar. Dat is geen fout. Een lange lijn werkt ook als condensator. Zolang er minder door de lijn gaat dan haar natuurlijk vermogen, levert ze blindvermogen. Bij 400 kV kan dat tot enkele honderden megawatts zo zijn.
 
