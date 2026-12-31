@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -48,6 +49,9 @@ final class ResultModule {
     volatile String service;
     volatile Function<JsonNode, Behavior> behavior;
     volatile boolean isAway;
+    /** The module does the first request for a start only after the service sent it again. */
+    volatile boolean isLate;
+    private final Set<String> late = ConcurrentHashMap.newKeySet();
     /** The replies to the questions of a workflow: the status, a space and the content. Without a reply, the connection ends. */
     volatile Function<JsonNode, String> check;
     /** The identifiers of the models that a result used */
@@ -84,11 +88,18 @@ final class ResultModule {
                     status = Integer.parseInt(reply.substring(0, 3));
                     text = reply.substring(4);
                 } else if (exchange.getRequestMethod().equals("PUT")) {
+                    if (isLate && late.add(id)) {
+                        return;
+                    }
                     var request = JsonMapper.shared().readTree(body);
                     states.put(id, state(id, "CALCULATING", null, ""));
                     started.add(request);
                     threads.execute(() -> calculate(id, request));
                     text = "{}";
+                    if (late.contains(id)) {
+                        status = 409;
+                        text = "{\"detail\":\"There is already a calculation " + id + ".\"}";
+                    }
                 } else if (exchange.getRequestMethod().equals("DELETE")) {
                     stopped.add(id);
                     text = "{}";
@@ -113,6 +124,8 @@ final class ResultModule {
     void reset() {
         behavior = request -> Behavior.DONE;
         isAway = false;
+        isLate = false;
+        late.clear();
         check = request -> "200 {\"answer\":\"yes\"}";
         uses = request -> new String[0];
         edit = text -> text;

@@ -88,7 +88,7 @@ public record PowsyblSettings(
         Range.number("powsybl.max-outage-violations", maxOutageViolations, 1, 1_000_000);
     }
 
-    // [impl->dsn~calculation-module-interface~10]
+    // [impl->dsn~calculation-module-interface~11]
     List<Limit> limits() {
         return List.of(new Limit("powsybl.max-violations", maxViolations), new Limit("powsybl.max-outages", maxOutages), new Limit("powsybl.max-outage-violations", maxOutageViolations),
                 new Limit("powsybl.places", places), new Limit("powsybl.calculations", calculations), new Limit("powsybl.reports", reports), new Limit("powsybl.kept", kept),

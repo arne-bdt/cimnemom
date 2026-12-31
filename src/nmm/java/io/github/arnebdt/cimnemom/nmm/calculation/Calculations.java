@@ -396,11 +396,15 @@ public class Calculations implements DisposableBean {
 
     private void startPatiently(String module, UUID run, ModuleClient.Request request, UUID calculation) {
         var end = Instant.now().plus(limits.workflowWait());
-        while (true) {
+        for (boolean isRepeated = false; ; isRepeated = true) {
             try {
                 modules.start(module, run, request);
                 return;
             } catch (VersionException e) {
+                if (isRepeated && e.code() == Code.EXISTS) {
+                    // Only this service knows the identifier. Thus the module did an earlier request late, for example after an interruption.
+                    return;
+                }
                 if (e.code() != Code.NOT_LOADED || Instant.now().isAfter(end) || !isOpen(calculation)) {
                     throw e;
                 }

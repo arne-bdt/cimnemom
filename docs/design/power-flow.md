@@ -237,7 +237,7 @@ Covers:
 Needs: impl, utest
 
 ### Interface of a Module
-`dsn~calculation-module-interface~10`
+`dsn~calculation-module-interface~11`
 
 Status: approved
 
@@ -246,7 +246,7 @@ Each module must supply this interface. It can use any language. A module that h
 | Request | Function |
 |---|---|
 | `GET /description` | The title, the version, the functions, the parameters and the limits |
-| `PUT /calculations/{id}` | Start a calculation. The answer is 202, or an error with the member `detail` if a parameter is not correct. |
+| `PUT /calculations/{id}` | Start a calculation. The answer is 202, or an error with the member `detail` if a parameter is not correct. If the module already has a calculation with this identifier, the answer is 409, and the calculation continues. |
 | `GET /calculations/{id}?after=STATUS` | The status, the reason for a failure, and the result. The answer waits until the status is different from `STATUS`, but not longer than the setting `status-wait` of the module. |
 | `DELETE /calculations/{id}` | Stop the calculation if it did not end. The answer is 204. |
 | `POST /checks` | Answer [one question of a workflow](workflows.md#checks-with-a-module) |

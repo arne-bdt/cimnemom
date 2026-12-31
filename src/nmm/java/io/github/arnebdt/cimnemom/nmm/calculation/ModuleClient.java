@@ -332,7 +332,8 @@ public class ModuleClient {
         try {
             quick.put().uri(address(name, "/calculations/" + id)).body(request).retrieve().toBodilessEntity();
         } catch (HttpClientErrorException e) {
-            throw new VersionException(Code.INVALID, detail(e, "The module rejected the calculation."));
+            // 409: the module already has a calculation with this identifier.
+            throw new VersionException(e.getStatusCode().value() == 409 ? Code.EXISTS : Code.INVALID, detail(e, "The module rejected the calculation."));
         } catch (RestClientException e) {
             throw new VersionException(Code.NOT_LOADED, "The module " + name + " does not answer.");
         }

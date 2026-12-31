@@ -167,6 +167,20 @@ class WorkflowFaultsTest extends WorkflowModuleTestBase {
         assertThat(step(run, "flow").get("attempt").asInt()).isEqualTo(1);
     }
 
+    /** The first request waits in the module until the service sends it again. Then the module already has the calculation. */
+    // [utest->dsn~workflow-tasks~3]
+    // [utest->dsn~calculation-module-interface~11]
+    @Test
+    void aLateStartInTheModuleIsNoFailure() throws Exception {
+        hours();
+        save(study(COPY, FLOW.formatted("copy", "")));
+        MODULE.isLate = true;
+        var run = end(start(name()).get("id").asString());
+        assertStatus(run, "DONE");
+        assertThat(step(run, "flow").get("attempt").asInt()).isEqualTo(1);
+        assertThat(MODULE.started).hasSize(2);
+    }
+
     /** The database ends all connections again and again. */
     // [utest->dsn~workflow-leases~2]
     @Test

@@ -37,7 +37,7 @@ class ModuleClientTest {
     }
 
     /** A person writes the first own module with few lines. The two missing members are not an error. */
-    // [utest->dsn~calculation-module-interface~10]
+    // [utest->dsn~calculation-module-interface~11]
     @Test
     void aDescriptionNeedsFewMembers() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
