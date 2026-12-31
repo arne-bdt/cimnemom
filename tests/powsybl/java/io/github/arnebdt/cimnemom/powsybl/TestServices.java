@@ -33,7 +33,7 @@ final class TestServices implements AutoCloseable {
             "web.servlet.ServletWebSecurityAutoConfiguration").map(name -> "org.springframework.boot.security.autoconfigure." + name).collect(Collectors.joining(","));
 
     /** The services of all test classes use the same log. Two starts at the same time damage its configuration. */
-    private static final Object LOG = new Object();
+    static final Object LOG = new Object();
 
     private final HttpClient http = new ServiceClient();
     private ConfigurableApplicationContext store;
