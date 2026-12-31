@@ -113,6 +113,7 @@ class EndpointTest extends PermissionTestBase {
             mM   POST   /{d}/runs                           application/json {"workflow":"check"}
             umMa GET    /runs
             umMa GET    /runs/{id}
+            umMa GET    /runs/events
             mMa  POST   /runs/{id}/stop
             mM   POST   /runs/{id}/continue
             umMa GET    /delivery-archives
@@ -194,6 +195,7 @@ class EndpointTest extends PermissionTestBase {
             404 u GET    /{d}/context?commit={id}
             404 u GET    /{d}/context?tag=none
             400 u GET    /{d}/context/events?since=x
+            400 u GET    /runs/events?since=x
             404 u GET    /{d}/context/events?branch=none
             404 u GET    /{d}/cimxml?graph=urn:none
             404 u GET    /{d}/study/cimxml
