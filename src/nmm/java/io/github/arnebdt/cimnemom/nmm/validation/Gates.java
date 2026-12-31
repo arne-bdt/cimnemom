@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>A user who cannot read all data of a context gets no information about its results.
  */
-// [impl->dsn~quality-gates~2]
+// [impl->dsn~quality-gates~3]
 @Component
 public class Gates {
 
@@ -226,7 +226,7 @@ public class Gates {
                 }
             }
         }
-        var found = new Found(dataset, commit, version, branch, reader, log.open(dataset), log.newestByInput(dataset, inputs), log.newestByScope(dataset, older));
+        var found = new Found(dataset, commit, version, branch, reader, validations.active(log.open(dataset)), log.newestByInput(dataset, inputs), log.newestByScope(dataset, older));
         return new Overview(commit, selection.isLimited(), selection.next(), gates.stream().map(gate -> {
             var parts = facts.stream().map(item -> found.status(gate, item)).toList();
             var status = parts.stream().map(ScopeStatus::status).min(Comparator.naturalOrder()).orElse(selection.isLimited() ? Status.LIMITED : Status.NOT_EXAMINED);
@@ -234,7 +234,7 @@ public class Gates {
         }).toList());
     }
 
-    // [impl->dsn~quality-gates~2]
+    // [impl->dsn~quality-gates~3]
     private Facts facts(String dataset, RemoteState state, Scope scope, Reader reader) {
         try {
             var context = contexts.resolveAll(dataset, scope.request(state.commit()));

@@ -30,7 +30,7 @@ class ValidationTest extends ValidationTestBase {
     private Validations validations;
 
     // [utest->dsn~validation-queue~2]
-    // [utest->dsn~validation-reports~2]
+    // [utest->dsn~validation-reports~3]
     // [utest->dsn~validation-interface~2]
     @Test
     void validatesEachCommitInTheBackground() throws Exception {

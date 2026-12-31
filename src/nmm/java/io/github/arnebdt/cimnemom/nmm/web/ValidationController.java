@@ -243,7 +243,7 @@ class ValidationController {
         }
         store.head(dataset, io.github.arnebdt.cimnemom.version.Selector.MAIN);
         var access = users.forReading(dataset);
-        return log.list(dataset, commit, limit).stream().filter(report -> isVisible(dataset, access, report)).map(report -> withoutSecrets(dataset, report).withoutRules()).toList();
+        return log.list(dataset, commit, limit).stream().map(report -> validations.current(dataset, report)).filter(report -> isVisible(dataset, access, report)).map(report -> withoutSecrets(dataset, report).withoutRules()).toList();
     }
 
     private boolean isVisible(String dataset, Access access, Report report) {
@@ -262,7 +262,7 @@ class ValidationController {
 
     /** @param rules the name of a rule set that applies to the stored results, or null */
     private Report find(String dataset, UUID id, String rules, HttpServletRequest request) {
-        var report = log.get(dataset, id).orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no validation " + id + "."));
+        var report = log.get(dataset, id).map(found -> validations.current(dataset, found)).orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no validation " + id + "."));
         if (!isVisible(dataset, users.forReading(dataset), report)) {
             throw new VersionException(Code.FORBIDDEN, "The report contains data that you do not have the permission for.");
         }

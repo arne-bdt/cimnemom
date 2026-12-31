@@ -211,7 +211,7 @@ class SharedVersionsTest extends ValidationTestBase {
         assertThat(context("model=" + eqId(NORTH)).get("missingObjects")).isEmpty();
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void theGateNamesTheMissingObjects() throws Exception {
         putShapes("names", "@prefix sh: <http://www.w3.org/ns/shacl#> . @prefix cim: <http://iec.ch/TC57/CIM100#> . <urn:s> a sh:NodeShape ; sh:targetClass cim:ACLineSegment ;"

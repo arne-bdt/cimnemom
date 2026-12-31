@@ -8,7 +8,7 @@ import io.github.arnebdt.cimnemom.nmm.change.ChangeSets;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
-import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
+import io.github.arnebdt.cimnemom.nmm.validation.Validations;
 import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -33,12 +33,12 @@ public class Datasets {
     private final StoreClient store;
     private final Register register;
     private final ExchangeLog exchanges;
-    private final ValidationLog validations;
+    private final Validations validations;
     private final ChangeSets sets;
     private final Calculations calculations;
     private final Users users;
 
-    Datasets(StoreClient store, Register register, ExchangeLog exchanges, ValidationLog validations, DatasetSources sources, OfficialDatasets official, ChangeSets sets,
+    Datasets(StoreClient store, Register register, ExchangeLog exchanges, Validations validations, DatasetSources sources, OfficialDatasets official, ChangeSets sets,
              Calculations calculations, Users users) {
         this.users = users;
         this.calculations = calculations;
@@ -115,7 +115,7 @@ public class Datasets {
     private void forget(String name) {
         register.delete(name);
         exchanges.delete(name);
-        validations.delete(name);
+        validations.forget(name);
         sets.delete(name);
         sources.delete(name);
         official.set(name, false);

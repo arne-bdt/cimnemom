@@ -126,6 +126,8 @@ public class Validations implements DisposableBean {
     }
 
     private final Map<UUID, Active> active = new ConcurrentHashMap<>();
+    /** After the start of the service, the open validations of the log do not operate until this is true. */
+    private volatile boolean isContinued;
 
     public Validations(StoreClient store, Contexts contexts, ValidationScopes scopes, ProfileCache profiles, ValidationLog log, NmmSettings settings) {
         this.maximum = settings.cache().ruleSets();
@@ -151,6 +153,7 @@ public class Validations implements DisposableBean {
     @Order(0)
     @EventListener(ApplicationReadyEvent.class)
     void continueOpen() {
+        // The next lines read this list only one time. Thus a validation that ends in the meantime is not in it again.
         log.open().forEach((dataset, reports) -> reports.forEach(report -> {
             try {
                 enqueue(dataset, report.with(Status.QUEUED, null, null), rules(dataset, commitOfRules(report)).get(report.ruleSet()));
@@ -158,6 +161,28 @@ public class Validations implements DisposableBean {
                 log.put(dataset, report.with(Status.FAILED, "The server stopped, and it cannot continue the validation: " + message(e), now()), null, null);
             }
         }));
+        isContinued = true;
+    }
+
+    /** If the database is absent at the end of a validation, its report stays open in the log. Such a validation does not operate. */
+    // [impl->dsn~quality-gates~3]
+    List<ValidationLog.Open> active(List<ValidationLog.Open> open) {
+        return open.stream().filter(item -> isActive(item.report())).toList();
+    }
+
+    private boolean isActive(Report report) {
+        return !isContinued || active.containsKey(report.id());
+    }
+
+    /** The same report, or an error if the validation came to its end and the log does not know this. */
+    // [impl->dsn~validation-reports~3]
+    public Report current(String dataset, Report report) {
+        if (report.status().isDone() || isActive(report)) {
+            return report;
+        }
+        // The validation possibly ended after the client read the log.
+        var now = log.get(dataset, report.id()).orElse(report);
+        return now.status().isDone() ? now : now.with(Status.FAILED, "The server could not save the result. Start the validation again.", null);
     }
 
     public RuleSets rules(String dataset, UUID commit) {
@@ -215,10 +240,16 @@ public class Validations implements DisposableBean {
 
     /** @return the end of the validation. The report is not complete if the database stopped or if the data disappeared. */
     private CompletableFuture<Report> enqueue(String dataset, Report report, RuleSet rules) {
-        log.put(dataset, report, null, null);
-        waiting.put(report.id(), new Job(dataset, report, rules));
         var end = new CompletableFuture<Report>();
+        // Nobody must find an open report in the log whose validation is not here.
         active.put(report.id(), new Active(dataset, report, rules, end));
+        try {
+            log.put(dataset, report, null, null);
+        } catch (RuntimeException e) {
+            active.remove(report.id());
+            throw e;
+        }
+        waiting.put(report.id(), new Job(dataset, report, rules));
         workers.execute(() -> {
             var last = report;
             try {
@@ -226,6 +257,9 @@ public class Validations implements DisposableBean {
                 if (job != null) {
                     last = run(job.dataset(), job.report(), job.rules());
                 }
+            } catch (RuntimeException e) {
+                // The log does not know the end. The gates and the lists use only validations that operate.
+                LOG.error("The server cannot save the end of the validation {} of {}", report.id(), dataset, e);
             } finally {
                 end(last);
             }
@@ -288,7 +322,7 @@ public class Validations implements DisposableBean {
             if (job != null) {
                 var last = job.report().with(Status.REPLACED, "The workflow that needed this validation ended before the start.", now());
                 end(last);
-                log.put(dataset, last, null, null);
+                log.update(dataset, last, null, null);
             }
         }
     }
@@ -303,7 +337,7 @@ public class Validations implements DisposableBean {
         waiting.forEach((id, job) -> {
             if (job.report().trigger() == Trigger.EDIT && job.dataset().equalsIgnoreCase(dataset) && branch.equals(job.report().branch()) && waiting.remove(id, job)) {
                 replaced.add(job);
-                log.put(dataset, job.report().with(Status.REPLACED, "A newer change replaced this data before the start.", now()), null, null);
+                log.update(dataset, job.report().with(Status.REPLACED, "A newer change replaced this data before the start.", now()), null, null);
             }
         });
         return replaced;
@@ -318,6 +352,17 @@ public class Validations implements DisposableBean {
             }
         });
         log.delete(dataset, commits);
+    }
+
+    /** Somebody deleted the dataset. Delete its reports, and do not start the validations that wait. */
+    // [impl->dsn~validation-reports~3]
+    public void forget(String dataset) {
+        waiting.forEach((id, job) -> {
+            if (job.dataset().equalsIgnoreCase(dataset)) {
+                waiting.remove(id, job);
+            }
+        });
+        log.delete(dataset);
     }
 
     /** Start the validations after a change. An error here has no effect on the change. */
@@ -423,7 +468,7 @@ public class Validations implements DisposableBean {
         for (var rule : rules) {
             var trigger = triggers.stream().filter(item -> rule.mode(item) == Mode.REQUIRED).findFirst().orElseThrow();
             for (var scope : parts) {
-                var report = run(dataset, create(commit, branch, scope, rule, rulesCommit, trigger, author), rule);
+                var report = runNow(dataset, create(commit, branch, scope, rule, rulesCommit, trigger, author), rule);
                 boolean isIncomplete = report.status() == Status.FAILED || report.hasError();
                 long count = blocking(dataset, report, rule).size();
                 if (!isIncomplete && report.status() == Status.VIOLATIONS && rule.onlyNew() && before != null) {
@@ -447,7 +492,7 @@ public class Validations implements DisposableBean {
     private long countNew(String dataset, Report report, UUID before, Scope scope, RuleSet rule, String author) {
         var known = known(dataset, before, scope, rule);
         if (known == null) {
-            known = run(dataset, create(before, report.branch(), scope, rule, before, report.trigger(), author), rule);
+            known = runNow(dataset, create(before, report.branch(), scope, rule, before, report.trigger(), author), rule);
         }
         var old = blocking(dataset, known, rule);
         return blocking(dataset, report, rule).stream().filter(item -> !old.contains(item)).count();
@@ -489,18 +534,34 @@ public class Validations implements DisposableBean {
     private record Answer(Step step, Graph results, List<String> off) {
     }
 
+    /** Validate in this thread. */
+    private Report runNow(String dataset, Report start, RuleSet rules) {
+        active.put(start.id(), new Active(dataset, start, rules, new CompletableFuture<>()));
+        var last = start;
+        try {
+            log.put(dataset, start, null, null);
+            last = run(dataset, start, rules);
+            return last;
+        } finally {
+            end(last);
+        }
+    }
+
+    /** The log contains the validation. If somebody deletes it in the meantime, it does not come back. */
+    // [impl->dsn~validation-reports~3]
     private Report run(String dataset, Report start, RuleSet rules) {
         var report = start;
         String input = null;
         try {
-            log.put(dataset, report.with(Status.RUNNING, null, null), null, null);
+            log.update(dataset, report.with(Status.RUNNING, null, null), null, null);
             var data = prepare(dataset, report.commit(), new Scope(report.mas(), report.scenarioTime()));
             input = input(data, rules);
             // A quality gate finds the validation of this input also if it belongs to a different commit.
-            log.put(dataset, report.with(Status.RUNNING, null, null), input, null);
+            log.update(dataset, report.with(Status.RUNNING, null, null), input, null);
             var done = examine(dataset, report, rules, data);
-            log.put(dataset, done.report(), input, ValidationResults.write(done.results()));
-            return done.report();
+            // Without its results, a report must not permit an action.
+            return log.update(dataset, done.report(), input, ValidationResults.write(done.results())) ? done.report()
+                    : report.with(Status.FAILED, "Somebody deleted this version of the data.", now());
         } catch (InterruptedException e) {
             // The server stops. The next start continues.
             Thread.currentThread().interrupt();
@@ -508,7 +569,7 @@ public class Validations implements DisposableBean {
         } catch (Exception e) {
             LOG.warn("The validation {} of {} failed", report.id(), dataset, e);
             var failed = report.with(Status.FAILED, message(e), now());
-            log.put(dataset, failed, input, null);
+            log.update(dataset, failed, input, null);
             return failed;
         }
     }
@@ -642,7 +703,7 @@ public class Validations implements DisposableBean {
     // Quality gates
 
     /** Find the validations that did not end and that a rule set can use. */
-    // [impl->dsn~quality-gates~2]
+    // [impl->dsn~quality-gates~3]
     Optional<Report> findOpen(String dataset, List<ValidationLog.Open> open, UUID commit, Scope scope, RuleSet rules, String input) {
         return open.stream().filter(item -> item.input() != null ? item.input().equals(input)
                 // Before its start, a validation does not know its input. Then the commit must be the same.

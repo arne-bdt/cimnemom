@@ -37,7 +37,7 @@ class StoredReportsTest {
                 0, 0, 0, null, List.of(), List.of(), commit, 0, 0, null, null);
     }
 
-    // [utest->dsn~validation-reports~2]
+    // [utest->dsn~validation-reports~3]
     // [utest->dsn~validation-queue~2]
     @Test
     void theDatabaseKeepsTheReports() {
@@ -89,7 +89,7 @@ class StoredReportsTest {
         assertThat(log.open()).isEqualTo(Map.of("grid", List.of(two, three), "other", List.of(other)));
     }
 
-    // [utest->dsn~validation-reports~2]
+    // [utest->dsn~validation-reports~3]
     @Test
     void aMessageCanContainEachCharacter() {
         try (var database = database()) {

@@ -51,7 +51,7 @@ public class ProfileCache {
     }
 
     /** The same information as a text. It stays the same after a restart, and it does not contain the name of the dataset. */
-    // [impl->dsn~quality-gates~2]
+    // [impl->dsn~quality-gates~3]
     public String fingerprint(RemoteState state) {
         var key = key(state);
         return String.join(" ", String.valueOf(key.schemas().commit()), key.schemas().graphs().toString(), String.valueOf(key.commit()), key.graphs().toString());

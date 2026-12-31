@@ -35,8 +35,8 @@ class ValidationLogTest {
                 List.of(new Rule("s", null, Severity.VIOLATION, Level.VIOLATION, 1)), null);
     }
 
-    // [utest->dsn~quality-gates~2]
-    // [utest->dsn~validation-reports~2]
+    // [utest->dsn~quality-gates~3]
+    // [utest->dsn~validation-reports~3]
     @Test
     void findsTheNewestReport() {
         examine(new ValidationLog.Memory());
@@ -67,9 +67,21 @@ class ValidationLogTest {
         log.put("Grid", report(3, Status.FAILED, "main", "a", "b"), "x", null);
         assertThat(log.open("grid")).isEmpty();
         assertThat(log.newestByInput("grid", List.of("x")).get("x").status()).isEqualTo(Status.FAILED);
+        // An update changes only a report that exists in the same dataset.
+        log.put("Grid", running, "z", null);
+        assertThat(log.update("other", report(3, Status.CONFORMS, "main", "a", "b"), "z", new byte[] {1})).isFalse();
+        assertThat(log.open("grid")).containsExactly(new ValidationLog.Open(running, "z"));
+        var end = report(3, Status.CONFORMS, "main", "a", "b");
+        assertThat(log.update("GRID", end, "z", new byte[] {1})).isTrue();
+        assertThat(log.get("grid", running.id())).contains(end);
+        assertThat(log.results("grid", running.id())).contains(new byte[] {1});
+        assertThat(log.newestByInput("grid", List.of("z"))).containsEntry("z", end);
+        log.delete("grid");
+        assertThat(log.update("grid", end, "z", null)).isFalse();
+        assertThat(log.list("grid", null, 10)).isEmpty();
     }
 
-    // [utest->dsn~validation-reports~2]
+    // [utest->dsn~validation-reports~3]
     @Test
     void readsAReportFromBefore() {
         var id = UUID.fromString("01970000-0000-7000-8000-000000000099");

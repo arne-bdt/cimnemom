@@ -1,9 +1,9 @@
 package io.github.arnebdt.cimnemom.nmm;
 
-import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Report;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog.Status;
 import io.github.arnebdt.cimnemom.nmm.validation.ValidationLog;
+import io.github.arnebdt.cimnemom.nmm.validation.Validations;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +38,8 @@ class GateTest extends ValidationTestBase {
 
     @Autowired
     private ValidationLog log;
+    @Autowired
+    private Validations validations;
 
     private static String own(String shape, String severity) {
         return "{\"shape\":\"" + EX + shape + "\",\"severity\":\"" + severity + "\",\"reason\":\"for a test\"}";
@@ -90,10 +92,10 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~own-severities~1]
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     // [utest->dsn~gate-interface~2]
     // [utest->dsn~validation-interface~2]
-    // [utest->dsn~validation-reports~2]
+    // [utest->dsn~validation-reports~3]
     @Test
     void aGateFollowsTheOwnSeverities() throws Exception {
         putShapes("mixed", MIXED);
@@ -134,7 +136,7 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~own-severities~1]
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void aRuleWithOffNeedsANewValidation() throws Exception {
         putShapes("mixed", MIXED);
@@ -158,7 +160,7 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~validation-interface~2]
-    // [utest->dsn~validation-reports~2]
+    // [utest->dsn~validation-reports~3]
     @Test
     void aReportShowsThePublishedAndTheOwnSeverity() throws Exception {
         putShapes("mixed", MIXED);
@@ -186,7 +188,7 @@ class GateTest extends ValidationTestBase {
         assertThat(get("/validations").get(0).get("warnings").asInt()).isEqualTo(2);
     }
 
-    // [utest->dsn~validation-reports~2]
+    // [utest->dsn~validation-reports~3]
     @Test
     void readsAReportFromAnOlderVersion() throws Exception {
         putShapes("mixed", MIXED);
@@ -207,7 +209,7 @@ class GateTest extends ValidationTestBase {
         assertThat(status()).isEqualTo("OUT_OF_DATE");
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void onlyAChangeOfTheInputMakesAGateOutOfDate() throws Exception {
         putShapes("mixed", MIXED);
@@ -236,28 +238,33 @@ class GateTest extends ValidationTestBase {
         assertThat(status()).isEqualTo("OUT_OF_DATE");
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void showsAValidationThatDidNotEnd() throws Exception {
         putShapes("mixed", MIXED);
         requireRules(gate(""));
         load(eq("good"));
         validate("g", "");
-        var id = UUID.fromString("ffffffff-0000-7000-8000-000000000000");
-        var commit = UUID.fromString(head());
-        var waiting = new Report(id, commit, "main", "g", Trigger.MANUAL, Status.QUEUED, List.of(NORTH), Instant.parse(T1), "", Instant.now(), null, 0, 0, 0, null, List.of(), List.of(),
-                commit, 0, 0, List.of(), null);
-        log.put(dataset, waiting, null, null);
-        assertThat(status()).isEqualTo("RUNNING");
-        assertThat(gate().get("scopes").get(0).get("report").asString()).isEqualTo(id.toString());
-        // It does not use the rules of the new version.
-        requireRules(gate("", own("Name", "OFF")));
-        assertThat(status()).isEqualTo("OUT_OF_DATE");
-        log.put(dataset, waiting.with(Status.REPLACED, null, Instant.now()), null, null);
-        assertThat(gate().get("scopes").get(0).get("report").asString()).isNotEqualTo(id.toString());
+        var next = stopWorkers(validations);
+        try {
+            var started = send("POST", "/" + dataset + "/validations?rules=g" + mas(NORTH), "");
+            assertThat(started.statusCode()).as(started.body()).isEqualTo(202);
+            var waiting = log.list(dataset, UUID.fromString(head()), 1).getFirst();
+            assertThat(waiting.status()).isEqualTo(Status.QUEUED);
+            var id = waiting.id().toString();
+            assertThat(status()).isEqualTo("RUNNING");
+            assertThat(gate().get("scopes").get(0).get("report").asString()).isEqualTo(id);
+            // It does not use the rules of the new version.
+            requireRules(gate("", own("Name", "OFF")));
+            assertThat(status()).isEqualTo("OUT_OF_DATE");
+            log.put(dataset, waiting.with(Status.REPLACED, null, Instant.now()), null, null);
+            assertThat(gate().get("scopes").get(0).get("report").asString()).isNotEqualTo(id);
+        } finally {
+            next.countDown();
+        }
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void aSetWithAnErrorDoesNotPass() throws Exception {
         putShapes("mixed", MIXED);
@@ -275,7 +282,7 @@ class GateTest extends ValidationTestBase {
         assertThat(status()).isEqualTo("NOT_PASSED ERROR");
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void aGateNeedsItsDataAndItsShapes() throws Exception {
         putSshShapes();
@@ -295,7 +302,7 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~validation-gate~3]
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void anActionUsesTheOwnSeverities() throws Exception {
         putShapes("mixed", MIXED);
@@ -445,7 +452,7 @@ class GateTest extends ValidationTestBase {
         assertThat(second.get("next").isNull()).isTrue();
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     // [utest->dsn~study-copy~5]
     @Test
     void aStudyHasItsOwnGates() throws Exception {
@@ -467,7 +474,7 @@ class GateTest extends ValidationTestBase {
         assertThat(gate().get("status").asString()).isEqualTo("NOT_PASSED");
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void aDatasetWithoutGatesOrData() throws Exception {
         assertThat(gates("").get("gates")).isEmpty();
@@ -541,7 +548,7 @@ class GateTest extends ValidationTestBase {
         assertThat(gate().get("scopes").get(0).get("off").asInt()).isEqualTo(2000);
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void theNecessaryDataMustBeComplete() throws Exception {
         putShapes("names", NAMES);
@@ -559,7 +566,7 @@ class GateTest extends ValidationTestBase {
         assertThat(scope.get("models").get(0).asString()).contains(unknown);
     }
 
-    // [utest->dsn~quality-gates~2]
+    // [utest->dsn~quality-gates~3]
     @Test
     void aSetOfShapesMustExamineTheNecessaryData() throws Exception {
         putShapes("names", NAMES);

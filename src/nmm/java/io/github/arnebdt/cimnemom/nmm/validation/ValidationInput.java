@@ -13,7 +13,7 @@ import java.util.List;
  * A hash of all facts that can change the results of a validation. Two validations with the same hash give the same results, also if they
  * examine different commits.
  */
-// [impl->dsn~quality-gates~2]
+// [impl->dsn~quality-gates~3]
 final class ValidationInput {
 
     /** A different number makes all stored hashes invalid. Change it if the service calculates the results in a different way. */

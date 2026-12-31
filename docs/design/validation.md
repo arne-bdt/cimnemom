@@ -254,7 +254,7 @@ Covers:
 Needs: impl, utest
 
 ### Quality Gates
-`dsn~quality-gates~2`
+`dsn~quality-gates~3`
 
 Status: approved
 
@@ -264,7 +264,7 @@ The service calculates the status of a gate for one or more authorities at one t
 |---|---|
 | `LIMITED` | The user cannot read all data of the context |
 | `NOT_PASSED` with the cause `NO_DATA` | The context has no data for a profile in `needs`, or this data depends on a model that the server does not know. This also applies if the data uses an [object that the valid boundary does not contain](contexts.md#missing-objects-of-a-boundary). |
-| `RUNNING` | A validation of this input waits or operates |
+| `RUNNING` | A validation of this input waits or operates. A validation whose end the service [could not save](#reports) does not count. |
 | `NOT_PASSED` with the cause `ERROR` | A set of shapes gave an error, the validation failed, or the service cannot make the context |
 | `NOT_PASSED` with the cause `RESULTS` | A result has the severity of the member `severity`, or a higher one |
 | `NOT_EXAMINED` with the cause `NO_SHAPES` | There is a report, but no set of shapes applies to the data. With the member `profiles`, also if no set operated for a profile in `needs`. |
@@ -372,11 +372,13 @@ Covers:
 Needs: impl, utest
 
 ### Reports
-`dsn~validation-reports~2`
+`dsn~validation-reports~3`
 
 Status: approved
 
-The table `validation` contains the reports with their commits. The results are N-Triples with gzip. Each result refers to its set of shapes. If a client deletes commits, the service deletes their reports. The statuses are `QUEUED`, `RUNNING`, `CONFORMS`, `VIOLATIONS`, `INCOMPLETE`, `FAILED`, `NOTHING` and `REPLACED`. `INCOMPLETE` means that a set of shapes gave an error. `NOTHING` means that no set applies.
+The table `validation` contains the reports with their commits. The results are N-Triples with gzip. Each result refers to its set of shapes. If a client deletes commits or a dataset, the service deletes their reports. The end of a validation does not bring a deleted report back.
+
+If the database gives no answer at the end of a validation, the service cannot save the result. The report then has the status `FAILED`, and its message tells the user to start the validation again. The statuses are `QUEUED`, `RUNNING`, `CONFORMS`, `VIOLATIONS`, `INCOMPLETE`, `FAILED`, `NOTHING` and `REPLACED`. `INCOMPLETE` means that a set of shapes gave an error. `NOTHING` means that no set applies.
 
 The results always contain the published severity. The status and the numbers `violations`, `warnings` and `infos` apply after the [own severities](#own-severities). A report also has these members:
 

@@ -22,7 +22,7 @@ import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The permanent list of all validations and their reports. Each report belongs to one commit. */
-// [impl->dsn~validation-reports~2]
+// [impl->dsn~validation-reports~3]
 public interface ValidationLog {
 
     enum Status {
@@ -147,7 +147,7 @@ public interface ValidationLog {
     }
 
     /** The same rule set, branch, authorities and time have the same value. It is null without a branch, because no newer version then exists. */
-    // [impl->dsn~quality-gates~2]
+    // [impl->dsn~quality-gates~3]
     static String scope(String ruleSet, String branch, List<String> mas, Instant time) {
         return branch == null ? null : ValidationInput.hash(Stream.concat(Stream.of(ruleSet, branch, String.valueOf(time)), mas.stream().sorted()).toList());
     }
@@ -164,6 +164,13 @@ public interface ValidationLog {
      * @param results N-Triples, compressed with gzip, or null
      */
     void put(String dataset, Report report, String input, byte[] results);
+
+    /**
+     * Replace a validation. If somebody deleted it, for example together with its commit, it does not come back.
+     *
+     * @return false if the list does not contain the validation
+     */
+    boolean update(String dataset, Report report, String input, byte[] results);
 
     Optional<Report> get(String dataset, UUID id);
 
@@ -203,6 +210,11 @@ public interface ValidationLog {
         @Override
         public void put(String dataset, Report report, String input, byte[] results) {
             of(dataset).put(report.id(), new Row(report, input, results));
+        }
+
+        @Override
+        public boolean update(String dataset, Report report, String input, byte[] results) {
+            return of(dataset).replace(report.id(), new Row(report, input, results)) != null;
         }
 
         @Override
@@ -286,13 +298,33 @@ public interface ValidationLog {
                     statement.setString(2, dataset);
                     statement.setObject(3, report.commit());
                     statement.setBoolean(4, report.status().isDone());
-                    statement.setString(5, ZERO.matcher(JSON.writeValueAsString(report)).replaceAll("$1"));
+                    statement.setString(5, text(report));
                     statement.setBytes(6, results);
                     statement.setString(7, input);
                     statement.setString(8, scope(report));
                     return statement.executeUpdate();
                 }
             });
+        }
+
+        @Override
+        public boolean update(String dataset, Report report, String input, byte[] results) {
+            return database.write(connection -> {
+                try (var statement = connection.prepareStatement("UPDATE validation SET done = ?, report = ?, results = ?, input = ?, scope = ? WHERE dataset = lower(?) AND id = ?")) {
+                    statement.setBoolean(1, report.status().isDone());
+                    statement.setString(2, text(report));
+                    statement.setBytes(3, results);
+                    statement.setString(4, input);
+                    statement.setString(5, scope(report));
+                    statement.setString(6, dataset);
+                    statement.setObject(7, report.id());
+                    return statement.executeUpdate();
+                }
+            }) > 0;
+        }
+
+        private static String text(Report report) {
+            return ZERO.matcher(JSON.writeValueAsString(report)).replaceAll("$1");
         }
 
         @Override
