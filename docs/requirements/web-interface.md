@@ -43,6 +43,22 @@ Covers:
 
 Needs: dsn
 
+### Way Back to a List
+`req~ui-way-back~1`
+
+Status: approved
+
+If a user goes back to a page, the web interface must show it as the user left it. This applies to the button "Back" of the browser and to a link to the list from which the user came. The filter, the sequence, the page of the list and the position must be the same. The line that the user selected must have the focus.
+
+The web interface must not lose input that is not saved without a question.
+
+Rationale: A user often opens many objects of one list, one after the other. To find the line again each time costs more time than the work with the object.
+
+Covers:
+- `feat~web-interface~1`
+
+Needs: dsn
+
 ### Local Time
 `req~ui-local-time~2`
 
@@ -114,13 +130,13 @@ Covers:
 Needs: dsn
 
 ### Changes While a Page Is Open
-`req~ui-refresh~1`
+`req~ui-refresh~2`
 
 Status: approved
 
 If the data of an open view changes, the web interface must tell the user which profiles changed. The user must get these options: reload the view, always reload this view automatically, or continue with the old data.
 
-The web interface must remember the automatic reload for each user and each view. A switch in the view must always show this choice and let the user change it.
+The web interface must remember the automatic reload for each user and each view. If the automatic reload is on, the view must show this. The settings must show the choice for each view, and the user must be able to change it there.
 
 A reload must keep the position in the view and the text that the user entered. The web interface must not reload a page on which the user edits data.
 

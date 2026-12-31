@@ -8,16 +8,16 @@ const entry = (mas, scenarioTime, kind = 'grid') => ({ kind, data: { mas, scenar
 const entries = [entry('http://b.example/X', '2026-01-01T00:00:00Z'), entry('http://a.example/X', '2026-01-01T01:00:00Z'), entry('http://common.example', '2020-01-01T00:00:00Z', 'common')]
 const selection = { mas: [], scenarioTime: '', start: '', version: '' }
 
-// [utest->dsn~ui-context-bar~2]
+// [utest->dsn~ui-context-bar~3]
 describe('the bar with the selected data', () => {
   it('offers the authorities of the grids, and keeps an unknown selection', () => {
     expect(choicesOf(entries, selection)).toEqual(['http://a.example/X', 'http://b.example/X'])
     expect(choicesOf(entries, { ...selection, mas: ['http://c.example'] }).at(-1)).toBe('http://c.example')
   })
   it('names the selected authorities', () => {
-    expect(authoritiesText(selection, entries)).toBe('All')
+    expect(authoritiesText(selection, entries)).toBe('All authorities')
     expect(authoritiesText({ mas: ['http://a.example/X', 'http://b.example/X'] }, entries)).toBe('a.example/X, b.example/X')
-    expect(authoritiesText({ mas: ['a', 'b', 'c'] }, entries)).toBe('3 selected')
+    expect(authoritiesText({ mas: ['a', 'b', 'c'] }, entries)).toBe('3 authorities')
   })
   it('tells if the page "Context" limits the data', () => {
     expect(specialText(selection)).toBe('')

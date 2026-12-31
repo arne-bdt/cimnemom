@@ -5,6 +5,7 @@
   import * as calculations from '../lib/calculations.js'
   import * as model from '../lib/model.js'
   import { Task } from '../lib/task.svelte.js'
+  import { keep } from '../lib/way.svelte.js'
   import PageParts from '../parts/PageParts.svelte'
   import Problem from '../parts/Problem.svelte'
   import Table from '../parts/Table.svelte'
@@ -16,12 +17,12 @@
   let list = $state.raw(null)
   let problem = $state.raw(null)
   let chosen = $state('')
-  let isAll = $state(false)
+  const isAll = keep('isAll', false)
   let ends = $state('')
   let heading
   const task = new Task(() => refresh(), 'The list changed. Try again.')
   const found = $derived((list ?? []).filter((item) => !chosen || calculations.stateOf(item) === chosen))
-  const rows = $derived(isAll ? found : found.slice(0, FIRST))
+  const rows = $derived(isAll.value ? found : found.slice(0, FIRST))
   const isOpen = $derived((list ?? []).some((item) => !calculations.isDone(item)))
   /** The other data of the address belongs to a different dataset. */
   const linkOf = (item) => model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'calculation', dataset: item.dataset, at: '', into: '', mas: item.authorities, scenarioTime: '', start: '', version: '', calculation: item.id })
@@ -94,6 +95,6 @@
           <td><Time time={item.created} /></td><td class="number">{calculations.durationText(item.milliseconds)}</td><td>{item.dataset}</td><td class="text wide">{calculations.dataText(item)}</td></tr>
       {/each}
     </Table>
-    {#if found.length > rows.length}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {found.length}</Button>{/if}
+    {#if found.length > rows.length}<Button size="small" kind="ghost" on:click={() => { isAll.value = true }}>Show all {found.length}</Button>{/if}
   {/if}
 {/if}

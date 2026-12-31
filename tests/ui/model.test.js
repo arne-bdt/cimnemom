@@ -6,7 +6,7 @@ const entry = (profile, time, more = {}) => ({
   data: { data: `cgmes:model:${profile}:north`, profile, mas: 'http://example.org/north', scenarioTime: time, version: '1', edited: false, outdated: false, uses: [], ...more.data },
 })
 
-// [utest->dsn~ui-address~1]
+// [utest->dsn~ui-address~2]
 describe('the address', () => {
   it('keeps the complete selection', () => {
     const search = '?dataset=grid&view=context&at=branch%3Dwork&scenarioTime=2026-01-01T00%3A30%3A00Z&start=SV&mas=a&mas=b'
@@ -90,7 +90,7 @@ it('shows short texts', () => {
   expect(model.showAuthority('http://belgovia.bo/CGMES')).toBe('belgovia.bo/CGMES')
 })
 
-// [utest->dsn~ui-local-time~2]
+// [utest->dsn~ui-local-time~3]
 it('shows times in the time zone of the user', () => {
   expect(model.showTime('2026-01-01T00:30:00Z', 'UTC')).toBe('2026-01-01 00:30')
   expect(model.showTime('2026-07-01T23:30:15.123Z', 'Europe/Brussels')).toBe('2026-07-02 01:30:15')

@@ -161,7 +161,7 @@ The loading is the flow divided by the lowest permanent limit (PATL) at each end
 
 A context can contain more than one SV with the same terminal, for example after a new power flow for two authorities. Then the newest SV of this terminal applies, and its voltage comes from the same SV. The page reads this data in the [view of the files](power-flow.md#one-graph-for-each-model), because only this view tells the SVs apart. If the SVs came with the same commit, the sequence of their names decides.
 
-The page [Loadings and voltages](web-interface-data.md#loadings-and-voltages) uses the same function.
+The page [Results](web-interface-data.md#results-of-a-power-flow) uses the same function.
 
 The colors go from green to red, with steps at 50, 80 and 100 percent. The width of a line repeats this information. The value is next to the name of the object, and the names of the highest loadings come first. The voltage is relative to the nominal voltage, from blue to red. The details of an object also contain its voltage in kV. Next to the drawing is a list of the worst values.
 

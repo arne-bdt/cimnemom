@@ -3,7 +3,7 @@
 The requirements are in [settings.md](../requirements/settings.md).
 
 ### Settings in the Service
-`dsn~user-settings~4`
+`dsn~user-settings~5`
 
 Status: approved
 
@@ -22,6 +22,7 @@ Status: approved
 | `columns` | The selected properties for each type: 200 types and 50 properties for each type at most | empty |
 | `base-power` | The base power for [values in per unit](web-interface-names.md#values-in-per-unit) in MVA, from 0 to 1,000,000 | 100 |
 | `calculation` | The last module, and the changed parameters of each [module](power-flow.md#modules-in-the-configuration) | empty |
+| `menu` | The groups of the [menu](web-interface.md#entries-of-the-menu) that stay open: 10 groups at most | empty |
 
 The service accepts no other settings and no other values. Each user can change only the own settings. The last request needs the right CONFIGURE, and the [security log](security-log.md) contains it.
 

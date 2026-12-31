@@ -4,6 +4,7 @@
   import { counted } from '../lib/names.js'
   import * as rulelist from '../lib/rulelist.js'
   import * as severities from '../lib/severities.js'
+  import { keep } from '../lib/way.svelte.js'
   import Loader from './Loader.svelte'
   import Pages from './Pages.svelte'
   import Reason from './Reason.svelte'
@@ -20,7 +21,7 @@
    */
   let { rule, before, base, at, canEdit, onchange, filter, onfilter } = $props()
   const SIZE = 50
-  let page = $state(0)
+  const page = keep('rule-page', 0)
   let chosen = $state.raw(new Set())
   let severity = $state('WARNING')
   let reason = $state('')
@@ -28,7 +29,7 @@
   const load = $derived.by(() => { const [path, version] = [base, at]; return (signal) => rulelist.loadRules(path, version, signal) })
   const own = $derived(new Map(rule.severities.map((entry) => [entry.shape, entry])))
   const changed = $derived(new Set(severities.changedRules(before, rule.severities)))
-  const put = (change) => { onfilter({ ...filter, ...change }); page = 0 }
+  const put = (change) => { onfilter({ ...filter, ...change }); page.value = 0 }
   function choose(shapes, isChosen) {
     const next = new Set(chosen)
     for (const shape of shapes) next[isChosen ? 'add' : 'delete'](shape)
@@ -59,7 +60,7 @@
     {const used = $derived(list.filter((item) => item.sets.some((set) => rulelist.isUsed(rule, set))))}
     {const sets = $derived(rulelist.setsOf(rule, used))}
     {const found = $derived(rulelist.filterRules(used, filter, own))}
-    {const shown = $derived(Math.min(page, Math.max(0, Math.ceil(found.length / SIZE) - 1)))}
+    {const shown = $derived(Math.min(page.value, Math.max(0, Math.ceil(found.length / SIZE) - 1)))}
     {const off = $derived(rulelist.offByGroup(list, own))}
     {const lost = $derived(rulelist.withoutEffect(rule, list))}
     {const selected = $derived(used.filter((item) => chosen.has(item.iri)))}
@@ -102,7 +103,7 @@
             <td class="text">{#if entry}<Reason {entry} />{/if}</td></tr>
         {/each}
       </Table>
-      <Pages page={shown} size={SIZE} count={found.length} unit="rule" label="Pages of the rules" open={(next) => { page = next }} />
+      <Pages page={shown} size={SIZE} count={found.length} unit="rule" label="Pages of the rules" open={(next) => { page.value = next }} />
     {:else}<p role="status">{used.length ? 'No rule agrees with the filter.' : 'The sets of this rule set contain no rules.'}</p>{/if}
     {#if without.length}
       <details><summary>{counted(without.reduce((sum, set) => sum + set.count, 0), 'rule')} without an IRI</summary>

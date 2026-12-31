@@ -1,5 +1,5 @@
 ---
-original: "07be1f70ced0"
+original: "f4b7d57bf8e7"
 ---
 
 # Arbeiten mit cimnemom
@@ -35,7 +35,7 @@ Die Demo verlangt eine Anmeldung, und dieses Buch sendet nie ein Passwort oder e
 
 Die Oberfläche von cimnemom ist englisch. Deshalb stehen die Namen von Menüs und Schaltflächen hier so, wie sie auf dem Bildschirm erscheinen.
 
-Das Menü ordnet die Seiten nach der Art der Arbeit. In der Leiste oben auf jeder Seite wählen Sie das **Dataset** und die **Version**. „Current data (main)“ ist die Version, die sich alle Benutzer teilen. Die anderen Versionen heißen wie die Projekte und Änderungen, zu denen sie gehören, und in Klammern steht der Name des Branches. Die Leiste verrät auch, in welcher Zeitzone alle Zeiten angegeben sind. Die Schaltfläche „Help“ erklärt die Seite und verweist auf ein Kapitel dieses Buches.
+Das Menü ordnet die Seiten nach der Art der Arbeit. In der Leiste oben auf jeder Seite wählen Sie das **Dataset** und die **Version**. „Current data (main)“ ist die Version, die sich alle Benutzer teilen. Die anderen Versionen heißen wie die Projekte und Änderungen, zu denen sie gehören, und in Klammern steht der Name des Branches. Die Leiste verrät auch, in welcher Zeitzone alle Zeiten angegeben sind. Die Schaltfläche „?“ erklärt die Seite und verweist auf ein Kapitel dieses Buches.
 
 Wenn Sie sich verlaufen haben, gehen Sie zu „Start“. Dort steht, wie viele Umspannwerke, Leitungen und Lasten das Netz hat, was bei Ihnen noch offen ist, welche Reviews auf Sie warten, welche Probleme es in den Daten gibt und was sich zuletzt geändert hat.
 
@@ -43,7 +43,7 @@ Wenn Sie sich verlaufen haben, gehen Sie zu „Start“. Dort steht, wie viele U
 
 *Das Problem: Eine CIMXML-Datei sagt nicht, welche Werte Zahlen sind, und Modelle hängen voneinander ab.*
 
-In der Demo ist dieser Schritt schon erledigt. Verwenden Sie für Ihr eigenes Netz eine Installation ohne Anmeldung, denn dort haben Sie alle Rechte. Die ersten beiden Schritte erledigen Sie auf der Seite „Datasets and branches“, die anderen auf „Import and export“:
+In der Demo ist dieser Schritt schon erledigt. Verwenden Sie für Ihr eigenes Netz eine Installation ohne Anmeldung, denn dort haben Sie alle Rechte. Die ersten beiden Schritte erledigen Sie auf der Seite „Datasets“ (im Menü unter „Manage“), die anderen auf „Import and export“:
 
 1. **Ein Dataset.** Geben Sie einen Namen ein und klicken Sie auf „Make a dataset“. Ein Dataset ist ein Behälter mit einer eigenen Historie.
 2. **Schemas.** Klicken Sie auf „Add schemas“ und nehmen Sie die RDFS-Dateien Ihrer Profile von [ENTSO-E](https://github.com/entsoe/CGMES-AP). Sie sind das [Wörterbuch](./dictionary): Aus ihnen erfährt der Server die Typen und Einheiten.
@@ -85,7 +85,7 @@ Die Kollegen mit dem Kartensystem sagen nicht „T1“, sondern „4711“. Unte
 
 Die Seite eines Objekts setzt die [Profile](./profiles) wieder zusammen. Die erste Tabelle, meistens „Core Equipment“, stammt aus dem Profil, in dem das Objekt angelegt ist, und die anderen ergänzen weitere Werte. Neben jedem Wert steht ein Schlüsselwort wie EQ oder SSH. Namen mit gepunkteter Linie haben eine Beschreibung aus dem Schema. Ganz unten sehen Sie, welche Objekte auf dieses hier verweisen.
 
-„Diagrams and map“ zeigt dieselben Objekte als Bild, wenn die Daten [DL oder GL](./exchange#a-drawing-and-a-map) enthalten. Mit „Make a diagram“ entsteht aus den Verbindungen in den Daten ein neues Schaltbild.
+„Diagrams“ zeigt dieselben Objekte als Bild, wenn die Daten [DL oder GL](./exchange#a-drawing-and-a-map) enthalten. Mit „Make a diagram“ entsteht aus den Verbindungen in den Daten ein neues Schaltbild.
 
 ## Ändern und speichern {#change-and-save}
 
@@ -218,7 +218,7 @@ Nach einiger Zeit löscht der Server dieses Netz. Wenn Sie es länger brauchen, 
 
 Fahrpläne, Prognosen und Messwerte liegen meistens in einer anderen Datenbank, und dort haben ihre Zeitreihen eigene Namen. Eine **Zuordnung** (mapping) hält fest, welche Zeitreihe zu welchem Wert im Netz gehört. In cimnemom sind das ganz normale Daten, mit dem Schlüsselwort `TSM`. Sie lassen sich also bearbeiten, prüfen und in der Historie verfolgen, wie eine Leitung oder eine Last.
 
-Ein Model administrator bereitet das einmal vor. Auf der Seite „Datasets and branches“ steht unter „Profiles from cimnemom“ eine Zeile für `TSM`. Ein Klick auf die Schaltfläche fügt das Profil und seine Regeln hinzu. Danach steht im Menü die Seite „Time series“.
+Ein Model administrator bereitet das einmal vor. Auf der Seite „Datasets“ steht unter „Profiles from cimnemom“ eine Zeile für `TSM`. Ein Klick auf die Schaltfläche fügt das Profil und seine Regeln hinzu. Danach steht im Menü die Seite „Time series“.
 
 Eine Zuordnung hat drei Arten von Objekten:
 
@@ -302,7 +302,7 @@ Aber Vorsicht: Bei mehr als 50 Problemen zu einem Zeitpunkt stehen nur die grö�
 
 Und was steht *kurz vor* seinem Grenzwert? Ein Objekt ohne Balken kann trotzdem bei 99 % liegen. Unter den Balken finden Sie deshalb „Highest loadings“, die Betriebsmittel mit der höchsten Auslastung, auch wenn sie unter 100 % liegt. Die Spannungen („Voltages“) und die Verluste stehen ebenfalls dort.
 
-Selbst rechnen müssen Sie dafür nicht: Die Seite „Loadings and voltages“ liest dieselben Werte aus den Daten, auch wenn die Ergebnisse aus der Datei eines anderen stammen. Sie nennt auch die Zeitpunkte, für die es kein Ergebnis gibt oder nur ein veraltetes, denn „kein verletzter Grenzwert“ und „kein Ergebnis“ sind zwei sehr verschiedene Dinge. Aus demselben Grund zählt sie die Objekte, die sie nicht vergleichen konnte, zum Beispiel eine Leitung ohne Fluss in der Datei.
+Selbst rechnen müssen Sie dafür nicht: Die Seite „Results“ liest dieselben Werte aus den Daten, auch wenn die Ergebnisse aus der Datei eines anderen stammen. Sie nennt auch die Zeitpunkte, für die es kein Ergebnis gibt oder nur ein veraltetes, denn „kein verletzter Grenzwert“ und „kein Ergebnis“ sind zwei sehr verschiedene Dinge. Aus demselben Grund zählt sie die Objekte, die sie nicht vergleichen konnte, zum Beispiel eine Leitung ohne Fluss in der Datei.
 
 Einen ganzen Tag zu berechnen dauert eine Weile, aber Sie müssen nicht auf dieser Seite warten. Der Reiter „Your calculations“ listet alles auf, was Sie gestartet haben, in allen Datasets: was wartet, was läuft, was fehlgeschlagen ist und warum. Dort können Sie eine Berechnung auch abbrechen, zum Beispiel weil Sie den falschen Tag gewählt haben.
 

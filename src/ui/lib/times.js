@@ -87,7 +87,7 @@ function isAt({ applies, data }, time) {
   return (from === null || from <= now) && (until === null || now < until)
 }
 
-// [impl->dsn~ui-absent-authorities~2]
+// [impl->dsn~ui-absent-authorities~3]
 /**
  * Which of the selected authorities have data at the time of the selection.
  * @returns the authorities that the dataset contains, and those without data at this time, each with its nearest time

@@ -19,7 +19,7 @@
   import SearchField from './parts/SearchField.svelte'
   import Updates from './parts/Updates.svelte'
   import { eventsAddress } from './lib/refresh.js'
-  import { APPEARANCE, NAMES, readSettings, saveDefault, saveSetting, settingOf, withValue } from './lib/settings.js'
+  import { APPEARANCE, AUTOMATIC, NAMES, readSettings, saveDefault, saveSetting, settingOf, withValue } from './lib/settings.js'
   import { CONTENTS, confirmNotice, logout, readSession, setSession } from './lib/access.js'
   import { isEdit, readEdits, forgetEdit, syncEdits } from './lib/session.js'
   import { countChanges } from './lib/changes.js'
@@ -30,6 +30,7 @@
   import { readChangeSets } from './lib/reviews.js'
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
   import { isUnsaved } from './lib/unsaved.js'
+  import { enterStep, pushStep, repeatStep, replaceStep, returnTo, startWay, wayBack } from './lib/way.svelte.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { authoritiesAt, lastTime, rememberTime, withTime } from './lib/times.js'
   import { FIRST, VIEWS, areaOf, bookOf, hasContext, hasTime, keyOf } from './lib/views.js'
@@ -45,7 +46,7 @@
   const chosenAppearance = $derived(settingList ? settingOf(settingList, APPEARANCE).value : appearance)
   $effect(() => { setAppearance(chosenAppearance) })
   $effect(() => { terms.mode = settingOf(settingList, NAMES).value })
-  // [impl->dsn~ui-settings~2]
+  // [impl->dsn~ui-settings~3]
   async function changeSetting(action) {
     settingProblem = null
     try {
@@ -93,16 +94,24 @@
     if (data?.dataset && !data.problem && hasTime(wanted) && wanted.at === data.at && (!wanted.dataset || wanted.dataset === data.dataset)) {
       const { scenarioTime } = withTime(wanted, data)
       if (!wanted.dataset) named = data.dataset
-      if (!wanted.dataset || scenarioTime !== wanted.scenarioTime) history.replaceState(null, '', model.writeSelection({ ...wanted, dataset: data.dataset, scenarioTime }))
+      if (!wanted.dataset || scenarioTime !== wanted.scenarioTime) replaceStep(model.writeSelection({ ...wanted, dataset: data.dataset, scenarioTime }))
     }
     address = location.search
   }
 
-  // [impl->dsn~ui-address~1]
+  // [impl->dsn~ui-way-back~1]
+  $effect(() => untrack(() => startWay(() => isBusy)))
+  /** A different page starts at its top. */
+  const toTop = (before) => { if (keyOf(model.readSelection(location.search)) !== before) scrollTo(0, 0) }
+
+  // [impl->dsn~ui-address~2]
   /** @param isSame the user is still at the same step, for example while writing. The button "Back" then does not stop here. */
   function navigate(change, isSame = false) {
-    history[isSame ? 'replaceState' : 'pushState'](null, '', model.writeSelection({ ...selection, ...change }))
+    const [next, before] = [model.writeSelection({ ...selection, ...change }), keyOf(selection)]
+    if (isSame) replaceStep(next)
+    else pushStep(next)
     useAddress()
+    toTop(before)
     terms.close()
   }
 
@@ -129,13 +138,15 @@
   function onpopstate() {
     if (isUnsaved(model.readSelection(location.search)) && !isLeaving) {
       // The browser is at the other address already. Show the present one again, and ask.
-      history.pushState(null, '', address || location.pathname)
+      repeatStep()
       leave(() => { isLeaving = true; history.back() })
       return
     }
     isLeaving = false
+    const show = enterStep(() => isBusy)
     useAddress()
     terms.close()
+    show()
   }
 
   /** Links inside the application do not load the page again. */
@@ -143,12 +154,15 @@
     const anchor = event.target.closest?.('a[href^="?"]')
     if (!anchor || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
+    const href = anchor.getAttribute('href')
     leave(() => {
-      history.pushState(null, '', anchor.getAttribute('href'))
+      const list = anchor.closest('main') && wayBack(href)
+      const show = list ? returnTo(list, anchor, () => isBusy) : pushStep(href, anchor)
       useAddress()
       terms.close()
-      scrollTo(0, 0)
-    }, model.readSelection(anchor.getAttribute('href')))
+      if (show) show()
+      else scrollTo(0, 0)
+    }, model.readSelection(href))
   }
   /** A change of the authorities or the time in the bar */
   const changeContext = (change) => leave(() => navigate(change), { ...selection, ...change })
@@ -294,6 +308,8 @@
   // [impl->dsn~ui-pages~1]
   let isMenuOpen = $state(false)
   let hasHelp = $state(false)
+  /** The state of the messages about changes, for the bar */
+  let updates = $state.raw({ isConnected: true, reloaded: '' })
   let searched = $state('')
   let searchField = $state(null)
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
@@ -343,7 +359,7 @@
 {#if session?.notice}
 <Content><Notice text={session.notice} confirm={async () => { await confirmNotice(session.notice); reloads++ }} {logout} /></Content>
 {:else}
-<Menu {selection} {session} {profiles} archives={data?.archives} logout={() => logout().catch((error) => { problem = error })} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
+<Menu {selection} {session} {settings} {profiles} archives={data?.archives} logout={() => logout().catch((error) => { problem = error })} isOpen={isMenuOpen} close={() => { isMenuOpen = false }} />
 
 <Content>
   <div class="bar">
@@ -354,16 +370,20 @@
       </Select>
       {#if data.session?.type === 'MASTER_DATA'}<span class="quiet" title={TYPES.MASTER_DATA[1]}>{TYPES.MASTER_DATA[0]}</span>{/if}
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
-      <Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
+      <div class={['versions', selection.at && selection.at !== 'branch=main' && 'other']}><Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
-      </Select>
+      </Select></div>
       {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} navigate={changeContext} />{/if}
       {/key}
     {/if}
-    {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} reload={() => reloads++} />{/if}
-    <span class="zone quiet">Times: {model.zoneName()}</span>
-    <button type="button" class="help" aria-expanded={hasHelp} aria-controls="help" onclick={() => { hasHelp = !hasHelp }}>Help</button>
+    <span class="zone quiet"><span class="hidden">Time zone:</span>{' '}{model.zoneName()}<span class="tip-text" aria-hidden="true">Time zone of all times</span></span>
+    <div class="end">
+      {#if events && !updates.isConnected}<span class="problem" role="status" title="The connection for messages about changes is interrupted. The page tries again.">No messages about changes<span class="hidden">. The connection is interrupted. The page tries again.</span></span>
+      {:else if events && settingOf(settingList, AUTOMATIC).value.includes(selection.view)}<a class="reloads" href={link({ view: 'settings' })}><span aria-hidden="true">↻</span>{' '}Automatic reload{' '}<span class="tip-text">{updates.reloaded || 'This view reloads after a change of the data.'}</span></a>{/if}
+      <button type="button" class="help" aria-label="Help" aria-expanded={hasHelp} aria-controls="help" onclick={() => { hasHelp = !hasHelp }}>?<span class="tip-text" aria-hidden="true">Help</span></button>
+    </div>
   </div>
+  {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} tell={(change) => { updates = { ...updates, ...change } }} reload={() => reloads++} />{/if}
   {#if data?.entries.length && (hasContext(selection) || ['start', 'overview'].includes(selection.view))}<NextPeriod entries={data.entries} selection={current} show={(scenarioTime) => changeContext({ scenarioTime, page: '' })} />{/if}
   {#if hasHelp}
     <section class="editing" id="help" aria-label="Help"><p>{view.help}</p>

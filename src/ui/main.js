@@ -1,5 +1,6 @@
 import { mount } from 'svelte'
 import 'carbon-components-svelte/css/all.css'
+// [impl->dsn~ui-text~1]
 import './style.css'
 import '@cimnemom/drawing/style.css'
 import '@cimnemom/map/style.css'

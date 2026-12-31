@@ -22,6 +22,7 @@
   import * as table from '../lib/table.js'
   import { readNames } from '../lib/view.js'
   import { keyOf } from '../lib/views.js'
+  import { keep } from '../lib/way.svelte.js'
   import Columns from '../parts/Columns.svelte'
   import CsvFiles from '../parts/CsvFiles.svelte'
   import Gaps from '../parts/Gaps.svelte'
@@ -38,7 +39,7 @@
   let { selection, data, navigate, reload, settings } = $props()
   const terms = useTerms()
   const title = $derived(terms.mode === 'cim' ? localName(selection.type) : readable(selection.type))
-  let hasAllDigits = $state(false)
+  const hasAllDigits = keep('hasAllDigits', false)
   const MAX_COLUMNS = 8
 
   const page = $derived(Math.max(0, Number.parseInt(selection.page, 10) || 0))
@@ -136,7 +137,7 @@
   /** The user enters the values with the unit of the schema. */
   function scaleFor(rows, column) {
     const scale = columnScale(canEdit ? [] : rows.flatMap((row) => row.cells.get(column.property)?.field.before.map(({ value }) => value) ?? []), terms.get(column.property)?.unit)
-    return hasAllDigits ? { ...scale, decimals: null } : scale
+    return hasAllDigits.value ? { ...scale, decimals: null } : scale
   }
   const nameOf = (result, row) => ({ ...result.names.get(row.object), iri: row.object, name: row.sections[0].fields.find((field) => field.name === 'IdentifiedObject.name')?.before[0]?.value })
   const cellKey = (row, column) => `${row.object} ${column.property}`
@@ -218,7 +219,7 @@
           {#if entered.problems.size}<p class="reason missing" role="alert">{counted(entered.problems.size, 'cell has', 'cells have')} an incorrect value. <button type="button" class="plain" onclick={goToProblem}>Go to the first one</button></p>
           {:else if !entered.changes.length}<p class="reason" role="status">You changed no value.</p>{/if}
         {:else}<StartEdit {selection} {navigate} change={{}}>Edit the table</StartEdit>{/if}
-        {#if !canEdit && columns.some((column) => isNumeric(column.datatype))}<Checkbox labelText="Show all digits" bind:checked={hasAllDigits} />{/if}
+        {#if !canEdit && columns.some((column) => isNumeric(column.datatype))}<Checkbox labelText="Show all digits" bind:checked={hasAllDigits.value} />{/if}
       </div>
       {/if}
       <CsvFiles {selection} {data} {result} {task} {canEdit} columns={chosen ? visible : null} isBlocked={texts.size > 0 || isLoading} bind:isPreview onready={(text) => { ready = text }} {run} {send} />

@@ -7,12 +7,13 @@
   import { compareChanges } from '../lib/studies.js'
   import { localName, profileOf } from '@cimnemom/cim'
   import { inParallel } from '../lib/tasks.js'
+  import { keep } from '../lib/way.svelte.js'
   import Loader from '../parts/Loader.svelte'
   import PageParts from '../parts/PageParts.svelte'
   import PropertyTable from '../parts/PropertyTable.svelte'
   let { selection, data, navigate } = $props()
   const MAX_OBJECTS = 200
-  let isAll = $state(false)
+  const isAll = keep('isAll', false)
 
   /** The changes of a study since its first commit. This commit is the only one that contains the origin. */
   async function changesOfStudy(dataset, at, signal) {
@@ -42,7 +43,7 @@
       return { origin, others, wanted, names: new Map(names.flatMap((map) => [...map])), objects: objects.map((object) => ({ ...object, name: nameOf(object.iri)?.name ?? '', type: nameOf(object.iri)?.type ?? '' })) }
     }
   })
-  const visible = (objects, wanted) => objects.map((object) => ({ ...object, properties: object.properties.filter((item) => isAll || !wanted || item.isDifferent) })).filter((object) => object.properties.length)
+  const visible = (objects, wanted) => objects.map((object) => ({ ...object, properties: object.properties.filter((item) => isAll.value || !wanted || item.isDifferent) })).filter((object) => object.properties.length)
 </script>
 
 <svelte:head><title>Compare – {selection.dataset} – cimnemom</title></svelte:head>
@@ -61,7 +62,7 @@
       {#each others as item (item.name)}<SelectItem value={item.name} text={`the study ${item.name}`} />{/each}
     </Select>
     {#if wanted}
-      <Checkbox labelText="Also show equal changes" bind:checked={isAll} />
+      <Checkbox labelText="Also show equal changes" bind:checked={isAll.value} />
       {#if wanted.sourceCommit !== origin.sourceCommit}<p class="problem">The two studies were made from different versions of {origin.source}. This page shows only the changes in the studies.</p>{/if}
     {/if}
     <p role="status">{list.length ? `${counted(list.length, 'object is', 'objects are')} different.` : 'There are no differences.'}</p>

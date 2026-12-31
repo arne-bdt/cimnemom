@@ -301,7 +301,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page "Datasets and branches" contains the branches, the schemas, the [time resolutions](web-interface-editing.md#time-resolutions-in-the-web-interface) and the type of the data. There, a user can also make a branch or a dataset.
+The page "Datasets" contains the branches, the schemas, the [time resolutions](web-interface-editing.md#time-resolutions-in-the-web-interface) and the type of the data. There, a user can also make a branch or a dataset.
 
 The page shows each branch with its state and with one button to load or unload it. Before it unloads a branch, the page explains the effect on all users and asks. If the selected branch is not loaded, the pages with data show a link to this list. A user who cannot load a branch sees whom to ask. The history is always available.
 
@@ -467,12 +467,12 @@ Covers:
 
 Needs: impl, utest
 
-### Loadings and Voltages
+### Results of a Power Flow
 `dsn~ui-state~1`
 
 Status: approved
 
-The page "Loadings and voltages" reads the present data with usual queries when it opens. There is no report function and no stored report. The page does not use the memory of the service for calculations.
+The page "Results" reads the present data with usual queries when it opens. There is no report function and no stored report. The page does not use the memory of the service for calculations.
 
 **Times:** the user selects one time, one day or all times. With 48 times or fewer, the page starts with all of them. With more times, it starts with the day of the selected time. The page shows the values while it reads the other times.
 

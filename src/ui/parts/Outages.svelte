@@ -3,6 +3,7 @@
   import * as calculations from '../lib/calculations.js'
   import { adviceFor } from '../lib/limits.js'
   import { showNumber } from '../lib/units.js'
+  import { keep } from '../lib/way.svelte.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   /** The outages with a problem, the most serious ones first. The functions linkOf and drawing give the addresses of an object and of its place on a diagram. The two settings are the ones for the number of outages, and of violated limits for each outage. */
@@ -10,8 +11,8 @@
   const FIRST = 20
   const found = $derived(calculations.outagesOfRuns(runs))
   const isMany = $derived(runs.length > 1)
-  let isAll = $state(false)
-  const rows = $derived(isAll ? found : found?.slice(0, FIRST) ?? [])
+  const isAll = keep('outages-all', false)
+  const rows = $derived(isAll.value ? found : found?.slice(0, FIRST) ?? [])
 </script>
 
 {#if found?.length}
@@ -30,5 +31,5 @@
         {#if isMany}<td><Time time={item.time} /></td><td class="number">{item.times}</td>{/if}</tr>
     {/each}
   </Table>
-  {#if found.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {found.length}</Button>{/if}
+  {#if found.length > FIRST && !isAll.value}<Button size="small" kind="ghost" on:click={() => { isAll.value = true }}>Show all {found.length}</Button>{/if}
 {/if}

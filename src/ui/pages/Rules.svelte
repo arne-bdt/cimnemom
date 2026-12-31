@@ -11,6 +11,7 @@
   import { localName } from '@cimnemom/cim'
   import { branchOf, readAuthor } from '../lib/session.js'
   import * as shapes from '../lib/shapes.js'
+  import { keep as keepChoice } from '../lib/way.svelte.js'
   import GateDrafts from '../parts/GateDrafts.svelte'
   import Loader from '../parts/Loader.svelte'
   import RuleSet from '../parts/RuleSet.svelte'
@@ -24,10 +25,10 @@
   /** The messages belong to one part of the page. They disappear when the user opens a different rule set. */
   const placeOf = ({ group, mode, type }) => JSON.stringify([group, mode, type])
   let place = $state('')
-  let filter = $state('')
+  const filter = keepChoice('filter', '')
   let changes = $state(0)
   /** The filter for the rules of one rule set. It stays when the user saves this rule set. */
-  let ruleFilter = $state.raw({ group: '', filter: NO_RULE_FILTER })
+  const ruleFilter = keepChoice('rule-filter', { group: '', filter: NO_RULE_FILTER })
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'rules', ...change })
 
   const load = $derived.by(() => {
@@ -112,7 +113,7 @@
         {#if opened.old && place === placeOf(selection) && steps.length && steps.every(({ isDone }) => isDone)}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'validation' })}>{opened.old.gate ? 'See the status of the quality gate and validate the data' : 'Validate the data'}</a></p>{/if}
         {#key JSON.stringify([selection.mode, selection.type, opened.old, opened.old ? '' : opened.initial.name])}
           <RuleSet old={opened.old} initial={opened.initial} others={list.filter((rule) => rule !== opened.old)} {sets} {profiles} base={data.base} at={selection.at} canEdit={Boolean(ruleBranch)} isBusy={Boolean(task)}
-            filter={ruleFilter.group === selection.group ? ruleFilter.filter : NO_RULE_FILTER} onfilter={(filter) => { ruleFilter = { group: selection.group, filter } }}
+            filter={ruleFilter.value.group === selection.group ? ruleFilter.value.filter : NO_RULE_FILTER} onfilter={(filter) => { ruleFilter.value = { group: selection.group, filter } }}
             onsave={(rule, message) => saveRule(opened.old, rule, message)} ondelete={() => saveRule(opened.old, null, `Delete the rule set ${opened.title}`)} />
         {/key}
       {:else if isBusy}<InlineLoading description="Loading …" />
@@ -126,7 +127,7 @@
 {@render results()}
 <Loader {load} title="The rules did not load">
   {#snippet children({ list, profiles, sets })}
-    {const listed = $derived(sets.filter((set) => text(set).includes(filter.trim().toLowerCase())))}
+    {const listed = $derived(sets.filter((set) => text(set).includes(filter.value.trim().toLowerCase())))}
     <section>
       <h2>Rule sets</h2>
       <p>A rule set contains shapes for one task, for example for a power flow. For each action, you select if the service validates the data, and if the action waits for the result. If a rule set is a quality gate, the pages also show if the data passes it.</p>
@@ -146,7 +147,7 @@
     <section>
       <h2>Sets of shapes</h2>
       {#if sets.length}
-        <div class="filter"><Search size="sm" bind:value={filter} labelText="Filter the sets" placeholder="Filter the sets, for example SSH" /></div>
+        <div class="filter"><Search size="sm" bind:value={filter.value} labelText="Filter the sets" placeholder="Filter the sets, for example SSH" /></div>
         <Table label="Sets of shapes" columns={['Set', 'Title', 'Version', 'Profiles', 'Needs', 'Shapes', 'Unknown names', 'Action']}>
           {#each listed as set (set.graph)}
             <tr><th scope="row">{set.name}</th><td class="text">{set.title}</td><td>{set.version}</td><td>{set.profiles.join(', ') || 'all'}</td><td>{rules.showNeeds(set.needs)}</td><td class="number">{set.count.toLocaleString('en')}</td>

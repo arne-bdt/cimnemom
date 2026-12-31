@@ -41,7 +41,7 @@ This view is available. Its [design](../design/web-interface-data.md#critical-ti
 - The table of the key figures starts at the worst time and not at midnight.
 - The key figure for the duration is in hours. A number of times would change its meaning between hours and quarter hours.
 - The result of a module contains [50 violated limits at most](../design/power-flow.md) for each time. If a time has more of them, the page must tell that a bar can be incomplete.
-- No bar does not mean "low loading". The list of a module contains no loading below the limit. The page [Loadings and voltages](../design/web-interface-data.md#loadings-and-voltages) shows them from the data.
+- No bar does not mean "low loading". The list of a module contains no loading below the limit. The page [Results](../design/web-interface-data.md#results-of-a-power-flow) shows them from the data.
 
 ### B. Object over time
 
@@ -83,7 +83,7 @@ This is a second view of the page with many objects as a table. The first view s
 
 - The first part answers if the grid is better: the highest loading and the duration of violated limits for the two versions, with two lines. Two versions can have the same highest loading, but a different duration.
 - The second part shows which data is different, and at which times. After that, one row for each property tells the number of objects and the largest difference.
-- The first part reads the loadings of each version from its [present data](../design/web-interface-data.md#loadings-and-voltages). Thus no stored report is necessary, and each user who can read the two versions sees it. If the results (SV) of a version are absent or outdated, the page tells the times and offers a calculation.
+- The first part reads the loadings of each version from its [present data](../design/web-interface-data.md#results-of-a-power-flow). Thus no stored report is necessary, and each user who can read the two versions sees it. If the results (SV) of a version are absent or outdated, the page tells the times and offers a calculation.
 
 ## Rules for all views
 
@@ -189,7 +189,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | VT5 | View E with bars and the dialog for a period | See and enter outages | M | VT3, VT4 |
 | VT6 | View E for editing, with rules for large changes | Reduce a power station, or paste a curve | L | VT3, VT4 |
 | VT7 | View F | See if a version is better, and when | M | VT1, VT4 |
-| VT8 (complete) | The page [Loadings and voltages](../design/web-interface-data.md#loadings-and-voltages) reads all loadings from the data. The modules do not change | See which object is near its limit | M | VT1 |
+| VT8 (complete) | The page [Results](../design/web-interface-data.md#results-of-a-power-flow) reads all loadings from the data. The modules do not change | See which object is near its limit | M | VT1 |
 
 **Complete:** the [deletion of an object](../design/web-interface-editing.md#deletion-at-all-times-of-a-study) in a study also deletes its values at all other times (question 5). This part does not need a step of the table.
 

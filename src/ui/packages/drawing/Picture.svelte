@@ -4,13 +4,14 @@
   import { localName } from '@cimnemom/cim'
   import { partsOf } from './symbols.js'
   /**
-   * @type {{ items: object[], arrows?: object[], image?: object | null, wanted?: Set<string>, top?: object[], topTitle?: string, start?: string }}
+   * @type {{ items: object[], arrows?: object[], image?: object | null, wanted?: Set<string>, top?: object[], topTitle?: string, start?: string, area?: object | null, onarea?: (area: object | null) => void, onselect?: (object: string) => void }}
    * "wanted" contains the colors that the user selected in the legend. "top" is a list of objects below the search.
    * "start" is the object that the drawing shows first. "linesOf" gives the lines for the degrees in the visible area.
    * "typeName" gives the name of a type for the user.
+   * "area" is the visible area from an earlier visit, and null shows the complete drawing. "onarea" gets a new area, and "onselect" a new object.
    * The snippets: "background" is below the drawing, "source" names the source of this background, and "link" makes a link to an object.
    */
-  let { items, arrows = [], image = null, wanted = new Set(), top = [], topTitle = '', label, start = '', linesOf = null, background = null, source = null, link = null, typeName = localName } = $props()
+  let { items, arrows = [], image = null, wanted = new Set(), top = [], topTitle = '', label, start = '', linesOf = null, background = null, source = null, link = null, typeName = localName, area = undefined, onarea, onselect } = $props()
   let isReady = $state(false)
   const MAX_ARROWS = 1500
   /** An arrow on a shorter line would hide the line. The value is in points of the screen. */
@@ -20,9 +21,14 @@
   const size = $derived(sizeOf(items))
   const whole = $derived(boxOf(items, size))
   /** The selected object. The first one comes from the address, for example from the page of an object. */
-  let chosen = $state((() => start)())
+  let chosen = $derived(start)
   const first = (() => items.find((item) => item.object && item.object === chosen))()
-  let changed = $state.raw((() => first ? around(first, boxOf(items), sizeOf(items)) : null)())
+  let changed = $state.raw((() => area !== undefined ? area : first ? around(first, boxOf(items), sizeOf(items)) : null)())
+  $effect(() => { onarea?.(changed) })
+  function select(object) {
+    chosen = object
+    onselect?.(object)
+  }
   const view = $derived(changed ?? whole)
   let element = $state(null)
   let [width, height] = $state.raw([800, 600])
@@ -45,7 +51,7 @@
   const change = (factor, ...point) => { changed = zoom(view, whole, factor, ...point) }
   const move = (x, y) => { changed = { ...view, x: view.x + x, y: view.y + y } }
   function show(item) {
-    chosen = item.object
+    select(item.object)
     if (!isVisible(item, seen) || seen.width > size * 60) changed = around(item, whole, size)
   }
   function press(event) {
@@ -77,7 +83,7 @@
   const pick = (event) => {
     if (isMoved) return
     const id = event.target.closest?.('[data-item]')?.dataset.item
-    if (id) chosen = items[Number(id)].object
+    if (id) select(items[Number(id)].object)
   }
   let tip = $state.raw(null)
   function hover(event) {

@@ -11,6 +11,7 @@
   import { useTerms } from '../lib/terms.svelte.js'
   import { scaleOf, showNumber } from '../lib/units.js'
   import { VIEWS, hasProfile } from '../lib/views.js'
+  import { keep } from '../lib/way.svelte.js'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import ObjectLink from '../parts/ObjectLink.svelte'
@@ -23,7 +24,7 @@
   let { selection, data, navigate } = $props()
   const terms = useTerms()
   const PROBLEMS = 20
-  let problemPage = $state(0)
+  const problemPage = keep('problemPage', 0)
   // Only these parts of the selection change the numbers. The page does not read them again after the user opens a line.
   const place = $derived(JSON.stringify({ at: selection.at, mas: selection.mas, scenarioTime: selection.scenarioTime, start: selection.start, version: selection.version }))
   const group = $derived(selection.group)
@@ -63,7 +64,7 @@
     {:else}
       {const { problems, groups } = $derived(result.checked)}
       {const errors = $derived(problems.filter((item) => !item.isWarning).length)}
-      {const page = $derived(Math.min(problemPage, Math.max(0, Math.ceil(problems.length / PROBLEMS) - 1)))}
+      {const page = $derived(Math.min(problemPage.value, Math.max(0, Math.ceil(problems.length / PROBLEMS) - 1)))}
       <Gaps report={result.report} {selection} />
       {#if !result.isComplete}<p class="problem" role="status">The mapping has more than {number(series.MOST_TARGETS)} entries, and the page reads only these. Thus the numbers are not correct. Select one authority above.</p>{/if}
       <h2>Problems</h2>
@@ -74,7 +75,7 @@
             <tr><th scope="row"><ObjectLink {selection} object={{ iri: item.iri, name: item.label }} /></th><td>{#if item.isWarning}<span class="mark outdated">▲ warning</span>{:else}<span class="mark missing">✖ error</span>{/if}</td><td class="text wide">{item.text}</td><td>{item.group}</td></tr>
           {/each}
         </Table>
-        <Pages {page} size={PROBLEMS} count={problems.length} unit="problem" label="Pages of the problems" open={(next) => { problemPage = next }} />
+        <Pages {page} size={PROBLEMS} count={problems.length} unit="problem" label="Pages of the problems" open={(next) => { problemPage.value = next }} />
       {:else}<p role="status">The page found no problem.</p>{/if}
 
       <h2>Coverage</h2>

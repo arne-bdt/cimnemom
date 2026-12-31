@@ -27,7 +27,7 @@
 </script>
 
 <svelte:head><title>Diagrams – {selection.dataset} – cimnemom</title></svelte:head>
-<h1>Diagrams and map</h1>
+<h1>Diagrams</h1>
 <Loader {load} title="The list of the diagrams did not load">
   {#snippet children(result)}
     <Gaps report={result.report} {selection} />

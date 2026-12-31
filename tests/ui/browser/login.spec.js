@@ -137,7 +137,8 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(anna.locator('main')).not.toContainText('SSH')
     await anna.goto(`/?view=files&dataset=${dataset}`)
     await expect(anna.locator('main')).toContainText('Only a model manager can change the branch main.')
-    await anna.getByRole('link', { name: 'Datasets and branches' }).click()
+    await anna.getByRole('button', { name: 'Manage' }).click()
+    await anna.getByRole('link', { name: 'Datasets', exact: true }).click()
     await expect(anna.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
     await expect(anna.getByRole('button', { name: 'Make a dataset' })).toHaveCount(0)
   })
@@ -360,7 +361,7 @@ test('a user of a different login service gets the role model user', async ({ br
   await expect(own).toContainText('read')
 })
 
-// [utest->dsn~ui-settings~2]
+// [utest->dsn~ui-settings~3]
 test('the settings of a user apply on each computer, and an administrator selects the defaults', async ({ browser, baseURL, browserName }) => {
   // The defaults apply to all users. Thus only one browser can change them at the same time.
   test.skip(browserName !== 'chromium', 'One browser is sufficient.')
@@ -548,7 +549,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
   })
 })
 
-// [utest->dsn~ui-menu~5]
+// [utest->dsn~ui-menu~6]
 // [utest->dsn~ui-archives~1]
 // [utest->dsn~ui-imports~1]
 // [utest->dsn~ui-uploads~1]
@@ -620,6 +621,7 @@ test('the pages for deliveries show only what the user can do', async ({ browser
   })
   await test.step('a user without a role has no entry in the menu', async () => {
     const guest = await open(names.guest, '/')
+    await guest.getByRole('button', { name: 'Manage' }).click()
     await expect(guest.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Permissions', exact: true })).toBeVisible()
     await expect(menu(guest)).toHaveCount(0)
   })

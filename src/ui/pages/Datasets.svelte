@@ -132,7 +132,7 @@
   }]))
 </script>
 
-<svelte:head><title>Datasets and branches – {selection.dataset || 'new dataset'} – cimnemom</title></svelte:head>
+<svelte:head><title>Datasets – {selection.dataset || 'new dataset'} – cimnemom</title></svelte:head>
 
 {#snippet schemaSection()}
   {#if !data.problem && isLoaded}
@@ -170,7 +170,7 @@
     </section>
   {/if}
 {/snippet}
-<h1>Datasets and branches</h1>
+<h1>Datasets</h1>
 <StepResults {steps} />
 
 {#if !hasLogin}<section>

@@ -7,6 +7,6 @@
   const key = $derived(JSON.stringify([selection.at, selection.mas, selection.scenarioTime, selection.start, selection.version]))
 </script>
 
-<svelte:head><title>Loadings and voltages – {selection.dataset} – cimnemom</title></svelte:head>
-<h1>Loadings and voltages</h1>
+<svelte:head><title>Results – {selection.dataset} – cimnemom</title></svelte:head>
+<h1>Results</h1>
 {#key key}<GridState {data} {selection} {navigate} times={all.length ? all : ['']} selected={selection.scenarioTime} />{/key}

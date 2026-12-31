@@ -17,6 +17,7 @@
   import { columnScale, isNumeric } from '../lib/units.js'
   import { localName, profileOf, withSubclasses } from '@cimnemom/cim'
   import { readNames } from '../lib/view.js'
+  import { keep } from '../lib/way.svelte.js'
   import Choose from '../parts/Choose.svelte'
   import Chosen from '../parts/Chosen.svelte'
   import Columns from '../parts/Columns.svelte'
@@ -46,9 +47,9 @@
   // A reload gives a new selection with the same content. The text of the user must stay.
   const searched = $derived(selection.search)
   $effect(() => { entered = searched })
-  let filter = $state('')
-  let isUsed = $state(true)
-  let hasAllDigits = $state(false)
+  const filter = keep('filter', '')
+  const isUsed = keep('isUsed', true)
+  const hasAllDigits = keep('hasAllDigits', false)
   const link = (change) => model.writeSelection({ ...selection, ...change })
   const profiles = (graphs) => graphs.map((graph) => `${profileOf(graph)}${graph.startsWith('cgmes:model:') ? '' : ` (${graph.split(':')[1]})`}`).join(', ')
 
@@ -99,10 +100,10 @@
       return { report, mode: 'types', types, usual: usualTypes(types, classes) }
     }
   })
-  const isShown = (item) => (!selection.profile || [...item.creators, ...item.describers].includes(selection.profile)) && (!isUsed || item.total) && (!item.isGeneral || filter.trim()) && `${item.name} ${readable(item.type)}`.toLowerCase().includes(filter.trim().toLowerCase())
+  const isShown = (item) => (!selection.profile || [...item.creators, ...item.describers].includes(selection.profile)) && (!isUsed.value || item.total) && (!item.isGeneral || filter.value.trim()) && `${item.name} ${readable(item.type)}`.toLowerCase().includes(filter.value.trim().toLowerCase())
   const scales = (result, property) => {
     const scale = columnScale(result.objects.flatMap((object) => (result.cells.get(`${object.iri} ${property}`) ?? []).map(({ value }) => value)), terms.get(property)?.unit)
-    return hasAllDigits ? { ...scale, decimals: null } : scale
+    return hasAllDigits.value ? { ...scale, decimals: null } : scale
   }
   const changeSort = (name, isDown) => navigate({ sort: `${isDown ? '-' : ''}${name}`, page: '' })
   const search = (event) => {
@@ -149,11 +150,11 @@
       {#if result.usual.length}<TypeTiles types={result.usual} {selection} />{/if}
       {@render actions()}
       <h2>All types</h2>
-      <div class="filter"><Search size="sm" bind:value={filter} labelText="Filter the types" placeholder="Filter the types" />
+      <div class="filter"><Search size="sm" bind:value={filter.value} labelText="Filter the types" placeholder="Filter the types" />
         <Select size="sm" inline labelText="Profile" selected={selection.profile} on:update={(event) => event.detail !== selection.profile && navigate({ profile: event.detail })}><SelectItem value="" text="all" />{#each [...new Set(result.types.flatMap((item) => [...item.creators, ...item.describers]))].sort() as name (name)}<SelectItem value={name} text={name} />{/each}</Select>
-        <Checkbox labelText="Only types with objects" bind:checked={isUsed} /></div>
+        <Checkbox labelText="Only types with objects" bind:checked={isUsed.value} /></div>
       {const shown = $derived(result.types.filter(isShown))}
-      <p role="status">{counted(shown.length, 'type')}{isUsed ? '' : `, ${shown.filter((item) => item.total).length} with objects`}. A gray keyword names a profile that only adds values to these objects. The number of a type also counts the objects of its subtypes.</p>
+      <p role="status">{counted(shown.length, 'type')}{isUsed.value ? '' : `, ${shown.filter((item) => item.total).length} with objects`}. A gray keyword names a profile that only adds values to these objects. The number of a type also counts the objects of its subtypes.</p>
       {@render typeTable(shown.filter((item) => item.isCreated), 'Types')}
       {#if shown.some((item) => !item.isCreated)}
         <h2>Only described in this context</h2>
@@ -184,7 +185,7 @@
       {const names = $derived(namesOfProperties(result.all, terms.mode))}
       {const hasDescription = $derived(result.objects.some(({ name, description }) => description && description !== name))}
       <Columns type={selection.type} all={result.all} shown={result.columns} {names} {settings} />
-      {#if result.columns.some((property) => scales(result, property).decimals !== null || hasAllDigits)}<Checkbox labelText="Show all digits" bind:checked={hasAllDigits} />{/if}
+      {#if result.columns.some((property) => scales(result, property).decimals !== null || hasAllDigits.value)}<Checkbox labelText="Show all digits" bind:checked={hasAllDigits.value} />{/if}
       <Chosen {selection} {data} />
       <Table label="Objects" sort={selection.sort.replace(/^-/, '')} isDown={selection.sort.startsWith('-')} onsort={changeSort}
         columns={[{ text: 'Name', sort: '' }, ...hasTypes ? ['Type'] : [], ...result.columns.map((property) => ({ header: columnHeader, property, source: result.sources.get(property), scale: scales(result, property), title: names.get(property),

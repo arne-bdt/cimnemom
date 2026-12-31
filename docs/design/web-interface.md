@@ -35,23 +35,74 @@ Covers:
 Needs: impl, utest
 
 ### Selection in the Address
-`dsn~ui-address~1`
+`dsn~ui-address~2`
 
 Status: approved
 
 The address of the page contains the complete selection as parameters. The parameters of a context have the same names as in the [HTTP interface](contexts.md). The buttons of the browser for the previous and the next page operate as usual.
+
+The address also contains the selected time in the diagram of the loading over time. For a diagram and the map, it contains the selected object. These two change the address of the present step. Thus the button "Back" does not stop at each of them.
 
 Covers:
 - `req~ui-address~1`
 
 Needs: impl, utest
 
-### Times
-`dsn~ui-local-time~2`
+### Way Back
+`dsn~ui-way-back~1`
 
 Status: approved
 
-The browser supplies the time zone. The bar above each page shows its name one time, for example "Times: Europe/Brussels". The times on the page do not repeat it.
+Each entry in the history of the browser is one step. The web interface remembers these parts of each step:
+
+- the position of the page and of the areas that move inside of it
+- the link or the button that the user selected last, and its height in the window
+- the parts that the user opened or closed
+- the choices that are not in the address, for example the text of a filter, "Show all" or the visible area of a drawing
+
+**Return:** the page shows its data first. During this time, it goes to the position again after each change. Then the same link has the same height in the window as before, also if the list has more lines now. The link gets the focus, and its line has a mark until the next action of the user. The mark is a line at the side and a color. Each input of the user stops the return immediately.
+
+**Link to the list:** a link inside a page can lead to the list from which the user came. An example is the link from an object to all objects of its type. Then the filter, the sequence, the page and the position are also the same. The authorities and the time come from the link, because the user possibly changed them. The entries of the menu open a page from its start.
+
+**Storage:** the steps are in the memory of the page. When the page unloads, the browser window keeps them in its session storage. Thus they also survive a reload. No other window and no service gets them.
+
+A page with unsaved input [asks](web-interface-validation.md) before the user leaves it. The step stays the same if the user stays.
+
+Covers:
+- `req~ui-way-back~1`
+
+Needs: impl, utest
+
+### Sizes and Colors of the Text
+`dsn~ui-text~1`
+
+Status: approved
+
+The web interface has only five sizes of text:
+
+| Size (rem) | Use |
+|---|---|
+| 0.75 | Labels, keywords and notes in a line |
+| 0.875 | Texts and tables |
+| 1 | Headings in a page |
+| 1.25 | Title of a page |
+| 1.75 | Key figures |
+
+Each text has a contrast of 4.5 to 1 or more on its background, in the light and in the dark appearance. This also applies to the row below the pointer and to a selected row.
+
+A link in a running text has a line below it. In a table, a path or a list of links, the place already tells that it is a link. There, the line appears only with the pointer or the focus. A link there is 24 points high or more.
+
+Covers:
+- `req~ui-pages~1`
+
+Needs: impl, utest
+
+### Times
+`dsn~ui-local-time~3`
+
+Status: approved
+
+The browser supplies the time zone. The bar above each page shows its name one time, after the scenario time. The times on the page do not repeat it.
 
 One hour occurs two times when the summer time ends. Only in this hour, a time also has its difference from UTC, for example `2026-10-25 02:30 +01:00`. For each other time, this difference is visible when the pointer is on the time. The requests to the service always contain UTC.
 
@@ -133,11 +184,18 @@ Covers:
 Needs: impl, utest
 
 ### Bar with the Selected Data
-`dsn~ui-context-bar~2`
+`dsn~ui-context-bar~3`
 
 Status: approved
 
 The bar above each page contains the dataset and the version. On a page with data of a [context](contexts.md), it also contains the authorities and the scenario time. The list of the pages tells which pages these are.
+
+The bar has one line. On a small screen, it uses more lines. It always shows the values. The names of the fields are visible with the pointer or the focus, and a screen reader always tells them.
+
+- The type of the data is always next to the dataset. The mark of a study is filled. Thus a user sees that a [study](studies.md) is not the official data.
+- If the version is not the branch main, its field has a colored line. The name tells the version, also without the color.
+- A long name gets shorter if the bar is full. On a small screen, all names are complete.
+- The button "?" opens the help.
 
 - Without a selected authority, all authorities apply. The list stays open while the user selects more than one.
 - The bar always shows a real [scenario time](#scenario-time-of-a-page), and tells if [authorities have no data](#authorities-without-data-at-a-time) at this time.
@@ -179,13 +237,13 @@ Covers:
 Needs: impl, utest
 
 ### Authorities without Data at a Time
-`dsn~ui-absent-authorities~2`
+`dsn~ui-absent-authorities~3`
 
 Status: approved
 
 An authority has data at a time if the member `applies` of one of its models contains this time. This is the rule of the [service](studies.md#time-slots).
 
-- The bar adds the number, for example "All (1 of 2 has data at this time)". If all authorities have data, it adds nothing.
+- The bar adds the number, for example "All authorities (1 of 2 with data)". If all authorities have data, it adds nothing.
 - An empty list or an empty search names the authorities without data. For each one, a link leads to its nearest time.
 - If no selected authority has data, the page shows only these names and links, and sends no request.
 - The service rejects a request with an authority without data. Thus the requests contain only the other selected authorities.
@@ -229,7 +287,7 @@ Covers:
 Needs: impl, utest
 
 ### Reload after a Change
-`dsn~ui-refresh~3`
+`dsn~ui-refresh~4`
 
 Status: approved
 
@@ -246,7 +304,7 @@ The page sends the commit of the data that it shows. Thus it also learns about a
 
 After a change, a notice names the profiles. It has the buttons "Reload", "Always reload this view automatically" and "Not now". The last button closes the notice until the next change.
 
-The switch "Reload automatically" is always visible on these pages. If it is on, the page reloads without a notice and shows the time of the last reload. There are 5 seconds or more between two automatic reloads, and a reload waits until the page is complete.
+The [settings](#settings-page) contain the choice for each type of page. If the automatic reload is on, the page reloads without a notice. The bar then shows the words "Automatic reload", with a link to the settings. With the pointer or the focus, it also shows the time of the last reload. There are 5 seconds or more between two automatic reloads, and a reload waits until the page is complete.
 
 The choice is a [setting](settings.md#settings-in-the-service) of the user, for each type of page. It applies to all datasets.
 
@@ -254,21 +312,21 @@ During a reload, the old content stays until the new content is ready. A drawing
 
 A browser permits only a small number of connections to one service. Thus a hidden page closes its subscription. When it becomes visible, it gets all changes that it missed.
 
-The browser connects again after an interruption. After an answer with an error status, the page tries again after 30 seconds. If an interruption continues for 10 seconds, the page tells the user.
+The browser connects again after an interruption. After an answer with an error status, the page tries again after 30 seconds. If an interruption continues for 10 seconds, the bar tells the user.
 
 Covers:
-- `req~ui-refresh~1`
+- `req~ui-refresh~2`
 
 Needs: impl, utest
 
 ### Settings Page
-`dsn~ui-settings~2`
+`dsn~ui-settings~3`
 
 Status: approved
 
 The page "Settings" shows each setting of the user. The mark "Changed" tells that it is different from the default. With one button, the default applies again. A model administrator also sees the defaults for all users.
 
-The controls on the other pages change the same settings: the switch for the automatic reload and the selection of the columns. If an administrator does not permit a change, the controls are not active, and the page tells the reason.
+Some controls on the other pages change the same settings. These are the button for the automatic reload, the selection of the columns, and the groups of the [menu](#entries-of-the-menu). If an administrator does not permit a change, the controls are not active, and the page tells the reason.
 
 The application reads the settings one time, before it shows the first page. It shows a change immediately and then sends it. If this fails, it shows the error and the value of the service.
 
@@ -351,7 +409,7 @@ Covers:
 Needs: impl, utest
 
 ### Entries of the Menu
-`dsn~ui-menu~5`
+`dsn~ui-menu~6`
 
 Status: approved
 
@@ -360,10 +418,12 @@ The [list of the pages](#menu-help-and-search) contains the rights for which a p
 | Page | Rights |
 |---|---|
 | Calculations | Edit |
-| Datasets and branches | Edit or Configure |
+| Datasets | Edit or Configure |
 | Rules | Edit, Configure or Rules |
 
 The page "Time series" is visible only if the dataset contains the [profile for the mapping](web-interface-series.md). The page "Deliveries" has its [own rule](web-interface-deliveries.md#page-of-the-archives). All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
+
+**Closed group:** the group "Manage" shows only its title until the user opens it, because most users seldom need its pages. The web interface remembers this choice as a [setting](settings.md#settings-in-the-service). On a page of this group, the group is always open. If the user closes it there, this applies only until the user goes to a different group.
 
 Some entries have more than one page. Links above the content connect these pages:
 

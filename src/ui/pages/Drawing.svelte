@@ -12,6 +12,8 @@
   import * as model from '../lib/model.js'
   import { counted, readable } from '../lib/names.js'
   import { branchOf, isEdit } from '../lib/session.js'
+  import { toggled } from '../lib/settings.js'
+  import { keep } from '../lib/way.svelte.js'
   import { fileOf, openContext, readAvailable, readNames, reasonOf, resultModels } from '../lib/view.js'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -22,8 +24,8 @@
   const isMap = $derived(selection.view === 'map')
   const mode = $derived(drawing.readMode(selection.mode))
   const needsFlow = $derived(Boolean(selection.flow))
-  // A different mode needs a different picture of the same data. Thus these two parameters do not load the data again.
-  const wanted = $derived(JSON.stringify({ ...selection, mode: '', flow: '' }))
+  // A different mode needs a different picture of the same data. The selected object only has a mark. Thus these parameters do not load the data again.
+  const wanted = $derived(JSON.stringify({ ...selection, mode: '', flow: '', chosen: '' }))
   const load = $derived.by(() => {
     const [now, chosen, map] = [data, JSON.parse(wanted), isMap]
     return async (signal) => {
@@ -96,9 +98,11 @@
     }
     return { items, results, image, arrows: needsFlow && results ? drawing.arrows(items, result.structure) : [], top: drawing.highest(items, mode) }
   }
-  let chosenColors = $state.raw(new Set())
-  $effect(() => { void mode; chosenColors = new Set() })
-  const toggle = (tone) => { const next = new Set(chosenColors); if (!next.delete(tone)) next.add(tone); chosenColors = next }
+  const colors = $derived(keep(`colors ${mode}`, []))
+  const chosenColors = $derived(new Set(colors.value))
+  const toggle = (tone) => { colors.value = toggled(colors.value, tone, !chosenColors.has(tone)) }
+  /** The visible area belongs to one selection of the data. */
+  const area = $derived(keep(`area ${JSON.stringify([selection.mas, selection.with])}`, undefined))
   const legendOf = (result, items) => {
     if (mode === 'loading') return [...drawing.LOADS.map(([, tone, text]) => [tone, text]), ['plain', 'no value or no limit']]
     if (mode === 'voltage') return [...drawing.DEVIATIONS.map(([, tone, text]) => [tone, text]), ['plain', 'no value']]
@@ -151,7 +155,7 @@
         <div class="colors" role="group" aria-label="Colors in this drawing">
           {#each legendOf(result, drawn.items) as [tone, text] (text)}<button type="button" class={tone} aria-pressed={chosenColors.has(tone)} onclick={() => toggle(tone)}><span class="swatch"></span>{text}</button>{/each}
         </div>
-        <Picture items={drawn.items} arrows={drawn.arrows} image={drawn.image} wanted={chosenColors} top={drawn.top} topTitle={TOP[mode] ?? ''} label={result.title} start={selection.with} linesOf={isMap && result.hasDegrees ? maps.degreeLines : null} background={result.background ? background : null} source={result.background ? source : null} typeName={terms.mode === 'cim' ? localName : readable}>
+        <Picture items={drawn.items} arrows={drawn.arrows} image={drawn.image} wanted={chosenColors} top={drawn.top} topTitle={TOP[mode] ?? ''} label={result.title} start={selection.chosen || selection.with} area={area.value} onarea={(value) => { area.value = value }} onselect={(object) => navigate({ chosen: object }, true)} linesOf={isMap && result.hasDegrees ? maps.degreeLines : null} background={result.background ? background : null} source={result.background ? source : null} typeName={terms.mode === 'cim' ? localName : readable}>
           {#snippet link(iri)}<ObjectLink {selection} object={{ iri, name: 'Show the object' }} />{/snippet}
         </Picture>
       {/snippet}</Loader>{/key}

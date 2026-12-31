@@ -95,7 +95,7 @@ describe('the scenario time of a page', () => {
   })
 })
 
-// [utest->dsn~ui-absent-authorities~2]
+// [utest->dsn~ui-absent-authorities~3]
 describe('the authorities without data at a time', () => {
   const entries = [entry('a', at('08:30')), entry('b', at('09:30')), entry('b', at('12:30')), entry('c', at('00:00'), {}, { period: true })]
   it('have their nearest time', () => {
@@ -110,9 +110,9 @@ describe('the authorities without data at a time', () => {
   })
   it('are in the text of the bar, but only if there are some', () => {
     const text = (mas, scenarioTime) => authoritiesText({ mas, scenarioTime }, entries)
-    expect(text([], at('08:30'))).toBe('All (2 of 3 have data at this time)')
-    expect(authoritiesText({ mas: [], scenarioTime: at('08:30') }, entries.slice(0, 3))).toBe('All (1 of 2 has data at this time)')
-    expect([text(['a'], at('08:30')), text(['a', 'c'], at('08:30')), text(['b'], at('08:30')), text(['a', 'b'], at('08:30')), text(['a', 'b', 'c'], at('09:30'))]).toEqual(['a', 'a, c', 'b (no data)', '2 selected (1 of 2 has data at this time)', '3 selected (2 of 3 have data at this time)'])
+    expect(text([], at('08:30'))).toBe('All authorities (2 of 3 with data)')
+    expect(authoritiesText({ mas: [], scenarioTime: at('08:30') }, entries.slice(0, 3))).toBe('All authorities (1 of 2 with data)')
+    expect([text(['a'], at('08:30')), text(['a', 'c'], at('08:30')), text(['b'], at('08:30')), text(['a', 'b'], at('08:30')), text(['a', 'b', 'c'], at('09:30'))]).toEqual(['a', 'a, c', 'b (no data)', '2 authorities (1 with data)', '3 authorities (2 with data)'])
   })
   it('are not in a request, because the service rejects them', () => {
     const wanted = { ...selection, mas: ['a', 'b', 'unknown'], scenarioTime: at('08:30') }

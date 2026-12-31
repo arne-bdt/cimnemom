@@ -16,6 +16,7 @@
   import { NO_UNITS, useTerms } from '../lib/terms.svelte.js'
   import { guard } from '../lib/unsaved.js'
   import { openContext, readNames } from '../lib/view.js'
+  import { keep } from '../lib/way.svelte.js'
   import Gaps from '../parts/Gaps.svelte'
   import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
@@ -35,7 +36,7 @@
   /** The list of the reports loads again after each start of a validation. */
   let started = $state(0)
   let problem = $state.raw(null)
-  let isOnlyNew = $state(true)
+  const isOnlyNew = keep('isOnlyNew', true)
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
 
   const load = $derived.by(() => {
@@ -184,7 +185,7 @@
     {#snippet children(content)}
       {const report = $derived(content.report)}
       {const steps = $derived(rules.splitSteps(report.steps))}
-      {const visible = $derived((group) => content.hasOld && isOnlyNew ? group.results.filter((item) => item.isNew) : group.results)}
+      {const visible = $derived((group) => content.hasOld && isOnlyNew.value ? group.results.filter((item) => item.isNew) : group.results)}
       {#if report.id !== reportId}<InlineLoading description="Validation …" />{/if}
       <p role="status"><strong class={rules.statusKind(report)}>{rules.statusSentence(report)}</strong>{report.status === 'NOTHING' ? '. Add shapes for the profiles of this data' : `: ${rules.countText(report)} from ${counted(steps.used.length, 'set', 'sets')} of shapes`}{content.hasOld ? `. Your changes cause ${content.results.filter((item) => item.isNew).length.toLocaleString('en')} of them` : ''}.</p>
       <dl>
@@ -208,7 +209,7 @@
         <div class="row">
           {#if content.opened}<Button size="small" kind="tertiary" on:click={() => saveTable(content)}>Save as a table (CSV)</Button>{/if}
           <Button size="small" kind="tertiary" on:click={() => saveReport(report)}>Save the SHACL report</Button>
-          {#if content.hasOld}<Checkbox labelText="Only the results of your changes" bind:checked={isOnlyNew} />{/if}
+          {#if content.hasOld}<Checkbox labelText="Only the results of your changes" bind:checked={isOnlyNew.value} />{/if}
         </div>
         {#if internalOf(data.entries.map((entry) => entry.data.profile)).length}<p class="quiet">This dataset contains internal data ({internalOf(data.entries.map((entry) => entry.data.profile)).join(', ')}). The report can contain its values, also as a file.</p>{/if}
         {#if content.current}<p class="quiet">The field next to a rule sets its severity in the rule set {rules.nameOfRule(content.current)}. The published files never change.</p>{/if}

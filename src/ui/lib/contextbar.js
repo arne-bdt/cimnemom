@@ -1,7 +1,7 @@
 import { isSameDay, showAuthority, showClock, showTime } from './model.js'
 import { authoritiesAt, nowOf, scenarioTimes } from './times.js'
 
-// [impl->dsn~ui-context-bar~2]
+// [impl->dsn~ui-context-bar~3]
 /** What the bar offers for the authorities. A selection that the data does not contain stays visible. */
 export const choicesOf = (entries, selection) => [...new Set([...entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.mas).filter(Boolean), ...selection.mas])]
   .sort((a, b) => showAuthority(a).localeCompare(showAuthority(b), 'en'))
@@ -21,16 +21,16 @@ export function choicesOfTime(entries, selection, now) {
 /** The scenario time of the selection with the same name as in the list. */
 export const textOfTime = (entries, selection, now) => choicesOfTime(entries, selection, now).find(({ time }) => time === selection.scenarioTime)?.text ?? ''
 
-// [impl->dsn~ui-absent-authorities~2]
+// [impl->dsn~ui-absent-authorities~3]
 /** The selected authorities in a short text. It tells how many of them have data at the selected time, if not all have. */
 export function authoritiesText(selection, entries) {
   const { mas } = selection
-  const text = mas.length > 2 ? `${mas.length} selected` : mas.map(showAuthority).join(', ') || 'All'
+  const text = mas.length > 2 ? `${mas.length} authorities` : mas.map(showAuthority).join(', ') || 'All authorities'
   const { all, absent } = authoritiesAt(entries, selection)
   const count = all.length - absent.length
   if (!absent.length) return text
   // Two long names would hide the number, because the bar shows only the start of a long text.
-  return all.length === 1 ? `${text} (no data)` : `${mas.length ? `${mas.length} selected` : text} (${count} of ${all.length} ${count === 1 ? 'has' : 'have'} data at this time)`
+  return all.length === 1 ? `${text} (no data)` : mas.length ? `${mas.length} authorities (${count} with data)` : `${text} (${count} of ${all.length} with data)`
 }
 
 /** The part of the selection that only the page "Context" can change, or an empty text. */

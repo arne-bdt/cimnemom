@@ -1,5 +1,6 @@
 <script>
   import { cut, mayMove } from '../lib/cut.svelte.js'
+  import { startLoading } from '../lib/loading.js'
   import * as model from '../lib/model.js'
   import { SELECT } from '../lib/movetexts.js'
   import { counted, readable } from '../lib/names.js'
@@ -37,7 +38,8 @@
     }
     const known = new Map()
     const read = (parent) => {
-      if (!known.has(parent)) known.set(parent, ask(hierarchy.childrenQuery(classes, graphs, parent)).then(withCounts))
+      // A return to this page waits until the opened parts have their content.
+      if (!known.has(parent)) known.set(parent, ask(hierarchy.childrenQuery(classes, graphs, parent)).then(withCounts).finally(startLoading()))
       return known.get(parent)
     }
     const roots = show.isAvailable ? await withCounts((await Promise.all([hierarchy.rootsQuery, hierarchy.lostQuery].map((sparql) => ask(sparql(classes, graphs))))).flat()) : []
@@ -86,8 +88,8 @@
       {const others = $derived(roots.filter((node) => !regions.includes(node)))}
       <div class="split">
         <nav aria-label="Grid structure">
-          {#if regions.length}<Branch nodes={regions.toSorted((a, b) => Boolean(b.count) - Boolean(a.count))} {read} {open} selected={selection.object} {link} isTop />{/if}
-          {#if others.length}<h2>Without a region</h2><p class="quiet">These containers have no region, or it is not in this context.</p><Branch nodes={others} {read} {open} selected={selection.object} {link} isTop />{/if}
+          {#if regions.length}<Branch place="regions" nodes={regions.toSorted((a, b) => Boolean(b.count) - Boolean(a.count))} {read} {open} selected={selection.object} {link} isTop />{/if}
+          {#if others.length}<h2>Without a region</h2><p class="quiet">These containers have no region, or it is not in this context.</p><Branch place="others" nodes={others} {read} {open} selected={selection.object} {link} isTop />{/if}
         </nav>
         <section aria-label="Content">
           {#if !selection.object}<p>Select a region, a substation, a line or a different container to see its content.</p>

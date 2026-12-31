@@ -2,13 +2,14 @@
   import { untrack } from 'svelte'
   import { Button } from 'carbon-components-svelte'
   import { showNumber } from '../lib/units.js'
+  import { keep } from '../lib/way.svelte.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   /** The lowest and the highest voltage of each voltage level, with its limits. The function onshow gets the objects and the times in the table. */
   let { rows, nameOf, linkOf, onopen, onshow, isMany } = $props()
   const [FIRST, MOST] = [20, 200]
-  let most = $state(FIRST)
-  const visible = $derived(rows.slice(0, most))
+  const most = keep('voltages-most', FIRST)
+  const visible = $derived(rows.slice(0, most.value))
   $effect(() => { const objects = visible.map((item) => ({ object: item.object, time: item.highTime })); untrack(() => onshow(objects)) })
   const show = (value) => value === undefined ? '' : showNumber(String(value))
   const kilovolts = (text) => ({ text: `${text} (kV)`, isNumber: true })
@@ -25,6 +26,6 @@
         <td class="number">{@render value(lowest, lowest < low)}</td>{#if isMany}<td><Time time={lowTime} /></td>{/if}<td class="number">{@render value(highest, highest > high)}</td>{#if isMany}<td><Time time={highTime} /></td>{/if}<td class="number">{show(high)}</td></tr>
     {/each}
   </Table>
-  {#if rows.length > most && most < MOST}<Button size="small" kind="ghost" on:click={() => { most = MOST }}>Show {rows.length > MOST ? `${MOST} voltage levels` : `all ${rows.length} voltage levels`}</Button>
-  {:else if rows.length > most}<p class="quiet">The table contains {MOST} of {rows.length.toLocaleString('en')} voltage levels.</p>{/if}
+  {#if rows.length > most.value && most.value < MOST}<Button size="small" kind="ghost" on:click={() => { most.value = MOST }}>Show {rows.length > MOST ? `${MOST} voltage levels` : `all ${rows.length} voltage levels`}</Button>
+  {:else if rows.length > most.value}<p class="quiet">The table contains {MOST} of {rows.length.toLocaleString('en')} voltage levels.</p>{/if}
 {/if}

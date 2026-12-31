@@ -132,17 +132,17 @@ describe('the scenario time', () => {
   })
 })
 
-// [utest->dsn~ui-absent-authorities~2]
+// [utest->dsn~ui-absent-authorities~3]
 describe('authorities without data at the scenario time', () => {
   it('are in the bar, and an empty search names their nearest time', async () => {
     serviceWith(times)
     open(App, `?dataset=grid&view=objects&search=T1&scenarioTime=${at('14:30')}`)
     await vi.waitFor(() => expect(text()).toContain('No object was found.'))
-    expect(text()).toContain('All (1 of 2 has data at this time)')
+    expect(text()).toContain('All authorities (1 of 2 with data)')
     const link = [...document.querySelectorAll('a')].find((item) => item.closest('li')?.textContent.includes('south.example. Nearest time:'))
     expect(new URLSearchParams(link.getAttribute('href')).get('scenarioTime')).toBe(at('13:30'))
     link.click()
-    await vi.waitFor(() => expect(text()).not.toContain('at this time'))
+    await vi.waitFor(() => expect(text()).not.toContain('with data)'))
     await vi.waitFor(() => expect(text()).toContain('No object was found.'))
     expect(text()).not.toContain('Nearest time')
   })
@@ -156,7 +156,7 @@ describe('authorities without data at the scenario time', () => {
 })
 
 // [utest->dsn~ui-scenario-time~2]
-// [utest->dsn~ui-absent-authorities~2]
+// [utest->dsn~ui-absent-authorities~3]
 describe('a request about more than one state', () => {
   const search = (view, more = '') => `?dataset=grid&view=${view}&mas=${NORTH}&mas=${SOUTH}&scenarioTime=${at('14:30')}${more}`
   it('exports all selected authorities of a period', async () => {

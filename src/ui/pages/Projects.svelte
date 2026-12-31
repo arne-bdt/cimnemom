@@ -6,6 +6,7 @@
   import { CHECKS, STATUSES, TODAY, again, cellOf, createProject, groupsOf, isOpen, readGrid, readProjects, rememberGrid } from '../lib/projects.js'
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
+  import { keep } from '../lib/way.svelte.js'
   import CopyTime from '../parts/CopyTime.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
@@ -14,10 +15,10 @@
   import Table from '../parts/Table.svelte'
   let { selection, data, navigate, reload } = $props()
   // The tag of the design item is in the file projects.js.
-  let hasOld = $state(false)
+  const hasOld = keep('hasOld', false)
   let isNew = $state(false)
   let date = $state(`${Number(TODAY().slice(0, 4)) + 5}-01-01`)
-  let withPlanned = $state(false)
+  const withPlanned = keep('withPlanned', false)
   let grid = $state.raw(null)
   let turn = $state(0)
   const task = new Task(() => reload(), 'The data changed. Try again.')
@@ -36,7 +37,7 @@
   const calculate = (event) => {
     event.preventDefault()
     grid = null
-    const [day, planned] = [date, withPlanned]
+    const [day, planned] = [date, withPlanned.value]
     return task.run('Calculate the grid', async () => {
       const result = await readGrid(data.base, { date: day, planned })
       rememberGrid(result.branch, `the grid of ${day}`)
@@ -59,7 +60,7 @@
 
 <Loader {load} title="The projects did not load">
   {#snippet children(views)}
-    {const shown = $derived(views.filter(({ project }) => hasOld || isOpen(project)))}
+    {const shown = $derived(views.filter(({ project }) => hasOld.value || isOpen(project)))}
     {const facts = $derived([['Type', 'type'], ['Group', 'group'], ['Responsible', 'responsible']].filter(([, name]) => shown.some(({ project }) => project[name])))}
     {const titles = $derived(new Map(views.map(({ project }) => [project.id, project])))}
     <div {@attach again(views, () => { turn++ })}>
@@ -68,7 +69,7 @@
         <section><h2>New project</h2>
           <ProjectForm others={views.map(({ project }) => project)} {branches} isBusy={Boolean(task.text)} text="Make the project" send={create} cancel={() => { isNew = false }} /></section>
       {/if}
-      {#if views.some(({ project }) => !isOpen(project))}<div class="filter"><Checkbox labelText="Also projects that are in operation or cancelled" bind:checked={hasOld} /></div>{/if}
+      {#if views.some(({ project }) => !isOpen(project))}<div class="filter"><Checkbox labelText="Also projects that are in operation or cancelled" bind:checked={hasOld.value} /></div>{/if}
       {#if !shown.length}
         <p role="status">There are no open projects.</p>
       {:else}
@@ -94,14 +95,14 @@
           <p>The service adds the agreed projects with a target date up to this date to the branch main. The result changes no data.</p>
           <form class="row" onsubmit={calculate}>
             <div class="bx--form-item"><label class="bx--label" for="grid-date">Date</label><input class="bx--text-input bx--text-input--sm" id="grid-date" type="date" required bind:value={date} /></div>
-            <Checkbox labelText="Also projects that are only planned" bind:checked={withPlanned} />
+            <Checkbox labelText="Also projects that are only planned" bind:checked={withPlanned.value} />
             <Button type="submit" size="small" disabled={Boolean(task.text) || !date}>Calculate</Button>
           </form>
           {#if grid}
             <div class="tile" role="status" aria-label="Result">
               <h3>The grid of {grid.date} contains {counted(grid.projects.length, 'project')}</h3>
               {#if grid.projects.length}<ol class="numbered">{#each grid.projects as id (id)}<li>{#if titles.has(id)}<a href={linkTo({ id })}>{titles.get(id).title}</a> <span class="quiet">{titles.get(id).target}</span>{:else}{id}{/if}</li>{/each}</ol>
-              {:else}<p>No project is ready before this date. {withPlanned ? '' : 'Projects that are only planned are not in the grid.'}</p>{/if}
+              {:else}<p>No project is ready before this date. {withPlanned.value ? '' : 'Projects that are only planned are not in the grid.'}</p>{/if}
               {#if grid.leftOut.length}
                 <h3 class="outdated">Not in the grid: {counted(grid.leftOut.length, 'project')}</h3>
                 <ul>{#each grid.leftOut as { project, reason, needs, findings } (project)}<li><a href={linkTo({ id: project })}>{titles.get(project)?.title ?? project}</a> –

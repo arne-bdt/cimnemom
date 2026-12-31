@@ -13,7 +13,9 @@ export const COLUMNS = 'columns'
 export const BASE_POWER = 'base-power'
 /** The module for calculations, and the changed parameters of each module */
 export const CALCULATION = 'calculation'
-const INITIAL = { [APPEARANCE]: 'system', [AUTOMATIC]: [], [NAMES]: 'readable', [COLUMNS]: {}, [BASE_POWER]: 100, [CALCULATION]: {} }
+/** The groups of the menu that stay open */
+export const MENU_GROUPS = 'menu'
+const INITIAL = { [APPEARANCE]: 'system', [AUTOMATIC]: [], [NAMES]: 'readable', [COLUMNS]: {}, [BASE_POWER]: 100, [CALCULATION]: {}, [MENU_GROUPS]: [] }
 
 function readOwn(storage) {
   try {
@@ -23,7 +25,7 @@ function readOwn(storage) {
 }
 const isSameType = (one, other) => typeof one === typeof other && Array.isArray(one) === Array.isArray(other)
 
-// [impl->dsn~ui-settings~2]
+// [impl->dsn~ui-settings~3]
 /** Put the values of the browser over the defaults of the service. */
 export function withOwn(settings, storage) {
   const own = readOwn(storage)

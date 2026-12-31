@@ -12,6 +12,7 @@
   import { CALCULATION, settingOf } from '../lib/settings.js'
   import { Task } from '../lib/task.svelte.js'
   import { openContext } from '../lib/view.js'
+  import { keep } from '../lib/way.svelte.js'
   import Gaps from '../parts/Gaps.svelte'
   import Loader from '../parts/Loader.svelte'
   import Capacities from '../parts/Capacities.svelte'
@@ -29,7 +30,7 @@
   const task = new Task(() => reload(), 'The data changed in a different window. The page shows the newest data now.')
   let authority = $state('')
   let isIncomplete = $state(false)
-  let timeChoice = $state('')
+  const timeChoice = keep('timeChoice', '')
   let newBranch = $state('')
   /** The values on the page. The service gets them at the start of a calculation. */
   let chosen = $state('')
@@ -57,7 +58,7 @@
   })
   const choices = $derived(calculations.timeChoices(selection, data))
   /** After a change of the authorities, the same text can be missing. Then the selected time applies. */
-  const times = $derived(choices.find(({ text }) => text === timeChoice) ?? choices[0])
+  const times = $derived(choices.find(({ text }) => text === timeChoice.value) ?? choices[0])
   /** The user can go to a different page while a calculation starts. */
   let isGone = false
   $effect(() => () => { isGone = true })
@@ -192,7 +193,7 @@
           </Select>
         {/if}
         {#if choices.length}
-          <Select size="sm" labelText="Times" selected={times.text} on:update={(event) => { timeChoice = event.detail }}>
+          <Select size="sm" labelText="Times" selected={times.text} on:update={(event) => { timeChoice.value = event.detail }}>
             {#each choices as { text } (text)}<SelectItem value={text} {text} />{/each}
           </Select>
         {/if}
@@ -294,7 +295,7 @@
     {#if critical}
       <!-- The selection of a time belongs to one calculation. -->
       {#key shown.id}
-      <CriticalTimes {critical} setting={calculations.settingOf(known, shown, 'max-violations')} linkOf={linkOfResult} onopen={() => remember(shown)}>
+      <CriticalTimes {critical} selected={selection.time} onselect={(time) => navigate({ time }, true)} setting={calculations.settingOf(known, shown, 'max-violations')} linkOf={linkOfResult} onopen={() => remember(shown)}>
         {#snippet actions({ run: item, time })}{#if isStored && item.status === 'DONE'}
           <Button size="small" kind="tertiary" on:click={() => open(shown, item, 'objects')}>Open the result<span class="hidden">{` at ${model.showTime(time)}`}</span></Button>
           <Button size="small" kind="ghost" on:click={() => { remember(shown); navigate(drawingOf(shown, item)) }}>Show on a diagram</Button>

@@ -111,7 +111,7 @@
     <section class="tile">
       <h2>Grids</h2>
       <ul>{#each authorities.slice(0, 10) as authority (authority)}<li><a href={link({ view: 'objects', mas: [authority], ...timeOf.has(authority) ? { scenarioTime: timeOf.get(authority) } : {} })}>{model.showAuthority(authority)}</a></li>{/each}</ul>
-      <p><a href={link({ view: 'structure', mas: [], start: '', version: '' })}>Grid structure</a>{' '}<a href={link({ view: 'objects', mas: [], start: '', version: '' })}>All types</a>{' '}<a href={link({ view: 'diagrams', mas: [], start: '', version: '' })}>Diagrams and map</a>{' '}<a href={link({ view: 'overview' })}>All models</a></p>
+      <p><a href={link({ view: 'structure', mas: [], start: '', version: '' })}>Grid structure</a>{' '}<a href={link({ view: 'objects', mas: [], start: '', version: '' })}>All types</a>{' '}<a href={link({ view: 'diagrams', mas: [], start: '', version: '' })}>Diagrams</a>{' '}<a href={link({ view: 'overview' })}>All models</a></p>
       {#if selection.scenarioTime}<p class="quiet">Scenario time: {textOfTime(data.entries, selection, clock.now)}</p>{/if}
     </section>
     <section class="tile">

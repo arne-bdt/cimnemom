@@ -5,7 +5,7 @@ import { VIEWS } from './views.js'
 
 /** The messages of the service about changes, and the pages that load again automatically. */
 
-// [impl->dsn~ui-refresh~3]
+// [impl->dsn~ui-refresh~4]
 /** The address of the messages for a page. It is null if the page cannot change, or if a reload is not useful. */
 export function eventsAddress(selection, data) {
   const { reload, isAll } = VIEWS[selection.view]

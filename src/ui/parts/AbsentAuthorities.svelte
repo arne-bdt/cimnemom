@@ -11,7 +11,7 @@
   const absent = $derived(authoritiesAt(entries, selection).absent)
 </script>
 
-<!-- [impl->dsn~ui-absent-authorities~2] -->
+<!-- [impl->dsn~ui-absent-authorities~3] -->
 {#if absent.length}
   <p>No data at <Time time={selection.scenarioTime} />:</p>
   <ul>{#each absent.slice(0, MOST) as { mas, time } (mas)}<li>{showAuthority(mas)}. Nearest time: <a href={link(time)}><Time {time} /></a></li>{/each}</ul>

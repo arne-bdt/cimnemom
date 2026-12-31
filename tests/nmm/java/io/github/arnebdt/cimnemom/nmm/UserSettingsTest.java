@@ -20,7 +20,7 @@ class UserSettingsTest extends PermissionTestBase {
         return as(user, "PUT", "/settings/" + path, value, "Content-Type", JSON);
     }
 
-    // [utest->dsn~user-settings~4]
+    // [utest->dsn~user-settings~5]
     @Test
     void eachUserHasOwnSettings() throws Exception {
         var guest = LOGIN.token("guest", List.of());
@@ -47,11 +47,16 @@ class UserSettingsTest extends PermissionTestBase {
         for (var wrong : List.of("-1", "\"100\"", "1e9", "null")) {
             assertProblem(set(ANNA, "base-power", wrong), 400, "invalid");
         }
+        assertThat(set(ANNA, "menu", "[\"Manage\"]").statusCode()).isEqualTo(200);
+        assertThat(setting(ANNA, "menu").get("value").toString()).isEqualTo("[\"Manage\"]");
+        for (var wrong : List.of("\"Manage\"", "[1]", "[\"<b>\"]", "{}")) {
+            assertProblem(set(ANNA, "menu", wrong), 400, "invalid");
+        }
         assertThat(as(ANNA, "DELETE", "/settings/" + name, null).statusCode()).isEqualTo(200);
         assertThat(setting(ANNA, name).get("isOwn").asBoolean()).isFalse();
     }
 
-    // [utest->dsn~user-settings~4]
+    // [utest->dsn~user-settings~5]
     @Test
     void anAdministratorSelectsDefaultsAndWhoCanChangeThem() throws Exception {
         var path = "appearance/default";
@@ -81,7 +86,7 @@ class UserSettingsTest extends PermissionTestBase {
         }
     }
 
-    // [utest->dsn~user-settings~4]
+    // [utest->dsn~user-settings~5]
     @Test
     void theSettingsOfACalculationHaveLimits() throws Exception {
         var parameter = "{\"module\":\"PowSyBl\",\"parameters\":{\"PowSyBl\":{\"%s\":\"%s\"}}}";

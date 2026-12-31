@@ -58,14 +58,20 @@ function start(page, browserName) {
   /** An import has a table with the state of each file. All other actions have a message. */
   const saved = page.getByRole('region', { name: 'Files of the import', exact: true }).getByRole('row').filter({ hasText: /Saved|No change/ })
   const done = (text) => expect(page.locator('.bx--inline-notification--success').or(saved).filter({ hasText: text }).first()).toBeVisible()
-  const area = async (name) => page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name, exact: true }).click()
+  const menu = page.getByRole('navigation', { name: 'Pages', exact: true })
+  const area = async (name) => {
+    // [utest->dsn~ui-menu~6]
+    const group = menu.getByRole('button', { name: 'Manage' })
+    if (['Datasets', 'Rules', 'Permissions', 'Settings'].includes(name) && await group.getAttribute('aria-expanded') === 'false') await group.click()
+    await menu.getByRole('link', { name, exact: true }).click()
+  }
   const addSchemas = async (...names) => {
     await page.locator('#schemas').setInputFiles(names.map(schema))
     await done(names.at(-1))
   }
   /** Add schemas from a different page, and go to the import. */
   const moreSchemas = async (...names) => {
-    await area('Datasets and branches')
+    await area('Datasets')
     await addSchemas(...names)
     await area('Import and export')
   }
@@ -108,7 +114,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(table('Data by scenario time')).toContainText('2026-01-01 01:30')
     // The time zone is in the bar, and not in each cell.
     await expect(table('Data by scenario time')).not.toContainText('+01:00')
-    await expect(page.locator('.bar')).toContainText('Times: ')
+    await expect(page.locator('.bar')).toContainText('Time zone: ')
   })
   await test.step('see each type only in the profile that creates it', async () => {
     await area('Data')
@@ -284,7 +290,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     await expect(page.getByRole('status').filter({ hasText: 'context' })).toHaveText('The context contains 2 models. Left out: 0. Missing: 0.')
   })
   await test.step('unload and load the branch', async () => {
-    await area('Datasets and branches')
+    await area('Datasets')
     await page.getByRole('button', { name: 'Unload', exact: true }).click()
     await expect(page.getByRole('dialog')).toContainText('no user can see its data')
     await page.getByRole('button', { name: 'Unload the branch' }).click()
@@ -1026,7 +1032,7 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
   const [one, two] = [`${dataset}-one`, `${dataset}-two`]
   await files()
   await test.step('set the time resolution of a profile', async () => {
-    await area('Datasets and branches')
+    await area('Datasets')
     await page.getByLabel('Time resolution of SSH').selectOption('hourly')
     await page.getByLabel('Time zone for the start of a day').fill('Europe/Brussels')
     await button('Save the time resolutions').click()
@@ -1316,7 +1322,7 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
   const drawing = page.getByRole('application')
   await files()
   await test.step('see which data the views need', async () => {
-    await area('Diagrams and map')
+    await area('Diagrams')
     await expect(page.getByText('It is usually in the profile GL.')).toBeVisible()
     await expect(page.getByText('It is usually in the profile DL.').first()).toBeVisible()
   })
@@ -1326,7 +1332,7 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
     await done('gl.xml')
   })
   await test.step('select a symbol on a diagram', async () => {
-    await area('Diagrams and map')
+    await area('Diagrams')
     await expect(table('Diagrams')).toContainText(/North diagram\s*3/)
     await page.getByRole('link', { name: 'North diagram' }).click()
     await expect(heading('North diagram')).toBeVisible()
@@ -1382,7 +1388,7 @@ test('a user can see objects on a diagram and on a map', async ({ page, browserN
     await expect(root).toHaveAttribute('theme', 'white')
   })
   await test.step('find a line on the map', async () => {
-    await area('Diagrams and map')
+    await area('Diagrams')
     await page.getByRole('link', { name: 'Show the map' }).click()
     await expect(drawing).toContainText('50.0° N')
     await page.getByRole('searchbox', { name: 'Find an object here' }).fill('line')
@@ -1413,7 +1419,7 @@ test('a user can make a diagram of a grid without diagrams', async ({ page, brow
   const drawing = page.getByRole('application')
   const symbol = (name) => drawing.locator(`[data-symbol="${name}"]`)
   const make = async (name) => {
-    await area('Diagrams and map')
+    await area('Diagrams')
     await page.getByRole('link', { name: 'Make a diagram' }).click()
     await page.getByText('Selected substations').click()
     for (const substation of ['East', 'West']) await page.locator('.choices').getByText(substation, { exact: true }).click()
@@ -1525,13 +1531,13 @@ test('a diagram of two authorities is common data', async ({ page, browserName }
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-refresh~3]
+// [utest->dsn~ui-refresh~4]
 test('a user sees that the data changed, and can let the view reload automatically', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, area, files } = start(page, `refresh-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
-  const automatic = page.getByLabel('Reload automatically', { exact: true })
+  const automatic = page.getByRole('link', { name: /^Automatic reload/ })
   const notice = page.getByRole('status').filter({ hasText: 'The data changed' })
-  const isOn = () => expect(automatic).toBeChecked()
+  const isOn = () => expect(automatic).toBeVisible()
   /** A different client changes the resistance of the line. */
   const setResistance = async (value) => {
     const update = `PREFIX cim: <http://iec.ch/TC57/CIM100#>
@@ -1549,7 +1555,7 @@ test('a user sees that the data changed, and can let the view reload automatical
   await expect(values).toContainText('1.5 Ω')
 
   await test.step('a notice tells which data changed', async () => {
-    await expect(automatic).not.toBeChecked()
+    await expect(automatic).toHaveCount(0)
     await setResistance(3)
     await expect(notice).toContainText('The data changed: EQ')
     await expect(values).toContainText('1.5 Ω')
@@ -1571,13 +1577,13 @@ test('a user sees that the data changed, and can let the view reload automatical
     await expect(values).toContainText('5 Ω')
     await setResistance(6)
     await expect(values).toContainText('6 Ω')
-    await expect(page.getByText(/^Last reload: .* \(EQ\)$/)).toBeVisible()
+    await expect(automatic).toContainText(/Last reload: .* \(EQ\)$/)
     await expect(notice).toHaveCount(0)
   })
   await test.step('the choice applies only to this view', async () => {
     await area('Models')
     await expect(table('Data by scenario time')).toBeVisible()
-    await expect(automatic).not.toBeChecked()
+    await expect(automatic).toHaveCount(0)
     await setResistance(7)
     await expect(notice).toContainText('The data changed: EQ')
     await page.goBack()
@@ -1585,11 +1591,17 @@ test('a user sees that the data changed, and can let the view reload automatical
     await isOn()
   })
   await test.step('the user goes back to no automatic reload', async () => {
-    await page.getByText('Reload automatically', { exact: true }).click()
-    await expect(automatic).not.toBeChecked()
+    await automatic.click()
+    const choice = page.getByRole('region', { name: 'Your settings' }).getByLabel('One object', { exact: true })
+    await expect(choice).toBeChecked()
+    await choice.uncheck({ force: true })
+    await expect(choice).not.toBeChecked()
+    await page.goBack()
+    await expect(values).toContainText('7 Ω')
+    await expect(automatic).toHaveCount(0)
     await page.reload()
     await expect(values).toContainText('7 Ω')
-    await expect(automatic).not.toBeChecked()
+    await expect(automatic).toHaveCount(0)
     await setResistance(8)
     await expect(notice).toBeVisible()
     await expect(values).toContainText('7 Ω')
@@ -1610,7 +1622,7 @@ test('a user sees that the data changed, and can let the view reload automatical
     // The user can select a time and one authority there, and all pages keep them.
     await time.selectOption({ label: '2026-01-01 01:30' })
     await expect(values).toContainText('8 Ω')
-    await button('Authorities All').click()
+    await button('Authorities All authorities').click()
     const choices = page.getByRole('group', { name: 'Authorities' }).getByRole('checkbox')
     await expect(choices.first()).toBeChecked()
     await choices.nth(1).check({ force: true })
@@ -1624,6 +1636,53 @@ test('a user sees that the data changed, and can let the view reload automatical
   expect(problems).toEqual([])
 })
 
+// [utest->dsn~ui-way-back~1]
+// [utest->dsn~ui-context-bar~3]
+test('a user comes back to the same line, and the bar uses one line', async ({ page, browserName }) => {
+  const { problems, dataset, heading, files } = start(page, `back-${browserName}`)
+  await files()
+  await page.setViewportSize({ width: 1024, height: 320 })
+  await page.goto(`/?dataset=${dataset}&view=objects`)
+  const filter = page.getByRole('searchbox', { name: 'Filter the types' })
+  await filter.fill('b')
+  const types = page.getByRole('region', { name: 'Types', exact: true })
+  const type = types.getByRole('link', { name: 'Breaker', exact: true })
+  await type.scrollIntoViewIfNeeded()
+  const place = async () => ({ y: await page.evaluate(() => Math.round(scrollY)), top: Math.round((await type.boundingBox()).y) })
+  const before = await place()
+  expect(before.y).toBeGreaterThan(0)
+  await test.step('the button "Back" of the browser', async () => {
+    await type.click()
+    await expect(heading('Breaker')).toBeVisible()
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+    await page.goBack()
+    await expect(type).toBeFocused()
+    await expect(filter).toHaveValue('b')
+    await expect.poll(place).toEqual(before)
+  })
+  await test.step('the link to the list, also after a reload', async () => {
+    await page.keyboard.press('Enter')
+    await expect(heading('Breaker')).toBeVisible()
+    await page.reload()
+    await page.getByRole('navigation', { name: 'Path' }).getByRole('link', { name: 'All types' }).click()
+    await expect(type).toBeFocused()
+    await expect(filter).toHaveValue('b')
+    await expect.poll(place).toEqual(before)
+  })
+  await test.step('the bar', async () => {
+    const bar = page.locator('.bar')
+    expect((await bar.boundingBox()).height).toBeLessThan(40)
+    await expect(page.getByLabel('Version', { exact: true })).toBeVisible()
+    await expect(page.getByLabel('Scenario time', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Help', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Help' })).toContainText('Select a type to see its objects')
+    // On a small screen, all values stay complete.
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  })
+  expect(problems).toEqual([])
+})
+
 // [utest->dsn~ui-delete-branch~1]
 test('a user can delete a branch with unsaved changes only after a second question', async ({ page, browserName }) => {
   const { problems, dataset, table, area, done, files } = start(page, browserName)
@@ -1633,7 +1692,7 @@ test('a user can delete a branch with unsaved changes only after a second questi
   const branches = `/${dataset}/version/branches`
   const update = 'PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH ?g { ?l cim:ACLineSegment.r ?r } } INSERT { GRAPH ?g { ?l cim:ACLineSegment.r 9.5 } } WHERE { GRAPH ?g { ?l cim:ACLineSegment.r ?r } }'
   await test.step('make a branch, and open an edit in it', async () => {
-    await area('Datasets and branches')
+    await area('Datasets')
     await expect(button('Delete main')).toHaveCount(0)
     await page.getByLabel('Name of the new branch').fill('plan-1')
     await button('Make a branch').click()
@@ -2229,7 +2288,7 @@ test('a user sees the loadings and voltages of an imported result', async ({ pag
   })
   await test.step('see the present values, and which time has no result', async () => {
     await open()
-    await expect(heading('Loadings and voltages')).toBeVisible()
+    await expect(heading('Results')).toBeVisible()
     await expect(page.getByText('Times without usable results: 1 of 2.')).toBeVisible()
     await expect(page.getByText(/^No result: 2030-01-01 01:00.* There are no results of a power flow \(SV\)\.$/)).toBeVisible()
     await expect(first).toContainText('CT31_T401')

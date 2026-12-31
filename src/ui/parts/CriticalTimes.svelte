@@ -3,10 +3,11 @@
   import { problemText, shortText } from '../lib/calculations.js'
   import { LOADING, commonDay, durationOf, linePath, mostTicks, periodText, scaleOfLoading, ticksOf } from '../lib/criticaltimes.js'
   import { showTime } from '../lib/model.js'
+  import { keep } from '../lib/way.svelte.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The snippet actions gets the selected time. The setting is the one for the number of violated limits. The source and the openText are words for the data that is not from a calculation. */
-  let { critical, linkOf, onopen, actions, setting = '', source = 'calculation', openText = 'not calculated' } = $props()
+  /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The time "selected" comes from the address, and the function onselect gets a new one. The snippet actions gets the selected time. The setting is the one for the number of violated limits. The source and the openText are words for the data that is not from a calculation. */
+  let { critical, selected = '', onselect, linkOf, onopen, actions, setting = '', source = 'calculation', openText = 'not calculated' } = $props()
   // The tag of the design item is in the file criticaltimes.js.
   const [FIRST, FEW] = [20, 3]
   const times = $derived(critical.times)
@@ -18,7 +19,16 @@
   const areas = $derived([...critical.failed.map((item) => ({ ...item, sign: '–', kind: 'no-result' })), ...critical.open.map((item) => ({ ...item, sign: '…', kind: 'open' })), ...critical.unexamined.map((item) => ({ ...item, sign: '?', kind: 'unknown' }))])
   const hasUnknown = $derived(critical.unexamined.length > 0 || critical.objects.some(({ unknown }) => unknown.length))
   /** The time that the user selected, or the worst one. */
-  let chosen = $state('')
+  let chosen = $derived(selected)
+  /** With a key that the user holds, the address changes only at the end. */
+  const PAUSE = 300
+  let timer
+  function choose(time, isLast) {
+    chosen = time
+    clearTimeout(timer)
+    timer = setTimeout(() => onselect?.(time), isLast ? 0 : PAUSE)
+  }
+  $effect(() => () => clearTimeout(timer))
   const place = $derived(Math.max(0, times.findIndex(({ time }) => time === (chosen || critical.worst.time))))
   const current = $derived(times[place])
   const loadingText = ({ loading }) => loading === null ? `no value for “${LOADING}”` : `${LOADING.toLowerCase()} ${loading.toFixed(1)} %`
@@ -29,7 +39,7 @@
   function move(event) {
     if (!(event.key in MOVES) || event.ctrlKey || event.altKey || event.metaKey) return
     event.preventDefault()
-    chosen = times[Math.min(times.length - 1, Math.max(0, place + MOVES[event.key]))].time
+    choose(times[Math.min(times.length - 1, Math.max(0, place + MOVES[event.key]))].time)
   }
   /** The time below the pointer. Only a click selects it, thus the way to the buttons does not change the selection. */
   let hovered = $state.raw(null)
@@ -38,13 +48,13 @@
     const x = 100 * (event.clientX - box.left) / box.width
     return times.findLast((item) => item.x <= x) ?? times[0]
   }
-  let isAll = $state(false)
+  const isAll = keep('critical-all', false)
   let opened = $state.raw({})
   /** The width of the two axes. It controls the number of the labels. */
   let [plotWidth, barWidth] = $state([800, 300])
   /** Only the values of all limits can tell that no limit is violated. */
   const isCertain = $derived(critical.solved > 0 && !critical.unexamined.length)
-  const rows = $derived(isAll ? critical.objects : critical.objects.slice(0, FIRST))
+  const rows = $derived(isAll.value ? critical.objects : critical.objects.slice(0, FIRST))
 </script>
 
 {#snippet axis(most)}
@@ -70,7 +80,7 @@
   <div class="loading-line">
     <div class="numbers" aria-hidden="true">{#each scale.ticks as value (value)}<span style:bottom={`${100 * value / scale.end}%`}>{value}</span>{/each}<strong style:bottom={`${10000 / scale.end}%`}>100</strong></div>
     <!-- The keys and a click select a time. The text below the diagram then tells its values. -->
-    <div class="plot" bind:clientWidth={plotWidth} role="slider" tabindex="0" aria-label="Time in the diagram" aria-valuemin="1" aria-valuemax={times.length} aria-valuenow={place + 1} aria-valuetext={describe(current)} onkeydown={move} onclick={(event) => { chosen = timeAt(event).time }}
+    <div class="plot" bind:clientWidth={plotWidth} role="slider" tabindex="0" aria-label="Time in the diagram" aria-valuemin="1" aria-valuemax={times.length} aria-valuenow={place + 1} aria-valuetext={describe(current)} onkeydown={move} onclick={(event) => choose(timeAt(event).time, true)}
       onpointermove={(event) => { if (event.pointerType === 'mouse') hovered = timeAt(event) }} onpointerleave={() => { hovered = null }}>
       {@render withoutValue()}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -109,7 +119,7 @@
       {/each}
     </Table>
   </div>
-  {#if critical.objects.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {critical.objects.length}</Button>{/if}
+  {#if critical.objects.length > FIRST && !isAll.value}<Button size="small" kind="ghost" on:click={() => { isAll.value = true }}>Show all {critical.objects.length}</Button>{/if}
 {/if}
 {#if hasLoading || critical.objects.length}<ul class="signs quiet">
   {#if critical.objects.length}<li><span class="bar-of-time">!</span> violated limit</li>{/if}

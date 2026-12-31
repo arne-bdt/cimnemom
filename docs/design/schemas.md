@@ -75,7 +75,7 @@ Each directory in `src/nmm/resources/supplied-profiles` contains one profile: th
 
 Supplied files have the text `CIM_NAMESPACE` at each place of the CIM namespace. The service writes the namespace of the other schemas there. If the dataset has more than one, the administrator selects it with the parameter `cim`. A dataset without other schemas is an error. OpenCGMES needs a different header for CIM 16, thus the service rejects this namespace.
 
-The page "Datasets and branches" shows the same list with a button. If the profile is not [internal](login.md#internal-profiles), the page tells that exports contain its data.
+The page "Datasets" shows the same list with a button. If the profile is not [internal](login.md#internal-profiles), the page tells that exports contain its data.
 
 The shapes find these errors in a mapping:
 

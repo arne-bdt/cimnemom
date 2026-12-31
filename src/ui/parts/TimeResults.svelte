@@ -3,6 +3,7 @@
   import * as calculations from '../lib/calculations.js'
   import { worstFirst } from '../lib/criticaltimes.js'
   import { showTime } from '../lib/model.js'
+  import { keep } from '../lib/way.svelte.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   /** The values of all times. After the end of a power flow, the worst time is the first one. The text "absent" replaces the status of a failure if there was no calculation. */
@@ -12,8 +13,8 @@
   let chosen = $state('')
   const sequence = $derived(!critical ? 'time' : chosen || (calculations.isDone(calculation) ? 'worst' : 'time'))
   const sorted = $derived(sequence === 'worst' ? worstFirst(critical.times).map(({ index }) => index) : calculation.runs.map((_, index) => index))
-  let isAll = $state(false)
-  const rows = $derived((isAll ? sorted : sorted.slice(0, FIRST)).map((index) => ({ index, item: calculation.runs[index] })))
+  const isAll = keep('times-all', false)
+  const rows = $derived((isAll.value ? sorted : sorted.slice(0, FIRST)).map((index) => ({ index, item: calculation.runs[index] })))
 </script>
 
 <h3>Key figures of each time</h3>
@@ -27,4 +28,4 @@
       <td>{#if item.status === 'DONE' && calculation.branch}<button type="button" class="plain" onclick={() => onopen(item)}>Open<span class="hidden"> the result of {showTime(item.scenarioTime)}</span></button>{:else if item.status === 'FAILED' && index && oncompare}<button type="button" class="plain" onclick={() => oncompare(item)}>Compare<span class="hidden"> {showTime(item.scenarioTime)}</span> with the time before</button>{/if}</td></tr>
   {/each}
 </Table>
-{#if sorted.length > rows.length}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {sorted.length} times</Button>{/if}
+{#if sorted.length > rows.length}<Button size="small" kind="ghost" on:click={() => { isAll.value = true }}>Show all {sorted.length} times</Button>{/if}

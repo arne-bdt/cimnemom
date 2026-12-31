@@ -1,5 +1,5 @@
 ---
-original: "07be1f70ced0"
+original: "f4b7d57bf8e7"
 ---
 
 # Werken met cimnemom
@@ -33,7 +33,7 @@ De demo heeft een login, en dit boek stuurt nooit een wachtwoord of een token. *
 
 ## De weg vinden {#find-your-way}
 
-In het menu staan de pagina's gegroepeerd per soort werk. Boven elke pagina kies je de **Dataset** en de **Version** (versie). "Current data (main)" is de versie die alle gebruikers delen. De andere versies zijn genoemd naar projecten en wijzigingen, met de naam van de branch tussen haakjes. In dezelfde balk zie je ook in welke tijdzone alle tijden staan. Onder de knop "Help" vind je uitleg bij de pagina, met een link naar een hoofdstuk van dit boek.
+In het menu staan de pagina's gegroepeerd per soort werk. Boven elke pagina kies je de **Dataset** en de **Version** (versie). "Current data (main)" is de versie die alle gebruikers delen. De andere versies zijn genoemd naar projecten en wijzigingen, met de naam van de branch tussen haakjes. In dezelfde balk zie je ook in welke tijdzone alle tijden staan. Onder de knop "?" vind je uitleg bij de pagina, met een link naar een hoofdstuk van dit boek.
 
 De weg kwijt? Ga naar "Start". Daar zie je hoeveel stations, lijnen en belastingen het net heeft, je openstaande werk, de beoordelingen die op je wachten, de problemen in de data en de laatste wijzigingen.
 
@@ -41,7 +41,7 @@ De weg kwijt? Ga naar "Start". Daar zie je hoeveel stations, lijnen en belasting
 
 *Het probleem: een CIMXML-bestand zegt niet welke waarden getallen zijn, en modellen zijn van elkaar afhankelijk.*
 
-In de demo is deze stap al gedaan. Voor je eigen net gebruik je een installatie zonder login, waar je alle rechten hebt. Ga naar "Datasets and branches" voor de eerste twee stappen, en naar "Import and export" voor de andere:
+In de demo is deze stap al gedaan. Voor je eigen net gebruik je een installatie zonder login, waar je alle rechten hebt. Ga naar "Datasets", in het menu onder "Manage", voor de eerste twee stappen, en naar "Import and export" voor de andere:
 
 1. **Een dataset.** Vul een naam in en klik op "Make a dataset". Dat is een container met een eigen geschiedenis.
 2. **Schema's.** Klik op "Add schemas" en neem de RDFS-bestanden van je profielen van [ENTSO-E](https://github.com/entsoe/CGMES-AP). Dat is het [woordenboek](./dictionary): daar haalt de server de types en eenheden vandaan.
@@ -83,7 +83,7 @@ Wat bij jou "T1" heet, heet bij je collega's van het kaartsysteem "4711". Onder 
 
 Op de pagina van een object komen de [profielen](./profiles) weer samen. De eerste tabel, meestal "Core Equipment", komt uit het profiel waarin het object ontstaat, en de andere vullen die aan. Naast elke waarde staat een trefwoord zoals EQ of SSH. Bij namen met een stippellijn hoort een beschrijving uit het schema. Onderaan zie je welke objecten naar dit object verwijzen.
 
-"Diagrams and map" toont dezelfde objecten als plaatje, als de data [DL of GL](./exchange#a-drawing-and-a-map) bevat. Met "Make a diagram" krijg je een nieuw schema uit de verbindingen in de data.
+"Diagrams" toont dezelfde objecten als plaatje, als de data [DL of GL](./exchange#a-drawing-and-a-map) bevat. Met "Make a diagram" krijg je een nieuw schema uit de verbindingen in de data.
 
 ## Wijzigen en opslaan {#change-and-save}
 
@@ -216,7 +216,7 @@ De server wist dit net na enige tijd. Wil je het langer houden, klik dan op "Kee
 
 Plannen, prognoses en metingen staan meestal in een andere database. Daar hebben de reeksen hun eigen namen. In een **mapping** leg je vast welke reeks bij welke waarde in het net hoort. In cimnemom is dat gewone data, met het trefwoord `TSM`. Je kunt een mapping dus bewerken, laten beoordelen en de geschiedenis ervan bekijken, net als bij een lijn of een belasting.
 
-Een modelbeheerder hoeft dit maar één keer klaar te zetten. Op de pagina "Datasets and branches" staat onder "Profiles from cimnemom" een rij voor `TSM`. Met één knop voeg je het profiel en de bijbehorende regels toe. Daarna staat de pagina "Time series" (tijdreeksen) in het menu.
+Een modelbeheerder hoeft dit maar één keer klaar te zetten. Op de pagina "Datasets" staat onder "Profiles from cimnemom" een rij voor `TSM`. Met één knop voeg je het profiel en de bijbehorende regels toe. Daarna staat de pagina "Time series" (tijdreeksen) in het menu.
 
 Een mapping bestaat uit drie soorten objecten:
 
@@ -298,7 +298,7 @@ Na een loadflow voor veel tijdstippen wil je ook weten hoe lang een probleem duu
 
 Let wel op: bij meer dan 50 problemen op één tijdstip staan alleen de grootste in de lijst. De pagina meldt dan dat de balken niet compleet zijn.
 
-En wat zit er *dicht bij* zijn grens? Een object zonder balk kan best op 99% zitten. Onder de balken staan daarom bij "Highest loadings" (hoogste belastingsgraad) de bedrijfsmiddelen van hoog naar laag, ook die onder 100%. De spanningen ("Voltages") en de verliezen vind je daar ook. Je hoeft hier niet zelf voor te rekenen: de pagina "Loadings and voltages" leest dezelfde waarden uit de data, ook als de resultaten uit een bestand van iemand anders komen.
+En wat zit er *dicht bij* zijn grens? Een object zonder balk kan best op 99% zitten. Onder de balken staan daarom bij "Highest loadings" (hoogste belastingsgraad) de bedrijfsmiddelen van hoog naar laag, ook die onder 100%. De spanningen ("Voltages") en de verliezen vind je daar ook. Je hoeft hier niet zelf voor te rekenen: de pagina "Results" leest dezelfde waarden uit de data, ook als de resultaten uit een bestand van iemand anders komen.
 
 De pagina vertelt je ook voor welke tijdstippen er geen resultaat is, of alleen een oud. Want "geen overschreden grenswaarde" is iets heel anders dan "geen resultaat". Om dezelfde reden telt de pagina de objecten die ze niet kon vergelijken, bijvoorbeeld een lijn zonder vermogensstroom in het bestand.
 

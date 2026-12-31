@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { vi } from 'vitest'
 import { readSelection } from '../../../src/ui/lib/model.js'
+import { forgetWay } from '../../../src/ui/lib/way.svelte.js'
 import { NO_TITLES } from '../../../src/ui/lib/versions.js'
 import Host from './Host.svelte'
 
@@ -52,6 +53,7 @@ export function open(App, search) {
 export function close() {
   if (shown) unmount(shown)
   shown = null
+  forgetWay()
   document.body.replaceChildren()
 }
 

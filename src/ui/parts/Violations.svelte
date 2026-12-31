@@ -2,6 +2,7 @@
   import { Button } from 'carbon-components-svelte'
   import * as calculations from '../lib/calculations.js'
   import { showNumber } from '../lib/units.js'
+  import { keep } from '../lib/way.svelte.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. If the page shows the periods above, the number of times is not necessary. The list of a module is possibly not complete, but the list from the data is. The setting is the one for the length of the list. */
@@ -9,8 +10,8 @@
   const FIRST = 20
   const found = $derived(calculations.limitsOfRuns(runs))
   const isMany = $derived(runs.length > 1)
-  let isAll = $state(false)
-  const rows = $derived(isAll ? found : found?.slice(0, FIRST) ?? [])
+  const isAll = keep('violations-all', false)
+  const rows = $derived(isAll.value ? found : found?.slice(0, FIRST) ?? [])
   /** The unit is in the header if it is the same for all rows. */
   const unit = $derived(new Set(found?.map((item) => item.unit)).size === 1 ? found[0].unit : '')
   const withUnit = (text) => ({ text: unit ? `${text} (${unit})` : text, isNumber: true })
@@ -31,7 +32,7 @@
           {#if isMany}<td><Time time={item.time} /></td>{#if !hasPeriods}<td class="number">{item.times}</td>{/if}{/if}</tr>
       {/each}
     </Table>
-    {#if found.length > FIRST && !isAll}<Button size="small" kind="ghost" on:click={() => { isAll = true }}>Show all {found.length}</Button>{/if}
+    {#if found.length > FIRST && !isAll.value}<Button size="small" kind="ghost" on:click={() => { isAll.value = true }}>Show all {found.length}</Button>{/if}
     {#if !isComplete && calculations.shortText(runs)}<p class="quiet">{calculations.shortText(runs, setting)}</p>{/if}
   {/if}
 {/if}

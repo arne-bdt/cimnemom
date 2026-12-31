@@ -9,7 +9,7 @@ const list = (canChange = true) => [{ name: 'appearance', value: 'light', defaul
 const answer = (content) => vi.fn(async () => new Response(JSON.stringify(content)))
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-settings~2]
+// [utest->dsn~ui-settings~3]
 describe('the settings', () => {
   it('stay in the browser if there is no login', async () => {
     const storage = newStorage()

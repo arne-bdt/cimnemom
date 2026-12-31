@@ -14,7 +14,7 @@ The NMM service keeps the names of the official datasets in the table `official_
 
 If somebody deletes a dataset, the mark disappears. In an official dataset, only the [protected branches](login.md#protected-branches) contain official data. A different branch is a proposal.
 
-The web interface shows the mark next to the name of the dataset on each page. The page "Datasets and branches" changes it.
+The web interface shows the mark next to the name of the dataset on each page. The page "Datasets" changes it.
 
 Covers:
 - `req~official-data~1`

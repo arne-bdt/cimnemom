@@ -38,13 +38,13 @@
 /* The width and the dashes repeat the information of the color. Not all persons see each color. */
 .drawing .load2 .route { stroke-width: 3px; } .drawing .load3 .route { stroke-width: 4.5px; } .drawing .load4 .route { stroke-width: 6px; }
 .drawing .dead path { stroke-dasharray: 4 3; }
-.colors { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; margin: 0 0 .5rem; font-size: .9rem; }
+.colors { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; margin: 0 0 .5rem; font-size: .875rem; }
 .colors .swatch { display: inline-block; width: 1.6rem; height: .35rem; margin-right: .4rem; vertical-align: middle; background: var(--tone); }
 .colors button { padding: .15rem .4rem; border: 1px solid transparent; background: none; color: inherit; font: inherit; cursor: pointer; }
 .colors button[aria-pressed='true'] { border-color: var(--cds-focus); }
 .stage { position: relative; isolation: isolate; }
 .mapped .drawing { background: none; }
 .mapped .drawing .grid { opacity: .5; }
-.tip { position: absolute; z-index: 5; max-width: 20rem; padding: .4rem .6rem; border: 1px solid var(--cds-border-strong-01); background: var(--cds-layer-01); font-size: .85rem; pointer-events: none; }
+.tip { position: absolute; z-index: 5; max-width: 20rem; padding: .4rem .6rem; border: 1px solid var(--cds-border-strong-01); background: var(--cds-layer-01); font-size: .875rem; pointer-events: none; }
 .tip p { margin: 0; font-size: inherit; }
 @media (max-width: 60rem) { .picture { grid-template-columns: minmax(0, 1fr); } }

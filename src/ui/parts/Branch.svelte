@@ -1,19 +1,21 @@
 <script>
   import { counted, readable } from '../lib/names.js'
+  import { toggled } from '../lib/settings.js'
+  import { keep } from '../lib/way.svelte.js'
   import Branch from './Branch.svelte'
-  /** Some containers and everything below them. A list with more than one type has one group for each type. */
-  let { nodes, read, open, selected, link, isTop = false } = $props()
+  /** Some containers and everything below them. A list with more than one type has one group for each type. The place is different for each list. */
+  let { place, nodes, read, open, selected, link, isTop = false } = $props()
   const groups = $derived(Object.entries(Object.groupBy(nodes, ({ type }) => type)))
   /** The selected container is visible after the user comes from a different page. */
   const show = (element) => { if (element.classList.contains('selected') && !matchMedia('(max-width: 56rem)').matches) element.scrollIntoView({ block: 'nearest' }) }
   const plural = (type) => counted(2, readable(type)).slice(2)
-  let closed = $state.raw(new Set())
-  let opened = $state.raw(new Set())
-  const isOpen = (key, byDefault) => opened.has(key) || byDefault && !closed.has(key)
+  const closed = keep((() => `closed ${place}`)(), [])
+  const opened = keep((() => `opened ${place}`)(), [])
+  const isOpen = (key, byDefault) => opened.value.includes(key) || byDefault && !closed.value.includes(key)
   function toggle(key, byDefault) {
     const now = isOpen(key, byDefault)
-    opened = new Set([...opened].filter((other) => other !== key).concat(now ? [] : [key]))
-    closed = new Set([...closed].filter((other) => other !== key).concat(now ? [key] : []))
+    opened.value = toggled(opened.value, key, !now)
+    closed.value = toggled(closed.value, key, now)
   }
 </script>
 
@@ -26,7 +28,7 @@
         <a href={link(node.iri)} aria-current={node.iri === selected ? 'true' : undefined}>{node.name || node.iri}</a>{#if groups.length < 2 && !isTop}{' '}<span class="quiet">{readable(node.type)}</span>{/if}
       </div>
       {#if node.count && isOpen(node.iri, isFirst)}
-        {#await read(node.iri)}<p class="quiet">Loading …</p>{:then children}<Branch nodes={children} {read} {open} {selected} {link} />{:catch error}<p class="missing">{error.message}</p>{/await}
+        {#await read(node.iri)}<p class="quiet">Loading …</p>{:then children}<Branch place={node.iri} nodes={children} {read} {open} {selected} {link} />{:catch error}<p class="missing">{error.message}</p>{/await}
       {/if}
     </li>
   {/each}

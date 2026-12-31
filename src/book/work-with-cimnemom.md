@@ -29,7 +29,7 @@ The demo has a login, and this book never sends a password or a token. So **Use 
 
 ## Find your way
 
-The menu groups the pages by the type of work. Above each page, you select the **Dataset** and the **Version**. "Current data (main)" is the version that all users share. The other versions have the names of projects and changes, with the name of the branch in parentheses. The same bar tells the time zone of all times. The button "Help" explains the page and links to a chapter of this book.
+The menu groups the pages by the type of work. Above each page, you select the **Dataset** and the **Version**. "Current data (main)" is the version that all users share. The other versions have the names of projects and changes, with the name of the branch in parentheses. The same bar tells the time zone of all times. The button "?" explains the page and links to a chapter of this book.
 
 If you are lost, go to "Start". It shows how many substations, lines and loads the grid has, your open work, the reviews that wait for you, the problems in the data, and the last changes.
 
@@ -37,7 +37,7 @@ If you are lost, go to "Start". It shows how many substations, lines and loads t
 
 *The problem: a CIMXML file does not say which values are numbers, and models depend on each other.*
 
-In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Datasets and branches" for the first two steps, and to "Import and export" for the others:
+In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Datasets", in the group "Manage" of the menu, for the first two steps, and to "Import and export" for the others:
 
 1. **A dataset.** Enter a name and select "Make a dataset". It is a container with a history of its own.
 2. **Schemas.** Select "Add schemas" and take the RDFS files of your profiles from [ENTSO-E](https://github.com/entsoe/CGMES-AP). They are the [dictionary](./dictionary): from them, the server knows types and units.
@@ -79,7 +79,7 @@ Your colleagues with the map system do not say "T1". They say "4711". Under "Imp
 
 The page of an object puts the [profiles](./profiles) together again. The first table, usually "Core Equipment", is from the profile that creates the object, and the others add more values. A keyword such as EQ or SSH stands next to each value. Names with a dotted line have a description from the schema. At the end, you see which objects refer to this one.
 
-"Diagrams and map" shows the same objects as a picture, if the data contains [DL or GL](./exchange#a-drawing-and-a-map). With "Make a diagram", you get a new one from the connections in the data.
+"Diagrams" shows the same objects as a picture, if the data contains [DL or GL](./exchange#a-drawing-and-a-map). With "Make a diagram", you get a new one from the connections in the data.
 
 ## Change and save
 
@@ -212,7 +212,7 @@ The server deletes this grid after some time. If you need it longer, use "Keep t
 
 Plans, forecasts and measurements are usually in a different database. Their series have names of their own. A **mapping** writes down which series belongs to which value in the grid. It is normal data in cimnemom, with the keyword `TSM`. So you edit it, review it and see its history, like a line or a load.
 
-A model administrator prepares this once. On the page "Datasets and branches", there is a line for `TSM` below "Profiles from cimnemom". One button adds the profile and its rules. After that, the menu has the page "Time series".
+A model administrator prepares this once. On the page "Datasets", there is a line for `TSM` below "Profiles from cimnemom". One button adds the profile and its rules. After that, the menu has the page "Time series".
 
 A mapping has three types of objects:
 
@@ -294,7 +294,7 @@ After a power flow for many times, a second question is: how long? A curve shows
 
 One warning. If a time has more than 50 problems, only the largest ones are in the list. The page then says that the bars are not complete.
 
-And what is *near* its limit? An object without a bar can still be at 99 %. Below the bars, "Highest loadings" lists the equipment from the top, also below 100 %. "Voltages" and the losses are there too. You do not need a calculation of your own for this: the page "Loadings and voltages" reads the same values from the data, also if the results came with a file from somebody else. No result for a time, or only an old one? The page tells you which times these are. No violated limit and no result are very different things. For the same reason, the page counts the objects that it could not compare, for example a line without a flow in the file.
+And what is *near* its limit? An object without a bar can still be at 99 %. Below the bars, "Highest loadings" lists the equipment from the top, also below 100 %. "Voltages" and the losses are there too. You do not need a calculation of your own for this: the page "Results" reads the same values from the data, also if the results came with a file from somebody else. No result for a time, or only an old one? The page tells you which times these are. No violated limit and no result are very different things. For the same reason, the page counts the objects that it could not compare, for example a line without a flow in the file.
 
 A whole day needs some time, and you do not have to wait on this page. The tab "Your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
 

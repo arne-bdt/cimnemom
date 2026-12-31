@@ -8,6 +8,7 @@
   import * as model from '../lib/model.js'
   import { inParallel } from '../lib/tasks.js'
   import { openContext, readNames } from '../lib/view.js'
+  import { keep } from '../lib/way.svelte.js'
   import CriticalTimes from './CriticalTimes.svelte'
   import Figures from './Figures.svelte'
   import Loadings from './Loadings.svelte'
@@ -25,8 +26,8 @@
   // The tag of the design item is in the file gridstate.js.
   const [AT_ONCE, SOON, PAUSE] = [2, 200, 1000]
   const choices = $derived(choicesOfTimes(all, selected || all[0]))
-  let chosenText = $state('')
-  const choice = $derived(choices.find(({ text }) => text === chosenText) ?? (choices.length ? grid.usualChoice(choices, all, selected || all[0]) : null))
+  const chosenText = keep('period', '')
+  const choice = $derived(choices.find(({ text }) => text === chosenText.value) ?? (choices.length ? grid.usualChoice(choices, all, selected || all[0]) : null))
   const times = $derived(!choice ? all : choice.times.length ? choice.times : [selected || all[0]])
 
   let runs = $state.raw([])
@@ -34,8 +35,11 @@
   let done = $state(0)
   /** Each time can contain different authorities. Thus the names come from the time of the value. */
   let contexts = new Map()
+  /** The selected time of the diagram does not change the data. */
+  const wantedSelection = $derived(JSON.stringify({ ...selection, time: '' }))
+  const wantedTimes = $derived(JSON.stringify(times))
   $effect(() => {
-    const [wanted, now, chosen, request, stop] = [times, data, { ...selection }, new AbortController(), startLoading()]
+    const [wanted, now, chosen, request, stop] = [JSON.parse(wantedTimes), data, JSON.parse(wantedSelection), new AbortController(), startLoading()]
     const [states, sum] = [new Map(), grid.emptySummary()]
     let timer = null
     const show = () => {
@@ -84,7 +88,7 @@
 </script>
 
 {#if choices.length}
-  <div class="row"><Select size="sm" labelText={hasReport ? 'Period of the values' : 'Period'} selected={choice.text} on:update={(event) => { chosenText = event.detail }}>
+  <div class="row"><Select size="sm" labelText={hasReport ? 'Period of the values' : 'Period'} selected={choice.text} on:update={(event) => { chosenText.value = event.detail }}>
     {#each choices as { text } (text)}<SelectItem value={text} {text} />{/each}
   </Select></div>
 {/if}
@@ -106,7 +110,7 @@
 {#if !hasReport}
   {#if critical}
     <Figures figures={figuresOfTimes(calculation, critical)} />
-    <CriticalTimes {critical} {linkOf} source="data" openText="not read yet" />
+    <CriticalTimes {critical} selected={selection.time} onselect={(time) => navigate({ time }, true)} {linkOf} source="data" openText="not read yet" />
   {:else if hasValues}<Figures figures={figuresOf(calculation)} />{/if}
   <Violations runs={named} {linkOf} {drawing} hasPeriods={Boolean(critical)} isComplete />
 {/if}

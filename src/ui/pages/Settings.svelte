@@ -1,13 +1,13 @@
 <script>
   import { Button, Checkbox } from 'carbon-components-svelte'
   import { may } from '../lib/access.js'
-  import { APPEARANCE, AUTOMATIC, BASE_POWER, CALCULATION, COLUMNS, NAMES } from '../lib/settings.js'
+  import { APPEARANCE, AUTOMATIC, BASE_POWER, CALCULATION, COLUMNS, MENU_GROUPS, NAMES } from '../lib/settings.js'
   import Problem from '../parts/Problem.svelte'
   import NoticeForm from '../parts/NoticeForm.svelte'
   import SettingField from '../parts/SettingField.svelte'
   /** The settings of the user, and the defaults for all users. */
   let { data, settings } = $props()
-  const TITLES = { [APPEARANCE]: 'Light or dark', [AUTOMATIC]: 'Automatic reload', [NAMES]: 'Names', [COLUMNS]: 'Columns of the tables', [BASE_POWER]: 'Values in per unit', [CALCULATION]: 'Calculations' }
+  const TITLES = { [APPEARANCE]: 'Light or dark', [AUTOMATIC]: 'Automatic reload', [NAMES]: 'Names', [COLUMNS]: 'Columns of the tables', [BASE_POWER]: 'Values in per unit', [CALCULATION]: 'Calculations', [MENU_GROUPS]: 'Menu' }
 </script>
 
 <svelte:head><title>Settings – cimnemom</title></svelte:head>

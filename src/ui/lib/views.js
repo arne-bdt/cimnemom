@@ -31,9 +31,9 @@ export const VIEWS = {
   copy: { page: 'CopyObject', title: 'Copy an object', area: 'objects', key: ['object', 'at'], help: 'The copy gets new identifiers and contains the parts that you select. Its terminals have the same connections as the original.', book: 'objects' },
   move: { page: 'Move', title: 'Move objects', area: 'objects', key: ['dataset', 'from', 'to', 'objects', 'commit'], help: 'The page shows what a move to a different authority, a boundary or the common data does. Decide what happens to each link that the move cuts. The move is a part of your changes, and you can undo it.', book: 'work-with-cimnemom' },
   series: { page: 'Series', title: 'Time series', context: () => true, reload: 'Time series', key: ['dataset'], profile: SERIES_PROFILE, help: 'The page examines the mapping of time series. First correct the errors, because such a target gives no value. Then select a line of the table to see the objects without a series, with the largest value first. "Connect" opens the form of a new target for this object.', book: 'work-with-cimnemom#connect-the-grid-with-time-series' },
-  diagrams: { page: 'Diagrams', title: 'Diagrams and map', context: () => true, reload: 'List of diagrams', help: 'Open a diagram or the map, or make a diagram from the data of a grid.', book: 'exchange' },
+  diagrams: { page: 'Diagrams', title: 'Diagrams', context: () => true, reload: 'List of diagrams', help: 'Open a diagram or the map, or make a diagram from the data of a grid.', book: 'exchange' },
   diagram: { page: 'Drawing', title: 'Diagram', context: () => true, area: 'diagrams', reload: 'Diagram', key: ['object'], help: 'Select a part of the drawing to see its data. The list of colors also selects parts.', book: 'topology' },
-  results: { page: 'Results', title: 'Loadings and voltages', context: () => true, reload: 'Loadings and voltages', key: ['dataset', 'at'], help: 'The page reads the results of a power flow (SV) for the selected authorities and compares them with the limits. It shows the highest loadings, the violated limits, the voltages and the losses, also for results from a file. If results are absent or not up to date, the page tells it. The loading of a line contains both ends, also the end at the border. A calculation possibly examines only one of them.', book: 'work-with-cimnemom#calculate-a-power-flow' },
+  results: { page: 'Results', title: 'Results', context: () => true, reload: 'Results', key: ['dataset', 'at'], help: 'The page reads the results of a power flow (SV) for the selected authorities and compares them with the limits. It shows the highest loadings, the violated limits, the voltages and the losses, also for results from a file. If results are absent or not up to date, the page tells it. The loading of a line contains both ends, also the end at the border. A calculation possibly examines only one of them.', book: 'work-with-cimnemom#calculate-a-power-flow' },
   map: { page: 'Drawing', title: 'Map', context: () => true, area: 'diagrams', reload: 'Map', help: 'Select a part of the map to see its data. The list of colors also selects parts.', book: 'exchange' },
   draw: { page: 'Generate', title: 'New diagram', context: () => true, area: 'diagrams', help: 'The page makes a diagram from the connections in the data. You see the result before you save it.', book: 'topology' },
   projects: { page: 'Projects', title: 'Projects', key: ['dataset'], help: 'Each project has a target date and a branch of its own. The columns show if its changes agree with the parent and with the other open projects. Below the list, you can calculate the grid for a date in the future.', book: 'parallel-plans' },
@@ -60,7 +60,7 @@ export const VIEWS = {
   imports: { page: 'Imports', title: 'Imports', area: 'deliveries', isFree: true, isGlobal: true, key: ['archive'], help: 'Select ZIP archives and CIMXML files to send them to the archive. All files of one selection are one import. The deliveries appear in the week after the end of the import. The table also shows the imports of programs.', book: 'model-header' },
   import: { page: 'Import', title: 'Import', area: 'deliveries', isFree: true, isGlobal: true, key: ['archive', 'import'], help: 'The page shows what one import brought, and each file with a problem. A model manager can delete the import.', book: 'model-header' },
   archives: { page: 'Archives', title: 'Archives', area: 'deliveries', isFree: true, isGlobal: true, rights: ['CONFIGURE'], help: 'An archive tells which profiles a complete delivery needs. Each archive can have its own permissions.' },
-  datasets: { page: 'Datasets', title: 'Datasets and branches', isFree: true, isGlobal: true, rights: ['EDIT', 'CONFIGURE'], help: 'Load, unload and delete branches, add schemas, set the type of the data, or make a dataset.', book: 'work-with-cimnemom' },
+  datasets: { page: 'Datasets', title: 'Datasets', isFree: true, isGlobal: true, rights: ['EDIT', 'CONFIGURE'], help: 'Load, unload and delete branches, add schemas, set the type of the data, or make a dataset.', book: 'work-with-cimnemom' },
   rules: { page: 'Rules', title: 'Rules', rights: ['EDIT', 'CONFIGURE', 'RULES'], key: ['dataset'], help: 'A rule set contains shapes (SHACL) for one task. Select its name to see its settings and its rules. There, a user with the right "Rules" can give a rule a different severity, or make the rule set a quality gate.', book: 'work-with-cimnemom#quality-gates' },
   permissions: { page: 'Permissions', title: 'Permissions', isFree: true, isGlobal: true, help: 'A permission lets a role, a group or a user do operations on the data of an authority and a profile.' },
   settings: { page: 'Settings', title: 'Settings', isFree: true, isGlobal: true, help: 'Your settings apply to all pages.' },
@@ -69,7 +69,7 @@ export const FIRST = 'start'
 /** Pages with a new name. A saved link with the old name opens them. */
 // [impl->dsn~study-names~1]
 export const OLD_VIEWS = new Map([['scenarios', 'studies']])
-// [impl->dsn~ui-context-bar~2]
+// [impl->dsn~ui-context-bar~3]
 // [impl->dsn~ui-scenario-time~2]
 /** These pages have no context in the bar, but they show or change the data of one scenario time. */
 const WITH_TIME = ['start', 'overview', 'copy', 'move', 'review', 'changes', 'commit', 'files']
@@ -83,7 +83,9 @@ export const PARTS = { objects: [['objects', 'All types'], ['structure', 'Grid s
 
 /** The menu. The groups are the types of work, because one user usually does only some of them. */
 export const MENU = [['Work', ['start', 'objects', 'series', 'diagrams', 'results', 'projects', 'calculation', 'studies', 'workflows', 'files', 'deliveries']], ['Check', ['validation', 'review', 'differences', 'history', 'overview', 'context']], ['Manage', ['datasets', 'rules', 'permissions', 'settings']]]
-// [impl->dsn~ui-menu~5]
+// [impl->dsn~ui-menu~6]
+/** The groups that only show their title until the user opens them. Most users seldom need their pages. */
+export const CLOSED_GROUPS = ['Manage']
 /**
  * The menu for the rights of a user and for the profiles of a dataset. The page that is open is always a part of it.
  * @param profiles the addresses of the profiles

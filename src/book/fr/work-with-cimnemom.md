@@ -1,5 +1,5 @@
 ---
-original: "07be1f70ced0"
+original: "f4b7d57bf8e7"
 ---
 
 # Travailler avec cimnemom
@@ -33,7 +33,7 @@ La démo demande de s’authentifier, et ce livre n’envoie jamais de mot de pa
 
 ## S’orienter {#find-your-way}
 
-Le menu regroupe les pages par type de travail. En haut de chaque page, une barre vous permet de choisir le jeu de données (**Dataset**) et la version (**Version**). « Current data (main) » est la version que tous les utilisateurs partagent. Les autres versions portent les noms des projets et des modifications, avec le nom de la branche entre parenthèses. La barre indique aussi dans quel fuseau horaire les heures sont affichées. Le bouton « Help » explique la page et renvoie à un chapitre de ce livre.
+Le menu regroupe les pages par type de travail. En haut de chaque page, une barre vous permet de choisir le jeu de données (**Dataset**) et la version (**Version**). « Current data (main) » est la version que tous les utilisateurs partagent. Les autres versions portent les noms des projets et des modifications, avec le nom de la branche entre parenthèses. La barre indique aussi dans quel fuseau horaire les heures sont affichées. Le bouton « ? » explique la page et renvoie à un chapitre de ce livre.
 
 Perdu ? Allez sur « Start ». Vous y voyez combien de postes, de lignes et de charges le réseau contient, votre travail en cours, les relectures qui vous attendent, les problèmes dans les données et les dernières modifications.
 
@@ -41,7 +41,7 @@ Perdu ? Allez sur « Start ». Vous y voyez combien de postes, de lignes et 
 
 *Le problème : un fichier CIMXML ne dit pas quelles valeurs sont des nombres, et les modèles dépendent les uns des autres.*
 
-Dans la démo, cette étape est déjà faite. Pour votre propre réseau, utilisez une installation sans authentification, où vous avez tous les droits. Les deux premières étapes se passent sur la page « Datasets and branches », les autres sur « Import and export » :
+Dans la démo, cette étape est déjà faite. Pour votre propre réseau, utilisez une installation sans authentification, où vous avez tous les droits. Les deux premières étapes se passent sur la page « Datasets » (groupe « Manage » du menu), les autres sur « Import and export » :
 
 1. **Un jeu de données.** Entrez un nom et cliquez sur « Make a dataset ». C’est un conteneur qui a son propre historique.
 2. **Les schémas.** Cliquez sur « Add schemas » et prenez les fichiers RDFS de vos profils chez [ENTSO-E](https://github.com/entsoe/CGMES-AP). Ils forment le [dictionnaire](./dictionary) : c’est là que le serveur apprend les types et les unités.
@@ -83,7 +83,7 @@ Vos collègues de la cartographie ne disent pas « T1 », ils disent « 4711�
 
 La page d’un objet rassemble ce que les [profils](./profiles) ont séparé. Le premier tableau, en général « Core Equipment », vient du profil qui crée l’objet, et les autres le complètent. À côté de chaque valeur, un mot-clé comme EQ ou SSH vous dit d’où elle vient. Les noms soulignés en pointillé ont une description tirée du schéma. En bas de la page, vous voyez quels objets font référence à celui-ci.
 
-« Diagrams and map » montre les mêmes objets sur un schéma ou une carte, si les données contiennent [DL ou GL](./exchange#a-drawing-and-a-map). Sinon, « Make a diagram » dessine un nouveau schéma à partir des raccordements décrits dans les données.
+« Diagrams » montre les mêmes objets sur un schéma ou une carte, si les données contiennent [DL ou GL](./exchange#a-drawing-and-a-map). Sinon, « Make a diagram » dessine un nouveau schéma à partir des raccordements décrits dans les données.
 
 ## Modifier et enregistrer {#change-and-save}
 
@@ -216,7 +216,7 @@ Le serveur supprime ce réseau au bout d’un certain temps. S’il vous le faut
 
 Les programmes, les prévisions et les mesures sont en général dans une autre base de données, où leurs séries ont leurs propres noms. Une **mise en correspondance** (mapping) indique quelle série correspond à quelle valeur du réseau. Pour cimnemom, ce sont des données comme les autres, avec le mot-clé `TSM`. Vous pouvez donc les modifier, les faire relire et consulter leur historique, comme pour une ligne ou une charge.
 
-Un « model administrator » prépare cela une fois pour toutes. Sur la page « Datasets and branches », il y a une ligne pour `TSM` sous « Profiles from cimnemom ». Un bouton ajoute le profil et ses règles. La page « Time series » apparaît alors dans le menu.
+Un « model administrator » prépare cela une fois pour toutes. Sur la page « Datasets », il y a une ligne pour `TSM` sous « Profiles from cimnemom ». Un bouton ajoute le profil et ses règles. La page « Time series » apparaît alors dans le menu.
 
 Une mise en correspondance a trois types d’objets :
 
@@ -298,7 +298,7 @@ Quand le calcul couvre de nombreux instants, une deuxième question se pose : c
 
 Attention tout de même : si un instant a plus de 50 problèmes, seuls les plus importants sont dans la liste. La page vous prévient alors que les barres ne sont pas complètes.
 
-Et qu’est-ce qui est *près* de sa limite ? Un objet sans barre peut quand même être à 99 %. Sous les barres, « Highest loadings » présente les équipements du plus chargé au moins chargé, y compris en dessous de 100 %. Vous y trouvez aussi les tensions (« Voltages ») et les pertes. Inutile de lancer votre propre calcul pour cela : la page « Loadings and voltages » lit les mêmes valeurs dans les données, même si les résultats viennent d’un fichier que quelqu’un d’autre vous a envoyé. Pas de résultat pour un instant, ou seulement un ancien ? La page vous dit de quels instants il s’agit. « Aucune limite dépassée » et « aucun résultat » sont deux choses très différentes. Pour la même raison, la page compte les objets qu’elle n’a pas pu comparer, par exemple une ligne sans flux dans le fichier.
+Et qu’est-ce qui est *près* de sa limite ? Un objet sans barre peut quand même être à 99 %. Sous les barres, « Highest loadings » présente les équipements du plus chargé au moins chargé, y compris en dessous de 100 %. Vous y trouvez aussi les tensions (« Voltages ») et les pertes. Inutile de lancer votre propre calcul pour cela : la page « Results » lit les mêmes valeurs dans les données, même si les résultats viennent d’un fichier que quelqu’un d’autre vous a envoyé. Pas de résultat pour un instant, ou seulement un ancien ? La page vous dit de quels instants il s’agit. « Aucune limite dépassée » et « aucun résultat » sont deux choses très différentes. Pour la même raison, la page compte les objets qu’elle n’a pas pu comparer, par exemple une ligne sans flux dans le fichier.
 
 Calculer une journée entière prend un certain temps, mais vous n’êtes pas obligé d’attendre sur cette page. L’onglet « Your calculations » montre tout ce que vous avez lancé, dans tous les jeux de données : ce qui attend, ce qui tourne, ce qui a échoué et pourquoi. Vous pouvez aussi y arrêter un calcul, par exemple parce que vous vous êtes trompé de jour.
 

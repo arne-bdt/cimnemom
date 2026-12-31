@@ -161,7 +161,7 @@ class PermissionTablesTest {
         });
     }
 
-    // [utest->dsn~user-settings~4]
+    // [utest->dsn~user-settings~5]
     @Test
     void keepsTheSettings() {
         settings(new SettingsStore.Memory());

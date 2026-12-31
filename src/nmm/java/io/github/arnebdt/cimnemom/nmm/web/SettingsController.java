@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The settings of the user for the web interface, and the defaults for all users. */
-// [impl->dsn~user-settings~4]
+// [impl->dsn~user-settings~5]
 @RestController
 class SettingsController {
 
@@ -42,7 +42,9 @@ class SettingsController {
         /** The module for calculations, and its parameters with a different value than usual. The module examines the values. */
         CALCULATION("calculation", "{}", value -> value.isObject() && value.propertyStream().allMatch(item -> item.getKey().equals("module") ? isShort(item.getValue(), 60)
                 : item.getKey().equals("parameters") && item.getValue().isObject() && item.getValue().size() <= 20 && item.getValue().propertyStream().allMatch(module -> module.getKey().length() <= 60
-                && module.getValue().isObject() && module.getValue().size() <= 200 && module.getValue().propertyStream().allMatch(entry -> entry.getKey().length() <= 100 && isShort(entry.getValue(), 1000)))));
+                && module.getValue().isObject() && module.getValue().size() <= 200 && module.getValue().propertyStream().allMatch(entry -> entry.getKey().length() <= 100 && isShort(entry.getValue(), 1000))))),
+        /** The groups of the menu that stay open. */
+        MENU("menu", "[]", value -> value.isArray() && value.size() <= 10 && value.valueStream().allMatch(item -> item.isString() && item.asString().matches("[A-Za-z]{1,30}")));
 
         private static boolean isShort(JsonNode value, int length) {
             return value.isString() && value.asString().length() <= length;

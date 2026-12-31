@@ -246,7 +246,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page "Datasets and branches" shows the [settings](studies.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
+The page "Datasets" shows the [settings](studies.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
 
 Covers:
 - `req~ui-time-resolutions~1`
