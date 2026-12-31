@@ -22,6 +22,7 @@ import org.springframework.util.unit.DataSize;
  * @param database          the PostgreSQL database for the exchange log
  * @param schemasDirectory  the directory with the RDFS files for new datasets, or null if a new dataset has no schemas
  * @param mapDirectory      the directory with the file map.pmtiles for the background of the map, or null
+ * @param fileCacheTime     how long a browser keeps a file of the web interface that has a hash in its name
  * @param resultProfiles    the short names of the profiles whose data comes from a calculation
  * @param inputIf           for a profile of the results: the condition for data that is an input
  * @param boundaryUsers     the short names of the profiles whose unknown models are usually boundaries or common data
@@ -73,6 +74,7 @@ public record NmmSettings(
         Database.Settings database,
         Path schemasDirectory,
         Path mapDirectory,
+        @DefaultValue("365d") Duration fileCacheTime,
         @DefaultValue List<String> resultProfiles,
         @DefaultValue Map<String, InputIf> inputIf,
         @DefaultValue List<String> boundaryUsers,
@@ -131,6 +133,7 @@ public record NmmSettings(
         Range.time("nmm.store-timeout", storeTimeout, Range.SHORT, Range.DAY);
         validationThreads = Range.number("nmm.validation-threads", validationThreads, Math.max(2, processors / 4), 1, Range.MANY);
         Range.size("nmm.max-import-size", maxImportSize, Range.BYTE, DataSize.ofTerabytes(1));
+        Range.time("nmm.file-cache-time", fileCacheTime, Duration.ZERO, Duration.ofDays(365));
         Range.time("nmm.event-interval", eventInterval, Range.SHORT, Range.DAY);
         Range.time("nmm.project-interval", projectInterval, Range.SHORT, Range.DAY);
         Range.time("nmm.calculation-timeout", calculationTimeout, Range.SHORT, Duration.ofDays(30));

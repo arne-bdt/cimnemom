@@ -21,7 +21,7 @@ describe('the appearance', () => {
   })
 })
 
-// [utest->dsn~ui-delivery~2]
+// [utest->dsn~ui-delivery~3]
 it('permits styles in the text of the page only on the development server', () => {
   const page = readFileSync(new URL('../../src/ui/index.html', import.meta.url), 'utf8')
   expect(page).toContain("style-src 'self'")

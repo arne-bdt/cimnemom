@@ -24,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -710,7 +711,7 @@ class ServerTest extends ServerTestBase {
         assertThat(send("GET", "/" + dataset + "/data", null).body()).contains("rel").doesNotContain("file:");
     }
 
-    // [utest->dsn~ui-delivery~2]
+    // [utest->dsn~ui-delivery~3]
     @Test
     void suppliesTheWebInterface() throws Exception {
         var page = send("GET", "/", null);
@@ -723,6 +724,44 @@ class ServerTest extends ServerTestBase {
         assertThat(send("GET", "/", null, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document").statusCode()).isEqualTo(200);
         assertThat(send("GET", "/", null, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "iframe").statusCode()).isEqualTo(403);
         assertThat(send("GET", "/datasets", null, "Sec-Fetch-Site", "cross-site", "Sec-Fetch-Dest", "document").statusCode()).isEqualTo(403);
+    }
+
+    // [utest->dsn~ui-delivery~3]
+    @Test
+    void theBrowserKeepsAFileWithAHashInItsName() throws Exception {
+        for (var file : List.of("/page-Ab12_cd9.js", "/style-Ab12_cd9.css")) {
+            var answer = client.send(request("GET", file, new byte[0], "Accept-Encoding", "gzip"), HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(answer.headers().allValues("Cache-Control")).as(file).containsExactly("max-age=31536000, immutable");
+            assertThat(answer.headers().firstValue("Content-Encoding")).as(file).contains("gzip");
+            assertThat(answer.headers().firstValue("Vary").orElse("")).as(file).containsIgnoringCase("accept-encoding");
+            var plain = send("GET", file, null);
+            assertThat(plain.headers().firstValue("Content-Encoding")).as(file).isEmpty();
+            assertThat(new String(new GZIPInputStream(new ByteArrayInputStream(answer.body())).readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(plain.body());
+            assertThat(answer.body().length).isLessThan(plain.body().length() / 2);
+        }
+        for (var file : List.of("/", "/index.html", "/page.js")) {
+            assertThat(send("GET", file, null).headers().firstValue("Cache-Control").orElseThrow()).as(file).contains("no-cache").doesNotContain("immutable");
+        }
+        // After an update, an old page can request a file that does not exist now.
+        var missing = send("GET", "/page-Ab12_cd0.js", null);
+        assertProblem(missing, 404, "invalid");
+        assertThat(missing.headers().firstValue("Cache-Control").orElse("")).doesNotContain("immutable");
+    }
+
+    /** The compression would hold the messages back until there is sufficient text. */
+    // [utest->dsn~ui-delivery~3]
+    @Test
+    void theServiceDoesNotCompressEventsAndData() throws Exception {
+        put(":a :b 1");
+        var events = client.send(request("GET", "/" + dataset + "/models/events", new byte[0], "Accept-Encoding", "gzip"), HttpResponse.BodyHandlers.ofInputStream());
+        try (var _ = events.body()) {
+            assertThat(events.statusCode()).isEqualTo(200);
+            assertThat(events.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/event-stream");
+            assertThat(events.headers().firstValue("Content-Encoding")).isEmpty();
+        }
+        var data = client.send(request("GET", "/" + dataset + "/data", new byte[0], "Accept-Encoding", "gzip"), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(data.statusCode()).isEqualTo(200);
+        assertThat(data.headers().firstValue("Content-Encoding")).isEmpty();
     }
 
     // [utest->dsn~browser-protection~4]

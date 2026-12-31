@@ -127,4 +127,14 @@ class LoginTest extends PermissionTestBase {
             LOGIN.nonce = null;
         }
     }
+
+    /** With the login, the default headers for security forbid a copy in the browser. They must not replace the headers of the files. */
+    // [utest->dsn~ui-delivery~3]
+    @Test
+    void theLoginDoesNotChangeTheCacheOfTheFiles() throws Exception {
+        assertThat(as(ANNA, "GET", "/page-Ab12_cd9.js", null).headers().allValues("Cache-Control")).containsExactly("max-age=31536000, immutable");
+        assertThat(as(ANNA, "GET", "/index.html", null).headers().firstValue("Cache-Control").orElseThrow()).contains("no-cache").doesNotContain("immutable");
+        assertThat(as(ANNA, "GET", "/datasets", null).headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+        assertThat(as(null, "GET", "/page-Ab12_cd9.js", null).headers().firstValue("Cache-Control").orElseThrow()).contains("no-store");
+    }
 }

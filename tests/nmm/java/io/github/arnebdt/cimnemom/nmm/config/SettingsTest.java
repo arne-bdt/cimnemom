@@ -46,7 +46,7 @@ class SettingsTest {
                 Map.entry("nmm.store-timeout", "0s"), Map.entry("nmm.workflow-retention", "331d"), Map.entry("nmm.workflow-lease", "10ms"), Map.entry("nmm.max-calculations", "20000"), Map.entry("nmm.max-validations", "0"), Map.entry("nmm.max-check-size", "2MB"),
                 Map.entry("nmm.import-sequence-wait", "0s"), Map.entry("nmm.import-sequence-kept", "2d"), Map.entry("nmm.page-imports", "0"),
                 Map.entry("nmm.max-imports", "0"), Map.entry("nmm.max-import-files", "0"), Map.entry("nmm.min-import-speed", "0B"), Map.entry("nmm.import-speed-time", "0s"),
-                Map.entry("nmm.calculation-entries", "999"), Map.entry("nmm.project-references", "0"), Map.entry("nmm.missing-objects", "0"));
+                Map.entry("nmm.calculation-entries", "999"), Map.entry("nmm.project-references", "0"), Map.entry("nmm.missing-objects", "0"), Map.entry("nmm.file-cache-time", "366d"));
         wrong.forEach((name, value) -> assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of(name, value))).rootCause()
                 .hasMessageStartingWith("The setting " + name + " has the value ").hasMessageContaining("It must be from "));
         assertThatThrownBy(() -> bind("nmm", NmmSettings.class, Map.of("nmm.workflow-retention", "331d"))).rootCause()

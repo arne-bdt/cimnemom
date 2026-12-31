@@ -111,6 +111,7 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.project-interval` | NMM | The time between two examinations of the open [projects](design/projects.md#checks-in-the-background) | `5s` | 1ms to 1d |
 | `nmm.schemas-directory` | NMM | A directory with RDFS files (`.rdf`) for each new dataset | no schemas |  |
 | `nmm.map-directory` | NMM | A directory with the file `map.pmtiles` for the [background of the map](operator-guide.md#add-a-background-for-the-map) | no background |  |
+| `nmm.file-cache-time` | NMM | The time that a browser keeps a [file with a hash in its name](design/web-interface.md#delivery-of-the-web-interface) | `365d` | 0 to 365d |
 | `nmm.result-profiles` | NMM | The short names of the profiles that contain results of calculations. The service finds [if a TP is an input](operator-guide.md#grids-without-connectivity-nodes). | `TP,SV` |  |
 | `nmm.boundary-users` | NMM | The short names of the profiles whose headers usually name only boundaries and common data. For an unknown model in such a header, the service uses the [valid boundary](design/contexts.md#versions-of-boundaries-and-common-data). An empty value turns this off. | `EQ` |  |
 | `nmm.input-if.NAME` | NMM | For a profile `NAME` of the results: the [condition for data that is an input](design/contexts.md#role-of-a-topology) | one condition for `TP` |  |

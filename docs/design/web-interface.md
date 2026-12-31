@@ -17,13 +17,15 @@ More designs of the web interface:
 - [Settings of the Users](settings.md)
 
 ### Delivery of the Web Interface
-`dsn~ui-delivery~2`
+`dsn~ui-delivery~3`
 
 Status: approved
 
 The NMM service supplies static files at the address `/`. The command `npm run ui:build` makes them from Svelte components. The page permits only scripts, styles and requests of its own service. The development server of `npm run ui:dev` also permits styles in the text of the page. The build does not contain this exception. The styles of Carbon contain links to fonts on a server of IBM, and the build deletes these links.
 
-A name of one part, for example `/index-1a2b.js`, is a file. All functions of a dataset have a minimum of two parts. The browser always gets the newest files, because the page and its scripts must have the same version.
+A name of one part, for example `/index-1a2b.js`, is a file. All functions of a dataset have a minimum of two parts. The page and its scripts must have the same version. Thus the browser always asks for the newest page. The build adds a hash of the content to the names of the scripts and styles, and such a file never changes. The browser keeps these files for the time in [`nmm.file-cache-time`](../server-settings.md#nmm-service).
+
+The service sends these files with gzip. It does not compress data and [messages about changes](contexts.md#messages-about-changes): a message must arrive immediately, and data can contain a secret. The service itself does this, because it also operates without the [proxy](../arc42/07-deployment.md).
 
 A user can follow a link from a different web page to the start page, because this page contains no data. The [filter](local-operation.md) rejects all other requests from different web pages.
 
