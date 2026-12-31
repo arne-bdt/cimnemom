@@ -71,8 +71,8 @@ it('each internal link of the English book leads to a heading that exists', () =
 
 // [utest->dsn~book-translation-check~1]
 describe('the check of a translation', () => {
-  const ENGLISH = '# Page\n\n<cim-example src="a.rq"></cim-example>\n\n## Who is it?\n\nA [link](./b#c) and `cim:Breaker`. <a href="./data/x.txt">x</a>\n\n```sparql\n# a comment\nASK {}\n```\n\n<StorforsDiagram />\n'
-  const GERMAN = '---\noriginal: "0123456789ab"\n---\n\n# Seite\n\n<cim-example src="a.rq"></cim-example>\n\n## Wer ist das? {#who-is-it}\n\n`cim:Breaker` und ein [Link](./b#c). <a href="./data/x.txt">x</a>\n\n```sparql\n# ein Kommentar\nASK {}\n```\n\n<StorforsDiagram />\n'
+  const ENGLISH = '# Page\n\n<cim-example src="a.rq"></cim-example>\n\n## Who is it?\n\nA [link](./b#c) and `cim:Breaker`. <a href="./data/x.txt">x</a>\n\n```sparql\n# a comment\nASK {}\n```\n\n<BusFinder />\n'
+  const GERMAN = '---\noriginal: "0123456789ab"\n---\n\n# Seite\n\n<cim-example src="a.rq"></cim-example>\n\n## Wer ist das? {#who-is-it}\n\n`cim:Breaker` und ein [Link](./b#c). <a href="./data/x.txt">x</a>\n\n```sparql\n# ein Kommentar\nASK {}\n```\n\n<BusFinder />\n'
   it('accepts other words and other comments', () => {
     expect(problemsOf(md, ENGLISH, GERMAN)).toEqual([])
   })
@@ -83,7 +83,7 @@ describe('the check of a translation', () => {
     ['./data/x', './data/y', 'internal links: missing: ./data/x.txt; not in English: ./data/y.txt'],
     ['ASK {}', 'FRAGE {}', 'blocks of code: missing: sparql: ASK {}; not in English: sparql: FRAGE {}'],
     ['cim:Breaker', 'cim:Leistungsschalter', 'names in `code`: missing: cim:Breaker; not in English: cim:Leistungsschalter'],
-    ['<StorforsDiagram />', '', 'examples and diagrams, in this sequence: missing: StorforsDiagram'],
+    ['<BusFinder />', '', 'examples and diagrams, in this sequence: missing: BusFinder'],
   ])('finds the change from %s to %s', (from, to, problem) => {
     expect(problemsOf(md, ENGLISH, GERMAN.replace(from, to))).toEqual([problem])
   })

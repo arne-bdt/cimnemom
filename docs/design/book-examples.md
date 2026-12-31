@@ -306,3 +306,33 @@ Covers:
 - `req~book-terms~1`
 
 Needs: impl, utest
+
+### Graphics
+`dsn~book-graphics~1`
+
+Status: approved
+
+Each graphic is a component with an SVG drawing. The build writes it into the HTML file of the page. Thus it is visible immediately, and it moves nothing.
+The names, connections and values are in `src/book/lib/grid-facts.js` and `src/book/lib/topology.js`. The drawing, its text for screen readers and its caption get the values from there. A page does not load the sample data for a graphic, because the data has 5 MB. A test compares the two files with the sample data.
+The colors have a meaning: blue for switches, orange for electricity, and purple for data. A form, a number or a word always tells the same fact. A square is a breaker, a circle is a disconnector, and a filled one is closed.
+On a small screen, the words in a drawing become larger, and the name of a switch does not repeat its feeder.
+
+Covers:
+- `req~book-graphics~1`
+
+Needs: impl, utest, itest
+
+### Bus Finder
+`dsn~book-bus-finder~1`
+
+Status: approved
+
+The graphic shows the 14 switches and the 12 connectivity nodes at the 135 kV level of Storfors. In the initial state, its switches have the positions of SSH. Closed switches join their nodes. Each node shows the number of its topological node. The two busbars have the lowest numbers, thus their numbers do not change more than necessary.
+The function uses only the positions. It ignores switches that are out of service or retained, because the page explains them later.
+Each switch is a button for the mouse, a finger and the keyboard. Its label tells its name, its type and its position. After each operation, a line tells the number of topological nodes and the new position. For screen readers, a list tells the nodes of each topological node.
+The button "Reset" shows the initial state again. The graphic does not keep the positions after the reader leaves the page.
+
+Covers:
+- `req~book-bus-finder~1`
+
+Needs: impl, utest, itest

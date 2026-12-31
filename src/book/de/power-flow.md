@@ -1,5 +1,5 @@
 ---
-original: "011bf83ba740"
+original: "7270016c1276"
 ---
 
 # Das Ergebnis einer Lastflussberechnung lesen
@@ -77,6 +77,8 @@ Bemerkenswert ist auch die Größe der Abweichung. Alle anderen Maschinen haben 
 <cim-example src="power-flow-line-ends.rq"></cim-example>
 
 An Ende 1 nimmt die Leitung CL1 491,567 MW aus ihrem Knoten auf. An Ende 2 stehen −480,449 MW, dort gibt sie also Leistung ab. Die Leistung fließt von Ende 1 nach Ende 2, von 14,3 zu 2,6 Grad: bergab.
+
+<DownhillLine />
 
 Bei FL11 ist es umgekehrt, dort fließt sie von Ende 2 nach Ende 1. Die Nummern der Enden sagen nichts über die Richtung, das tut nur das Vorzeichen.
 

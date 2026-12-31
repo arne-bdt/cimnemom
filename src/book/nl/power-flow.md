@@ -1,5 +1,5 @@
 ---
-original: "011bf83ba740"
+original: "7270016c1276"
 ---
 
 # Een loadflowresultaat lezen
@@ -77,6 +77,8 @@ Kijk nu eens hoe groot het verschil is. De slack is 399 MW verschoven, terwijl a
 <cim-example src="power-flow-line-ends.rq"></cim-example>
 
 Aan uiteinde 1 haalt lijn CL1 491,567 MW uit het knooppunt. Aan uiteinde 2 staat −480,449 MW, dus daar geeft de lijn vermogen terug. Het vermogen stroomt van uiteinde 1 naar uiteinde 2, van 14,3 naar 2,6 graden. Keurig bergafwaarts.
+
+<DownhillLine />
 
 In FL11 stroomt het vermogen van uiteinde 2 naar uiteinde 1. De nummers van de uiteinden zeggen niets over de richting, alleen het teken doet dat.
 

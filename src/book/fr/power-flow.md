@@ -1,5 +1,5 @@
 ---
-original: "011bf83ba740"
+original: "7270016c1276"
 ---
 
 # Lire un résultat de calcul de répartition
@@ -77,6 +77,8 @@ Regardez maintenant l’ampleur de l’écart : 399 MW au nœud bilan, alors q
 <cim-example src="power-flow-line-ends.rq"></cim-example>
 
 À l’extrémité 1, la ligne CL1 prend 491,567 MW à son nœud. À l’extrémité 2, la valeur est de −480,449 MW : la ligne y rend de la puissance. Le flux va donc de l’extrémité 1 à l’extrémité 2, de 14,3 à 2,6 degrés. L’eau descend bien la pente.
+
+<DownhillLine />
 
 Dans FL11, le flux va de l’extrémité 2 à l’extrémité 1. Les numéros des extrémités ne disent rien du sens. Seul le signe compte.
 

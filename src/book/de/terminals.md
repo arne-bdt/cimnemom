@@ -1,5 +1,5 @@
 ---
-original: "ce586991c2dc"
+original: "6ed7271746e4"
 ---
 
 # Terminals und Knoten
@@ -11,7 +11,9 @@ Denken Sie an Stecker und Steckdosenleisten.
 - Jedes Betriebsmittel hat **Terminals**. Das sind die Stecker. Ein Leistungsschalter hat zwei, eine Leitung auch, eine Last nur einen.
 - Ein **Verbindungsknoten** (ConnectivityNode) ist die Steckdosenleiste. Alles, was im selben Knoten steckt, ist miteinander verbunden, ohne jeden Widerstand dazwischen.
 
-Das ist die 10-kV-Seite unseres Heimat-Umspannwerks, mit einer Zeile für jeden Stecker:
+<PlugsAndSockets />
+
+Derselbe Teil unseres Heimat-Umspannwerks als Tabelle, mit einer Zeile für jeden Stecker:
 
 <cim-example src="hammarvattnet-terminals.rq"></cim-example>
 

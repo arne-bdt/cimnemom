@@ -161,7 +161,7 @@ export default {
   },
   storfors: {
     label: 'Einpoliges Schaltbild der 135-Kilovolt-Ebene des Umspannwerks Storfors. Die Leitungen AL7 und AL8 und der Generator sind über geschlossene Schalter '
-      + 'mit der Sammelschiene A130 verbunden. Vier offene Schalter trennen die Sammelschiene C130 vom Rest.',
+      + 'mit der Sammelschiene A130 verbunden. An A130 liegen {voltage} Kilovolt an, und der Generator speist {power} Megawatt ein. Vier offene Schalter trennen die Sammelschiene C130 vom Rest. Sie ist spannungslos.',
     noVoltage: 'spannungslos',
     line: 'Leitung {name}',
     caption: 'Die 135-kV-Ebene von Storfors. Quadrate sind Leistungsschalter, Kreise sind Trennschalter. Ausgefüllt heißt geschlossen, leer heißt offen.',
@@ -171,6 +171,49 @@ export default {
       + 'Sieben Leitungen führen zu den Nachbarn Belgovia und Espheim. Storfors im Norden und Hammarvattnet im Süden sind hervorgehoben.',
     caption: 'Das 400-kV-Netz von Svedala und die Umspannwerke, die Sie besuchen werden: Storfors und Hammarvattnet. Dünne Linien stehen für Leitungen mit niedrigerer Spannung. '
       + '<strong>B</strong> und <strong>E</strong> sind Leitungen zu den Nachbarn Belgovia und Espheim. Die Daten enthalten keine Koordinaten, die Lage auf dieser Karte ist also geraten.',
+  },
+  plugs: {
+    label: 'Die 10-Kilovolt-Seite von Hammarvattnet als Stecker und Steckdosenleisten. In der großen Leiste {busbar} stecken vier Stecker: die Sammelschiene und jeweils Seite 1 der Leistungsschalter G1-S, LAST-S und T1-S. '
+      + 'Seite 2 jedes Leistungsschalters steckt in einer eigenen kleinen Leiste: in {generator} zusammen mit dem Generator, in {load} mit der Last und in {transformer} mit Seite 2 des Transformators T1.',
+    node: 'Verbindungsknoten',
+    terminal: 'Terminal',
+    busbar: 'Sammelschiene',
+    generator: 'Generator',
+    load: 'Last',
+    caption: 'Die 10-kV-Seite von Hammarvattnet. Die Zahl auf einem Stecker nennt die Seite des Betriebsmittels. Quadrate sind Leistungsschalter, ihre Namen sind hier kürzer als in den Daten.',
+  },
+  sheets: {
+    label: 'Vier Folien übereinander, alle mit dem Umspannwerk Hammarvattnet. EQ zeigt die Leitungen, die Sammelschienen, die Schalter, den Transformator, den Generator und die Last. SSH ergänzt, dass die Schalter geschlossen sind, dazu {generation} Megawatt Erzeugung und {load} Megawatt Last. '
+      + 'TP zeigt zwei Flächen: Auf der 50-Kilovolt-Seite ist alles ein einziger Punkt, auf der 10-Kilovolt-Seite ebenso. SV ergänzt {high} und {low} Kilovolt und {flow} Megawatt, die durch den Transformator zur 50-Kilovolt-Seite fließen. Eine Nadel geht auf allen vier Folien durch das Terminal der Last.',
+    EQ: { content: 'Gebaut', age: 'Bleibt jahrelang gleich' },
+    SSH: { content: 'Angenommen', age: 'Neu für jede Stunde' },
+    TP: { content: 'Verbunden', age: 'Neu, sobald jemand schaltet' },
+    SV: { content: 'Berechnet', age: 'Neu nach jeder Berechnung' },
+    caption: 'Hammarvattnet auf vier Folien. Die Nadel geht durch das Terminal der Last. Es hat auf jeder Folie dieselbe Kennung, und das hält den Stapel zusammen. In EQ sind die Schalter grau, weil ihr aktueller Schaltzustand dort nicht steht. Die Trennschalter sind nicht eingezeichnet.',
+  },
+  busFinder: {
+    label: 'Die 135-Kilovolt-Ebene von Storfors mit {switches} Schaltern, die Sie öffnen und schließen können. Die Zahl an jedem der {nodes} Verbindungsknoten nennt seinen topologischen Knoten. Nach der Zeichnung folgt eine Liste der topologischen Knoten.',
+    result: '{nodes} Verbindungsknoten, {buses}',
+    buses: { one: '{count} topologischer Knoten', other: '{count} topologische Knoten' },
+    bus: 'Topologischer Knoten {bus}: {names}',
+    breaker: 'Leistungsschalter',
+    disconnector: 'Trennschalter',
+    open: 'offen',
+    closed: 'geschlossen',
+    isOpen: '{name} ist offen.',
+    isClosed: '{name} ist geschlossen.',
+    hint: 'Klicken Sie auf einen Schalter, um ihn zu öffnen oder zu schließen. Fangen Sie mit AC130‑S an.',
+    reset: 'Zurücksetzen',
+    caption: 'Jetzt sind Sie der Topologieprozessor. Verbindungsknoten mit derselben Zahl bilden einen topologischen Knoten. Quadrate sind Leistungsschalter, Kreise sind Trennschalter. Ausgefüllt heißt geschlossen. In einer echten Anlage öffnen Sie bitte keinen Trennschalter unter Last.',
+  },
+  downhill: {
+    label: 'Die Leitung CL1 als Weg einen Hang hinunter. Sie beginnt in {from} bei einem Winkel von {high} Grad und endet in {to} bei {low} Grad. An Ende 1 fließen {into} Megawatt in die Leitung, an Ende 2 kommen {out} Megawatt heraus. '
+      + 'Die Differenz von {losses} Megawatt ist Wärme. Damit wird über der Leitung eine Zimtschnecke gebacken.',
+    zero: '0°, die Winkelreferenz',
+    heat: 'Wärme',
+    end1: 'Ende 1: in die Leitung',
+    end2: 'Ende 2: aus der Leitung',
+    caption: 'Die Höhe entspricht dem Spannungswinkel und ist maßstäblich. Mit den Verlusten könnte man rund {ovens} Backöfen mit je 3 kW heizen. Die Zimtschnecke gehört nicht zu den Daten von ENTSO-E.',
   },
   termTable: {
     filter: 'Begriffe filtern',

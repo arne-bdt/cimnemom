@@ -166,7 +166,7 @@ export default {
   },
   storfors: {
     label: 'Single-line diagram of the 135 kilovolt level of substation Storfors. The lines AL7 and AL8 and the generator are connected to busbar A130 '
-      + 'through closed switches. Four open switches separate busbar C130 from the rest.',
+      + 'through closed switches. Busbar A130 has {voltage} kilovolts, and the generator supplies {power} megawatts. Four open switches separate busbar C130 from the rest. It has no voltage.',
     noVoltage: 'no voltage',
     line: 'Line {name}',
     caption: 'The 135 kV level of Storfors. Squares are breakers and circles are disconnectors. Filled means closed, empty means open.',
@@ -176,6 +176,49 @@ export default {
       + 'Seven lines go to the neighbours Belgovia and Espheim. Storfors in the north and Hammarvattnet in the south are marked.',
     caption: 'The 400 kV network of Svedala, and the substations that you will visit: Storfors and Hammarvattnet. Thin lines have a lower voltage. '
       + '<strong>B</strong> and <strong>E</strong> are lines to the neighbours Belgovia and Espheim. The data contains no positions, thus the places on this map are a guess.',
+  },
+  plugs: {
+    label: 'The 10 kilovolt side of Hammarvattnet as plugs and socket strips. Four plugs are in the large strip {busbar}: the busbar, and side 1 of the breakers G1-S, LAST-S and T1-S. '
+      + 'Side 2 of each breaker is in a small strip of its own. In {generator}, it meets the generator, in {load} the load, and in {transformer} side 2 of the transformer T1.',
+    node: 'connectivity node',
+    terminal: 'terminal',
+    busbar: 'Busbar',
+    generator: 'Generator',
+    load: 'Load',
+    caption: 'The 10 kV side of Hammarvattnet. The number on a plug is the side of its equipment. Squares are breakers, and their names are shorter than in the data.',
+  },
+  sheets: {
+    label: 'Four sheets, one above the other, all with the substation Hammarvattnet. EQ shows the lines, busbars, switches, the transformer, the generator and the load. SSH adds that the switches are closed, {generation} megawatts of generation and {load} megawatts of load. '
+      + 'TP shows two areas: everything on the 50 kilovolt side is one point, and everything on the 10 kilovolt side is one point. SV adds {high} and {low} kilovolts, and {flow} megawatts through the transformer to the 50 kilovolt side. A needle goes through the terminal of the load on all four sheets.',
+    EQ: { content: 'Built', age: 'Stays for years' },
+    SSH: { content: 'Assumed', age: 'New for each hour' },
+    TP: { content: 'Joined', age: 'New when a switch moves' },
+    SV: { content: 'Calculated', age: 'New after each calculation' },
+    caption: 'Hammarvattnet on four sheets. The needle goes through the terminal of the load. It has the same identifier on each sheet, and this holds the stack together. On EQ, the switches are grey, because their present position is not there. The disconnectors are not drawn.',
+  },
+  busFinder: {
+    label: 'The 135 kilovolt level of Storfors with {switches} switches that you can open and close. The number at each of the {nodes} nodes tells its bus. A list of the buses with their nodes comes after the drawing.',
+    result: '{nodes} nodes, {buses}',
+    buses: { one: '{count} bus', other: '{count} buses' },
+    bus: 'Bus {bus}: {names}',
+    breaker: 'breaker',
+    disconnector: 'disconnector',
+    open: 'open',
+    closed: 'closed',
+    isOpen: '{name} is open.',
+    isClosed: '{name} is closed.',
+    hint: 'Press a switch to open or close it. Start with AC130‑S.',
+    reset: 'Reset',
+    caption: 'Be the topology processor. Nodes with the same number are one bus. Squares are breakers and circles are disconnectors. Filled means closed. In a real station, please do not open a disconnector under load.',
+  },
+  downhill: {
+    label: 'The line CL1 as a way down a hill. It starts in {from} at an angle of {high} degrees and ends in {to} at {low} degrees. {into} megawatts go into the line at end 1, and {out} megawatts come out at end 2. '
+      + 'The difference of {losses} megawatts is heat. It bakes a cinnamon bun above the line.',
+    zero: '0°, the angle reference',
+    heat: 'of heat',
+    end1: 'End 1: into the line',
+    end2: 'End 2: out of the line',
+    caption: 'The height is the angle of the voltage, true to scale. The losses would heat about {ovens} ovens with 3 kW each. The bun is not a part of the ENTSO-E data.',
   },
   termTable: {
     filter: 'Filter the terms',

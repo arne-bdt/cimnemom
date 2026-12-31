@@ -1,0 +1,108 @@
+/*
+ * The graphics beside the explanations. One color stands for one kind of thing, and never alone:
+ *   ink    what somebody built: lines, busbars, machines     blue   switches, and everything that you can press
+ *   warm   electricity: connected points, flows, heat        plum   data: profiles and their sheets
+ * In the drawing of the buses, the colors only separate the groups. The number tells the bus.
+ */
+:root { --book-warm: #a04f14; --book-warm-soft: #fbe9d3; --book-data: #86439b; --book-data-soft: #f5eaf8; --book-green: #0f766e; }
+.dark { --book-warm: #f0b26a; --book-warm-soft: #48301b; --book-data: #d8a4e8; --book-data-soft: #38263f; --book-green: #5cc8b8; }
+
+/* The own background keeps a dark graphic readable on paper and in the high contrast mode. */
+.book-graphic { margin: 28px 0; padding: 20px 20px 16px; border: 1px solid var(--vp-c-divider); border-radius: 12px; background: var(--vp-c-bg); forced-color-adjust: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; break-inside: avoid; }
+.book-graphic > svg { display: block; width: 100%; height: auto; max-width: 540px; margin: 0 auto; }
+.book-graphic.station > svg { max-width: 580px; }
+.book-graphic figcaption { margin-top: 12px; font-size: 14px; line-height: 1.55; color: var(--vp-c-text-2); }
+.book-graphic text { fill: var(--vp-c-text-1); font-size: 13.5px; text-anchor: middle; }
+.book-graphic.station text { font-size: 12.5px; }
+.book-graphic text.left { text-anchor: start; }
+.book-graphic text.right { text-anchor: end; }
+.book-graphic text.quiet { fill: var(--vp-c-text-2); }
+.book-graphic text.strong { font-weight: 600; font-size: 14.5px; }
+.book-graphic.station text.strong { font-size: 13.5px; }
+
+/* 1.5 for a wire, 2 for a sign, 5 for a busbar. */
+.book-graphic :is(.wire, .cord, .measure, .zero, .pointer) { fill: none; stroke: var(--vp-c-text-1); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.book-graphic .cord { stroke-width: 2; }
+.book-graphic .dotted { stroke-dasharray: 3 4; }
+.book-graphic :is(.measure, .zero, .pointer) { stroke: var(--vp-c-text-2); }
+.book-graphic .zero { stroke-dasharray: 5 4; }
+.book-graphic .bar { fill: none; stroke: var(--vp-c-text-1); stroke-width: 5; stroke-linecap: round; }
+.book-graphic .bar.thin { stroke-width: 3.5; }
+.book-graphic .device { fill: var(--vp-c-bg); fill-opacity: 0.85; stroke: var(--vp-c-text-1); stroke-width: 1.5; }
+.book-graphic .load { fill: var(--vp-c-text-1); }
+.book-graphic :is(.closed, .open) { fill: var(--vp-c-brand-1); stroke: var(--vp-c-brand-1); stroke-width: 2; }
+.book-graphic .open { fill: var(--vp-c-bg); }
+.book-graphic :is(.flow, .steam) { fill: none; stroke: var(--book-warm); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.book-graphic .steam { stroke-width: 2; }
+
+/* Storfors. In the BusFinder, a wire has the color of its bus. */
+.book-graphic .gap { stroke: var(--vp-c-bg); stroke-width: 6; }
+.book-graphic .bus-1 { --bus: var(--book-warm); }
+.book-graphic .bus-2 { --bus: var(--book-green); }
+.book-graphic .bus-3 { --bus: var(--book-data); }
+.book-graphic .bus-4 { --bus: var(--vp-c-text-2); }
+.book-graphic [class*='bus-']:is(.wire, .bar) { stroke: var(--bus); }
+.book-graphic [class*='bus-'].wire { stroke-width: 3; }
+.book-graphic [class*='bus-'].bar { stroke-width: 7; }
+.book-graphic .node { pointer-events: none; }
+.book-graphic .node circle { fill: var(--vp-c-bg); stroke: var(--bus); stroke-width: 2; }
+.book-graphic .node text { fill: var(--bus); font-weight: 700; }
+.book-graphic .operable { cursor: pointer; outline: none; touch-action: manipulation; }
+.book-graphic .hit { fill: transparent; }
+.book-graphic :is(.first, .operable:hover) .hit { fill: var(--vp-c-brand-soft); }
+.book-graphic .operable:focus-visible .hit { stroke: var(--vp-c-brand-1); stroke-width: 2; }
+.book-graphic .readout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; }
+.book-graphic .readout p { flex: 1 1 240px; display: grid; margin: 0; font-size: 14px; line-height: 1.5; }
+.book-graphic .readout strong { font-size: 17px; }
+.book-graphic .readout span { grid-area: 2 / 1; }
+.book-graphic .readout .hidden { visibility: hidden; }
+.book-graphic .readout button { padding: 6px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; background: var(--vp-button-alt-bg); color: var(--vp-button-alt-text); }
+.book-graphic .readout button:hover { background: var(--vp-button-alt-hover-bg); }
+@media (prefers-reduced-motion: no-preference) { .book-graphic :is(.wire, .bar, .node circle, .node text, .open, .closed) { transition: stroke 0.25s, fill 0.25s; } }
+
+/* Plugs and sockets */
+.book-graphic .strip { fill: var(--book-warm-soft); stroke: var(--book-warm); stroke-width: 2; }
+.book-graphic .socket { fill: var(--vp-c-bg); stroke: var(--book-warm); stroke-width: 1.5; }
+.book-graphic .pin { stroke: var(--vp-c-text-2); stroke-width: 3; }
+.book-graphic .plug { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-text-1); stroke-width: 1.5; stroke-linejoin: round; }
+.book-graphic text.number { font-size: 13px; font-weight: 700; }
+
+/* The four sheets */
+.book-graphic .stack { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 1.15fr); gap: 0 24px; }
+.book-graphic .stack > svg { display: block; width: 100%; max-width: 314px; height: auto; margin-left: auto; }
+.book-graphic .stack ol { display: grid; grid-template-rows: repeat(4, 1fr); margin: 0; padding: 0; list-style: none; }
+.book-graphic .stack li { display: flex; align-items: center; margin: 0; }
+.book-graphic .stack p { margin: 0; line-height: 1.4; font-size: 16px; }
+.book-graphic .stack small { display: block; margin-top: 4px; font-size: 14px; color: var(--vp-c-text-2); }
+.book-graphic .keyword { display: inline-block; min-width: 42px; margin-right: 4px; border-radius: 4px; font-size: 13px; text-align: center; color: var(--book-data); background: var(--book-data-soft); }
+.book-graphic .sheet { fill: var(--vp-c-bg); stroke: var(--book-data); stroke-width: 1.5; stroke-linejoin: round; }
+.book-graphic .blob { fill: var(--book-warm-soft); stroke: var(--book-warm); stroke-width: 1.5; }
+.book-graphic .faint { opacity: 0.28; }
+/* EQ knows the switch, but not its present position. */
+.book-graphic .unknown { fill: var(--vp-c-default-3); stroke: var(--vp-c-text-1); stroke-width: 1.5; }
+.book-graphic text.value { font-weight: 600; font-size: 12.5px; paint-order: stroke; stroke: var(--vp-c-bg); stroke-width: 4px; stroke-linejoin: round; }
+.book-graphic .needle { fill: none; stroke: var(--book-data); stroke-width: 2; stroke-dasharray: 2 4; stroke-linecap: round; }
+.book-graphic .needle-hole { fill: var(--book-data); }
+
+/* The way down the hill */
+.book-graphic .hill { fill: var(--book-warm-soft); }
+.book-graphic .house { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-text-1); stroke-width: 1.5; stroke-linejoin: round; }
+
+/* A drawing becomes smaller on a small screen, but its words must not. */
+@media (max-width: 640px) {
+  .book-graphic { margin-inline: -16px; padding: 12px 8px; }
+  .book-graphic.medium text { font-size: 17px; }
+  .book-graphic.medium text.strong { font-size: 18px; }
+  .book-graphic.medium text.name { font-size: 16px; }
+  .book-graphic.medium text.number { font-size: 15px; }
+  .book-graphic.station text { font-size: 15.5px; }
+  .book-graphic.station text.strong { font-size: 16px; }
+  .book-graphic.station .feeder { display: none; }
+  .book-graphic.station .node text { font-size: 15px; }
+  .book-graphic .readout strong { font-size: 16px; }
+  .book-graphic text.value { font-size: 15.5px; }
+  .book-graphic .stack { grid-template-columns: 1.25fr 1fr; gap: 0 10px; }
+  .book-graphic .stack p { font-size: 14px; line-height: 1.3; }
+  .book-graphic .stack small { font-size: 13px; }
+}
+@media print { .book-graphic .readout button { display: none; } }

@@ -1,16 +1,14 @@
 ---
-original: "7f61c5147548"
+original: "cf50081307d3"
 ---
 
 # Loop door het net
 
 Je kent [terminals en knooppunten](./terminals). Eén stap van knooppunt naar knooppunt bestaat uit vier sprongen: terug naar de terminal, door naar het bedrijfsmiddel, terug naar zijn andere terminal, door naar het volgende knooppunt. De `^` betekent "tegen de pijl in".
 
-Dit is één stap vanaf de hoofdrail van Storfors:
+Dit is één stap vanaf A130, de hoofdrail van [Storfors](./switch-state):
 
 <cim-example src="one-step.rq"></cim-example>
-
-<StorforsDiagram />
 
 Zet nu een ster achter de stap, en loop zo ver als je kunt. We beginnen bij de generator:
 
@@ -31,6 +29,8 @@ De tool die wel op de schakelstanden let, heet een topologieprocessor. Die neemt
 <cim-example src="nodes-and-buses.rq"></cim-example>
 
 Deze query kijkt alleen naar het 135 kV-niveau. De twaalf verbindingsknooppunten daarvan zijn twee topologische knooppunten geworden. Op het eerste staat 143,3 kV. Het tweede is de rail C130, helemaal alleen en zonder spanning.
+
+<BusFinder />
 
 EQ blijft hetzelfde als iemand een schakelaar bedient. TP niet. Gebruik de topologie van 10.30 uur nooit voor de toestand van 11.30 uur.
 

@@ -1,16 +1,14 @@
 ---
-original: "7f61c5147548"
+original: "cf50081307d3"
 ---
 
 # Parcourir le réseau
 
 Vous connaissez [les bornes et les nœuds](./terminals). Pour aller d’un nœud au suivant, il faut quatre sauts : revenir à la borne, passer à l’équipement, revenir à son autre borne, passer au nœud suivant. Le `^` signifie « à contresens de la flèche ».
 
-Voici un premier pas, à partir du jeu de barres principal de Storfors :
+Voici un premier pas, au départ de A130, le jeu de barres principal de [Storfors](./switch-state) :
 
 <cim-example src="one-step.rq"></cim-example>
-
-<StorforsDiagram />
 
 Ajoutez maintenant une étoile après ce pas, et marchez aussi loin que possible. Nous partons de l’alternateur :
 
@@ -31,6 +29,8 @@ Pour tenir compte des positions, il faut un autre outil : un programme de trait
 <cim-example src="nodes-and-buses.rq"></cim-example>
 
 Cette requête ne regarde que le niveau 135 kV. Ses douze nœuds de connectivité ne forment plus que deux nœuds électriques. Le premier est à 143,3 kV. Le second, c’est le jeu de barres C130, tout seul et sans tension.
+
+<BusFinder />
 
 EQ ne change pas quand quelqu’un manœuvre un organe de coupure. TP, si. Ne réutilisez jamais la topologie de 10 h 30 pour l’état de 11 h 30.
 

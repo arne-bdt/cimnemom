@@ -1,5 +1,5 @@
 ---
-original: "d5e91c9f4857"
+original: "a704ff42d087"
 ---
 
 # Ist der Schalter offen?
@@ -14,7 +14,7 @@ Eine einfache Frage, und CGMES hat gleich drei Antworten darauf.
 
 Wir gehen nach Storfors im Norden, wo ein großer Wasserkraftgenerator in zwei Leitungen einspeist.
 
-<StorforsDiagram />
+<SwitchPositions />
 
 Hier sind die drei Antworten für jeden Schalter:
 

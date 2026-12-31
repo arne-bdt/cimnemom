@@ -1,5 +1,5 @@
 ---
-original: "d5e91c9f4857"
+original: "a704ff42d087"
 ---
 
 # L’organe de coupure est-il ouvert ?
@@ -14,7 +14,7 @@ La question est simple. CGMES y donne trois réponses.
 
 Allons à Storfors, dans le nord, où un grand alternateur hydraulique alimente deux lignes.
 
-<StorforsDiagram />
+<SwitchPositions />
 
 Voici les trois réponses pour chaque organe de coupure :
 

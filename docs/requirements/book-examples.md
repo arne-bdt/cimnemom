@@ -463,3 +463,33 @@ Covers:
 - `feat~book-languages~1`
 
 Needs: dsn
+
+### Graphics beside the Explanations
+`req~book-graphics~1`
+
+Status: approved
+
+The book must show graphics of the grid beside its explanations. The subjects are terminals, profiles, switch positions, topological nodes and power flows. The names, connections and values in these graphics must agree with the sample data.
+
+Each graphic must have a text for screen readers with the same facts. Color must not be the only sign for a fact.
+
+Rationale: A picture shows a structure faster than a text. The reader compares it with the results of the examples.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn
+
+### Find the Buses
+`req~book-bus-finder~1`
+
+Status: approved
+
+When the reader opens or closes a switch in the graphic of Storfors, the book must show which connectivity nodes are one topological node.
+
+Rationale: The reader sees the work of a topology processor immediately.
+
+Covers:
+- `feat~book-examples~1`
+
+Needs: dsn

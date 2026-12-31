@@ -10,7 +10,7 @@ A simple question. CGMES has three answers.
 
 We go to Storfors in the north, where a large hydro generator feeds two lines.
 
-<StorforsDiagram />
+<SwitchPositions />
 
 Here are the three answers for each switch:
 

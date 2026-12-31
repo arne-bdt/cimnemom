@@ -1,5 +1,5 @@
 ---
-original: "dd38d03f46ec"
+original: "eee661b24a7f"
 ---
 
 # Vom einzelnen Netz zum Ganzen
@@ -20,6 +20,8 @@ Wo zwei Netze zusammentreffen, beschreibt ein kleines zusätzliches Modell die g
 Es gibt noch mehr Profile: Short Circuit (SC) für den Kurzschluss, Operation (OP) für den Betrieb, Dynamics (DY) für die Dynamik und [zwei für Bilder](#a-drawing-and-a-map), Diagram Layout (DL) und Geographical Location (GL).
 
 An den Betriebsmitteln ändert sich lange nichts. Für die nächste Stunde genügen deshalb neue Dateien für SSH, TP und SV.
+
+<ProfileSheets />
 
 ## Eine Zeichnung und eine Karte {#a-drawing-and-a-map}
 

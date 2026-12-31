@@ -1,5 +1,5 @@
 ---
-original: "dd38d03f46ec"
+original: "eee661b24a7f"
 ---
 
 # D’un seul réseau au modèle commun
@@ -20,6 +20,8 @@ Là où deux réseaux se rencontrent, un petit modèle supplémentaire décrit l
 Il existe d’autres profils : Short Circuit (SC, court-circuit), Operation (OP, exploitation), Dynamics (DY, dynamique), et [deux pour les images](#a-drawing-and-a-map), Diagram Layout (DL, disposition de diagramme) et Geographical Location (GL, positionnement géographique).
 
 L’équipement reste longtemps le même. Pour l’heure suivante, vous n’envoyez qu’un nouveau SSH, un nouveau TP et un nouveau SV.
+
+<ProfileSheets />
 
 ## Un schéma et une carte {#a-drawing-and-a-map}
 

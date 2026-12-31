@@ -74,6 +74,8 @@ Now look at the size. The slack moved by 399 MW, and all other machines kept the
 
 At end 1, the line CL1 takes 491.567 MW from its bus. At end 2, it has −480.449 MW, so it gives power back. The flow is from end 1 to end 2, from 14.3 to 2.6 degrees. Downhill.
 
+<DownhillLine />
+
 In FL11, the flow is from end 2 to end 1. The numbers of the ends say nothing about the direction. Only the sign does.
 
 **Add the two values**, and you have the losses:

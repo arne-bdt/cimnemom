@@ -2,11 +2,9 @@
 
 You know [terminals and nodes](./terminals). One step from node to node is four hops: back to the terminal, on to the equipment, back to its other terminal, on to the next node. The `^` means "against the arrow".
 
-This is one step from the main busbar of Storfors:
+This is one step from A130, the main busbar of [Storfors](./switch-state):
 
 <cim-example src="one-step.rq"></cim-example>
-
-<StorforsDiagram />
 
 Now put a star behind the step, and walk as far as you can. We start at the generator:
 
@@ -27,6 +25,8 @@ The tool that respects the switch positions is called a topology processor. It t
 <cim-example src="nodes-and-buses.rq"></cim-example>
 
 This query looks only at the 135 kV level. Its twelve nodes became two buses. The first one has 143.3 kV. The second one is the busbar C130, alone and without a voltage.
+
+<BusFinder />
 
 EQ stays the same when somebody operates a switch. TP does not. Never reuse the topology of 10:30 for the state of 11:30.
 

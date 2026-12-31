@@ -17,6 +17,8 @@ There are more profiles: Short Circuit (SC), Operation (OP), Dynamics (DY), and 
 
 The equipment stays the same for a long time. For the next hour, you send only a new SSH, TP and SV.
 
+<ProfileSheets />
+
 ## A drawing and a map
 
 EQ knows that a breaker is connected to a busbar. It does not know where to draw it. Two profiles add this:

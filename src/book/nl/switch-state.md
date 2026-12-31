@@ -1,5 +1,5 @@
 ---
-original: "d5e91c9f4857"
+original: "a704ff42d087"
 ---
 
 # Is de schakelaar open?
@@ -14,7 +14,7 @@ Een eenvoudige vraag. CGMES heeft er drie antwoorden op.
 
 We gaan naar Storfors in het noorden, waar een grote waterkrachtgenerator twee lijnen voedt.
 
-<StorforsDiagram />
+<SwitchPositions />
 
 Dit zijn de drie antwoorden voor elke schakelaar:
 

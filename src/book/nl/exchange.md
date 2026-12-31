@@ -1,5 +1,5 @@
 ---
-original: "dd38d03f46ec"
+original: "eee661b24a7f"
 ---
 
 # Van één net naar het geheel
@@ -20,6 +20,8 @@ Waar twee netten elkaar raken, beschrijft een klein extra model de gemeenschappe
 Er zijn nog meer profielen: Short Circuit (SC, kortsluiting), Operation (OP, bedrijfsvoering), Dynamics (DY, dynamica) en [twee voor plaatjes](#a-drawing-and-a-map), Diagram Layout (DL, diagramindeling) en Geographical Location (GL, geografische ligging).
 
 De bedrijfsmiddelen blijven lang hetzelfde. Voor het volgende uur stuur je alleen een nieuwe SSH, TP en SV.
+
+<ProfileSheets />
 
 ## Een tekening en een kaart {#a-drawing-and-a-map}
 

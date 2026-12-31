@@ -161,7 +161,7 @@ export default {
   },
   storfors: {
     label: 'Eenlijnsschema van het 135 kilovolt-niveau van het station Storfors. De lijnen AL7 en AL8 en de generator zijn via gesloten schakelaars '
-      + 'verbonden met rail A130. Vier open schakelaars scheiden rail C130 van de rest.',
+      + 'verbonden met rail A130. Op rail A130 staat {voltage} kilovolt, en de generator levert {power} megawatt. Vier open schakelaars scheiden rail C130 van de rest. Die rail is spanningsloos.',
     noVoltage: 'spanningsloos',
     line: 'Lijn {name}',
     caption: 'Het 135 kV-niveau van Storfors. Vierkanten zijn vermogensschakelaars en cirkels zijn scheiders. Gevuld betekent gesloten, leeg betekent open.',
@@ -171,6 +171,49 @@ export default {
       + 'Zeven lijnen gaan naar de buren Belgovia en Espheim. Storfors in het noorden en Hammarvattnet in het zuiden zijn gemarkeerd.',
     caption: 'Het 400 kV-net van Svedala, en de stations die je gaat bezoeken: Storfors en Hammarvattnet. Dunne lijnen hebben een lagere spanning. '
       + '<strong>B</strong> en <strong>E</strong> zijn lijnen naar de buren Belgovia en Espheim. De data bevat geen coördinaten, dus waar alles op deze kaart ligt, is een gok.',
+  },
+  plugs: {
+    label: 'De 10 kilovolt-kant van Hammarvattnet als stekkers en stekkerdozen. In de grote stekkerdoos {busbar} zitten vier stekkers: de rail, en kant 1 van de vermogensschakelaars G1-S, LAST-S en T1-S. '
+      + 'Kant 2 van elke vermogensschakelaar zit in een eigen kleine stekkerdoos: in {generator} samen met de generator, in {load} met de belasting en in {transformer} met kant 2 van transformator T1.',
+    node: 'verbindingsknooppunt',
+    terminal: 'terminal',
+    busbar: 'Rail',
+    generator: 'Generator',
+    load: 'Belasting',
+    caption: 'De 10 kV-kant van Hammarvattnet. Het cijfer op een stekker geeft de kant van het bedrijfsmiddel aan. De vierkanten zijn vermogensschakelaars. Hun namen zijn hier korter dan in de data.',
+  },
+  sheets: {
+    label: 'Vier vellen boven elkaar, allemaal met het station Hammarvattnet. EQ toont de lijnen, de rails, de schakelaars, de transformator, de generator en de belasting. SSH voegt toe dat de schakelaars gesloten zijn, plus {generation} megawatt productie en {load} megawatt belasting. '
+      + 'TP toont twee vlakken: aan de 50 kilovolt-kant is alles één punt, en aan de 10 kilovolt-kant ook. SV voegt {high} en {low} kilovolt toe, en {flow} megawatt door de transformator naar de 50 kilovolt-kant. Op alle vier de vellen gaat een naald door de terminal van de belasting.',
+    EQ: { content: 'Gebouwd', age: 'Blijft jarenlang hetzelfde' },
+    SSH: { content: 'Aangenomen', age: 'Nieuw voor elk uur' },
+    TP: { content: 'Verbonden', age: 'Nieuw zodra iemand schakelt' },
+    SV: { content: 'Berekend', age: 'Nieuw na elke berekening' },
+    caption: 'Hammarvattnet op vier vellen. De naald gaat door de terminal van de belasting. Die heeft op elk vel dezelfde identificatie, en dat houdt de stapel bij elkaar. Op EQ zijn de schakelaars grijs, omdat hun huidige stand daar niet in staat. De scheiders zijn weggelaten.',
+  },
+  busFinder: {
+    label: 'Het 135 kilovolt-niveau van Storfors met {switches} schakelaars die je kunt openen en sluiten. Het cijfer bij elk van de {nodes} verbindingsknooppunten geeft het topologische knooppunt aan. Na de tekening volgt een lijst van de topologische knooppunten.',
+    result: '{nodes} verbindingsknooppunten, {buses}',
+    buses: { one: '{count} topologisch knooppunt', other: '{count} topologische knooppunten' },
+    bus: 'Topologisch knooppunt {bus}: {names}',
+    breaker: 'vermogensschakelaar',
+    disconnector: 'scheider',
+    open: 'open',
+    closed: 'gesloten',
+    isOpen: '{name} is open.',
+    isClosed: '{name} is gesloten.',
+    hint: 'Klik op een schakelaar om hem te openen of te sluiten. Begin met AC130‑S.',
+    reset: 'Herstellen',
+    caption: 'Nu ben jij de topologieprocessor. Verbindingsknooppunten met hetzelfde cijfer vormen samen één topologisch knooppunt. Vierkanten zijn vermogensschakelaars en cirkels zijn scheiders. Gevuld betekent gesloten. Open in een echt station liever geen scheider onder belasting.',
+  },
+  downhill: {
+    label: 'Lijn CL1 als een weg heuvelafwaarts. De lijn begint in {from} bij een hoek van {high} graden en eindigt in {to} bij {low} graden. Aan uiteinde 1 gaat {into} megawatt de lijn in, en aan uiteinde 2 komt er {out} megawatt uit. '
+      + 'Het verschil van {losses} megawatt is warmte. Daarmee wordt boven de lijn een kaneelbroodje gebakken.',
+    zero: '0°, de hoekreferentie',
+    heat: 'warmte',
+    end1: 'Uiteinde 1: de lijn in',
+    end2: 'Uiteinde 2: de lijn uit',
+    caption: 'De hoogte is de spanningshoek, op schaal getekend. Met de verliezen kun je ongeveer {ovens} ovens van 3 kW verwarmen. Het kaneelbroodje hoort niet bij de data van ENTSO-E.',
   },
   termTable: {
     filter: 'Begrippen filteren',

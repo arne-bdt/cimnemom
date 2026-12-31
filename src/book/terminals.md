@@ -7,7 +7,9 @@ Think of plugs and socket strips.
 - Each piece of equipment has **terminals**. These are the plugs. A breaker has two, a line has two, a load has one.
 - A **connectivity node** is the socket strip. Everything that is plugged into the same node is connected, without any resistance between.
 
-Here is the 10 kV side of our home substation, one row for each plug:
+<PlugsAndSockets />
+
+Here is the same part of our home substation as a table, with one row for each plug:
 
 <cim-example src="hammarvattnet-terminals.rq"></cim-example>
 

@@ -161,7 +161,7 @@ export default {
   },
   storfors: {
     label: 'Schéma unifilaire du niveau 135 kilovolts du poste Storfors. Les lignes AL7 et AL8 et l’alternateur sont raccordés au jeu de barres A130 '
-      + 'par des organes de coupure fermés. Quatre organes de coupure ouverts séparent le jeu de barres C130 du reste.',
+      + 'par des organes de coupure fermés. Le jeu de barres A130 est à {voltage} kilovolts, et l’alternateur fournit {power} mégawatts. Quatre organes de coupure ouverts séparent le jeu de barres C130 du reste. Il est hors tension.',
     noVoltage: 'hors tension',
     line: 'Ligne {name}',
     caption: 'Le niveau 135 kV de Storfors. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Un symbole plein est fermé, un symbole vide est ouvert.',
@@ -171,6 +171,49 @@ export default {
       + 'Sept lignes vont vers les voisins Belgovia et Espheim. Storfors au nord et Hammarvattnet au sud sont mis en évidence.',
     caption: 'Le réseau 400 kV de Svedala et les postes que vous allez visiter : Storfors et Hammarvattnet. Les traits fins représentent des lignes à tension plus basse. '
       + '<strong>B</strong> et <strong>E</strong> sont des lignes vers les voisins Belgovia et Espheim. Les données n’indiquent pas où se trouvent les postes : leur place sur cette carte est donc une supposition.',
+  },
+  plugs: {
+    label: 'Le côté 10 kilovolts de Hammarvattnet, avec des fiches et des multiprises. Quatre fiches sont branchées sur la grande multiprise {busbar} : celle du jeu de barres et le côté 1 des disjoncteurs G1-S, LAST-S et T1-S. '
+      + 'Le côté 2 de chaque disjoncteur est branché sur sa propre petite multiprise : sur {generator} avec l’alternateur, sur {load} avec la charge et sur {transformer} avec le côté 2 du transformateur T1.',
+    node: 'nœud de connectivité',
+    terminal: 'borne',
+    busbar: 'Jeu de barres',
+    generator: 'Alternateur',
+    load: 'Charge',
+    caption: 'Le côté 10 kV de Hammarvattnet. Le chiffre sur une fiche indique le côté de l’équipement. Les carrés sont des disjoncteurs. Leurs noms sont ici plus courts que dans les données.',
+  },
+  sheets: {
+    label: 'Quatre feuilles superposées, toutes avec le poste Hammarvattnet. EQ montre les lignes, les jeux de barres, les organes de coupure, le transformateur, l’alternateur et la charge. SSH ajoute que les organes de coupure sont fermés, ainsi que {generation} mégawatts de production et {load} mégawatt de charge. '
+      + 'TP montre deux zones : tout le côté 50 kilovolts ne forme qu’un seul point, et tout le côté 10 kilovolts aussi. SV ajoute {high} et {low} kilovolts, et {flow} mégawatts qui traversent le transformateur vers le côté 50 kilovolts. Une aiguille traverse la borne de la charge sur les quatre feuilles.',
+    EQ: { content: 'Construit', age: 'Ne change pas pendant des années' },
+    SSH: { content: 'Supposé', age: 'Nouveau pour chaque heure' },
+    TP: { content: 'Relié', age: 'Nouveau à chaque manœuvre' },
+    SV: { content: 'Calculé', age: 'Nouveau après chaque calcul' },
+    caption: 'Hammarvattnet sur quatre feuilles. L’aiguille traverse la borne de la charge. Son identifiant est le même sur chaque feuille, et c’est ce qui fait tenir la pile. Sur EQ, les organes de coupure sont gris, car leur position actuelle n’y figure pas. Les sectionneurs ne sont pas dessinés.',
+  },
+  busFinder: {
+    label: 'Le niveau 135 kilovolts de Storfors, avec {switches} organes de coupure que vous pouvez ouvrir et fermer. Le numéro de chacun des {nodes} nœuds de connectivité indique son nœud électrique. La liste des nœuds électriques suit le schéma.',
+    result: '{nodes} nœuds de connectivité, {buses}',
+    buses: { one: '{count} nœud électrique', other: '{count} nœuds électriques' },
+    bus: 'Nœud électrique {bus} : {names}',
+    breaker: 'disjoncteur',
+    disconnector: 'sectionneur',
+    open: 'ouvert',
+    closed: 'fermé',
+    isOpen: '{name} est ouvert.',
+    isClosed: '{name} est fermé.',
+    hint: 'Cliquez sur un organe de coupure pour l’ouvrir ou le fermer. Commencez par AC130‑S.',
+    reset: 'Réinitialiser',
+    caption: 'À vous de traiter la topologie. Les nœuds de connectivité qui portent le même numéro forment un seul nœud électrique. Les carrés sont des disjoncteurs et les cercles des sectionneurs. Un symbole plein est fermé. Dans un vrai poste, n’ouvrez surtout pas un sectionneur en charge.',
+  },
+  downhill: {
+    label: 'La ligne CL1, dessinée comme un chemin qui descend une colline. Elle part d’{from}, où la phase est de {high} degrés, et arrive à {to}, où elle est de {low} degrés. À l’extrémité 1, {into} mégawatts entrent dans la ligne. À l’extrémité 2, {out} mégawatts en sortent. '
+      + 'La différence, {losses} mégawatts, est de la chaleur. Elle fait cuire une brioche à la cannelle au-dessus de la ligne.',
+    zero: '0°, la référence de phase',
+    heat: 'de chaleur',
+    end1: 'Extrémité 1 : entrée',
+    end2: 'Extrémité 2 : sortie',
+    caption: 'La hauteur représente la phase de la tension, à l’échelle. Avec les pertes, on pourrait chauffer environ {ovens} fours de 3 kW. La brioche ne fait pas partie des données d’ENTSO-E.',
   },
   termTable: {
     filter: 'Filtrer les termes',

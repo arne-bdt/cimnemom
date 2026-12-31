@@ -1,5 +1,5 @@
 ---
-original: "ce586991c2dc"
+original: "6ed7271746e4"
 ---
 
 # Terminals en knooppunten
@@ -11,7 +11,9 @@ Denk aan stekkers en stekkerdozen.
 - Elk bedrijfsmiddel heeft **terminals**. Dat zijn de stekkers. Een vermogensschakelaar heeft er twee, een lijn heeft er twee, een belasting heeft er één.
 - Een **verbindingsknooppunt** (connectivity node) is de stekkerdoos. Alles wat in hetzelfde knooppunt zit, is met elkaar verbonden, zonder enige weerstand ertussen.
 
-Dit is de 10 kV-kant van ons thuisstation, met één rij voor elke stekker:
+<PlugsAndSockets />
+
+Dit is hetzelfde deel van ons thuisstation als tabel, met één rij voor elke stekker:
 
 <cim-example src="hammarvattnet-terminals.rq"></cim-example>
 

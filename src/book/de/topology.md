@@ -1,16 +1,14 @@
 ---
-original: "7f61c5147548"
+original: "cf50081307d3"
 ---
 
 # Ein Gang durch das Netz
 
 [Terminals und Knoten](./terminals) kennen Sie schon. Ein Schritt von Knoten zu Knoten besteht aus vier Sprüngen: zurück zum Terminal, weiter zum Betriebsmittel, zurück zu dessen anderem Terminal und weiter zum nächsten Knoten. Das `^` bedeutet „gegen die Pfeilrichtung“.
 
-Hier ist ein Schritt, der an der Hauptsammelschiene von Storfors beginnt:
+Hier ist ein Schritt. Er beginnt an A130, der Hauptsammelschiene von [Storfors](./switch-state):
 
 <cim-example src="one-step.rq"></cim-example>
-
-<StorforsDiagram />
 
 Jetzt setzen wir einen Stern hinter den Schritt und gehen so weit, wie wir kommen. Los geht es am Generator:
 
@@ -31,6 +29,8 @@ Es gibt ein Werkzeug, das auf die Schaltzustände achtet: den Topologieprozessor
 <cim-example src="nodes-and-buses.rq"></cim-example>
 
 Diese Abfrage betrachtet nur die 135-kV-Ebene. Aus deren zwölf Verbindungsknoten sind zwei topologische Knoten geworden. Der erste hat 143,3 kV. Der zweite ist die Sammelschiene C130, ganz allein und ohne Spannung.
+
+<BusFinder />
 
 Sobald jemand einen Schalter betätigt, ändert sich TP, während EQ gleich bleibt. Verwenden Sie die Topologie von 10:30 Uhr also nie für den Zustand von 11:30 Uhr.
 

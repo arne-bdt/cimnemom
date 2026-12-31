@@ -1,5 +1,5 @@
 ---
-original: "ce586991c2dc"
+original: "6ed7271746e4"
 ---
 
 # Bornes et nœuds
@@ -11,7 +11,9 @@ Pensez à des fiches et à des multiprises.
 - Chaque équipement a des **bornes** (terminals). Ce sont les fiches. Un disjoncteur en a deux, une ligne en a deux, une charge en a une.
 - Un **nœud de connectivité** (connectivity node), c’est la multiprise. Tous les équipements branchés sur le même nœud sont reliés entre eux, sans la moindre résistance.
 
-Voici le côté 10 kV de notre poste d’attache. Chaque ligne du tableau correspond à une fiche :
+<PlugsAndSockets />
+
+Voici la même partie de notre poste d’attache sous forme de tableau, avec une ligne par fiche :
 
 <cim-example src="hammarvattnet-terminals.rq"></cim-example>
 
