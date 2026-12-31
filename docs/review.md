@@ -904,6 +904,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1367 | 2026-12-31 | The examination of a draft of a workflow is not in the security log. A request without the right is still there. | The editor examines the draft after each input. The log must contain only requests that change something. | `dsn~security-events~2` |
 | R1310 | 2026-12-31 | The deletion of a complete model is a change for the rules. The service starts a validation of the other data of its time. If there is none, or for an EQ, the validation uses the newest time. The agent approved `dsn~validation-gate~3` and `dsn~validation-queue~2`. | A mandatory rule set did not examine such a commit. | [Validation design](design/validation.md#queue-of-validations) |
 | R1311 | 2026-12-31 | In an edit, a new step also examines the authorities and times of the validations that it replaces. A validation that a user started stays. | The results for a different authority disappeared, and nobody examined its data again. | [Validation design](design/validation.md#queue-of-validations) |
+| R1312 | 2026-12-31 | An import asks the register one time for all models of the branch. | The number of queries increased with the size of the dataset. The meaning of `dsn~model-register~3` stays the same. | [Register](design/model-exchange.md) |
 
 ## Questions
 

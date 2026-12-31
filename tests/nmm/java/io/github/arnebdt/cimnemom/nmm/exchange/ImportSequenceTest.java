@@ -94,6 +94,8 @@ class ImportSequenceTest {
     private static final class Target {
         private final VersionStore store = new VersionStore(new MemoryEventLogs().create("test"), Clock.systemUTC());
         private final Register register = new Register.Memory();
+        /** The requests to the register. */
+        private int requests;
 
         private Importer.Plan load(List<String> texts) {
             var models = texts.stream().map(text -> CIM_XML.read(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)))).toList();
@@ -123,6 +125,7 @@ class ImportSequenceTest {
 
                 @Override
                 public Map<String, Register.Entry> models(Collection<String> ids) {
+                    requests++;
                     return register.models("test", ids);
                 }
 
@@ -422,5 +425,21 @@ class ImportSequenceTest {
         assertThat(error.fileProblems()).extracting(VersionException.FileProblem::model).containsExactly(id(2), id(3));
         assertThat(error.fileProblems().getFirst().message()).contains("reverse differences");
         assertThat(error.fileProblems().getLast().message()).contains("forward differences");
+    }
+
+    /** A large dataset must not make the import of one file slow. */
+    // [utest->dsn~model-register~3]
+    @Test
+    void theNumberOfRequestsToTheRegisterDoesNotDependOnTheSizeOfTheDataset() {
+        var random = new Random(6);
+        var requests = new ArrayList<Integer>();
+        for (int size : new int[] {2, 40}) {
+            var target = new Target();
+            target.load(series(random, "Topology", 0, times(random, size, Duration.ofHours(1)), 5).stream().map(item -> item.complete().text()).toList());
+            target.requests = 0;
+            target.load(List.of(new Item(id(1000), "SteadyStateHypothesis", START, start(random, 5), null, null).text()));
+            requests.add(target.requests);
+        }
+        assertThat(requests.getLast()).isEqualTo(requests.getFirst()).isLessThan(5);
     }
 }

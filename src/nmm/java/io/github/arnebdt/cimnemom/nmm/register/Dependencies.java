@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 
@@ -60,9 +61,9 @@ public final class Dependencies {
     }
 
     /** Add a model that is only in a commit, because an import stopped before it changed the register. */
-    public void addIfUnknown(Register.Entry entry) {
-        if (model(entry.model()) == null) {
-            known.put(entry.model(), entry);
+    public void addIfUnknown(String model, Supplier<Register.Entry> entry) {
+        if (model(model) == null) {
+            known.put(model, entry.get());
         }
     }
 

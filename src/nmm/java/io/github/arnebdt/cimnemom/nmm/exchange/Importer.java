@@ -205,11 +205,13 @@ public final class Importer {
     Plan plan(FileReading.Received received) {
         this.documents = received.models();
         this.texts = received.texts();
-        register.models(identifiers(documents));
+        // One request finds all models. With one request for each model of the branch, an import would become slower as the dataset grows.
+        var unchanged = newest.values().stream().filter(data -> !data.isChanged()).toList();
+        register.models(Stream.concat(identifiers(documents).stream(), unchanged.stream().map(WorkingData::imported)).toList());
         // The commit contains the received header. It is sufficient if the register does not have the entry.
-        for (var data : newest.values()) {
-            data.receivedHeader().ifPresent(header -> register.addIfUnknown(Register.Entry.of(
-                    NodeFactory.createURI(data.imported()), data.part(), data.revision(), now, ExchangeLog.Type.IMPORT, header)));
+        for (var data : unchanged) {
+            register.addIfUnknown(data.imported(), () -> Register.Entry.of(NodeFactory.createURI(data.imported()), data.part(), data.revision(), now, ExchangeLog.Type.IMPORT,
+                    data.receivedHeader().orElseThrow()));
         }
         var problems = new FileProblems();
         readAll(problems);
