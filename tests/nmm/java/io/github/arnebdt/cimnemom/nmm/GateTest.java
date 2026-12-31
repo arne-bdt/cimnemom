@@ -294,7 +294,7 @@ class GateTest extends ValidationTestBase {
         assertProblem(setRules("{\"name\":\"g\",\"needs\":[\"a b\"]}"), 400, "invalid");
     }
 
-    // [utest->dsn~validation-gate~2]
+    // [utest->dsn~validation-gate~3]
     // [utest->dsn~quality-gates~2]
     @Test
     void anActionUsesTheOwnSeverities() throws Exception {
@@ -575,7 +575,7 @@ class GateTest extends ValidationTestBase {
         assertThat(gate().get("scopes").get(0).get("missing").toString()).isEqualTo("[\"SSH\"]");
     }
 
-    // [utest->dsn~validation-gate~2]
+    // [utest->dsn~validation-gate~3]
     @Test
     void anOldResultDoesNotHideAnError() throws Exception {
         putShapes("mixed", MIXED);

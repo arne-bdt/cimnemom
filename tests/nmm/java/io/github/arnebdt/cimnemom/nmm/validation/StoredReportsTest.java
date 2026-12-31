@@ -38,7 +38,7 @@ class StoredReportsTest {
     }
 
     // [utest->dsn~validation-reports~2]
-    // [utest->dsn~validation-queue~1]
+    // [utest->dsn~validation-queue~2]
     @Test
     void theDatabaseKeepsTheReports() {
         var one = report(1, FIRST, Status.QUEUED);

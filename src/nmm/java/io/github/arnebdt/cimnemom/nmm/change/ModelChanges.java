@@ -290,7 +290,7 @@ public class ModelChanges {
     }
 
     /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
-    // [impl->dsn~validation-gate~2]
+    // [impl->dsn~validation-gate~3]
     private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access, Runnable before) {
         requireIndependent(dataset, head, changes);
         if (!options.isBeside()) {
@@ -491,7 +491,7 @@ public class ModelChanges {
     }
 
     /** Validate the start of a new branch, if a rule set needs this. The result is the exact start. */
-    // [impl->dsn~validation-gate~2]
+    // [impl->dsn~validation-gate~3]
     public byte[] prepareBranch(String dataset, byte[] body, String author) {
         NewBranch branch;
         try {

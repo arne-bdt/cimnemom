@@ -204,7 +204,7 @@ class StoreFailureTest extends GridTestBase {
         assertThatThrownBy(() -> send("GET", "/" + dataset + "/sparql?query=" + encode("ASK { }"), null)).isInstanceOf(IOException.class);
     }
 
-    // [utest->dsn~validation-queue~1]
+    // [utest->dsn~validation-queue~2]
     // [utest->dsn~delete-steps~1]
     @Test
     void onlyTheNewestChangeOfAnEditWaitsForItsValidation() throws Exception {
@@ -238,7 +238,7 @@ class StoreFailureTest extends GridTestBase {
         assertThat(statuses(second)).containsExactly("REPLACED");
     }
 
-    // [utest->dsn~validation-queue~1]
+    // [utest->dsn~validation-queue~2]
     @Test
     void aRestartContinuesTheOpenValidations() throws Exception {
         rules("\"commit\":\"OFF\"");
@@ -267,7 +267,7 @@ class StoreFailureTest extends GridTestBase {
         return new Report(Uuid7.create(Instant.now()), commit, "main", rules, Trigger.COMMIT, status, List.of(NORTH), Instant.parse(T1), "anna", now, null, 0, 0, 0, null, List.of(), List.of(), commit, 0, 0, null, null);
     }
 
-    // [utest->dsn~validation-gate~2]
+    // [utest->dsn~validation-gate~3]
     @Test
     void anErrorOfTheStoreStopsAnActionThatNeedsAValidation() throws Exception {
         rules("\"commit\":\"REQUIRED\"");
@@ -286,7 +286,7 @@ class StoreFailureTest extends GridTestBase {
     }
 
     /** The old report has no results of one set of shapes. If the service used it, the old results of this set would look new. */
-    // [utest->dsn~validation-gate~2]
+    // [utest->dsn~validation-gate~3]
     @Test
     void anIncompleteOldReportIsNotTheListOfTheKnownResults() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "bad"));

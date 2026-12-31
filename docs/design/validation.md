@@ -336,13 +336,15 @@ Covers:
 Needs: impl, utest
 
 ### Queue of Validations
-`dsn~validation-queue~1`
+`dsn~validation-queue~2`
 
 Status: approved
 
 The setting `NMM_VALIDATION_THREADS` contains the number of validations at the same time. After a change, the service finds the authorities and scenario times that the change has an effect on. It starts one validation for each of them. A changed EQ applies to the newest scenario time of its authority. A changed boundary applies to all authorities.
 
-In an edit, a new change replaces the validations that did not start. After a restart, the service continues the open validations. An error in the validation has no effect on the change.
+A deleted model is also a change. The service validates the other data of its scenario time. If there is no such data, or if the model was an EQ, it validates the newest time. An authority without data gets no validation.
+
+In an edit, a new change replaces the validations that a change started and that did not start to operate. The new validations also examine the authorities and times of the replaced ones. The validations that a user started stay. After a restart, the service continues the open validations. An error in the validation has no effect on the change.
 
 Covers:
 - `req~background-validation~1`
@@ -351,11 +353,11 @@ Covers:
 Needs: impl, utest
 
 ### Validation before an Action
-`dsn~validation-gate~2`
+`dsn~validation-gate~3`
 
 Status: approved
 
-The service makes the new commit beside the branch and validates it. If the rules permit the change, it moves the branch to this commit. If a different client changed the branch, the service does all steps again. For a new branch, it validates the start of the branch.
+The service makes the new commit beside the branch and validates it. If the rules permit the change, it moves the branch to this commit. If a different client changed the branch, the service does all steps again. For a new branch, it validates the start of the branch. The deletion of a complete model is also a change.
 
 If the rules do not permit the action, the answer has the status 422 and the code `rules`. It contains the commit and the identifiers of the reports. If the commit saves a temporary branch, it exists only [as long as this branch](versions.md#temporary-branches). The action also stops if a set of shapes gave an error, also if a different set has only old results. It continues if no set applies to the data.
 

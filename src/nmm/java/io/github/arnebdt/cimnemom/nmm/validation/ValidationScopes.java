@@ -9,6 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.context.Context;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.version.Selector;
@@ -25,11 +26,12 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Finds the data that a validation must examine. */
-// [impl->dsn~validation-queue~1]
+// [impl->dsn~validation-queue~2]
 @Component
 public class ValidationScopes {
 
@@ -51,17 +53,28 @@ public class ValidationScopes {
         this.solution = settings.solutionProfile();
     }
 
-    /** The authorities and the times whose data changed between two commits. */
+    /** The authorities and the times whose data changed between two commits. A deletion is also a change. */
+    // [impl->dsn~validation-gate~3]
     public List<Scope> changed(String dataset, UUID before, UUID commit) {
         var old = workingData.of(dataset, before);
-        return scopes(workingData.of(dataset, commit), workingData.of(dataset, commit).values().stream()
-                .filter(data -> old.get(data.part().model()) == null || !Objects.equals(old.get(data.part().model()).revision(), data.revision())).toList());
+        var all = workingData.of(dataset, commit);
+        var deleted = old.entrySet().stream().filter(entry -> !all.containsKey(entry.getKey())).map(Map.Entry::getValue).toList();
+        return scopes(all, all.values().stream()
+                .filter(data -> old.get(data.part().model()) == null || !Objects.equals(old.get(data.part().model()).revision(), data.revision())).toList(),
+                deleted, workingData.slots(dataset, commit));
+    }
+
+    /** The scopes that have data at a commit. A later change can delete all data of a scope. */
+    List<Scope> withData(String dataset, UUID commit, Collection<Scope> scopes) {
+        var grids = grids(workingData.of(dataset, commit));
+        var slots = workingData.slots(dataset, commit);
+        return scopes.stream().filter(scope -> scope.mas().stream().allMatch(authority -> hasData(grids, slots, authority, scope.time()))).toList();
     }
 
     /** The authorities and the times of all data. */
     public List<Scope> all(String dataset, UUID commit) {
         var all = workingData.of(dataset, commit);
-        return scopes(all, all.values());
+        return scopes(all, all.values(), List.of(), workingData.slots(dataset, commit));
     }
 
     /**
@@ -76,16 +89,33 @@ public class ValidationScopes {
     public Readable readable(String dataset, UUID commit, Access access) {
         var all = workingData.of(dataset, commit);
         var readable = all.entrySet().stream().filter(entry -> access.canRead(entry.getValue().part().model())).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-        return new Readable(scopes(readable, readable.values()), all.values().stream().anyMatch(data -> data.part().kind() == Part.Kind.GRID && !access.canRead(data.part().model())));
+        return new Readable(scopes(readable, readable.values(), List.of(), workingData.slots(dataset, commit)), all.values().stream().anyMatch(data -> data.part().kind() == Part.Kind.GRID && !access.canRead(data.part().model())));
     }
 
-    private static List<Scope> scopes(Map<Node, WorkingData> all, Collection<WorkingData> changed) {
+    private static List<WorkingData> grids(Map<Node, WorkingData> all) {
+        return all.values().stream().filter(data -> data.part().kind() == Part.Kind.GRID && data.authority() != null).toList();
+    }
+
+    private static boolean hasData(List<WorkingData> grids, TimeSlots slots, String authority, Instant time) {
+        return grids.stream().anyMatch(data -> data.authority().equals(authority) && slots.covers(data, time));
+    }
+
+    private static Instant newest(List<WorkingData> grids, String authority) {
+        return grids.stream().filter(item -> item.authority().equals(authority)).map(WorkingData::start).filter(Objects::nonNull).max(Instant::compareTo).orElse(null);
+    }
+
+    /**
+     * @param all     the data after the change
+     * @param changed the new and the changed data. It is a part of all data.
+     * @param deleted the data that existed only before the change
+     */
+    private static List<Scope> scopes(Map<Node, WorkingData> all, Collection<WorkingData> changed, Collection<WorkingData> deleted, TimeSlots slots) {
         var times = new TreeMap<String, Set<Instant>>();
-        var grids = all.values().stream().filter(data -> data.part().kind() == Part.Kind.GRID && data.authority() != null).toList();
+        var grids = grids(all);
         // A boundary has an effect on each grid.
-        boolean isShared = changed.stream().anyMatch(data -> data.part().kind() != Part.Kind.GRID);
+        boolean isShared = Stream.concat(changed.stream(), deleted.stream()).anyMatch(data -> data.part().kind() != Part.Kind.GRID);
         for (var data : isShared ? grids : changed.stream().filter(grids::contains).toList()) {
-            var newest = grids.stream().filter(item -> item.authority().equals(data.authority())).map(WorkingData::start).filter(Objects::nonNull).max(Instant::compareTo).orElse(null);
+            var newest = newest(grids, data.authority());
             var own = times.computeIfAbsent(data.authority(), name -> new HashSet<>());
             // The data of one hour has an effect only on this hour. All other changes are also visible in the newest data.
             if (changed.contains(data) && data.start() != null) {
@@ -93,6 +123,21 @@ public class ValidationScopes {
             }
             if (newest != null && (isShared || data.start() == null)) {
                 own.add(newest);
+            }
+        }
+        for (var data : deleted) {
+            // Without other data of its authority, there is nothing to examine.
+            if (data.part().kind() == Part.Kind.GRID && data.authority() != null && hasData(grids, slots, data.authority(), null)) {
+                var newest = newest(grids, data.authority());
+                var own = times.computeIfAbsent(data.authority(), name -> new HashSet<>());
+                boolean isUsed = data.start() != null && hasData(grids, slots, data.authority(), data.start());
+                if (isUsed) {
+                    own.add(data.start());
+                }
+                // Newer data can use the equipment of an older time.
+                if (newest != null && (!isUsed || slots.isStructure(data))) {
+                    own.add(newest);
+                }
             }
         }
         var scopes = new ArrayList<Scope>();

@@ -1,10 +1,15 @@
 package io.github.arnebdt.cimnemom.nmm;
 
+import io.github.arnebdt.cimnemom.nmm.validation.Validations;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -92,5 +97,24 @@ abstract class ValidationTestBase extends GridTestBase {
 
     HttpResponse<String> save(String branch) throws Exception {
         return send("POST", "/" + dataset + "/version/merge", "{\"into\":\"main\",\"from\":\"" + branch + "\"}", "Content-Type", "application/json");
+    }
+
+    /** Let the validations wait until the test calls countDown. */
+    static CountDownLatch stopWorkers(Validations validations) throws Exception {
+        var workers = (ThreadPoolExecutor) ReflectionTestUtils.getField(validations, "workers");
+        var stopped = new CountDownLatch(workers.getCorePoolSize());
+        var next = new CountDownLatch(1);
+        for (int i = 0; i < workers.getCorePoolSize(); i++) {
+            workers.execute(() -> {
+                stopped.countDown();
+                try {
+                    next.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        }
+        assertThat(stopped.await(30, TimeUnit.SECONDS)).isTrue();
+        return next;
     }
 }

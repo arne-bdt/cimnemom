@@ -66,7 +66,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
 /** Validates commits with the rule sets, in the background or before an action. */
-// [impl->dsn~validation-queue~1]
+// [impl->dsn~validation-queue~2]
 @Component
 public class Validations implements DisposableBean {
 
@@ -293,13 +293,20 @@ public class Validations implements DisposableBean {
         }
     }
 
-    /** In an edit, only the newest data is important. */
-    private void replaceWaiting(String dataset, String branch) {
+    /**
+     * In an edit, only the newest data is important. The validations that a user started stay, because the user selected their data.
+     *
+     * @return the validations that do not start now
+     */
+    private List<Job> replaceWaiting(String dataset, String branch) {
+        var replaced = new ArrayList<Job>();
         waiting.forEach((id, job) -> {
-            if (job.dataset().equalsIgnoreCase(dataset) && branch.equals(job.report().branch()) && waiting.remove(id, job)) {
+            if (job.report().trigger() == Trigger.EDIT && job.dataset().equalsIgnoreCase(dataset) && branch.equals(job.report().branch()) && waiting.remove(id, job)) {
+                replaced.add(job);
                 log.put(dataset, job.report().with(Status.REPLACED, "A newer change replaced this data before the start.", now()), null, null);
             }
         });
+        return replaced;
     }
 
     /** Commits disappeared. Delete their reports, and do not start the validations that wait for them. */
@@ -320,14 +327,17 @@ public class Validations implements DisposableBean {
             if (!ProfileCache.hasShapes(state)) {
                 return;
             }
-            if (triggers.contains(Trigger.EDIT)) {
-                replaceWaiting(dataset, branch);
-            }
             var rules = rules(dataset, before).rules().stream().filter(rule -> rule.mode(triggers) == Mode.BACKGROUND).toList();
             var parts = rules.isEmpty() ? List.<Scope>of() : scopes.changed(dataset, before, commit);
+            var replaced = triggers.contains(Trigger.EDIT) ? replaceWaiting(dataset, branch) : List.<Job>of();
             for (var rule : rules) {
                 var trigger = triggers.stream().filter(item -> rule.mode(item) == Mode.BACKGROUND).findFirst().orElseThrow();
-                parts.forEach(scope -> start(dataset, commit, branch, scope, rule, before, trigger, author));
+                // Nobody examined the changes of the earlier steps in the replaced validations.
+                var earlier = replaced.stream().map(Job::report).filter(report -> report.ruleSet().equals(rule.name()))
+                        .map(report -> new Scope(report.mas(), report.scenarioTime())).toList();
+                var all = new LinkedHashSet<>(parts);
+                all.addAll(scopes.withData(dataset, commit, earlier));
+                all.forEach(scope -> start(dataset, commit, branch, scope, rule, before, trigger, author));
             }
         } catch (RuntimeException e) {
             LOG.error("The server cannot start the validation of the commit {} of {}", commit, dataset, e);
@@ -404,7 +414,7 @@ public class Validations implements DisposableBean {
      * @param before the old data, or null if all data is new
      * @throws RulesException if the results do not permit the action
      */
-    // [impl->dsn~validation-gate~2]
+    // [impl->dsn~validation-gate~3]
     public void require(String dataset, String branch, UUID before, UUID commit, List<RuleSet> rules, List<Trigger> triggers, String author) {
         var parts = before == null ? scopes.all(dataset, commit) : scopes.changed(dataset, before, commit);
         var stopped = new ArrayList<Report>();

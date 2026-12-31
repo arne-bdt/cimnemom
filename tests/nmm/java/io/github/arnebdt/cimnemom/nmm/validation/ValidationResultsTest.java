@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Which results stop an action, and which ones a comparison of two reports finds again. */
-// [utest->dsn~validation-gate~2]
+// [utest->dsn~validation-gate~3]
 class ValidationResultsTest {
 
     private static Graph results(String turtle) {
