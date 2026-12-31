@@ -98,7 +98,7 @@ class LimitTest extends ServerTestBase {
         assertThat(query("SELECT ?x { GRAPH :g { :a :p ?x } }", "")).isEqualTo("x\n2\n");
     }
 
-    // [utest->dsn~concurrent-queries~2]
+    // [utest->dsn~concurrent-queries~3]
     @Test
     void theStoreDoesNotCalculateAllQueriesAtTheSameTime() throws Exception {
         try (var own = startStore("--store.query-timeout=4s", "--store.max-queries=1")) {
@@ -158,7 +158,7 @@ class LimitTest extends ServerTestBase {
         }
     }
 
-    // [utest->dsn~concurrent-queries~2]
+    // [utest->dsn~concurrent-queries~3]
     @Test
     void anUpdateUsesTheLimitForTheQueriesOfAUser() throws Exception {
         var slots = ReflectionTestUtils.getField(controller, "slots");

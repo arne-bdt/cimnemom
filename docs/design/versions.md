@@ -765,11 +765,11 @@ Covers:
 Needs: impl, utest
 
 ### Calculation without a Commit
-`dsn~trial~1`
+`dsn~trial~2`
 
 Status: approved
 
-With the parameter `trial=true`, the store calculates the changes of a request but makes no commit. The response contains the changes, the newest commit as the `ETag`, and the message. A client can add its own changes and send all of them with `If-Match`. The parameter must be in the address, and not in a form.
+With the parameter `trial=true`, the store calculates the changes of a request but makes no commit. The response contains the changes, the newest commit as the `ETag`, and the message. A client can add its own changes and send all of them with `If-Match`. The parameter must be in the address, and not in a form. A trial does not wait for other changes of the dataset, because `If-Match` finds a newer commit later. It waits only if the server does not know the branch or the expected commit.
 
 For a merge, the member `ours` contains the first characters of graph names. If the two sides changed such a graph, the store keeps the graph of the branch and reports no conflict. The client must merge this graph. The response header `SPARQL-VC-Kept` names these graphs. It is missing if the list has more than 4000 characters. The response also contains the common commits, and the parameter `merged` of the commit contains the second parent.
 

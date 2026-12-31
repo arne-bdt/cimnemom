@@ -352,11 +352,11 @@ Covers:
 Needs: impl, utest
 
 ### Queries at the Same Time
-`dsn~concurrent-queries~2`
+`dsn~concurrent-queries~3`
 
 Status: approved
 
-The store calculates 32 queries, updates and validations at the same time (`store.max-queries`). The next ones wait. After the time limit of a query, the answer has the status 503 and the code `busy`. A query that waits for an [identical query](sparql-access.md) does not count.
+The store calculates 32 queries, updates and validations at the same time (`store.max-queries`). The next ones wait. After the time limit of a query, the answer has the status 503 and the code `busy`. A query that waits for an [identical query](sparql-access.md) does not count. An update that waits for a different change of its dataset, and a query that waits for its data, also do not count. The queries of the other datasets thus continue.
 
 The store does not know the users. Thus the NMM service has a limit of 16 queries, updates and validations for each user (`nmm.max-queries`). The next ones wait for one minute at most. Without the login, all clients together are one user. A trial of an update also counts. A request that only writes a graph or a patch does not count, because the store does no query for it.
 

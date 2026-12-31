@@ -279,6 +279,18 @@ public final class VersionStore {
         }
     }
 
+    /**
+     * Prepare a trial. It changes nothing, and the later commit examines the newest state again. Thus a trial waits for a change of this server
+     * only if it needs a branch or a commit that this server does not know now. A different server possibly made it.
+     */
+    // [impl->dsn~trial~2]
+    private void refreshForTrial(String branch, UUID expected) {
+        refreshIfFree();
+        if (!isBranch(branch) || expected != null && !commits.containsKey(expected)) {
+            refresh();
+        }
+    }
+
     public long lastEvent() {
         return lastEvent;
     }
@@ -1211,9 +1223,9 @@ public final class VersionStore {
     }
 
     /** Calculate the changes of a request, but make no commit. */
-    // [impl->dsn~trial~1]
+    // [impl->dsn~trial~2]
     public Trial attempt(String branch, UUID expected, Function<DatasetState, Changes> edit) {
-        refresh();
+        refreshForTrial(branch, expected);
         var head = head(branch, expected);
         var state = state(head);
         var requested = edit.apply(state);
@@ -1599,9 +1611,9 @@ public final class VersionStore {
      * @param ours the start of graph names. If both sides changed such a graph, the merge keeps the graph of the
      *             branch and reports no conflict. The client must find the correct content.
      */
-    // [impl->dsn~trial~1]
+    // [impl->dsn~trial~2]
     public MergeTrial attemptMerge(String into, Selector from, UUID expected, List<String> ours) {
-        refresh();
+        refreshForTrial(into, expected);
         return calculateMerge(into, from, expected, ours);
     }
 
@@ -1683,9 +1695,9 @@ public final class VersionStore {
     }
 
     /** Calculate a revert, but do not change the branch. The parameter "ours" has the same meaning as for a merge. */
-    // [impl->dsn~trial~1]
+    // [impl->dsn~trial~2]
     public MergeTrial attemptRevert(String branch, UUID id, UUID expected, List<String> ours, List<RevertChoice> choices) {
-        refresh();
+        refreshForTrial(branch, expected);
         return calculateRevert(branch, id, expected, ours, choices);
     }
 

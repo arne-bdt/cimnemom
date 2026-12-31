@@ -151,7 +151,7 @@ class StoreController {
      *
      * @param isShort the store does no query for this request, thus it needs no slot
      */
-    // [impl->dsn~concurrent-queries~2]
+    // [impl->dsn~concurrent-queries~3]
     private void inSlot(boolean isShort, Slots.Action action) throws IOException {
         if (isShort) {
             action.run();

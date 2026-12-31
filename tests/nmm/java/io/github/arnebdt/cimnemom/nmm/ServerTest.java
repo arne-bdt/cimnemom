@@ -888,7 +888,7 @@ class ServerTest extends ServerTestBase {
         return send("GET", "/" + dataset + "/version/branches/main", null).body();
     }
 
-    // [utest->dsn~trial~1]
+    // [utest->dsn~trial~2]
     // [utest->dsn~managed-change~3]
     @Test
     void aTrialMakesNoCommitAndAChangeMakesOne() throws Exception {

@@ -26,8 +26,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -380,7 +382,7 @@ class VersionStoreTest {
         assertThat(store.state(Selector.DEFAULT).contains(other)).isTrue();
     }
 
-    // [utest->dsn~trial~1]
+    // [utest->dsn~trial~2]
     @Test
     void aTrialDoesNotChangeTheDataset() {
         var head = put(MAIN, ":a :p 1").orElseThrow();
@@ -1321,5 +1323,42 @@ class VersionStoreTest {
         reopen();
         assertHours(store.resolve(Selector.DEFAULT).id(), 2);
         assertThat(store.state(Selector.DEFAULT).size(hour(2))).isEqualTo(1);
+    }
+
+    /** A trial changes nothing. Thus it does not wait for a long change of the same dataset. */
+    // [utest->dsn~trial~2]
+    @Test
+    void aTrialDoesNotWaitForAChange() throws Exception {
+        var first = put(MAIN, ":a :p 1").orElseThrow();
+        store.createBranch("work", Selector.DEFAULT, "Ada");
+        put("work", ":a :p 1, 2");
+        var isWriting = new CountDownLatch(1);
+        var end = new CountDownLatch(1);
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            var change = threads.submit(() -> store.commit(MAIN, null, INFO, state -> {
+                isWriting.countDown();
+                try {
+                    end.await();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                return Changes.replace(state, G, graph(":a :p 3"));
+            }));
+            try {
+                assertThat(isWriting.await(20, TimeUnit.SECONDS)).isTrue();
+                var trials = threads.submit(() -> {
+                    assertThat(store.attempt(MAIN, first.id(), state -> Changes.replace(state, G, graph(":a :p 4"))).head()).isEqualTo(first);
+                    assertThat(store.attemptMerge(MAIN, branch("work"), null, List.of()).head()).isEqualTo(first);
+                    assertThat(store.attemptRevert(MAIN, first.id(), null, List.of(), List.of()).head()).isEqualTo(first);
+                });
+                trials.get(10, TimeUnit.SECONDS);
+            } finally {
+                end.countDown();
+            }
+            var next = change.get(20, TimeUnit.SECONDS).orElseThrow();
+            // The commit after the trial examines the newest state again.
+            assertCode(() -> store.commit(MAIN, first.id(), INFO, state -> Changes.replace(state, G, graph(":a :p 4"))), Code.PRECONDITION_FAILED);
+            assertThat(store.attempt(MAIN, next.id(), state -> new Changes()).head()).isEqualTo(next);
+        }
     }
 }

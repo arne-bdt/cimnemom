@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /** Limits the number of actions at the same time, for each owner. An action waits for a free slot, but not without end. */
-// [impl->dsn~concurrent-queries~2]
+// [impl->dsn~concurrent-queries~3]
 public final class Slots {
 
     /** An action that can write to a client. */

@@ -93,16 +93,21 @@ class SparqlController {
                 Parameters.of(request.getParameterMap()), request.getHeader(HttpHeaders.ACCEPT));
         var query = new SparqlQuery(text, identity.base(), identity.defaultGraphs(), identity.namedGraphs(), identity.parameters());
         var format = Formats.accept(request.getHeader(HttpHeaders.ACCEPT), query.formats());
+        var view = Version.view(request, store);
         var out = Responses.start(response, Formats.mediaType(format), commit);
         results.write(query.isRepeatable() ? identity : null, settings.queryTimeout(), out,
                 // A request that waits for an identical one needs no slot.
-                to -> slots.run(ALL, () -> {
-                    var data = Version.view(request, store).dataset(store.state(commit.id()));
-                    watch.run(settings.queryTimeout(), () -> {
-                        query.execute(data, format, settings.queryTimeout(), to);
-                        return null;
+                to -> {
+                    // The state can come from the database. A query that waits for it also needs no slot.
+                    var state = store.state(commit.id());
+                    slots.run(ALL, () -> {
+                        var data = view.dataset(state);
+                        watch.run(settings.queryTimeout(), () -> {
+                            query.execute(data, format, settings.queryTimeout(), to);
+                            return null;
+                        });
                     });
-                }));
+                });
     }
 
     @PostMapping(path = "/{dataset}/update", consumes = FORM)
@@ -123,7 +128,13 @@ class SparqlController {
         var update = new SparqlUpdate(text, request.getRequestURL().toString(), graphs(request, "using-graph-uri"), graphs(request, "using-named-graph-uri"),
                 Parameters.of(request.getParameterMap()));
         var view = Version.view(request, store);
-        slots.run(ALL, () -> version.change(store, "SPARQL update", state -> watch.run(settings.queryTimeout(), () -> update.changes(state, view, settings.queryTimeout())), request, response));
+        // An update can wait for a different change of its dataset. It gets its slot after this wait, thus it does not stop the queries of other datasets.
+        // [impl->dsn~concurrent-queries~3]
+        version.change(store, "SPARQL update", state -> {
+            try (var _ = slots.enter(ALL)) {
+                return watch.run(settings.queryTimeout(), () -> update.changes(state, view, settings.queryTimeout()));
+            }
+        }, request, response);
     }
 
     private static List<String> graphs(HttpServletRequest request, String parameter) {
