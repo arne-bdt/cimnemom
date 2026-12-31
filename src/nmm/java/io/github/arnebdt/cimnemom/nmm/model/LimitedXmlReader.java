@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import javax.xml.XMLConstants;
 import javax.xml.namespace.NamespaceContext;
+import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import org.apache.jena.riot.RiotException;
@@ -73,7 +74,11 @@ final class LimitedXmlReader extends StreamReader2Delegate {
         try {
             text.expectElement();
             // A factory keeps the names of all its files until the end of the process. Thus each file has its own one.
-            xml = new LimitedXmlReader((XMLStreamReader2) ReaderCIMXML_StAX_SR.createXMLInputFactory().createXMLStreamReader(text), text, names);
+            var factory = ReaderCIMXML_StAX_SR.createXMLInputFactory();
+            // OpenCGMES already sets this. The protection must not depend on a different project.
+            factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+            factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+            xml = new LimitedXmlReader((XMLStreamReader2) factory.createXMLStreamReader(text), text, names);
         } catch (XMLStreamException e) {
             throw new RiotException("The start of the document is not correct: " + e.getMessage(), e);
         }

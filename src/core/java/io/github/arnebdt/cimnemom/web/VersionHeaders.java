@@ -53,7 +53,7 @@ public final class VersionHeaders {
      * be in the address. In a form, a service could miss it and make a commit.
      */
     public static boolean isTrial(HttpServletRequest request) {
-        var values = parameters(request.getQueryString()).filter(p -> name(p).equals(TRIAL)).map(p -> p.replaceFirst("^[^=]*=?", "")).toList();
+        var values = parameters(request.getQueryString()).filter(p -> name(p).equals(TRIAL)).map(VersionHeaders::value).toList();
         if (values.size() > 1 || !values.stream().allMatch(value -> value.matches("|true|false"))) {
             throw new VersionException(Code.INVALID, "The parameter trial must be true or false.");
         }
@@ -71,7 +71,14 @@ public final class VersionHeaders {
     }
 
     private static String name(String parameter) {
-        return decode(parameter.replaceFirst("=.*$", ""));
+        int end = parameter.indexOf('=');
+        return decode(end < 0 ? parameter : parameter.substring(0, end));
+    }
+
+    /** The value in its encoded form. */
+    private static String value(String parameter) {
+        int end = parameter.indexOf('=');
+        return end < 0 ? "" : parameter.substring(end + 1);
     }
 
     /** Remove a parameter from the encoded parameters of an address. */
