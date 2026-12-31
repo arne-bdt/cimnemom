@@ -68,8 +68,8 @@ An [editor](web-interface-workflows.md#editor-for-workflows) needs the problems 
 
 | Request | Answer |
 |---|---|
-| `POST /{dataset}/workflows/{name}/examination` | The body is a definition. The answer has the status 200 and the list `problems`, with the same entries as the answer to a save. An empty list means that the definition is correct. A body that is not a JSON object gets the status 400. |
-| `GET /{dataset}/workflows/options` | `tasks` contains each task with its `types` of datasets, and with the `members` of a step that not all tasks use. The word `MODULE` replaces the name of a module. `attempts`, `pause`, `timeLimit` and `runTimeLimit` are the usual values. |
+| `POST /{dataset}/workflows/{name}/examination` | The body is a definition. The answer has the status 200 and the list `problems`, with the same entries as the answer to a save. An empty list means that the definition is correct. Each entry has the `step`, the `member` and the `text`. The `member` is the place of the value in the step, for example `timeLimit` or `answers/0/name`. If the problem concerns no step, it is the place in the definition. The two can be `null`. A body that is not a JSON object gets the status 400. |
+| `GET /{dataset}/workflows/options` | `tasks` contains each task with its `types` of datasets, and with the `members` of a step that not all tasks use. The word `MODULE` replaces the name of a module. `attempts`, `pause`, `timeLimit` and `runTimeLimit` are the usual values. `answers` contains the answers of each check in the [supplied workflows](supplied-workflows.md#workflows-from-files), with the task as the name. |
 
 The examination of a definition uses the same table of tasks. The names of the modules and their functions come from [`GET /modules`](power-flow.md#interface-of-a-module).
 

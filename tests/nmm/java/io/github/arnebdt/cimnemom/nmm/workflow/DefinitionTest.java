@@ -53,7 +53,7 @@ class DefinitionTest {
     void theOptionsAgreeWithTheExamination() {
         var values = Map.of("authorities", "[\"x\"]", "resultAuthority", "\"x\"", "require", "\"ONE\"", "parameters", "{\"ruleSet\":\"x\"}", "status", "{\"done\":\"D\"}",
                 "answers", "[{\"name\":\"yes\",\"title\":\"Yes\"}]");
-        var options = Definition.options(LIMITS);
+        var options = Definition.options(LIMITS, List.of(json(CHECK), json("5"), json("{\"steps\":[1,{\"task\":1,\"answers\":[]},{\"task\":\"cgmes/CHECK\",\"answers\":[]}]}")));
         assertThat(options.tasks()).extracting(Definition.TaskType::name)
                 .containsExactly("service/COPY", "service/VALIDATE", "MODULE/POWER_FLOW", "MODULE/OUTAGES", "MODULE/CAPACITY", "MODULE/CHECK");
         for (var task : options.tasks()) {
@@ -72,9 +72,11 @@ class DefinitionTest {
         }
         assertThat(List.of(options.attempts(), options.pause(), options.timeLimit(), options.runTimeLimit()))
                 .isEqualTo(List.of(1, Duration.ofSeconds(10), Duration.ofHours(1), Duration.ofHours(24)));
+        // The description of a module does not contain its answers. The first workflow with the check supplies them, and an incorrect file changes nothing.
+        assertThat(options.answers()).isEqualTo(Map.of("cgmes/CHECK", json(CHECK).at("/steps/0/answers")));
         // The operator can permit less than the usual time.
         var small = TestSettings.with(Map.of("nmm.engine.longest-time", "30m")).engine();
-        assertThat(Definition.options(small).timeLimit()).isEqualTo(Duration.ofMinutes(30));
+        assertThat(Definition.options(small, List.of()).timeLimit()).isEqualTo(Duration.ofMinutes(30));
     }
 
     /** Error 6 of the prototype: a new rule rejected all definitions. */
@@ -276,6 +278,47 @@ class DefinitionTest {
             assertThat(problem.step()).isEqualTo(step);
             assertThat(problem.text()).containsIgnoringCase(message);
         });
+    }
+
+    /** A form marks the field with the incorrect value. Thus each problem names its place, and a client does not read it from the text. */
+    // [utest->dsn~workflow-examination~1]
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '\'', nullValues = "-", value = {
+            "\"title\":\"T\" | \"title\":\"\" | - | title",
+            "\"name\":\"w\" | \"name\":\"W\" | - | name",
+            "[{\"type\":\"MANUAL\"}] | [] | - | triggers",
+            "{\"type\":\"MANUAL\"} | {\"type\":\"MANUAL\"},{\"type\":\"X\"} | - | triggers/1/type",
+            "\"end\":{\"done\":\"D\"} | \"end\":{\"done\":\"\"} | - | end/done",
+            "\"end\":{\"done\":\"D\"} | \"timeLimit\":\"soon\" | - | timeLimit",
+            "\"type\":\"TEXT\"} | \"type\":\"TEXT\"},{\"name\":\"b\",\"title\":\"\",\"type\":\"TEXT\"} | - | inputs/1/title",
+            "\"ruleSet\":\"x\" | \"ruleSet\":1 | a | parameters/ruleSet",
+            "\"title\":\"B\" | \"title\":\"B\",\"parameters\":{\"p\":null} | b | parameters/p",
+            "\"id\":\"b\" | \"id\":\"B\" | B | id",
+            "\"title\":\"B\" | \"title\":\"\" | b | title",
+            "powsybl/POWER_FLOW | none/POWER_FLOW | b | task",
+            "\"attempts\":2 | \"attempts\":0 | b | attempts",
+            "\"pause\":\"PT0S\" | \"pause\":\"soon\" | b | pause",
+            "\"attempts\":2 | \"resultAuthority\":1 | b | resultAuthority",
+            "\"attempts\":2 | \"require\":\"X\" | b | require",
+            "\"attempts\":2 | \"status\":{\"failed\":\"\"} | b | status/failed",
+            "\"attempts\":2 | \"own\":1 | b | own",
+            "[{\"step\":\"a\",\"on\":[\"done\"]}] | [5,{\"step\":\"a\",\"on\":[\"x\"]}] | b | after/0;after/1/on",
+            "[{\"step\":\"a\",\"on\":[\"done\"]}] | [{\"step\":\"a\"},{\"step\":\"c\",\"on\":[]}] | b | after/1/on;after/1/step",
+            "[{\"step\":\"a\",\"on\":[\"done\"]}] | [{\"step\":\"b\"}] | b | after",
+            "powsybl/POWER_FLOW | cgmes/CHECK | b | answers"})
+    void eachProblemNamesItsValue(String part, String replacement, String step, String members) {
+        assertThat(CORRECT).contains(part);
+        assertThat(problems(CORRECT.replace(part, replacement))).allSatisfy(problem -> assertThat(problem.step()).isEqualTo(step))
+                .extracting(Problem::member).containsExactly(members.split(";"));
+    }
+
+    // [utest->dsn~workflow-examination~1]
+    @Test
+    void aProblemOfAnAnswerNamesItsPlace() {
+        assertThat(problems(CHECK.replace("\"name\":\"b\"", "\"name\":\"B\"").replace("\"title\":\"New\"", "\"title\":\"\"").replace("[\"b\",\"failed\"]", "[\"done\"]")))
+                .extracting(Problem::member).containsExactly("answers/0/title", "answers/1/name");
+        // A problem of the complete definition has no place.
+        assertThat(problems("[]")).extracting(Problem::member).containsOnlyNulls();
     }
 
     // [utest->dsn~workflow-checks~1]

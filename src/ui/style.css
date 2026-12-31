@@ -482,6 +482,15 @@ details.selection > .filter { margin-top: .5rem; }
 /* The changes that are not saved stay visible while the user moves through a long list. */
 .save-bar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; padding: .75rem 1rem; background: var(--cds-layer-01); border: 1px solid var(--cds-border-strong-01); border-left: 4px solid var(--edited); box-shadow: 0 -2px 8px rgb(0 0 0 / 20%); }
 .save-bar > span { align-self: center; }
+/* The browser scrolls the field with the focus above the bar. The bar itself is always visible. */
+html:has(.save-bar) { scroll-padding-bottom: 10rem; }
+.save-bar * { scroll-margin-bottom: -10rem; }
+/* With a zoom of 400 percent, the window has only some lines. The bar would hide the field in which the user writes. */
+@media (max-height: 30rem) {
+  html:has(.save-bar) { scroll-padding-bottom: 0; }
+  .save-bar { position: static; }
+  .save-bar * { scroll-margin-bottom: 0; }
+}
 .save-bar > .bx--form-item { flex: 1 1 18rem; max-width: 36rem; }
 @media (max-width: 42rem) {
   .severity-row { flex-direction: column; margin-bottom: .75rem; }
@@ -622,6 +631,8 @@ i.many { border-top: 2px solid color-mix(in srgb, var(--good) 80%, var(--cds-bac
 .workflow-form .condition:only-of-type { padding-left: 0; border-left: 0; }
 .workflow-form .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
 .workflow-form .bx--btn { justify-self: start; }
+.workflow-form .row { gap: .5rem; }
+.add-steps .quiet { flex-basis: 100%; margin: 0; }
 .workflow-form .fact > .bx--label { display: block; }
 .plain-list { font-size: .9rem; }
 .problem-list { flex: 1 1 100%; max-height: 5rem; overflow: auto; font-size: .9rem; line-height: 1.5; }

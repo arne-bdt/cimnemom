@@ -58,6 +58,8 @@ class WorkflowDefinitionTest extends PermissionTestBase {
             var found = json(as(ADMIN, "POST", path + "/examination", wrong, "Content-Type", JSON));
             assertThat(found.get("problems")).isNotEmpty().isEqualTo(json2(saved.body()).get("problems"));
         }
+        var limit = json(as(ADMIN, "POST", path + "/examination", example("check-master-data").replace("\"task\"", "\"timeLimit\":\"soon\",\"task\""), "Content-Type", JSON));
+        assertThat(limit.at("/problems/0/member").asString()).isEqualTo("timeLimit");
         assertProblem(as(ADMIN, "POST", path + "/examination", "[]", "Content-Type", JSON), 400, "invalid");
         assertDenied(as(ANNA, "POST", path + "/examination", example("check-master-data"), "Content-Type", JSON));
         assertThat(json(as(READER, "GET", "/" + dataset + "/workflows", null)).get("workflows")).isEmpty();

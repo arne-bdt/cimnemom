@@ -455,6 +455,10 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
         assertThat(found).hasSize(1);
         assertThat(found.get(0).get("isSupplied").asBoolean()).isFalse();
         assertThat(found.get(0).get("definition").get("title").asString()).isEqualTo("My steps");
+        // The own version does not hide the answers of the supplied checks from the editor.
+        // [utest->dsn~workflow-examination~1]
+        assertThat(json(send("GET", "/" + dataset + "/workflows/options", null)).get("answers").get("cgmes/CHECK")).extracting(answer -> answer.get("name").asString())
+                .containsExactly("cgmes-3.0", "cgmes-2.4.15", "other");
         assertProblem(send("PUT", place.replace("basic-study", "x"), own.replace("\"basic-study\"", "\"x\""), "Content-Type", JSON), 400, "invalid");
         hours();
         var name = name();

@@ -8,7 +8,7 @@ let session = LOCAL
 export const getSession = () => session
 export const setSession = (value) => { session = value ? { internalProfiles: [], ...value } : LOCAL }
 
-// [impl->dsn~ui-session~1]
+// [impl->dsn~ui-session~2]
 export const readSession = (dataset, signal) => read(`/session${dataset ? `?${new URLSearchParams({ dataset })}` : ''}`, signal)
 /** End the session here and in the login server. */
 export async function logout() {

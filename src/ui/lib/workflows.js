@@ -82,10 +82,18 @@ export const conditionsOf = (step, steps) => step.conditions ?? listOf(step.afte
   step: id, on: listOf(on).filter((name) => name === 'done' || name === 'failed'),
   answers: listOf(findStep(steps, id)?.answers).filter(({ name }) => listOf(on).includes(name)).map(({ title }) => title),
 }))
-/** The steps before a step, and the condition if it is not the usual one. */
-export function afterText(step, steps) {
-  const text = ({ step: id, on, answers }) => {
+/** In a draft, a check without a decision must be visible, because its answers then have no effect. */
+export const EACH_ANSWER = 'for each answer'
+export const isForEachAnswer = ({ step, on }, steps) => on.includes('done') && Boolean(findStep(steps, step)?.answers?.length)
+/**
+ * The steps before a step, and the condition if it is not the usual one.
+ * @param isDraft true in the editor
+ */
+export function afterText(step, steps, isDraft = false) {
+  const text = (condition) => {
+    const { step: id, on, answers } = condition
     const title = findStep(steps, id)?.title ?? id
+    if (isDraft && isForEachAnswer(condition, steps)) return `${title} (${EACH_ANSWER}${on.includes('failed') ? ', or if it fails' : ''})`
     if (answers.length && !on.includes('done')) return `${withTitle(title, answers.join(' or '))}${on.includes('failed') ? ', or if it fails' : ''}`
     return !on.includes('failed') ? title : on.includes('done') ? `${title} (also if it fails)` : `${title} (only if it fails)`
   }

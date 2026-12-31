@@ -20,7 +20,7 @@
   /** The zoom that the user selected, or 0 */
   let chosen = $state(0)
   // The page reads the run again and again. Only a different text gives a new picture.
-  const shape = $derived(JSON.stringify(graphOf(steps)))
+  const shape = $derived(JSON.stringify(graphOf(steps, Boolean(editor))))
   const graph = $derived(JSON.parse(shape))
   // A diagram never changes its direction.
   // svelte-ignore state_referenced_locally

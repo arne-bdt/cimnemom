@@ -1,3 +1,5 @@
+import { isUnsaved } from './unsaved.js'
+
 /** An error with the message and the code of the service. */
 export class ServiceError extends Error {
   constructor(message, code, conflicts = [], reports = [], start = null, status = 0) {
@@ -32,7 +34,9 @@ async function send(path, options) {
 /** The error for an answer of the service. */
 function errorOf(status, problem) {
   if (status === 401 && globalThis.location) {
-    // The session ended. The browser goes to the login and then opens the same address again.
+    // The session ended. A new load of the page would delete the input of the user, thus the user logs in at a different place.
+    if (isUnsaved()) return new ServiceError('Your session ended. Log in in a new window, and then try again here. Your input is still on this page.', 'login')
+    // The browser goes to the login and then opens the same address again.
     location.reload()
     return new ServiceError('Your session ended. The page opens the login.', 'login')
   }

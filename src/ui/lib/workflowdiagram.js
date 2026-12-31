@@ -1,4 +1,4 @@
-import { conditionsOf, countText, findStep, isAnswerWithoutStep, isStoppedHere, isTaken, resultText, statusOf, statusOfStep, taskText } from './workflows.js'
+import { conditionsOf, countText, EACH_ANSWER, findStep, isAnswerWithoutStep, isForEachAnswer, isStoppedHere, isTaken, resultText, statusOf, statusOfStep, taskText } from './workflows.js'
 import { showTime } from './model.js'
 import { counted } from './names.js'
 
@@ -34,12 +34,14 @@ function spaceOf(condition, steps) {
 /**
  * The boxes and their links, without a status. Only a different definition changes the result, thus the picture does not move during a run.
  * @param steps the steps of a definition or of a run
+ * @param isDraft true in the editor. An arrow then also tells if a check has no effect on it.
  */
-export function graphOf(steps) {
+export function graphOf(steps, isDraft = false) {
+  const labelIn = (condition) => isDraft && isForEachAnswer(condition, steps) ? `${EACH_ANSWER}${condition.on.includes('failed') ? ', or a failure' : ''}` : labelOf(condition)
   const known = new Set(steps.map(({ id }) => id))
   return {
     steps: steps.map((step) => ({ id: step.id, title: step.title, task: taskText(step.task), ends: endsOf(step, steps), hasEnd: endsOf(step, steps).length > 0 })),
-    links: steps.flatMap((step) => conditionsOf(step, steps).filter(({ step: before }) => known.has(before)).map((condition) => ({ id: `${condition.step}>${step.id}`, from: condition.step, to: step.id, label: labelOf(condition), lines: spaceOf(condition, steps) }))),
+    links: steps.flatMap((step) => conditionsOf(step, steps).filter(({ step: before }) => known.has(before)).map((condition) => ({ id: `${condition.step}>${step.id}`, from: condition.step, to: step.id, label: labelIn(condition), lines: spaceOf(condition, steps) }))),
   }
 }
 

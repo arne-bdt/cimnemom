@@ -11,6 +11,8 @@ import { afterText, conditionsOf, readWorkflows, saveWorkflow, stepsOf, taskText
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const listOf = (value) => Array.isArray(value) ? value : []
 const textOf = (value) => typeof value === 'string' ? value : ''
+/** The objects of a list with their positions in the definition */
+const objectsIn = (list) => listOf(list).map((item, index) => ({ item, index })).filter(({ item }) => isObject(item))
 /** The members with a new value. Without a value, the member disappears. */
 export const withMembers = (object, change) => Object.fromEntries(Object.entries({ ...object, ...change }).filter(([, value]) => value !== undefined))
 const orNothing = (list) => list.length ? list : undefined
@@ -49,7 +51,7 @@ function keysOf(steps) {
   })
   return keys
 }
-/** The steps in a form that no error in the definition can break. "own" is the step in the definition. */
+/** The steps in a form that no error in the definition can break. "own" is the step in the definition, and "text" the title of an answer there, also if it is empty. */
 export function viewOf(definition) {
   const steps = listOf(definition?.steps)
   return [...keysOf(steps)].map(([key, index]) => {
@@ -57,7 +59,7 @@ export function viewOf(definition) {
     return {
       id: key, own, title: textOf(own.title) || `Step ${index + 1} without a title`, task: textOf(own.task),
       after: listOf(own.after).filter((item) => isObject(item) && textOf(item.step)),
-      answers: listOf(own.answers).filter(isObject).map(({ name, title, remark }) => ({ name: textOf(name), title: textOf(title) || textOf(name) || 'Answer without a title', remark: remark === true })),
+      answers: objectsIn(own.answers).map(({ item: { name, title, remark }, index: number }) => ({ index: number, text: textOf(title), name: textOf(name), title: textOf(title) || textOf(name) || 'Answer without a title', remark: remark === true })),
     }
   })
 }
@@ -91,6 +93,14 @@ export function changeStep(definition, id, change) {
   const place = indexOf(definition, id)
   return mapSteps(definition, (step, index) => index === place ? withMembers(step, change) : step)
 }
+/**
+ * Why a step cannot have this short name, or an empty text. The conditions of the other steps use the name, thus the draft never gets an empty name or
+ * one that a different step has. Otherwise the conditions of two steps would become one, and no later change could separate them.
+ */
+export function reasonAgainstStepName(steps, id, name) {
+  const other = steps.find((step) => step.id !== id && step.own.id === name)
+  return !name ? 'The short name is empty.' : other ? `The step "${other.title}" already has the short name "${name}".` : ''
+}
 /** The other steps keep their conditions on this step. */
 export function renameStep(definition, id, name) {
   const place = indexOf(definition, id)
@@ -101,10 +111,10 @@ export function renameStep(definition, id, name) {
   })
 }
 /** The steps before a step, with the position of each one in its list. The form changes one of them and keeps the others. */
-export const conditionsIn = (step) => listOf(step.own.after).map((item, index) => ({ item, index })).filter(({ item }) => isObject(item))
+export const conditionsIn = (step) => objectsIn(step.own.after)
 export const changeCondition = (definition, id, place, change) => changeStep(definition, id, { after: listOf(listOf(definition.steps)[indexOf(definition, id)]?.after).map((item, index) => index === place ? withMembers(item, change) : item) })
 export const removeCondition = (definition, id, place) => changeStep(definition, id, { after: orNothing(listOf(listOf(definition.steps)[indexOf(definition, id)]?.after).filter((_, index) => index !== place)) })
-export const addCondition = (definition, id, before) => changeStep(definition, id, { after: [...listOf(listOf(definition.steps)[indexOf(definition, id)]?.after), { step: before }] })
+export const addCondition = (definition, id, before) => changeStep(definition, id, { after: [...listOf(listOf(definition.steps)[indexOf(definition, id)]?.after), usualCondition(viewOf(definition), before)] })
 /** Why the user cannot draw this arrow, or an empty text */
 export function reasonAgainstWay(steps, from, to) {
   if (steps.find((step) => step.id === to)?.after.some((item) => item.step === from)) return 'This connection exists.'
@@ -117,34 +127,55 @@ const onOf = ({ on }) => on === undefined ? ['done'] : listOf(on)
 export const startOf = (item) => { const on = onOf(item); return on.includes('failed') ? on.includes('done') ? 'both' : 'failed' : 'done' }
 /** "done" is the usual value, thus the definition does not need it. */
 export const onFor = (start) => ({ done: undefined, both: ['done', 'failed'], failed: ['failed'] })[start]
+const ENDS = ['done', 'failed']
+/** The answers that a condition can name */
+const namedAnswers = (step) => step.answers.filter(({ name }, index, all) => name && !ENDS.includes(name) && all.findIndex((other) => other.name === name) === index)
+/** The condition of a step that comes after a different one. An answer with a remark usually tells why the work ends, thus the user must select it. */
+export function usualCondition(steps, id) {
+  const before = steps.find((step) => step.id === id)
+  const usual = before ? namedAnswers(before).filter(({ remark }) => !remark).map(({ name }) => name) : []
+  return { step: id, ...usual.length && before.answers.some(({ remark }) => remark) && { on: usual } }
+}
 /** The answers of a check with their choice. An answer that the check does not have stays visible. */
 export function choicesOf(item, before) {
-  const on = onOf(item)
-  const names = before.answers.map(({ name }) => name)
-  return [...before.answers.length ? before.answers.map(({ name, title }) => ({ name, title, isChosen: on.includes('done') || on.includes(name) })) : [{ name: 'done', title: 'It is successful', isChosen: on.includes('done') }],
-    ...on.filter((name) => typeof name === 'string' && !['done', 'failed', ...names].includes(name)).map((name) => ({ name, title: `${name} (not an answer of this step)`, isChosen: true })),
-    { name: 'failed', title: before.answers.length ? 'The check itself fails' : 'It fails', isChosen: on.includes('failed') }]
+  const on = [...new Set(onOf(item))]
+  const answers = namedAnswers(before)
+  const isCheck = before.answers.length > 0
+  return [...answers.length ? answers.map(({ name, title }) => ({ name, title, isChosen: on.includes('done') || on.includes(name) })) : [{ name: 'done', title: isCheck ? 'Each answer' : 'It is successful', isChosen: on.includes('done') }],
+    ...on.filter((name) => typeof name === 'string' && !ENDS.includes(name) && !answers.some((answer) => answer.name === name)).map((name) => ({ name, title: `${name} (not an answer of this step)`, isChosen: true })),
+    { name: 'failed', title: isCheck ? 'The check itself fails' : 'It fails', isChosen: on.includes('failed') }]
 }
 /** The value of "on" after the user selected or removed one answer. "done" means each answer, also a later one. */
 export function onAfter(item, before, name, isChosen) {
   const chosen = choicesOf(item, before).filter((choice) => choice.name === name ? isChosen : choice.isChosen).map((choice) => choice.name)
-  const isAll = before.answers.length > 0 && before.answers.every((answer) => chosen.includes(answer.name))
-  const on = isAll ? ['done', ...chosen.filter((other) => !before.answers.some((answer) => answer.name === other))] : chosen
+  // While an answer has no short name, only "done" can mean all of them.
+  const isAll = before.answers.length > 0 && (before.answers.every((answer) => chosen.includes(answer.name)) || name === 'failed' && onOf(item).includes('done'))
+  const on = isAll ? ['done', ...chosen.filter((other) => other !== 'done' && !before.answers.some((answer) => answer.name === other))] : chosen
   return on.length === 1 && on[0] === 'done' ? undefined : on
 }
 
 /** Test if the usual three choices are sufficient for a condition. */
-export const isPlain = (item, before) => !before?.answers.length && onOf(item).every((name) => ['done', 'failed'].includes(name)) && onOf(item).length > 0
+export const isPlain = (item, before) => !before?.answers.length && onOf(item).every((name) => ENDS.includes(name)) && onOf(item).length > 0
 const changeOwn = (definition, id, change) => changeStep(definition, id, change(listOf(definition.steps)[indexOf(definition, id)]))
-export const addAnswer = (definition, id) => changeOwn(definition, id, ({ answers }) => ({ answers: [...listOf(answers), { name: freeName('answer', listOf(answers).map((answer) => answer?.name)), title: 'New answer' }] }))
-export const removeAnswer = (definition, id, name) => changeOwn(definition, id, ({ answers }) => ({ answers: listOf(answers).filter((answer) => answer?.name !== name) }))
+/** Only the module knows the short name of its answer. Without the name, the service reports a problem until the user enters it. */
+export const addAnswer = (definition, id) => changeOwn(definition, id, ({ answers }) => ({ answers: [...listOf(answers), { name: '', title: 'New answer' }] }))
+/** @param place the position of the answer in the list of the definition */
+export const removeAnswer = (definition, id, place) => changeOwn(definition, id, ({ answers }) => ({ answers: listOf(answers).filter((_, index) => index !== place) }))
+/** Why an answer cannot have this short name, or an empty text. The reason is the same as for a step. */
+export function reasonAgainstAnswerName(step, place, name) {
+  if (!name) return 'The short name is empty.'
+  if (ENDS.includes(name)) return `"${name}" cannot be the short name of an answer, because it tells how a step ended.`
+  return step.answers.some((answer) => answer.index !== place && answer.name === name) ? `A different answer already has the short name "${name}".` : ''
+}
 /** The steps after the check keep their conditions if the answer gets a different name. */
 export function changeAnswer(definition, id, place, change) {
-  const old = listOf(definition.steps)[indexOf(definition, id)].answers.filter(isObject)[place]
-  const next = changeOwn(definition, id, ({ answers }) => ({ answers: answers.map((answer) => answer === old ? withMembers(answer, change) : answer) }))
-  if (change.name === undefined || !old.name) return next
-  return mapSteps(next, (step) => listOf(step.after).some((item) => item?.step === id && listOf(item.on).includes(old.name))
-    ? { ...step, after: step.after.map((item) => item?.step === id && Array.isArray(item.on) ? { ...item, on: item.on.map((name) => name === old.name ? change.name : name) } : item) } : step)
+  const all = listOf(listOf(definition.steps)[indexOf(definition, id)].answers)
+  const old = all[place].name
+  const next = changeOwn(definition, id, () => ({ answers: all.map((answer, index) => index === place ? withMembers(answer, change) : answer) }))
+  // If two answers have the old name, nobody can tell which one the condition means.
+  if (change.name === undefined || !old || all.filter((answer) => answer?.name === old).length > 1) return next
+  return mapSteps(next, (step) => listOf(step.after).some((item) => item?.step === id && listOf(item.on).includes(old))
+    ? { ...step, after: step.after.map((item) => item?.step === id && Array.isArray(item.on) ? { ...item, on: [...new Set(item.on.map((name) => name === old ? change.name : name))] } : item) } : step)
 }
 
 const inputName = (value) => isObject(value) && Object.keys(value).length === 1 ? textOf(value.input) : ''
@@ -171,7 +202,9 @@ export function askAtStart(definition, id, member) {
   const name = freeName(start, inputs.map((input) => input?.name))
   return changeStep({ ...definition, inputs: [...inputs, { name, title, type }] }, id, { [member]: { input: name } })
 }
-export const renameQuestion = (definition, name, title) => ({ ...definition, inputs: listOf(definition.inputs).map((input) => input?.name === name ? { ...input, title } : input) })
+/** The questions with their position in the definition */
+export const questionsOf = (definition) => objectsIn(definition.inputs).map(({ item, index }) => ({ index, name: textOf(item.name), text: textOf(item.title) })).filter(({ name }) => name)
+export const renameQuestion = (definition, place, title) => ({ ...definition, inputs: listOf(definition.inputs).map((input, index) => index === place ? { ...input, title } : input) })
 
 // New steps
 
@@ -200,12 +233,12 @@ export function addStep(definition, place, step) {
   const id = freeName(step.title, steps.map((item) => item?.id))
   const index = indexOf(definition, place.after)
   const { id: _, title, task, ...others } = step
-  let own = { id, title, task, ...place.after ? { after: [{ step: place.after }] } : {}, ...others }
+  let own = { id, title, task, ...place.after ? { after: [usualCondition(viewOf(definition), place.after)] } : {}, ...others }
   const all = steps.map((item, number) => {
     if (!place.before || number !== indexOf(definition, place.before)) return item
     // The new step takes the condition, and the next step waits only for the new one.
     own = { ...own, after: item.after.filter((entry) => entry?.step === place.after).slice(0, 1) }
-    return { ...item, after: item.after.map((entry) => entry?.step === place.after ? { step: id } : entry) }
+    return { ...item, after: item.after.map((entry) => entry?.step === place.after ? usualCondition(viewOf({ steps: [own] }), id) : entry) }
   })
   return { definition: withSteps(definition, index === undefined ? [...all, own] : all.toSpliced(index + 1, 0, own)), id }
 }
@@ -255,6 +288,8 @@ export function tasksFor(options, modules, type) {
   return possible.flatMap(({ name }) => isService(name) ? [{ task: name, name: taskText(name), text: taskText(name) }]
     : modules.filter((module) => module.functions?.includes(functionOf(name))).map((module) => ({ task: `${module.name}/${functionOf(name)}`, name: functionText(functionOf(name)), text: textOfTask(`${module.name}/${functionOf(name)}`, module), ...functionOf(name) === 'CHECK' && module.title && { title: module.title } })))
 }
+/** The other type of dataset if it has tasks that this one does not have, or an empty text */
+export const typeWithMore = (options, type) => options.tasks.filter(({ name, types }) => name !== COPY && !types.includes(type)).flatMap(({ types }) => types)[0] ?? ''
 /** One button for each function. The user can select a different module in the form. The copy comes with the choice "a new study". */
 export const buttonsFor = (tasks) => tasks.filter(({ task, name }, index) => task !== COPY && tasks.findIndex((other) => other.name === name) === index)
 /** The names of the modules that do not answer. Nobody knows their functions now. */
@@ -264,40 +299,47 @@ export const readOptions = async (base, signal) => {
   return { options, modules }
 }
 
-/** The service names the members of the JSON text. The form has labels for them. */
-const LABELS = { attempts: 'attempts', pause: 'pause', timeLimit: 'time limit', title: 'title', name: 'short name', id: 'short name', after: 'steps before it', on: 'start condition', answers: 'answers', authorities: 'authorities', resultAuthority: 'authority of the result', require: 'scenario times that must have a solution', parameters: 'parameters' }
-export const textForForm = (text) => text.replace(/\b(member|parameter) (\w+)/g, (all, kind, name) => LABELS[name] ? `value "${LABELS[name]}"` : name === 'ruleSet' ? 'value "rule set"' : all)
-  .replace(/\bPT?\d[\dDTHMS.]*/g, (time) => { const last = time.endsWith('.') ? '.' : ''; return durationText(last ? time.slice(0, -1) : time) + last })
-  .replace(/\bidentifier\b/g, 'short name')
-
-/** The answers of a check have names that only its module knows. A different workflow with the same check contains them. */
-export function knownAnswers(workflows, task) {
-  const step = workflows.flatMap(stepsOf).find((item) => item.task === task && listOf(item.answers).length)
-  return step?.answers
+/**
+ * The answers of a check have names that only its module knows. The supplied workflows contain them, also if the dataset has an own version of such a
+ * workflow. If not, a workflow of the dataset with the same check possibly contains them.
+ */
+export function knownAnswers({ options, workflows }, task) {
+  return options.answers?.[task] ?? workflows.flatMap(stepsOf).find((item) => item.task === task && listOf(item.answers).length)?.answers
+}
+/** The values that a task needs, if this function knows them. A new step and a step with a different task get the same ones. */
+function usualValues(task, facts) {
+  const ruleSet = task === VALIDATE ? (facts.ruleSets.find((item) => item.name === 'profiles') ?? facts.ruleSets[0])?.name : undefined
+  return { parameters: ruleSet && { ruleSet }, answers: functionOf(task) === 'CHECK' ? knownAnswers(facts, task) : undefined }
+}
+/**
+ * With more than one authority in the data, a result without its authority fails. Thus the workflow asks for it.
+ * @param old what the service tells about the task before. If it also has a result, the user selected its authority already.
+ */
+export function withQuestion(definition, id, options, old = null) {
+  const own = listOf(definition.steps)[indexOf(definition, id)]
+  const [before, now] = [old, factsOf(options, textOf(own.task))].map((facts) => Boolean(facts?.members.includes('resultAuthority')))
+  return now && !before && own.resultAuthority === undefined ? askAtStart(definition, id, 'resultAuthority') : definition
 }
 /** What a new step needs, thus it is complete without more work if this is possible. */
-export function stepFor(chosen, { titles, ruleSets, workflows }) {
-  const { task } = chosen
+export function stepFor(chosen, titles, facts) {
   let title = usualTitle(chosen)
   for (let number = 2; titles.includes(title); number++) title = `${usualTitle(chosen)} ${number}`
-  const answers = functionOf(task) === 'CHECK' ? knownAnswers(workflows, task) : undefined
-  const ruleSet = task === VALIDATE ? (ruleSets.find((item) => item.name === 'profiles') ?? ruleSets[0])?.name : undefined
-  return withMembers({ title, task }, { parameters: ruleSet && { ruleSet }, answers })
+  return withMembers({ title, task: chosen.task }, usualValues(chosen.task, facts))
 }
 /** All checks have the same function. Thus the title of the module tells more. */
 const usualTitle = (chosen) => chosen?.title ?? chosen?.name
 /** A different task. Members that the new task does not use disappear, but not those of a module with the same function. */
-export function changeTask(definition, step, task, { options, workflows, tasks }) {
+export function changeTask(definition, step, task, tasks, facts) {
+  const { options } = facts
   const [old, next] = [factsOf(options, step.task), factsOf(options, task)]
   const lost = (old?.members ?? []).filter((member) => !next?.members.includes(member))
   const change = { ...Object.fromEntries(lost.map((member) => [member, undefined])), task }
   // Each task has its own parameters, and each module has its own answers.
-  if (functionOf(step.task) !== functionOf(task) || functionOf(task) === 'CHECK') change.parameters = undefined
-  if (functionOf(task) === 'CHECK') change.answers = knownAnswers(workflows, task)
+  if (functionOf(step.task) !== functionOf(task) || functionOf(task) === 'CHECK') Object.assign(change, usualValues(task, facts))
   // A title that the user did not change belongs to the task.
   const [before, after] = [step.task, task].map((name) => usualTitle(tasks.find((item) => item.task === name)))
   if (step.own.title === before && after) change.title = after
-  return setValue(definition, step.id, change)
+  return withQuestion(setValue(definition, step.id, change), step.id, options, old)
 }
 
 /** A parameter of a module is a text in the form. In the definition, it is a number or a truth value, if this does not change the text. */
@@ -347,7 +389,8 @@ export function durationOf(text) {
   let rest = ''
   const parts = match.slice(1).map((part, index) => part && [Number(part.replace(',', '.')), index])
   if (parts.some((part) => part && part[1] < 3 && !Number.isInteger(part[0]))) {
-    const seconds = parts.reduce((sum, part) => sum + (part ? part[0] * [86400, 3600, 60, 1][part[1]] : 0), 0)
+    // 1.1 * 3600 is 3960.0000000000005 in a computer.
+    const seconds = Math.round(parts.reduce((sum, part) => sum + (part ? part[0] * [86400, 3600, 60, 1][part[1]] : 0), 0) * 1000) / 1000
     return `PT${seconds % 60 ? `${seconds}S` : `${seconds / 60}M`}`
   }
   const day = parts[0] ? `${parts[0][0]}D` : ''
@@ -381,7 +424,60 @@ export function record(history, next, group = '') {
 export const undo = ({ past, future, now }) => past.length ? { past: past.slice(0, -1), future: [now, ...future], now: past.at(-1), group: '' } : { past, future, now, group: '' }
 export const redo = ({ past, future, now }) => future.length ? { past: [...past, now], future: future.slice(1), now: future[0], group: '' } : { past, future, now, group: '' }
 
-/** The problems of the service for each step. A problem without a visible step belongs to the workflow. */
+// The words for the problems
+
+const LABELS = { attempts: 'attempts', pause: 'pause', timeLimit: 'time limit', title: 'title', name: 'short name', id: 'short name', after: 'after the step', on: 'start', answers: 'answers', authorities: 'authorities',
+  resultAuthority: 'authority of the result', require: 'successful if', parameters: 'parameters', appliesTo: 'for', done: 'text after a success', failed: 'text after a failure', remarks: 'text after a success with remarks' }
+/** The service names the members of the JSON text. The form has labels for them. A name of a setting helps only an administrator, thus it is only in the tab "JSON". */
+export const textForForm = (text) => text.replace(/ An administrator can increase the setting [\w.-]+\./, '')
+  .replace(/\b(member|parameter) (\w+)/g, (all, kind, name) => LABELS[name] ? `value "${LABELS[name]}"` : name === 'ruleSet' ? 'value "rule set"' : all)
+  .replace(/\bPT?\d[\dDTHMS.]*/g, (time) => { const last = time.endsWith('.') ? '.' : ''; return durationText(last ? time.slice(0, -1) : time) + last })
+  .replace(/\bservice\/[A-Z]+/g, (task) => `"${taskText(task)}"`)
+  .replace(/\bidentifier\b/g, 'short name').replace(/^The name must/, 'The short name must')
+const isBlank = (value) => typeof value !== 'string' || !value.trim()
+/** What the user does to correct an incorrect value, with the words of the form. The service found the problem, and this only looks at the value to describe it. */
+function adviceFor(member, own, steps) {
+  const [list, number, name] = member.split('/')
+  const place = Number(number)
+  const item = listOf(own[list])[place]
+  if (member === 'title' && isBlank(own.title)) return 'Enter a title.'
+  if (member === 'triggers') return !listOf(own.triggers).length ? 'Select how the workflow starts.' : own.appliesTo !== 'STUDY' && hasTrigger(own, NEW_STUDY) ? 'Only a workflow for studies can start with a new study.' : ''
+  if (member === 'parameters/ruleSet' && own.parameters?.ruleSet === undefined) return 'Select a rule set.'
+  if (member === 'authorities' && Array.isArray(own.authorities) && !own.authorities.length) return 'Select a minimum of one authority.'
+  if (member === 'answers' && !listOf(own.answers).length) return 'Add each answer that the module can give.'
+  if (list === 'inputs' && name === 'title' && isBlank(item?.title)) return `Question ${place + 1} needs a text.`
+  if (list === 'answers' && name === 'title' && isBlank(item?.title)) return `Answer ${place + 1} needs a text.`
+  if (list === 'answers' && name === 'name' && !textOf(item?.name)) return `Enter the short name that the module gives for "${textOf(item?.title) || `answer ${place + 1}`}".`
+  if (list === 'after' && name === 'on') {
+    const before = steps.find(({ id }) => id === item?.step)
+    if (!listOf(item?.on).length) return 'Select a minimum of one answer.'
+    if (before && listOf(item.on).some((answer) => !ENDS.includes(answer) && !before.answers.some((other) => other.name === answer))) return before.answers.length ? `Select the answers again. "${before.title}" has different ones.` : `Select again when the step starts. "${before.title}" gives no answers.`
+  }
+  return ''
+}
+/**
+ * The problems of the service with the words of the form: { step, member, text, form, field }. "form" is a complete sentence, and "field" the text directly below the field.
+ * Two problems with the same place and the same words are one problem for the user.
+ */
+export function problemsForForm(problems, definition) {
+  const steps = viewOf(definition)
+  const all = problems.map((problem) => {
+    const own = problem.step ? steps.find(({ id }) => id === problem.step)?.own : definition
+    // The service names the complete object if the rule set is absent.
+    const member = problem.member === 'parameters' && own?.task === VALIDATE && own.parameters?.ruleSet === undefined ? 'parameters/ruleSet' : problem.member ?? ''
+    const advice = own && member ? adviceFor(member, own, steps) : ''
+    const form = advice || textForForm(problem.text)
+    return { ...problem, member, form, field: form.replace(/^The value "[^"]+" (.)/, (_, letter) => letter.toUpperCase()) }
+  })
+  return all.filter((one, index) => all.findIndex((other) => other.step === one.step && other.member === one.member && other.form === one.form) === index)
+}
+/** The problem that a field shows, or an empty text */
+export const problemAt = (problems, member) => problems.find((problem) => problem.member === member)?.field ?? ''
+const FIELDS = /^(title|id|task|attempts|pause|timeLimit|require|resultAuthority|authorities|after|answers|after\/\d+\/(step|on)|answers\/\d+\/(name|title)|status\/(done|failed)|parameters\/ruleSet)$/
+const COPY_FIELDS = /^(title|id|attempts|pause|timeLimit|status\/(done|failed))$/
+/** Test if the form of a step has a field for this member. The form shows all other problems at its start. */
+export const hasField = (step, member) => (step.task === COPY && !(step.after.length && member.startsWith('after')) ? COPY_FIELDS : FIELDS).test(member)
+/** The problems for each step. A problem without a visible step belongs to the workflow. */
 export function problemsBy(problems, steps) {
   const known = new Set(steps.map(({ id }) => id))
   return Map.groupBy(problems, ({ step }) => known.has(step) ? step : '')
@@ -416,4 +512,4 @@ export async function saveDraft(base, name, definition, stamp, author) {
 }
 
 /** The words for the list: the same as on the page of the workflow */
-export const rowsOf = (steps) => steps.map((step) => ({ id: step.id, title: step.title, task: taskText(step.task), after: afterText(step, steps) || 'the start', count: conditionsOf(step, steps).length }))
+export const rowsOf = (steps) => steps.map((step) => ({ id: step.id, title: step.title, task: taskText(step.task), after: afterText(step, steps, true) || 'the start', count: conditionsOf(step, steps).length }))

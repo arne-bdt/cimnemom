@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { logout, readPermissions, writePermissions } from '../../src/ui/lib/access.js'
 import * as api from '../../src/ui/lib/api.js'
+import { guard } from '../../src/ui/lib/unsaved.js'
 
 afterEach(() => vi.unstubAllGlobals())
 const answer = (body, status = 200, headers = {}) => new Response(typeof body === 'string' || body === null ? body : JSON.stringify(body), { status, headers })
@@ -41,13 +42,24 @@ describe('a problem with the service', () => {
     expect(error).toMatchObject({ message: 'The unsaved work needs more space than the limit.', code: 'no_space' })
     expect(api.canRetry(error)).toBe(true)
   })
-  // [utest->dsn~ui-session~1]
+  // [utest->dsn~ui-session~2]
   it('opens the login after the end of the session', async () => {
     const reload = vi.fn()
     vi.stubGlobal('location', { reload })
     serve(answer({ detail: 'no' }, 401))
     await expect(api.change('/a')).rejects.toMatchObject({ code: 'login' })
     expect(reload).toHaveBeenCalledOnce()
+  })
+  // [utest->dsn~ui-session~2]
+  it('does not load the page again after the end of the session if this deletes the input of the user', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    serve(answer({ detail: 'no' }, 401))
+    const end = guard(() => true)
+    const error = await api.change('/a').catch((problem) => problem)
+    end()
+    expect(reload).not.toHaveBeenCalled()
+    expect([error.code, error.message, api.canRetry(error)]).toEqual(['login', expect.stringContaining('Your input is still on this page.'), true])
   })
 })
 
@@ -93,7 +105,7 @@ describe('a downloaded file', () => {
 })
 
 describe('the user', () => {
-  // [utest->dsn~ui-session~1]
+  // [utest->dsn~ui-session~2]
   it('goes to the address of the login server after the logout', async () => {
     const assign = vi.fn()
     vi.stubGlobal('location', { assign })

@@ -36,7 +36,7 @@ async function makeUser(name, role, realm = 'cimnemom') {
   }
 }
 
-// [utest->dsn~ui-session~1]
+// [utest->dsn~ui-session~2]
 // [utest->dsn~ui-permissions~8]
 // [utest->dsn~ui-review~2]
 test('users with different roles work on the same data', async ({ browser, baseURL, browserName }) => {

@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -128,7 +129,7 @@ public class Definitions {
     private Definition read(String name, JsonNode json) {
         var definition = Definition.of(json, modules, limits);
         if (!definition.name().equals(name)) {
-            throw new ProblemsException(List.of(new Problem(null, "The definition has the name " + definition.name() + ", but the address has the name " + name + ".")));
+            throw new ProblemsException(List.of(new Problem(null, "name", "The definition has the name " + definition.name() + ", but the address has the name " + name + ".")));
         }
         return definition;
     }
@@ -137,7 +138,16 @@ public class Definitions {
     // [impl->dsn~workflow-examination~1]
     public Definition.Options options(String dataset) {
         store.head(dataset, Selector.MAIN);
-        return Definition.options(limits);
+        return Definition.options(limits, supplied.texts().values().stream().flatMap(Definitions::jsonOf).toList());
+    }
+
+    /** The list of the workflows tells the problem of a file that is not JSON. */
+    private static Stream<JsonNode> jsonOf(WorkflowTexts.Text text) {
+        try {
+            return Stream.of(JsonMapper.shared().readTree(text.definition()));
+        } catch (JacksonException e) {
+            return Stream.empty();
+        }
     }
 
     /** All problems of a definition that nobody saved. The rules are the same as for {@link #save}. */

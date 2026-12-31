@@ -136,7 +136,7 @@ curl -fsS -X PUT -H "Content-Type: application/json" --data-binary @loads.json h
 curl -fsS -H "Content-Type: application/json" -d '{"workflow":"loads","inputs":{"authority":"http://svedala.sd/CGMES"}}' http://localhost:8080/tomorrow/runs
 ```
 
-The page "Workflows" of the web interface does the same. There, "New workflow" makes the definition with a form and a diagram. Add a check, select your module, and enter the two short names of its answers. The page of the run shows the title of the answer, and why it did not need a step.
+The page "Workflows" of the web interface does the same. There, "New workflow" makes the definition with a form and a diagram. Add a check, select your module, and enter the two short names of its answers. They must be exactly the names that the module gives, because a run fails after a different one. The page of the run shows the title of the answer, and why it did not need a step.
 
 ## Exchange or delete a step
 

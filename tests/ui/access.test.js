@@ -5,7 +5,7 @@ import { problemOfBranch, readAuthor } from '../../src/ui/lib/session.js'
 const session = (rights) => ({ login: true, user: 'anna', name: 'Anna', roles: ['modeler'], rights, grants: [], protectedBranches: ['main'] })
 afterEach(() => { access.setSession(null); vi.unstubAllGlobals() })
 
-// [utest->dsn~ui-session~1]
+// [utest->dsn~ui-session~2]
 test('without a login, the user can do everything', () => {
   expect(access.may('GRANT')).toBe(true)
   expect(access.mayChange('main')).toBe(true)

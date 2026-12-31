@@ -87,13 +87,13 @@ Covers:
 Needs: impl, utest
 
 ### User in the Header
-`dsn~ui-session~1`
+`dsn~ui-session~2`
 
 Status: approved
 
 The application reads [`/session`](login.md) before all other data, and again after a change. The header contains the name of the user and "Log out". A user without a role sees an explanation and can also log out.
 
-If a request gets the status 401, the application loads the page again. The service then opens the login, and the browser returns to the same address.
+If a request gets the status 401, the application loads the page again. The service then opens the login, and the browser returns to the same address. If the page has [input that is not saved](web-interface-validation.md#question-before-the-user-leaves-a-page), the page does not load again, because this would delete the input. A message then tells the user to log in in a new window and to try again.
 
 With a login, the pages have no field for the name of the user.
 
