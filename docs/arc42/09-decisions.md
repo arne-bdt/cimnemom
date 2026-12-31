@@ -38,3 +38,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0032](../adr/0032-operate-workflows-with-an-own-engine.md) | Accepted | An own engine in the NMM service operates the workflows. It keeps its state in PostgreSQL and has a fixed list of limits. |
 | [0033](../adr/0033-save-imports-in-the-background.md) | Accepted | A client can select that an import is readable before the database contains it. The store saves it from a queue. All other changes wait for the save. |
 | [0034](../adr/0034-draw-workflows-with-svelte-flow.md) | Accepted | Svelte Flow draws the workflows. Own code calculates the positions of the steps. |
+| [0035](../adr/0035-keep-no-times-in-master-data.md) | Accepted | Master data has no times in the names and in the information. The time in a header gives only the sequence of the versions. |

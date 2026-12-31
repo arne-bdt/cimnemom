@@ -4,7 +4,11 @@ Date: 2026-12-24
 
 ## Status
 
-Accepted
+Accepted. For datasets with the type master data, [ADR 35](0035-keep-no-times-in-master-data.md) replaces these parts:
+
+- The scenario time in the key of working data.
+- The section "Two types of change". In master data, each change is a commit.
+- The scenario time as a selection in a context. In master data, data applies to each time.
 
 ## Context
 

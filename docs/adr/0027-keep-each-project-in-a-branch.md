@@ -4,7 +4,10 @@ Date: 2026-12-26
 
 ## Status
 
-Accepted. The [design](../design/projects.md) contains the details.
+Accepted. The [design](../design/projects.md) contains the details. For datasets with the type master data, [ADR 35](0035-keep-no-times-in-master-data.md) replaces these parts:
+
+- The check "New model". A new model is a new version of the same graph.
+- The section "Newer models of the parent". The transfer stays, but it compares graphs with the same name.
 
 ## Context
 

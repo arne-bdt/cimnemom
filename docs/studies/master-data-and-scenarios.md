@@ -269,7 +269,7 @@ An administrator starts the change for a dataset without a type:
 
 A dataset with a recorded source is already a study. Its structural data keeps its times. Its projects stay readable, and the service rejects new ones.
 
-When no dataset with projects contains times, the code for newer models and complete models can go away. Two parts of it must move into the import: `10` and `10.0` are equal, and blank nodes are equal if their contents are equal.
+When no dataset with projects contains times, the code for newer models and complete models can go away. Two parts of it must stay: `10` and `10.0` are equal, and blank nodes are equal if their contents are equal. ADR 35 puts them into the transfer of a project, and not into the import. The content of a registered model must stay the same as its file.
 
 ## Steps
 
@@ -287,12 +287,12 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | TY6b | Gates for each type, and coverage without operating data | Trust the status in the two types | S | TY1 |
 | TY7 | Change of existing datasets. After it, removal of the special code for projects | Use the new rules with old data | L | TY2, TY3 |
 
-TY2 needs a new decision that replaces parts of ADR 13 and ADR 27. The requirements for working data, studies and projects then need new revisions. If TY2 is in a release without TY3, a planner has no way to calculate a project in typed master data. Thus the two steps are one release, or administrators give types only after TY3.
+[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. Its items are not in the code yet. If TY2 is in a release without TY3, a planner has no way to calculate a project in typed master data. Thus the two steps are one release, or administrators give types only after TY3.
 
 **Decision for TY1:** nobody can give the type master data before TY2 and TY3 are complete. Otherwise, each import would write times into a dataset with this type, and TY2 would find the old names there. TY7 could not change such a dataset, because it starts only for a dataset without a type. The setting `nmm.master-data-type` permits the type for tests. TY2 and TY3 do these things:
 
 - They delete the setting. The page then offers "Master data" for a new dataset.
-- TY2 deletes the type of each master data dataset whose graphs contain times. The dataset then operates as before, and TY7 can change it.
+- The step that deletes the setting also deletes the type of each master data dataset whose graphs contain times. The dataset then operates as before, and TY7 can change it.
 - The first steps in the book and in the client guide make two datasets.
 
 ## Renaming
@@ -319,6 +319,6 @@ The word "study" is decided. The other terms are proposals:
 
 ## Not tested
 
-- A study from an EQ without a time, and the import of an SSH into it
+- The size of a study from an EQ without a time. A small trial copied it and imported an SSH. If the SSH names an older EQ, the service reports a missing model, as this concept tells
 - The effect on grids in CGMES 2.4.15. Their limits can be in a different profile
 - The sizes of the steps, and the number of tests that contain times in graph names
