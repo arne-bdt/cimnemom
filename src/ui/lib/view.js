@@ -9,7 +9,7 @@ import { inParallel } from './tasks.js'
 
 /** What the pages about objects need for their queries: the context, its graphs and the classes of the schemas. */
 export async function openContext(data, selection, signal) {
-  const parameters = model.contextParameters(model.withTime(selection, data.entries))
+  const parameters = model.contextParameters(selection, data)
   const [report, classes] = await Promise.all([read(`${data.base}/context?${parameters}`, signal), data.schema()])
   const graphs = [...new Set(report.models.map((item) => item.graph))]
   /** In the view of the files, each model has a graph of its own. */

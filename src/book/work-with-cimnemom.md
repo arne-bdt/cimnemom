@@ -256,7 +256,7 @@ So when do you use what?
 
 *The problem: "take the newest file of each profile" [gives an incorrect picture](./model-header#the-result-that-is-too-old).*
 
-A dataset can hold many grids, hours and versions. The **context** is the part that applies to you now. The bar above each page with data shows the authorities and the scenario time, and you can change them there. The server then does this:
+A dataset can hold many grids, hours and versions. The **context** is the part that applies to you now. The bar above each page with data shows the authorities and the scenario time, and you can change them there. If the data contains the present hour, the page starts with it, and the list calls it "Now". If not, you continue at the time that you looked at last. The address always contains the time, so a link that you send today still shows the same data tomorrow. The server then does this:
 
 1. It takes the newest inputs for this time, for example EQ and SSH.
 2. It follows their links to the other models that they need, such as the boundary.

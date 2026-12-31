@@ -1,5 +1,5 @@
 ---
-original: "9a82d1cf4c47"
+original: "07be1f70ced0"
 ---
 
 # Travailler avec cimnemom
@@ -260,7 +260,7 @@ Alors, branche, projet ou étude ?
 
 *Le problème : « prendre le fichier le plus récent de chaque profil » [donne une image fausse](./model-header#the-result-that-is-too-old).*
 
-Un jeu de données peut contenir de nombreux réseaux, de nombreuses heures et de nombreuses versions. Le **contexte** est la partie qui vous concerne en ce moment. Sur chaque page de données, la barre du haut montre les autorités de modélisation et l’instant du scénario, et c’est là que vous pouvez en changer. Le serveur procède alors ainsi :
+Un jeu de données peut contenir de nombreux réseaux, de nombreuses heures et de nombreuses versions. Le **contexte** est la partie qui vous concerne en ce moment. Sur chaque page de données, la barre du haut montre les autorités de modélisation et l’instant du scénario, et c’est là que vous pouvez en changer. S’il existe des données pour l’heure en cours, la page s’ouvre dessus, et la liste l’appelle « Now ». Sinon, vous retrouvez l’instant que vous avez consulté en dernier. L’adresse contient toujours cet instant : un lien envoyé aujourd’hui montrera encore les mêmes données demain. Le serveur procède alors ainsi :
 
 1. Il prend les données d’entrée les plus récentes pour cet instant, par exemple EQ et SSH.
 2. Il suit leurs liens vers les autres modèles dont elles ont besoin, comme le modèle de frontière.

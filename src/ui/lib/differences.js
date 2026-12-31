@@ -1,6 +1,7 @@
 import { localName, profileOf } from '@cimnemom/cim'
 import { read } from './api.js'
-import { contextParameters, scenarioTimes, showTime, versionParameters } from './model.js'
+import { contextParameters, showTime, versionParameters } from './model.js'
+import { nearestTime, scenarioTimes } from './times.js'
 
 /** Compare the selected data with a different state: a different time, version or authority. */
 
@@ -28,15 +29,20 @@ export function selectionOf(here, other, entries) {
   const isSameVersion = !other.at || other.at === here.at
   // Without a selection, the time before this one is the usual question: what is different from the last hour?
   const before = isSameVersion && !other.mas.length ? times.filter((time) => time < here.scenarioTime).at(-1) : undefined
-  const scenarioTime = [other.scenarioTime, before, here.scenarioTime].find((time) => time && times.includes(time)) ?? times.at(-1) ?? ''
+  const scenarioTime = [other.scenarioTime, before, here.scenarioTime].find((time) => time && times.includes(time)) ?? nearestTime(times, here.scenarioTime)
   return { at: other.at || here.at, mas, scenarioTime, start: '', version: '' }
 }
-export const isSameState = (a, b) => `${contextParameters(a)}` === `${contextParameters(b)}`
+const textOf = ({ at, mas, scenarioTime }) => JSON.stringify([at, mas, scenarioTime])
+export const isSameState = (a, b) => textOf(a) === textOf(b)
 
-/** @param group the selected group, or null */
+/**
+ * @param here  one state: its selection, and the entries of its version
+ * @param other the other state
+ * @param group the selected group, or null
+ */
 export function readDifferences(base, here, other, group, page, signal) {
-  const parameters = contextParameters(here)
-  parameters.set('with', `${contextParameters(other)}`)
+  const parameters = contextParameters(here.selection, here)
+  parameters.set('with', `${contextParameters(other.selection, other)}`)
   if (group) for (const [name, value] of Object.entries({ graph: group.graph, kind: group.kind, name: group.name, offset: page * ROWS, limit: ROWS })) parameters.set(name, value)
   return read(`${base}/context/differences?${parameters}`, signal)
 }

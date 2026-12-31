@@ -10,7 +10,7 @@
   import Marks from '../parts/Marks.svelte'
   import Time from '../parts/Time.svelte'
   let { selection, data, navigate } = $props()
-  const parameters = $derived(`${model.contextParameters(selection)}`)
+  const parameters = $derived(`${model.contextParameters(selection, data)}`)
   const load = $derived.by(() => {
     const path = `${data.base}/context?${parameters}`
     return (signal) => read(path, signal)

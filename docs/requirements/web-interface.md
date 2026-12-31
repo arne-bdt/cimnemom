@@ -162,6 +162,21 @@ Covers:
 
 Needs: dsn
 
+### Scenario Time of a Page
+`req~ui-scenario-time~1`
+
+Status: approved
+
+A page with data of a context must always show one specific scenario time. If the data contains the present moment, the web interface must offer its time with the name "Now". A page without a selected time must then open this time, and otherwise the time that the user looked at last. The address must contain the time. A page must not change its time without the user.
+
+Rationale: A user always looks at one specific time. The newest time of a dataset has no meaning for this work. A link must show the same data tomorrow.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~contexts~1`
+
+Needs: dsn
+
 ### Readable Names for Versions
 `req~ui-version-names~1`
 

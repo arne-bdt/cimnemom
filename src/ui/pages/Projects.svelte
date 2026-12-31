@@ -111,7 +111,7 @@
               {#if may('EDIT')}
                 <h3>Keep this grid</h3>
                 <p>The server deletes a calculated grid after some time. A new branch keeps it. The grid also gets its own scenario time, thus you can calculate and export it as the model for this date. The copy contains the inputs and no results.</p>
-                {#key grid.branch}<CopyTime {data} grid={grid.branch} first={`${grid.date}T00:00:00Z`} name={`grid-${grid.date}`} done={kept} />{/key}
+                {#key grid.branch}<CopyTime {data} time={selection.scenarioTime} grid={grid.branch} first={`${grid.date}T00:00:00Z`} name={`grid-${grid.date}`} done={kept} />{/key}
               {/if}
             </div>
           {/if}

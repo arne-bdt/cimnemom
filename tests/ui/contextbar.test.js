@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { authoritiesText, automaticTime, choicesOf, specialText } from '../../src/ui/lib/contextbar.js'
+import { authoritiesText, choicesOf, specialText } from '../../src/ui/lib/contextbar.js'
 import { pagesOf } from '../../src/ui/lib/paging.js'
 import { deleteBranchWithData, unsavedText } from '../../src/ui/lib/session.js'
 import { VIEWS, hasContext } from '../../src/ui/lib/views.js'
@@ -8,22 +8,16 @@ const entry = (mas, scenarioTime, kind = 'grid') => ({ kind, data: { mas, scenar
 const entries = [entry('http://b.example/X', '2026-01-01T00:00:00Z'), entry('http://a.example/X', '2026-01-01T01:00:00Z'), entry('http://common.example', '2020-01-01T00:00:00Z', 'common')]
 const selection = { mas: [], scenarioTime: '', start: '', version: '' }
 
-// [utest->dsn~ui-context-bar~1]
+// [utest->dsn~ui-context-bar~2]
 describe('the bar with the selected data', () => {
-  it('offers the authorities and the times of the grids, and keeps an unknown selection', () => {
-    expect(choicesOf(entries, selection)).toEqual({ authorities: ['http://a.example/X', 'http://b.example/X'], times: ['2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z'] })
-    const other = choicesOf(entries, { ...selection, mas: ['http://c.example'], scenarioTime: '2027-01-01T00:00:00Z' })
-    expect([other.authorities.at(-1), other.times.at(-1)]).toEqual(['http://c.example', '2027-01-01T00:00:00Z'])
+  it('offers the authorities of the grids, and keeps an unknown selection', () => {
+    expect(choicesOf(entries, selection)).toEqual(['http://a.example/X', 'http://b.example/X'])
+    expect(choicesOf(entries, { ...selection, mas: ['http://c.example'] }).at(-1)).toBe('http://c.example')
   })
   it('names the selected authorities', () => {
-    expect(authoritiesText(selection)).toBe('All')
-    expect(authoritiesText({ mas: ['http://a.example/X', 'http://b.example/X'] })).toBe('a.example/X, b.example/X')
-    expect(authoritiesText({ mas: ['a', 'b', 'c'] })).toBe('3 selected')
-  })
-  it('shows the newest time of the selected authorities', () => {
-    const [all, one] = [automaticTime(entries, selection), automaticTime(entries, { ...selection, mas: ['http://b.example/X'] })]
-    expect(all).not.toBe(one)
-    expect(automaticTime(entries, { ...selection, scenarioTime: '2026-01-01T00:00:00Z' })).toBe(all)
+    expect(authoritiesText(selection, entries)).toBe('All')
+    expect(authoritiesText({ mas: ['http://a.example/X', 'http://b.example/X'] }, entries)).toBe('a.example/X, b.example/X')
+    expect(authoritiesText({ mas: ['a', 'b', 'c'] }, entries)).toBe('3 selected')
   })
   it('tells if the page "Context" limits the data', () => {
     expect(specialText(selection)).toBe('')

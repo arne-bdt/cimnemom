@@ -16,7 +16,7 @@ const known = new WeakMap()
 /** The context with its types. The pages and the search of one version share one request. */
 export function readContext(data, selection) {
   if (!known.has(data)) known.set(data, new Map())
-  const [answers, key] = [known.get(data), `${model.contextParameters(model.withTime(selection, data.entries))}`]
+  const [answers, key] = [known.get(data), `${model.contextParameters(selection, data)}`]
   if (!answers.has(key)) {
     const answer = openContext(data, selection).then(async (context) => ({ ...context, key,
       types: context.graphs.length ? withSubtypes(allTypes(readTypes(await context.ask(typesQuery(context.graphs)), context.classes), context.classes), context.classes) : [] }))

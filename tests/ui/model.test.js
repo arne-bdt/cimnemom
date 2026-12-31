@@ -13,7 +13,13 @@ describe('the address', () => {
     const selection = model.readSelection(search)
     expect(selection).toMatchObject({ dataset: 'grid', view: 'context', at: 'branch=work', start: 'SV', mas: ['a', 'b'], version: '' })
     expect(model.readSelection(model.writeSelection(selection))).toEqual(selection)
-    expect(`${model.contextParameters(selection)}`).toBe('branch=work&mas=a&mas=b&scenarioTime=2026-01-01T00%3A30%3A00Z&start=SV')
+    expect(`${model.contextParameters(selection, { entries: [] })}`).toBe('branch=work&mas=a&mas=b&scenarioTime=2026-01-01T00%3A30%3A00Z&start=SV')
+  })
+  // [utest->dsn~ui-scenario-time~1]
+  it('gives no request without a time', () => {
+    const entries = ['2026-01-01T01:30:00Z', '2026-01-01T00:30:00Z'].map((time) => entry('SSH', time))
+    expect(`${model.contextParameters(model.readSelection('?mas=http://example.org/north'), { entries })}`).toContain('scenarioTime=2026-01-01T00%3A30%3A00Z')
+    expect(() => model.contextParameters(model.readSelection(''))).toThrow('scenario time')
   })
   // [utest->dsn~study-names~1]
   it('opens a page with its old name', () => {
@@ -28,7 +34,7 @@ describe('the address', () => {
   })
 })
 
-// [utest->dsn~ui-overview~2]
+// [utest->dsn~ui-overview~3]
 describe('the overview', () => {
   it('has one row for each authority and profile, and one column for each time', () => {
     const table = model.overview([entry('SSH', '2026-01-01T01:30:00Z'), entry('SSH', '2026-01-01T00:30:00Z'), entry('EQ', '2026-01-01T00:30:00Z'),
@@ -40,10 +46,11 @@ describe('the overview', () => {
   })
   it('shows one day if there are too many times', () => {
     const hours = ['01', '02', '03'].flatMap((day) => Array.from({ length: 24 }, (_, hour) => entry('SSH', `2026-01-${day}T${String(hour).padStart(2, '0')}:30:00Z`)))
-    expect(model.overview(hours, '', 'UTC')).toMatchObject({ days: ['2026-01-01', '2026-01-02', '2026-01-03'], day: '2026-01-03' })
-    expect(model.overview(hours, '2026-01-02', 'UTC').times).toHaveLength(24)
+    expect(model.overview(hours, '', '2026-01-02T12:30:00Z', 'UTC')).toMatchObject({ days: ['2026-01-01', '2026-01-02', '2026-01-03'], day: '2026-01-02' })
+    expect(['', '2026-02-01T00:30:00Z'].map((time) => model.overview(hours, '', time, 'UTC').day)).toEqual(['2026-01-01', '2026-01-03'])
+    expect(model.overview(hours, '2026-01-02', '', 'UTC').times).toHaveLength(24)
     // The first hour of the day in Brussels is the last hour of the day before in UTC.
-    expect(model.overview(hours, '2026-01-02', 'Europe/Brussels').times[0]).toBe('2026-01-01T23:30:00Z')
+    expect(model.overview(hours, '2026-01-02', '', 'Europe/Brussels').times[0]).toBe('2026-01-01T23:30:00Z')
   })
   it('marks data that needs attention', () => {
     const item = entry('SSH', '', { missing: ['urn:uuid:1'], exchanged: [{ version: '4' }], data: { edited: true, outdated: true, version: null, uses: [{ data: 'eq', outdated: true }, { data: 'x', outdated: false }] } })
@@ -93,16 +100,4 @@ it('shows times in the time zone of the user', () => {
   expect(model.showTime(null)).toBe('')
   // The page shows the time zone one time. A detail has the difference from UTC.
   expect([model.zoneName('America/New_York'), model.showFullTime('2026-07-01T23:30:00Z', 'Europe/Brussels'), model.showFullTime('2026-07-01T23:30:00Z', 'UTC')]).toEqual(['America/New York', '2026-07-02 01:30 +02:00', '2026-07-01 23:30 UTC'])
-})
-
-// [utest->dsn~ui-types~3]
-it('uses the newest scenario time if the user selected none', () => {
-  const selection = model.readSelection('')
-  const entries = [entry('SSH', '2026-01-01T01:30:00Z'), entry('SSH', '2026-01-01T00:30:00Z')]
-  expect(model.withTime(selection, entries).scenarioTime).toBe('2026-01-01T01:30:00Z')
-  expect(model.withTime(selection, entries.slice(1)).scenarioTime).toBe('')
-  // The newest time of a different authority is not important.
-  const grid = (mas, scenarioTime) => ({ kind: 'grid', period: false, data: { mas, scenarioTime } })
-  expect(model.withTime({ ...selection, mas: ['a'] }, [grid('a', '1'), grid('a', '2'), grid('b', '3')]).scenarioTime).toBe('2')
-  expect(model.withTime({ ...selection, scenarioTime: 'x' }, entries).scenarioTime).toBe('x')
 })

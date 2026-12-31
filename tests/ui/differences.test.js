@@ -38,8 +38,8 @@ afterEach(() => vi.unstubAllGlobals())
 test('the page asks for one part of a group in the two states', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{"groups":[]}')))
   const other = { ...here, at: 'branch=a&b', scenarioTime: T1 }
-  await readDifferences('/g', here, other, null, 0)
-  await readDifferences('/g', here, other, { graph: 'cgmes:model:SV', kind: 'VALUE', name: 'x#a' }, 2)
+  await readDifferences('/g', { selection: here, entries: [] }, { selection: other, entries: [] }, null, 0)
+  await readDifferences('/g', { selection: here, entries: [] }, { selection: other, entries: [] }, { graph: 'cgmes:model:SV', kind: 'VALUE', name: 'x#a' }, 2)
   const [all, part] = fetch.mock.calls.map(([path]) => new URL(path, 'http://x').searchParams)
   expect([all.get('scenarioTime'), all.has('graph')]).toEqual([T2, false])
   // The other state is one value, and its own parameters do not mix with those of the page.

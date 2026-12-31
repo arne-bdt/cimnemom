@@ -837,7 +837,7 @@ test('a user can validate data before saving', async ({ page, browserName }) => 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-gates~1]
+// [utest->dsn~ui-gates~2]
 // [utest->dsn~ui-gate-drafts~2]
 // [utest->dsn~ui-severities~1]
 // [utest->dsn~ui-rule-list~1]
@@ -938,7 +938,7 @@ test('an administrator can make a quality gate from a draft and change its sever
 
 // [utest->dsn~ui-unsaved~1]
 // [utest->dsn~ui-severities~1]
-// [utest->dsn~ui-gates~1]
+// [utest->dsn~ui-gates~2]
 // [utest->dsn~ui-rules~2]
 test('unsaved severities stay in their rule set, and a deleted set of shapes stops nobody', async ({ page, browserName }) => {
   const { problems, dataset, table, done, area, files } = start(page, `unsaved-${browserName}`)
@@ -1576,17 +1576,20 @@ test('a user sees that the data changed, and can let the view reload automatical
     await expect(notice).toBeVisible()
     await expect(values).toContainText('7 Ω')
   })
-  await test.step('a view without a selected time follows the newest scenario time', async () => {
+  await test.step('a view keeps its scenario time if later data arrives, and the user can select the other time', async () => {
     await button('Reload').click()
     await expect(values).toContainText('8 Ω')
     const later = readFileSync(data('ssh.xml'), 'utf8').replace('21111111-1111-4111-8111', '21111111-1111-4111-8112').replace('01T00:30:00Z', '01T01:30:00Z')
     const answer = await page.request.post(`/${dataset}/cimxml?branch=main`, { data: later, headers: { 'Content-Type': 'application/xml' } })
     expect(answer.ok(), await answer.text()).toBe(true)
-    await expect(notice).toContainText('The data changed: SSH')
-    await button('Reload').click()
     const time = page.getByLabel('Scenario time', { exact: true })
-    await expect(time.locator('option:checked')).toHaveText('Newest (2026-01-01 02:30)')
-    // The user can select an older time and one authority there, and all pages keep them.
+    await expect(time.locator('option:checked')).toHaveText('2026-01-01 01:30')
+    await page.reload()
+    await expect(time.locator('option:checked')).toHaveText('2026-01-01 01:30')
+    expect(new URL(page.url()).searchParams.get('scenarioTime')).toBe('2026-01-01T00:30:00Z')
+    await time.selectOption({ label: '2026-01-01 02:30' })
+    await expect(time.locator('option:checked')).toHaveText('2026-01-01 02:30')
+    // The user can select a time and one authority there, and all pages keep them.
     await time.selectOption({ label: '2026-01-01 01:30' })
     await expect(values).toContainText('8 Ω')
     await button('Authorities All').click()
@@ -1857,7 +1860,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     const other = unzip(zip('grids'), 'Svedala_SSH').replace(/(FullModel rdf:about=")[^"]*/, '$1urn:uuid:30000000-0000-4000-8000-0000000000ab').replace(/(<md:Model\.scenarioTime>)[^<]*/, '$12030-01-01T01:30:00Z')
       .replace(/(<cim:EnergyConsumer\.p>)([^<]*)/g, (_, tag, value) => `${tag}${Number(value) + 1}`)
     await send('POST', `/${dataset}/cimxml`, other, 'application/xml')
-    await page.goto(`/?dataset=${dataset}&view=differences&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`)
+    await page.goto(`/?dataset=${dataset}&view=differences&mas=${encodeURIComponent('http://svedala.sd/CGMES')}&scenarioTime=2030-01-01T01:30:00Z`)
     const groups = page.getByRole('region', { name: 'Differences', exact: true })
     await expect(groups.getByRole('row')).toHaveCount(2)
     await expect(groups.getByRole('row').nth(1)).toContainText(/Energy consumer.*SSH.*73.*1.*73.*MW/)
@@ -2221,6 +2224,7 @@ test('a user sees the loadings and voltages of an imported result', async ({ pag
     await expect(table('Highest loadings')).not.toContainText('…')
   })
   await test.step('select one time, and open an object', async () => {
+    await open('&scenarioTime=2030-01-01T00:00:00Z')
     await page.getByLabel('Period').selectOption({ label: 'Only 2030-01-01 01:00' })
     await expect(page.getByText('There are no usable results.')).toBeVisible()
     await expect(table('Highest loadings')).toHaveCount(0)

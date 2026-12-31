@@ -7,11 +7,11 @@ import { VIEWS } from './views.js'
 
 // [impl->dsn~ui-refresh~3]
 /** The address of the messages for a page. It is null if the page cannot change, or if a reload is not useful. */
-export function eventsAddress(base, selection) {
+export function eventsAddress(selection, data) {
   const { reload, isAll } = VIEWS[selection.view]
   if (!reload || !branchOf(selection)) return null
-  const parameters = isAll ? new URLSearchParams(versionParameters(selection.at)) : contextParameters(selection)
-  return `${base}/${isAll ? 'models' : 'context'}/events?${parameters}`
+  const parameters = isAll ? new URLSearchParams(versionParameters(selection.at)) : contextParameters(selection, data)
+  return `${data.base}/${isAll ? 'models' : 'context'}/events?${parameters}`
 }
 
 const MOST = 6

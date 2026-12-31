@@ -27,3 +27,75 @@ describe('the classes of the schemas', () => {
     await vi.waitFor(() => expect(text()).not.toContain('The store does not answer.'))
   })
 })
+
+const [NORTH, SOUTH] = ['http://north.example', 'http://south.example']
+const at = (clock) => `2026-03-01T${clock}:00Z`
+const times = [entry(NORTH, at('13:30')), entry(NORTH, at('14:30')), entry(NORTH, at('15:30')), entry(SOUTH, at('13:30'))]
+const field = () => [...document.querySelectorAll('label')].find((label) => label.textContent.startsWith('Scenario time'))?.querySelector('select')
+const timeOfAddress = () => new URLSearchParams(location.search).get('scenarioTime')
+const chosen = () => field()?.selectedOptions[0]?.textContent
+const linesOf = (requests, part) => requests.map(({ line }) => decodeURIComponent(line)).filter((line) => line.includes(part))
+
+// [utest->dsn~ui-scenario-time~1]
+describe('the scenario time', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.parse(at('14:40')) }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('is now, and the address and all requests contain the real time', async () => {
+    const requests = serviceWith(times)
+    open(App, '?view=objects')
+    await vi.waitFor(() => expect(chosen() ?? '').toMatch(/^Now \(\d\d:30\)$/))
+    expect([timeOfAddress(), new URLSearchParams(location.search).get('dataset')]).toEqual([at('14:30'), 'grid'])
+    await vi.waitFor(() => expect(linesOf(requests, '/context?').length).toBeGreaterThan(0))
+    for (const line of [...linesOf(requests, '/context?'), ...linesOf(requests, '/context/data?')]) expect(line).toContain(`scenarioTime=${at('14:30')}`)
+    // The complete address does not load the data again.
+    expect(linesOf(requests, '/models?')).toHaveLength(1)
+    expect(text()).not.toContain('Newest')
+  })
+  it('of an address stays, also if a different time is now', async () => {
+    serviceWith(times)
+    open(App, `?dataset=grid&view=objects&scenarioTime=${at('13:30')}`)
+    await vi.waitFor(() => expect(field()?.value).toBe(at('13:30')))
+    expect(timeOfAddress()).toBe(at('13:30'))
+  })
+  it('is the last one of the user if the data does not contain now', async () => {
+    vi.setSystemTime(Date.parse('2027-01-01T00:00:00Z'))
+    serviceWith(times)
+    open(App, '?dataset=grid&view=objects')
+    await vi.waitFor(() => expect(timeOfAddress()).toBe(at('13:30')))
+    field().value = at('15:30')
+    field().dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(timeOfAddress()).toBe(at('15:30')))
+    open(App, '?dataset=grid&view=objects')
+    await vi.waitFor(() => expect(timeOfAddress()).toBe(at('15:30')))
+  })
+  it('does not jump to the next period. A notice offers it.', async () => {
+    serviceWith(times)
+    open(App, '?dataset=grid&view=objects')
+    await vi.waitFor(() => expect(timeOfAddress()).toBe(at('14:30')))
+    vi.setSystemTime(Date.parse(at('15:00')))
+    vi.advanceTimersByTime(10_000)
+    await vi.waitFor(() => expect(text()).toMatch(/Now is \d\d:30\. This page shows \d\d:30\./))
+    expect(timeOfAddress()).toBe(at('14:30'))
+    await press([...document.querySelectorAll('button')].find((item) => /^Show \d/.test(item.textContent.trim())).textContent.trim())
+    expect(timeOfAddress()).toBe(at('15:30'))
+    await vi.waitFor(() => expect(text()).not.toContain('This page shows'))
+  })
+  it('has no notice after "Not now", and none for a time that the user selected', async () => {
+    serviceWith(times)
+    open(App, `?dataset=grid&view=objects&scenarioTime=${at('13:30')}`)
+    await vi.waitFor(() => expect(field()?.value).toBe(at('13:30')))
+    vi.setSystemTime(Date.parse(at('15:00')))
+    vi.advanceTimersByTime(10_000)
+    await vi.waitFor(() => expect(field().options[0].value).toBe(at('15:30')))
+    expect(text()).not.toContain('This page shows')
+    vi.setSystemTime(Date.parse(at('14:40')))
+    open(App, '?dataset=grid&view=objects')
+    await vi.waitFor(() => expect(timeOfAddress()).toBe(at('14:30')))
+    vi.setSystemTime(Date.parse(at('15:00')))
+    vi.advanceTimersByTime(10_000)
+    await press('Not now')
+    await vi.waitFor(() => expect(text()).not.toContain('This page shows'))
+    expect(timeOfAddress()).toBe(at('14:30'))
+  })
+})

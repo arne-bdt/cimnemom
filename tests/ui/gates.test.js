@@ -80,7 +80,7 @@ describe('the list of all rules', () => {
   })
 })
 
-// [utest->dsn~ui-gates~1]
+// [utest->dsn~ui-gates~2]
 describe('the status of a quality gate', () => {
   const scope = (status, more = {}) => ({ mas: ['urn:a'], scenarioTime: 't1', status, cause: null, missing: [], report: null, message: null, violations: null, warnings: null, infos: null, changed: null, sets: null, skipped: null, ...more })
   it('has a text and a symbol, and not only a color', () => {
@@ -114,32 +114,36 @@ describe('the status of a quality gate', () => {
   it('can be repeated after an error of a validation', () => {
     expect([{ cause: 'ERROR', report: '1' }, { cause: 'ERROR' }, { cause: 'RESULTS', report: '1' }].map((more) => gates.canRepeat(scope('NOT_PASSED', more)))).toEqual([true, false, false])
   })
-  it('is the same on each page: one scope for each authority, and one for all together', async () => {
-    const entries = [['urn:a', 't1'], ['urn:b', 't1'], ['urn:b', 't2']].map(([mas, scenarioTime]) => ({ kind: 'grid', data: { mas, scenarioTime } }))
+  it('is about one time: one scope for each authority, and one for all together', async () => {
     const [t1, t2] = ['2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z']
+    const entries = [['urn:a', t1], ['urn:b', t1], ['urn:b', t2]].map(([mas, scenarioTime]) => ({ kind: 'grid', data: { mas, scenarioTime } }))
     const asked = []
     let isPossible = true
     vi.stubGlobal('fetch', async (path) => {
       asked.push(decodeURIComponent(path))
       if (path.includes('scenarioTime') && !isPossible) return new Response('{"code":"conflict","detail":"two versions"}', { status: 409 })
-      const scopes = path.includes('scenarioTime') ? [scope('PASSED', { mas: [] })] : [scope('PASSED', { scenarioTime: t1 }), scope('PASSED', { mas: ['urn:b'], scenarioTime: t2 })]
-      return new Response(JSON.stringify({ gates: [{ name: 'g', scopes }] }))
+      const scopes = path.includes('scenarioTime') ? [scope('PASSED', { mas: [] })] : [scope('PASSED', { scenarioTime: t1 }), scope('NOT_PASSED', { mas: ['urn:b'], scenarioTime: t2 })]
+      return new Response(JSON.stringify({ gates: [{ name: 'g', status: 'NOT_PASSED', scopes }] }))
     })
-    const authorities = async (context, list = entries) => (await gates.readForContext('/d', '', context, list)).gates[0].scopes.map(({ mas }) => mas.join())
-    const none = { mas: [], scenarioTime: '' }
-    expect(await authorities(none)).toEqual(['urn:a', 'urn:b', ''])
-    expect(await authorities(null)).toEqual(['urn:a', 'urn:b'])
-    expect(asked).toEqual(['/d/gates?', '/d/gates?scenarioTime=t2', '/d/gates?'])
+    const read = async (context, more = { isTogether: true }, list = entries) => (await gates.readForContext('/d', '', context, { entries: list }, more)).gates[0]
+    const authorities = async (...context) => (await read(...context)).scopes.map(({ mas }) => mas.join())
+    const [first, second] = [t1, t2].map((scenarioTime) => ({ mas: [], scenarioTime }))
+    expect(await authorities(first)).toEqual(['urn:a', ''])
+    expect(await authorities(second)).toEqual(['urn:b', ''])
+    expect(asked).toEqual([`/d/gates?times=all&from=${t1}`, `/d/gates?scenarioTime=${t1}`, `/d/gates?times=all&from=${t2}`, `/d/gates?scenarioTime=${t2}`])
     asked.length = 0
-    expect(await authorities({ mas: [], scenarioTime: t1 })).toEqual(['urn:a', ''])
-    expect(asked[0]).toBe(`/d/gates?times=all&from=${t1}`)
+    // Only the page "Validation" can validate all authorities together.
+    expect(await authorities(first, { more: [gates.ALL_RULE_SETS] })).toEqual(['urn:a'])
+    expect(asked).toEqual([`/d/gates?times=all&from=${t1}&ruleSets=all`])
+    // The status is about the selected time, and not about the later times in the answer.
+    expect([(await read(first)).status, (await read(second)).status]).toEqual(['PASSED', 'NOT_PASSED'])
     asked.length = 0
-    await authorities({ mas: ['urn:a'], scenarioTime: '' })
-    await authorities(none, entries.slice(0, 1))
-    expect(asked).toEqual(['/d/gates?mas=urn:a&scenarioTime=t1', '/d/gates?mas=urn:a&scenarioTime=t1'])
+    await authorities({ mas: ['urn:a'], scenarioTime: t1 })
+    await authorities(first, {}, entries.slice(0, 1))
+    expect(asked).toEqual([`/d/gates?mas=urn:a&scenarioTime=${t1}`, `/d/gates?mas=urn:a&scenarioTime=${t1}`])
     // The data of two authorities can need different versions of a boundary.
     isPossible = false
-    expect(await authorities(none)).toEqual(['urn:a', 'urn:b'])
+    expect(await authorities(first)).toEqual(['urn:a'])
   })
   it('is open only if a validation can change it', () => {
     const list = [scope('PASSED'), scope('OUT_OF_DATE'), scope('NOT_EXAMINED'), scope('NOT_EXAMINED', { cause: 'NO_SHAPES' }), scope('LIMITED'), scope('RUNNING')]
@@ -167,7 +171,7 @@ describe('the drafts', () => {
   })
 })
 
-// [utest->dsn~ui-start~4]
+// [utest->dsn~ui-start~5]
 describe('the results on the page "Start"', () => {
   it('name each rule set that is not a gate, with its worst result', () => {
     const scope = (status, report = '1') => ({ status, report })

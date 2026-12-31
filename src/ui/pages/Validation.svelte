@@ -49,7 +49,7 @@
     problem = null
     try {
       const name = list.some((rule) => rule.name === wanted) ? wanted : list[0].name
-      const [report, old] = await Promise.all([selection.at, ...isEdit(selection) ? [`branch=${selection.into}`] : []].map((at) => rules.startValidation(data.base, { ...selection, at }, data.entries, name, readAuthor())))
+      const [report, old] = await Promise.all([selection.at, ...isEdit(selection) ? [`branch=${selection.into}`] : []].map((at) => rules.startValidation(data.base, { ...selection, at }, data, name, readAuthor())))
       navigate({ report: report.id, with: old?.id ?? '' })
     } catch (error) {
       problem = error
@@ -61,7 +61,7 @@
     problem = null
     try {
       const scope = { ...selection, mas: report.mas, scenarioTime: report.scenarioTime ?? '' }
-      navigate({ report: (await rules.startValidation(data.base, scope, data.entries, name, readAuthor())).id, with: '', group: '' })
+      navigate({ report: (await rules.startValidation(data.base, scope, data, name, readAuthor())).id, with: '', group: '' })
     } catch (error) {
       problem = error
     }
@@ -88,7 +88,7 @@
         const results = shapes.markNew(await read(report), await read(before))
         const groups = shapes.groupResults(results)
         const shown = [...new Set(groups.flatMap((group) => [...group.results.filter((item) => item.isNew).slice(0, SHOWN), ...group.results.slice(0, SHOWN)]).flatMap((item) => [item.object, item.value].filter((term) => term?.type === 'uri' && !/^https?:/.test(term.value)).map(({ value }) => value)))]
-        const opened = await openContext({ ...now, at }, place, signal)
+        const opened = await openContext(now, place, signal)
         return { ...facts, hasOld: Boolean(before), results, groups, opened, names: await readNames(opened, shown), place }
       } catch (error) {
         if (signal.aborted) throw error
@@ -255,7 +255,7 @@
   <Loader {load} title="The rule sets did not load">
     {#snippet children({ opened, list, hasShapes })}
       <Gaps report={opened.report} {selection} />
-      <Gates {selection} {data} context={selection} mode={hasShapes ? 'page' : 'part'} onstart={() => { started++ }} />
+      <Gates {selection} {data} mode={hasShapes ? 'page' : 'part'} onstart={() => { started++ }} />
       {#if !hasShapes}
         <p role="status">This dataset has no shapes, thus a validation has nothing to examine. {#if may('CONFIGURE')}<a href={link({ view: 'rules' })}>Add shapes</a>, for example the shapes of ENTSO-E.{:else}A model administrator can add them.{/if}</p>
       {:else if list.length}

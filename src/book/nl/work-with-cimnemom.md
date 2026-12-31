@@ -1,5 +1,5 @@
 ---
-original: "9a82d1cf4c47"
+original: "07be1f70ced0"
 ---
 
 # Werken met cimnemom
@@ -260,7 +260,7 @@ Wat gebruik je dus wanneer?
 
 *Het probleem: "neem van elk profiel het nieuwste bestand" [geeft een onjuist beeld](./model-header#the-result-that-is-too-old).*
 
-Een dataset kan veel netten, uren en versies bevatten. De **context** is het deel dat nu voor jou geldt. De balk boven elke pagina met data toont de modelverantwoordelijken en het scenariotijdstip, en je kunt ze daar veranderen. De server doet dan dit:
+Een dataset kan veel netten, uren en versies bevatten. De **context** is het deel dat nu voor jou geldt. De balk boven elke pagina met data toont de modelverantwoordelijken en het scenariotijdstip, en je kunt ze daar veranderen. Is er data voor het huidige uur, dan begint de pagina daar; in de lijst heet dat "Now". Anders ga je verder bij het tijdstip dat je het laatst hebt bekeken. Het tijdstip staat altijd in het adres, dus een link die je vandaag verstuurt, laat morgen nog dezelfde data zien. De server doet dan dit:
 
 1. Hij neemt de nieuwste invoer voor dit tijdstip, bijvoorbeeld EQ en SSH.
 2. Hij volgt de verwijzingen daarvan naar de andere modellen die nodig zijn, zoals de boundary.

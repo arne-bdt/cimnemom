@@ -38,7 +38,7 @@ describe('the profile that creates an object', () => {
   })
 })
 
-// [utest->dsn~ui-types~3]
+// [utest->dsn~ui-types~4]
 it('counts each object one time, although more than one profile contains it', () => {
   const count = (graph, type, number) => ({ graph: uri(graph), type: uri(CIM + type), count: literal(`${number}`) })
   const types = objects.readTypes([count(SSH, 'Breaker', 7), count(EQ, 'Breaker', 7), count(SSH, 'Equipment', 3), count(EQ, 'Line', 2), count('cgmes:boundary:EQ', 'Line', 4)], classes)
@@ -57,7 +57,7 @@ describe('a type with subtypes', () => {
   const type = (name, count, graph = 'cgmes:model:X') => ({ type: CIM + name, name, graphs: count ? [graph] : [], count, isCreated: true, creators: ['X'], describers: [] })
   const types = objects.withSubtypes([type('Tool', 0), type('Saw', 2), type('Chain', 3, 'cgmes:common:X'), type('Plan', 9)], schema)
   const find = (name) => types.find((item) => item.name === name)
-  // [utest->dsn~ui-types~3]
+  // [utest->dsn~ui-types~4]
   it('also counts the objects of its subtypes', () => {
     expect(types.map(({ name, total, parts }) => [name, total, parts.map((part) => part.name)])).toEqual([['Chain', 3, []], ['Plan', 9, []], ['Saw', 5, ['Chain']], ['Thing', 14, ['Plan', 'Chain', 'Saw']], ['Tool', 5, ['Chain', 'Saw']]])
     expect([find('Thing').isGeneral, find('Tool').isGeneral]).toEqual([true, undefined])

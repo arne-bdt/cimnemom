@@ -1,5 +1,6 @@
 import { ServiceError, change, read, readWithCommit } from './api.js'
-import { scenarioTimes, versionParameters } from './model.js'
+import { versionParameters } from './model.js'
+import { withTime } from './times.js'
 import { shapesName } from './shapes.js'
 
 /** Rule sets, descriptions of profiles, and the validations that the service does. */
@@ -76,21 +77,21 @@ export const addDescriptions = (base, branch, name, body, author) => change(inBr
 export const showNeeds = (needs) => needs.map(({ profile, kind }) => `${profile} (${kind === 'hierarchy' ? 'subclasses' : 'names'})`).join(', ')
 
 // [impl->dsn~ui-validation~3]
-export function startValidation(base, selection, entries, rules, author) {
-  const { mas, scenarioTime } = scopeOf(selection, entries)
+export function startValidation(base, selection, data, rules, author) {
+  const { mas, scenarioTime } = scopeOf(selection, data)
   const parameters = new URLSearchParams([['rules', rules], ...versionParameters(selection.at), ...mas.map((authority) => ['mas', authority]), ...scenarioTime ? [['scenarioTime', scenarioTime]] : []])
   return change(`${base}/validations?${parameters}`, { author })
 }
 /**
- * The context of a validation. If the data has only one authority or one time, the request names it.
+ * The context of a validation. It always names the time. If the data has only one authority, it also names this one.
  * The report then belongs to the same scope as the reports of the validations that a commit starts, and a quality gate can use it.
  */
-export function scopeOf(selection, entries) {
-  const grids = entries.filter((entry) => entry.kind === 'grid')
+export function scopeOf(selection, data) {
+  const grids = data.entries.filter((entry) => entry.kind === 'grid')
   const authorities = [...new Set(grids.map((entry) => entry.data.mas).filter(Boolean))]
   const mas = selection.mas.length || authorities.length !== 1 ? selection.mas : authorities
-  const times = scenarioTimes(grids.filter((entry) => !mas.length || mas.includes(entry.data.mas)))
-  return { mas, scenarioTime: selection.scenarioTime || (times.at(-1) ?? '') }
+  const context = withTime({ ...selection, mas }, data)
+  return { mas: context.mas, scenarioTime: context.scenarioTime }
 }
 
 /** The parameters for a report with the severities of a rule set in the selected version. */

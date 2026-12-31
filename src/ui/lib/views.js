@@ -22,7 +22,7 @@ const BOOK = 'https://arne-bdt.github.io/cimnemom/'
  */
 // [impl->dsn~ui-pages~1]
 export const VIEWS = {
-  start: { page: 'Start', title: 'Start', help: 'Find an object, or continue your work. The page also shows the reviews that wait for you, the problems in the data, and the quality gates that the newest data passes.', book: 'why-cim' },
+  start: { page: 'Start', title: 'Start', help: 'Find an object, or continue your work. The page also shows the reviews that wait for you, the problems in the data, and the quality gates at the scenario time.', book: 'why-cim' },
   objects: { page: 'Objects', title: 'Data', context: () => true, reload: 'Types and search', help: 'Select a type to see its objects, or select "Grid structure" to go from a region to its substations and lines. A star replaces each text in a search, for example T1*. Move the pointer to a name with a dotted line to see its description, or select it.', book: 'objects' },
   structure: { page: 'Structure', title: 'Grid structure', context: () => true, area: 'objects', reload: 'Grid structure', key: ['dataset', 'at'], help: 'Open a region, a substation or a voltage level to see what it contains. This view needs data with the classes of CGMES 3.0.', book: 'topology' },
   object: { page: 'Object', title: 'Object', context: () => true, area: 'objects', reload: 'One object', key: ['object'], help: 'The first table shows the values from the profile that creates the object. The other tables show more values from other profiles. A keyword such as EQ or SSH names the profile of each value. Names with a dotted line have a description.', book: 'profiles' },
@@ -33,7 +33,7 @@ export const VIEWS = {
   series: { page: 'Series', title: 'Time series', context: () => true, reload: 'Time series', key: ['dataset'], profile: SERIES_PROFILE, help: 'The page examines the mapping of time series. First correct the errors, because such a target gives no value. Then select a line of the table to see the objects without a series, with the largest value first. "Connect" opens the form of a new target for this object.', book: 'work-with-cimnemom#connect-the-grid-with-time-series' },
   diagrams: { page: 'Diagrams', title: 'Diagrams and map', context: () => true, reload: 'List of diagrams', help: 'Open a diagram or the map, or make a diagram from the data of a grid.', book: 'exchange' },
   diagram: { page: 'Drawing', title: 'Diagram', context: () => true, area: 'diagrams', reload: 'Diagram', key: ['object'], help: 'Select a part of the drawing to see its data. The list of colors also selects parts.', book: 'topology' },
-  results: { page: 'Results', title: 'Loadings and voltages', context: () => true, reload: 'Loadings and voltages', key: ['dataset', 'at'], help: 'The page reads the newest results of a power flow (SV) for the selected authorities and compares them with the limits. It shows the highest loadings, the violated limits, the voltages and the losses, also for results from a file. If results are absent or not up to date, the page tells it. The loading of a line contains both ends, also the end at the border. A calculation possibly examines only one of them.', book: 'work-with-cimnemom#calculate-a-power-flow' },
+  results: { page: 'Results', title: 'Loadings and voltages', context: () => true, reload: 'Loadings and voltages', key: ['dataset', 'at'], help: 'The page reads the results of a power flow (SV) for the selected authorities and compares them with the limits. It shows the highest loadings, the violated limits, the voltages and the losses, also for results from a file. If results are absent or not up to date, the page tells it. The loading of a line contains both ends, also the end at the border. A calculation possibly examines only one of them.', book: 'work-with-cimnemom#calculate-a-power-flow' },
   map: { page: 'Drawing', title: 'Map', context: () => true, area: 'diagrams', reload: 'Map', help: 'Select a part of the map to see its data. The list of colors also selects parts.', book: 'exchange' },
   draw: { page: 'Generate', title: 'New diagram', context: () => true, area: 'diagrams', help: 'The page makes a diagram from the connections in the data. You see the result before you save it.', book: 'topology' },
   projects: { page: 'Projects', title: 'Projects', key: ['dataset'], help: 'Each project has a target date and a branch of its own. The columns show if its changes agree with the parent and with the other open projects. Below the list, you can calculate the grid for a date in the future.', book: 'parallel-plans' },
@@ -69,7 +69,7 @@ export const FIRST = 'start'
 /** Pages with a new name. A saved link with the old name opens them. */
 // [impl->dsn~study-names~1]
 export const OLD_VIEWS = new Map([['scenarios', 'studies']])
-// [impl->dsn~ui-context-bar~1]
+// [impl->dsn~ui-context-bar~2]
 export const hasContext = (selection) => Boolean(VIEWS[selection.view].context?.(selection))
 export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
 

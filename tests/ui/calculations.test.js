@@ -49,8 +49,8 @@ describe('the calculations', () => {
     const grid = (scenarioTime, mas) => ({ kind: 'grid', data: { scenarioTime, mas } })
     const entries = [grid('2026-01-01T10:30:00Z', 'a'), grid('2026-01-01T11:30:00Z', 'a'), grid('2026-01-02T10:30:00Z', 'a'), grid('2026-01-03T10:30:00Z', 'b')]
     const selection = { mas: ['a'], scenarioTime: '' }
-    expect(calculations.timeChoices(selection, entries).map(({ times }) => times.length)).toEqual([0, 2, 3])
-    expect(calculations.timeChoices({ ...selection, mas: ['b'] }, entries)).toEqual([])
+    expect(calculations.timeChoices(selection, { entries }).map(({ times }) => times.length)).toEqual([0, 2, 3])
+    expect(calculations.timeChoices({ ...selection, mas: ['b'] }, { entries })).toEqual([])
   })
   it('show the progress and the values of many times', () => {
     const runs = [{ status: 'DONE', result: { values: [{ name: 'Status', value: 'Converged' }, { name: 'Balance', value: '-3.1', unit: 'MW' }] } }, { status: 'FAILED' }, { status: 'WAITING' }]

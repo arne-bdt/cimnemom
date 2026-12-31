@@ -125,7 +125,7 @@ it('knows which fields of a form the user changed', () => {
   expect([isDifferent(field, '1.5'), isDifferent(field, '2'), isDifferent(field, ''), isDifferent({ kind: 'link', before: [uri('urn:a')] }, ['urn:a']), isDifferent({ kind: 'fixed', before: [] }, 'x')]).toEqual([false, true, true, false, false])
 })
 
-// [utest->dsn~ui-start~4]
+// [utest->dsn~ui-start~5]
 describe('the first page', () => {
   const set = (author, status, more = {}) => ({ author, status, into: 'main', closed: false, ...more })
   const sets = [set('anna', 'DRAFT'), set('anna', 'IN_REVIEW'), set('max', 'IN_REVIEW'), set('anna', 'APPROVED'), set('anna', 'REJECTED', { closed: true })]

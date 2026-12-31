@@ -37,7 +37,7 @@ export function readTypes(rows, classes) {
   }).sort((a, b) => compare(a.name, b.name) || compare(a.type, b.type))
 }
 
-// [impl->dsn~ui-types~3]
+// [impl->dsn~ui-types~4]
 /**
  * All concrete classes of the schemas, also without objects.
  * The members "creators" and "describers" are the profiles that create the objects, and the profiles that only add values.
@@ -54,7 +54,7 @@ export function allTypes(types, classes) {
   return [...all.values()].sort((a, b) => compare(a.name, b.name) || compare(a.type, b.type))
 }
 
-// [impl->dsn~ui-types~3]
+// [impl->dsn~ui-types~4]
 /**
  * Each type with its subtypes. The member "total" also counts the objects of the subtypes, and "parts" has the subtypes with objects.
  * A general class that no profile creates is in the list if it has such subtypes. For it, "isGeneral" is true.

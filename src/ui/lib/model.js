@@ -1,3 +1,4 @@
+import { withTime, nearestTime } from './times.js'
 import { FIRST, OLD_VIEWS, VIEWS } from './views.js'
 
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
@@ -34,11 +35,17 @@ export function versionParameters(at) {
   return ['branch', 'tag', 'commit', 'asOf'].includes(type) ? [[type, name.join('=')]] : []
 }
 
-/** The parameters that select the context of a request. */
-export function contextParameters(selection) {
-  const parameters = new URLSearchParams(versionParameters(selection.at))
-  for (const authority of selection.mas) parameters.append('mas', authority)
-  for (const name of ['scenarioTime', 'start', 'version']) if (selection[name]) parameters.set(name, selection[name])
+// [impl->dsn~ui-scenario-time~1]
+/**
+ * The parameters that select the context of a request. All pages, exports and queries use this function. They always contain a real time.
+ * @param data the data of the page, or a different version with its entries
+ */
+export function contextParameters(selection, data) {
+  if (!data?.entries) throw new TypeError('A context needs the data of its version, because this data gives the scenario time.')
+  const context = withTime(selection, data)
+  const parameters = new URLSearchParams(versionParameters(context.at))
+  for (const authority of context.mas) parameters.append('mas', authority)
+  for (const name of ['scenarioTime', 'start', 'version']) if (context[name]) parameters.set(name, context[name])
   return parameters
 }
 
@@ -75,6 +82,7 @@ function clockOf(time, zone) {
   const isRepeated = [-HOUR, HOUR].some((step) => partsOf(Date.parse(time) + step, zone).clock === clock)
   return isRepeated ? `${clock} ${offset}` : clock
 }
+export const showClock = (time, zone = zoneOfBrowser()) => clockOf(time, zone)
 /** A time in the time zone of the user. */
 export const showTime = (time, zone = zoneOfBrowser()) => time ? `${partsOf(time, zone).day} ${clockOf(time, zone)}` : ''
 /** The time with its difference from UTC, for a text outside of the page or for a detail. */
@@ -94,7 +102,7 @@ export const showAuthority = (authority) => (authority ?? '').replace(/^[a-z][a-
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0
 const KINDS = ['grid', 'boundary', 'common']
 
-// [impl->dsn~ui-overview~2]
+// [impl->dsn~ui-overview~3]
 /** What a user must know about working data. The text is the explanation. */
 export function marks(entry) {
   const found = []
@@ -117,13 +125,15 @@ export function versionLabel(entry) {
 /**
  * Put the working data into a table. A row is an authority and a profile, and a column is a scenario time.
  * Data that is valid for a period goes into a list of its own.
+ * @param day  the day that the user selected
+ * @param time the scenario time of the page. Without a selected day, its day or the nearest one is visible.
  */
-export function overview(entries, day = '', zone = undefined) {
+export function overview(entries, day = '', time = '', zone = undefined) {
   const dayOf = (time) => showTime(time, zone).slice(0, 10)
   const exact = entries.filter((entry) => !entry.period)
   const allTimes = [...new Set(exact.map((entry) => entry.data.scenarioTime ?? ''))].sort()
   const days = allTimes.length > MAX_TIMES ? [...new Set(allTimes.filter(Boolean).map(dayOf))] : []
-  const selectedDay = days.includes(day) ? day : days.at(-1) ?? ''
+  const selectedDay = days.includes(day) ? day : !days.length ? '' : time ? dayOf(nearestTime(allTimes.filter(Boolean), time)) : days[0]
   const times = days.length ? allTimes.filter((time) => !time || dayOf(time) === selectedDay) : allTimes
   const rows = new Map()
   for (const entry of exact) {
@@ -182,13 +192,3 @@ export function contextOf(entries, graph) {
 }
 
 export const kindOf = (item) => KINDS.find((kind) => item.data.startsWith(`cgmes:${kind}:`)) ?? 'grid'
-
-/** The scenario times of the grids from old to new. */
-export const scenarioTimes = (entries) => [...new Set(entries.filter((entry) => entry.kind === 'grid' && !entry.period).map((entry) => entry.data.scenarioTime).filter(Boolean))].sort()
-
-/** Queries need one scenario time. If the user selected none, the newest one applies. */
-export function withTime(selection, entries) {
-  if (selection.scenarioTime) return selection
-  const times = scenarioTimes(entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas)))
-  return times.length > 1 ? { ...selection, scenarioTime: times.at(-1) } : selection
-}

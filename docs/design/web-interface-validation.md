@@ -115,7 +115,7 @@ Covers:
 Needs: impl, utest
 
 ### Overview of the Quality Gates
-`dsn~ui-gates~1`
+`dsn~ui-gates~2`
 
 Status: approved
 
@@ -132,9 +132,9 @@ One component shows the [status of the gates](validation.md#interface-for-qualit
 
 With "Passed", the page tells the number of sets that operated, of rules that are off, and of results with an own severity. If warnings or all results also stop the gate, the page tells this. Thus the user sees what the word means.
 
-All pages show each gate for each authority at its newest time. If the user selects an authority or a time on "Validation", this page shows the gates for this context. Without a selected authority, it adds a line for all authorities together, because "Validate the data" examines them in this way. On "Validation", a second table has one row for each authority and time, and one column for each gate. A page of the table contains the times of one answer of the service. The page reads it after the user opens it.
+All pages show each gate for each authority at the [scenario time of the page](web-interface.md#scenario-time-of-a-page). If the user selects an authority on "Validation", this page shows only the gates for this context. Without a selected authority, it adds a line for all authorities together, because "Validate the data" examines them in this way. On "Validation", a second table has one row for each authority and time, and one column for each gate. A page of the table contains the times of one answer of the service. The page reads it after the user opens it.
 
-If the data has only one authority or one time, "Validate the data" names it in the request. The report then has the same scope as the gate.
+"Validate the data" always names the time in the request. If the data has only one authority, it also names this one. The report then has the same scope as the gate.
 
 "Validate" starts the validation of a gate for each authority in the table that is out of date or not examined. The line for all authorities together has its own button, because this validation is larger. After an error, a button starts the validation again, because the cause can be temporary. During a validation, the component reads the status again, with longer and longer pauses.
 

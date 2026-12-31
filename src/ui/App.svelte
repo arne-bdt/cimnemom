@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import { Content, Header, HeaderUtilities, SkipToContent, Select, SelectItem, Loading, Modal } from 'carbon-components-svelte'
   import { canRetry, query, read, readWithCommit } from './lib/api.js'
   import { readLimits } from './lib/limits.js'
@@ -11,6 +12,7 @@
   import CutBar from './parts/CutBar.svelte'
   import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
+  import NextPeriod from './parts/NextPeriod.svelte'
   import Notice from './parts/Notice.svelte'
   import RunNotice from './parts/RunNotice.svelte'
   import SearchField from './parts/SearchField.svelte'
@@ -20,6 +22,7 @@
   import { CONTENTS, confirmNotice, logout, readSession, setSession } from './lib/access.js'
   import { isEdit, readEdits, forgetEdit, syncEdits } from './lib/session.js'
   import { countChanges } from './lib/changes.js'
+  import { startClock } from './lib/clock.svelte.js'
   import { cut, isKey, isTextAction } from './lib/cut.svelte.js'
   import { defaultDataset, rememberDataset } from './lib/datasets.js'
   import { gridName, readProjects } from './lib/projects.js'
@@ -27,6 +30,7 @@
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
   import { isUnsaved } from './lib/unsaved.js'
   import { makeTerms } from './lib/terms.svelte.js'
+  import { lastTime, rememberTime, withTime } from './lib/times.js'
   import { FIRST, VIEWS, areaOf, bookOf, hasContext, keyOf } from './lib/views.js'
 
   const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
@@ -70,6 +74,7 @@
     }),
   })
   let address = $state.raw(location.search)
+  $effect(startClock)
   let reloads = $state(0)
   let data = $state.raw(null)
   let problem = $state.raw(null)
@@ -78,11 +83,26 @@
   let isBusy = $state(true)
   const selection = $derived(model.readSelection(address))
 
+  // [impl->dsn~ui-scenario-time~1]
+  const hasTime = (wanted) => hasContext(wanted) || wanted.view === 'files'
+  /** The dataset that the page added to the address. It is loaded already. */
+  let named = ''
+  /** Use the address of the browser. On a page with a scenario time, it gets the real time and dataset. Thus a link shows the same data tomorrow. */
+  function useAddress() {
+    const wanted = model.readSelection(location.search)
+    if (data?.dataset && !data.problem && hasTime(wanted) && wanted.at === data.at && (!wanted.dataset || wanted.dataset === data.dataset)) {
+      const { scenarioTime } = withTime(wanted, data)
+      if (!wanted.dataset) named = data.dataset
+      if (!wanted.dataset || scenarioTime !== wanted.scenarioTime) history.replaceState(null, '', model.writeSelection({ ...wanted, dataset: data.dataset, scenarioTime }))
+    }
+    address = location.search
+  }
+
   // [impl->dsn~ui-address~1]
   /** @param isSame the user is still at the same step, for example while writing. The button "Back" then does not stop here. */
   function navigate(change, isSame = false) {
     history[isSame ? 'replaceState' : 'pushState'](null, '', model.writeSelection({ ...selection, ...change }))
-    address = location.search
+    useAddress()
     terms.close()
   }
 
@@ -113,7 +133,7 @@
       return
     }
     isLeaving = false
-    address = location.search
+    useAddress()
     terms.close()
   }
 
@@ -124,7 +144,7 @@
     event.preventDefault()
     leave(() => {
       history.pushState(null, '', anchor.getAttribute('href'))
-      address = location.search
+      useAddress()
       terms.close()
       scrollTo(0, 0)
     })
@@ -135,6 +155,9 @@
   const at = $derived(selection.at)
   $effect(() => {
     void reloads
+    const isKnown = dataset && dataset === named && untrack(() => !isBusy && data?.dataset === dataset && data.at === at)
+    named = ''
+    if (isKnown) return
     const request = new AbortController()
     load(dataset, at, request.signal)
     return () => request.abort()
@@ -143,7 +166,7 @@
   async function load(dataset, at, signal) {
     isBusy = true
     let version
-    const next = { datasets: [], dataset, at, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null, archives: [], archiveProblem: null }
+    const next = { datasets: [], dataset, at, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null, archives: [], archiveProblem: null, lastTime: '' }
     try {
       next.session = await readSession(dataset, signal)
       setSession(next.session)
@@ -185,9 +208,11 @@
       if (next.dataset) {
         terms.use(next, version)
         rememberDataset(next.dataset, next.session, storage)
+        next.lastTime = lastTime(next.dataset, next.session.user, storage)
       }
       data = next
       problem = null
+      useAddress()
     } catch (error) {
       if (error.name === 'AbortError') return
       problem = error
@@ -226,9 +251,14 @@
   const editCount = $derived(shownEdits.length && shownEdits.every(({ branch }) => typeof counts.get(branch) === 'number') ? shownEdits.reduce((sum, { branch }) => sum + counts.get(branch), 0) : null)
   const editLink = $derived(shownEdits.length === 1 ? { at: `branch=${shownEdits[0].branch}`, into: shownEdits[0].into } : { at: selection.at, into: selection.into })
   /** While the data of a different version loads, the messages would not agree with the page. */
-  const events = $derived(data?.commit && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(data.base, selection) : null)
+  const events = $derived(data?.commit && data.at === selection.at && (!selection.dataset || data.dataset === selection.dataset) ? eventsAddress(current, data) : null)
   const Page = $derived(files[`./pages/${view.page}.svelte`])
-  const current = $derived(data && { ...selection, dataset: data.dataset })
+  const current = $derived(data && withTime({ ...selection, dataset: data.dataset }, data))
+  $effect(() => {
+    if (!data?.dataset || !hasTime(selection) || !selection.scenarioTime || selection.dataset !== data.dataset) return
+    data.lastTime = selection.scenarioTime
+    rememberTime(data.dataset, data.session.user, selection.scenarioTime, data.datasets, storage)
+  })
   /** Some entries of the menu need a profile. The page does not wait for the list. */
   let profiles = $state.raw([])
   $effect(() => {
@@ -324,6 +354,7 @@
     <span class="zone quiet">Times: {model.zoneName()}</span>
     <button type="button" class="help" aria-expanded={hasHelp} aria-controls="help" onclick={() => { hasHelp = !hasHelp }}>Help</button>
   </div>
+  {#if data?.entries.length && hasContext(selection)}<NextPeriod entries={data.entries} selection={current} show={(scenarioTime) => leave(() => navigate({ scenarioTime, page: '' }))} />{/if}
   {#if hasHelp}
     <section class="editing" id="help" aria-label="Help"><p>{view.help}</p>
       <p class="quiet">Names with a dotted line have a description. The key / starts a search.{#if bookOf(selection.view)}{' '}<a href={bookOf(selection.view)} target="_blank" rel="noreferrer">Read more in the book</a>{/if}</p></section>

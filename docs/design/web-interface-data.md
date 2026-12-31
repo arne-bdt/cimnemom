@@ -3,18 +3,18 @@
 The requirements are in [web-interface-data.md](../requirements/web-interface-data.md). The general design is in [web-interface.md](web-interface.md).
 
 ### Start Page
-`dsn~ui-start~4`
+`dsn~ui-start~5`
 
 Status: approved
 
 The page has these parts:
 
-- The [usual types](#usual-equipment) of the newest scenario time.
+- The [usual types](#usual-equipment) at the [scenario time of the page](web-interface.md#scenario-time-of-a-page).
 - The changes that the user did not save, and the reviews that wait for this user.
-- The [quality gates](web-interface-validation.md#overview-of-the-quality-gates).
+- The [quality gates](web-interface-validation.md#overview-of-the-quality-gates) at this time.
 - The models that are outdated or that need unknown models, and the result of each rule set that is not a quality gate. Each result has the name of its rule set. If there is more than one authority, the worst result is visible.
 - The open [projects](projects.md) with a conflict, with an older model than their parent, or with a problem of their dates.
-- The authorities and the newest scenario time.
+- The authorities and the scenario time.
 - The five newest commits.
 
 Each entry is a link to the page with the next step.
@@ -25,13 +25,13 @@ Covers:
 Needs: impl, utest
 
 ### Page with the Models
-`dsn~ui-overview~2`
+`dsn~ui-overview~3`
 
 Status: approved
 
 The page reads `/{dataset}/models`. A row is an authority and a profile, and a column is a scenario time. A cell shows the exchanged version. Data that is valid for a period is in a second table, because it applies to many scenario times.
 
-If there are more than 48 scenario times, the page shows only one day in the time zone of the user. The user selects the day.
+If there are more than 48 scenario times, the page shows only one day in the time zone of the user. At first, this is the day of the [scenario time of the page](web-interface.md#scenario-time-of-a-page). The user can select a different day.
 
 The page marks data as `edited`, `outdated`, `missing` or `note`. A note tells that a valid boundary takes the place of an unknown model. The [service](contexts.md) calculates these properties. Each mark has a symbol and a word, because some users cannot see the colors.
 
@@ -118,7 +118,7 @@ Covers:
 Needs: impl, utest
 
 ### List of the Types
-`dsn~ui-types~3`
+`dsn~ui-types~4`
 
 Status: approved
 
@@ -128,7 +128,7 @@ The number of a type includes the objects of its subtypes. The links `rdfs:subCl
 
 The page of a type shows the objects of all its subtypes, with a column for the type. A general type that no profile creates is in the list only if the user filters the names.
 
-If the user selected no scenario time, the page uses the newest one. A table of objects shows 50 lines and is sorted by name.
+A table of objects shows 50 lines and is sorted by name.
 
 If the context left data out, or if a model is missing, each page about objects shows a warning with a link to the reasons. The queries then use the available data. For this, they select the graphs with a text and not with an IRI, because the service [rejects](contexts.md#errors-instead-of-gaps) the names of graphs with gaps.
 

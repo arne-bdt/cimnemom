@@ -11,7 +11,7 @@ const known = new WeakMap()
  */
 export function readCovered(data, selection) {
   if (!known.has(data)) known.set(data, new Map())
-  const [answers, key] = [known.get(data), `${model.contextParameters(model.withTime(selection, data.entries))}`]
+  const [answers, key] = [known.get(data), `${model.contextParameters(selection, data)}`]
   if (!answers.has(key)) {
     const answer = read(data, selection)
     answers.set(key, answer)

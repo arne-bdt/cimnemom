@@ -1,8 +1,9 @@
 <script>
-  // [impl->dsn~ui-overview~2]
+  // [impl->dsn~ui-overview~3]
   import { Select, SelectItem } from 'carbon-components-svelte'
   import { may, mayChange } from '../lib/access.js'
   import * as model from '../lib/model.js'
+  import { nearestTime } from '../lib/times.js'
   import CopyTime from '../parts/CopyTime.svelte'
   import Legend from '../parts/Legend.svelte'
   import Marks from '../parts/Marks.svelte'
@@ -14,7 +15,7 @@
     navigate({ ...model.NO_DETAILS, view: 'overview', day: '', scenarioTime })
     reload()
   }
-  const view = $derived(model.overview(data.entries, selection.day))
+  const view = $derived(model.overview(data.entries, selection.day, selection.scenarioTime))
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, start: '', version: '', ...change })
   const nameOf = (row) => `${model.showAuthority(row.authority)}${row.kind === 'grid' ? '' : ` (${row.kind})`}`
   const isFirst = (index) => index === 0 || view.rows[index - 1].authority !== view.rows[index].authority || view.rows[index - 1].kind !== view.rows[index].kind
@@ -47,7 +48,7 @@
             <tr class={{ first: isFirst(index) }}>
               <th scope="row">
                 {#if !isFirst(index)}<span class="hidden">{nameOf(row)}</span>
-                {:else if row.kind === 'grid'}<a href={link({ view: 'objects', mas: [row.authority], scenarioTime: [...row.cells.keys()].sort().at(-1) })}>{nameOf(row)}</a>
+                {:else if row.kind === 'grid'}<a href={link({ view: 'objects', mas: [row.authority], scenarioTime: nearestTime([...row.cells.keys()].filter(Boolean), selection.scenarioTime) })}>{nameOf(row)}</a>
                 {:else}{nameOf(row)}{/if}
               </th>
               <td>{row.profile}</td>
@@ -73,6 +74,6 @@
   {#if branch && may('EDIT') && mayChange(branch)}
     <h2>Copy the data of a time</h2>
     <p>The copy contains the inputs of {selection.mas.length ? selection.mas.map(model.showAuthority).join(', ') : 'all authorities'}, for example the loads of today as a start for tomorrow. A calculation makes the results.</p>
-    <CopyTime {data} mas={selection.mas} {branch} done={copied} />
+    <CopyTime {data} time={selection.scenarioTime} mas={selection.mas} {branch} done={copied} />
   {/if}
 {/if}

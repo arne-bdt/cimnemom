@@ -5,7 +5,7 @@ import { changedProfiles, eventsAddress, subscribe } from '../../src/ui/lib/refr
 
 // [utest->dsn~ui-refresh~3]
 describe('the messages for a page', () => {
-  const address = (search) => eventsAddress('/grid', readSelection(search))
+  const address = (search) => eventsAddress(readSelection(search), { base: '/grid', entries: [] })
   it('are about the same data as the page', () => {
     expect(address('?view=overview&mas=a&scenarioTime=t')).toBe('/grid/models/events?')
     expect(address('?view=history&at=branch%3Dwork')).toBe('/grid/models/events?branch=work')

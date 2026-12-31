@@ -6,7 +6,7 @@
   import * as model from '../lib/model.js'
   import { readChangeSets } from '../lib/reviews.js'
   import { counted } from '../lib/names.js'
-  import { ALL_RULE_SETS, readGates, resultsOf } from '../lib/gates.js'
+  import { ALL_RULE_SETS, readForContext, resultsOf } from '../lib/gates.js'
   import { countText, isDone, nameOfRule, statusKind, statusSentence } from '../lib/rules.js'
   import { lostImports } from '../lib/saving.js'
   import { readEdits } from '../lib/session.js'
@@ -25,20 +25,21 @@
   let text = $state('')
   const link = (change) => model.writeSelection({ ...selection, ...model.NO_DETAILS, ...change })
   const load = $derived.by(() => {
-    const { base, commit } = data
+    const [now, { base, commit }, time] = [data, data, selection.scenarioTime]
     return async (signal) => {
       // [impl->dsn~ui-import-saving~3]
       // Without this list, the other parts of the page are still useful.
       const log = may('EDIT') ? read(`${base}/cimxml/log?limit=300`, signal).catch(() => []) : []
       const [sets, projects, reports, overview, exchanges] = await Promise.all([readChangeSets(base, signal), readProjects(base, {}, signal), read(`${base}/validations?${new URLSearchParams({ commit })}`, signal),
-        readGates(base, `commit=${commit}`, [ALL_RULE_SETS], signal), log])
+        readForContext(base, `commit=${commit}`, { at: now.at, mas: [], scenarioTime: time }, now, { more: [ALL_RULE_SETS] }, signal), log])
       return { projects: projectsOf(projects), hasProjects: projects.length > 0, lost: lostImports(exchanges, getSession()), reviews: reviewsOf(sets, getSession(), mayMerge), results: resultsOf(overview), titles: new Map(overview.gates.map((gate) => [gate.name, nameOfRule(gate)])), hasGates: overview.gates.some(({ isGate }) => isGate),
         report: reports.filter(isDone).toSorted((a, b) => b.created.localeCompare(a.created))[0] }
     }
   })
-  const newer = $derived({ ...selection, ...model.NO_DETAILS, mas: [], scenarioTime: '', start: '', version: '' })
+  /** The page is about all authorities at the scenario time of the page. */
+  const all = $derived({ ...selection, ...model.NO_DETAILS, mas: [], start: '', version: '' })
   const loadTypes = $derived.by(() => {
-    const [now, wanted] = [data, newer]
+    const [now, wanted] = [data, all]
     return async () => { const { types, classes } = await readContext(now, wanted); return usualTypes(types, classes) }
   })
   const loadCommits = $derived.by(() => {
@@ -49,7 +50,6 @@
   const edits = $derived(readEdits().filter((edit) => edit.dataset === data.dataset))
   const problems = $derived(problemsOf(data.entries))
   const authorities = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid' && entry.data.mas).map((entry) => entry.data.mas))].sort())
-  const newest = $derived(model.scenarioTimes(data.entries).at(-1) ?? '')
 </script>
 
 <svelte:head><title>{selection.dataset} – cimnemom</title></svelte:head>
@@ -65,10 +65,10 @@
   <p>This dataset contains no models. {#if may('EDIT')}<a href={link({ view: 'files' })}>Import the first files</a>. A dataset needs the schemas of the profiles (RDFS files) before the models.{#if !may('CONFIGURE')} A model administrator adds them.{/if}{:else if may('CONFIGURE')}First, <a href={link({ view: 'datasets' })}>add the schemas</a> of the profiles (RDFS files). Then a modeler can import the first files.{:else}A modeler can import the first files.{/if}</p>
 {:else}
   <form class="search" onsubmit={(event) => { event.preventDefault(); if (text.trim()) navigate({ view: 'objects', search: text.trim() }) }}>
-    <SearchField id="search" selection={newer} {data} {navigate} bind:value={text} label="Name or identifier" placeholder="Name, type or identifier, for example T1*" />
+    <SearchField id="search" selection={all} {data} {navigate} bind:value={text} label="Name or identifier" placeholder="Name, type or identifier, for example T1*" />
     <Button type="submit" size="field">Search</Button>
   </form>
-  <Loader load={loadTypes} title="The usual types did not load">{#snippet children(types)}{#if types.length}<TypeTiles {types} selection={newer} />{/if}{/snippet}</Loader>
+  <Loader load={loadTypes} title="The usual types did not load">{#snippet children(types)}{#if types.length}<TypeTiles {types} selection={all} />{/if}{/snippet}</Loader>
   <div class="tiles">
     <Gates {selection} {data} mode="tile" />
     <Loader {load} title="Your work did not load">
@@ -105,9 +105,9 @@
     </Loader>
     <section class="tile">
       <h2>Grids</h2>
-      <ul>{#each authorities.slice(0, 10) as authority (authority)}<li><a href={link({ view: 'objects', mas: [authority], scenarioTime: newest })}>{model.showAuthority(authority)}</a></li>{/each}</ul>
-      <p><a href={link({ view: 'structure', mas: [], scenarioTime: newest })}>Grid structure</a>{' '}<a href={link({ view: 'objects', mas: [], scenarioTime: newest })}>All types</a>{' '}<a href={link({ view: 'diagrams' })}>Diagrams and map</a>{' '}<a href={link({ view: 'overview' })}>All models</a></p>
-      {#if newest}<p class="quiet">Newest scenario time: <Time time={newest} /></p>{/if}
+      <ul>{#each authorities.slice(0, 10) as authority (authority)}<li><a href={link({ view: 'objects', mas: [authority], start: '', version: '' })}>{model.showAuthority(authority)}</a></li>{/each}</ul>
+      <p><a href={link({ view: 'structure', mas: [], start: '', version: '' })}>Grid structure</a>{' '}<a href={link({ view: 'objects', mas: [], start: '', version: '' })}>All types</a>{' '}<a href={link({ view: 'diagrams', mas: [], start: '', version: '' })}>Diagrams and map</a>{' '}<a href={link({ view: 'overview' })}>All models</a></p>
+      {#if selection.scenarioTime}<p class="quiet">Scenario time: <Time time={selection.scenarioTime} /></p>{/if}
     </section>
     <section class="tile">
       <h2>Last changes</h2>

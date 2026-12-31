@@ -1,7 +1,8 @@
 import { change, read } from './api.js'
 import { adviceFor } from './limits.js'
 import { counted } from './names.js'
-import { scenarioTimes, showAuthority, showTime, versionParameters, withTime } from './model.js'
+import { showAuthority, showTime, versionParameters } from './model.js'
+import { scenarioTimes, withTime } from './times.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
@@ -54,8 +55,8 @@ export function problemOfValue({ type, initial, values }, value) {
 export const valueText = (value) => /^[A-Z][A-Z0-9_]*_[A-Z0-9_]*$|^[A-Z]{4,}$/.test(value) ? `${value[0]}${value.slice(1).toLowerCase().replaceAll('_', ' ')}` : value
 
 /** @param times the times for a calculation of more than one time. With an empty list, the calculation uses the selected time. */
-export function startCalculation(base, selection, entries, { module, parameters, authority, incomplete, times = [], function: name }) {
-  const { mas, scenarioTime } = times.length ? { mas: selection.mas, scenarioTime: '' } : withTime(selection, entries)
+export function startCalculation(base, selection, data, { module, parameters, authority, incomplete, times = [], function: name }) {
+  const { mas, scenarioTime } = times.length ? { mas: selection.mas, scenarioTime: '' } : withTime(selection, data)
   const address = new URLSearchParams([...new URLSearchParams(versionParameters(selection.at)), ...mas.map((name) => ['mas', name]), ...scenarioTime ? [['scenarioTime', scenarioTime]] : []])
   return change(`${base}/calculations?${address}`, { type: 'application/json', body: JSON.stringify({ module, ...name ? { function: name } : {}, parameters, ...authority ? { authority } : {}, ...times.length ? { scenarioTimes: times } : {}, incomplete }) })
 }
@@ -134,8 +135,8 @@ export const reasonsAgainstStart = ({ hasProblem, needsOwner, needsPermission })
 
 const dayOf = (time) => showTime(time).slice(0, 10)
 /** The choices for the times: the selected time, one day, or all times. */
-export function timeChoices(selection, entries) {
-  return choicesOfTimes(timesOf(selection, entries), withTime(selection, entries).scenarioTime)
+export function timeChoices(selection, data) {
+  return choicesOfTimes(timesOf(selection, data.entries), withTime(selection, data).scenarioTime)
 }
 export const timesOf = (selection, entries) => scenarioTimes(entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas)))
 export function choicesOfTimes(all, selected) {

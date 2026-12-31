@@ -58,7 +58,7 @@ export function readClasses(rows) {
 }
 
 const children = new WeakMap()
-// [impl->dsn~ui-types~3]
+// [impl->dsn~ui-types~4]
 /** A class and all classes below it, from all profiles. */
 export function withSubclasses(classes, type) {
   if (!children.has(classes)) {

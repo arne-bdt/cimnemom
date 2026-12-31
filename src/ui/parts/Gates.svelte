@@ -14,22 +14,21 @@
   /**
    * Which quality gates a version passes. While a validation operates, the part reads the status again.
    * @param at      the version, for example "commit=…"
-   * @param context the authorities and the time that the user selected. Without it, the status applies to the newest time of each authority.
-   * @param mode    "page" also shows all times and the link to the drafts, "part" shows nothing without a gate, and "tile" is a short list
+   * @param mode    "page" uses the selected authorities. The other modes show each authority. All use the scenario time of the selection. "page" also shows all times and the link to the drafts, "part" shows nothing without a gate, and "tile" is a short list
    * @param onstart tells that new validations wait
    */
-  let { selection, data, at = selection.at, context = null, mode = 'part', onstart = () => {} } = $props()
+  let { selection, data, at = selection.at, mode = 'part', onstart = () => {} } = $props()
   let overview = $state.raw(null)
   let problem = $state.raw(null)
   let isStarting = $state(false)
   let tries = $state(0)
-  const wanted = $derived(JSON.stringify(context && { mas: context.mas, scenarioTime: context.scenarioTime }))
+  const wanted = $derived(JSON.stringify({ at: selection.at, mas: mode === 'page' ? selection.mas : [], scenarioTime: selection.scenarioTime }))
   $effect(() => {
     void tries
-    const [{ base, entries }, version, selected, request] = [data, at, JSON.parse(wanted), new AbortController()]
+    const [now, version, selected, request] = [data, at, JSON.parse(wanted), new AbortController()]
     const load = async () => {
       for (let time = 1000; ; time = Math.min(time * 1.5, 15_000)) {
-        overview = await gates.readForContext(base, version, selected, entries, request.signal)
+        overview = await gates.readForContext(now.base, version, selected, now, { isTogether: mode === 'page' }, request.signal)
         problem = null
         if (!overview.gates.some(gates.isRunning)) return
         await pause(time, request.signal)
@@ -40,7 +39,7 @@
   })
   async function start(list) {
     isStarting = true
-    const answers = await inParallel(list.map(({ gate, scope }) => () => startValidation(data.base, { at, mas: scope.mas, scenarioTime: scope.scenarioTime ?? '' }, data.entries, gate.name, readAuthor())))
+    const answers = await inParallel(list.map(({ gate, scope }) => () => startValidation(data.base, { at, mas: scope.mas, scenarioTime: scope.scenarioTime ?? '' }, data, gate.name, readAuthor())))
     isStarting = false
     tries++
     onstart()
@@ -56,7 +55,7 @@
   const causes = (gate) => gate.scopes.filter((scope) => scope.status === gate.status)
 </script>
 
-<!-- [impl->dsn~ui-gates~1] -->
+<!-- [impl->dsn~ui-gates~2] -->
 {#snippet limited()}{#if overview.isLimited}<p class="quiet">You cannot read all data of this version. Thus the page cannot tell that a gate is passed.</p>{/if}{/snippet}
 
 {#if problem && (overview?.gates.length || mode === 'page')}<Problem error={problem} title="The quality gates are not complete" retry={() => { tries++ }} />{/if}

@@ -23,7 +23,7 @@
 
   /** The tree stays while the user selects a different container. Thus the open parts stay open. */
   async function openTree(now, wanted, signal) {
-    const key = `${now.base} ${now.commit} ${model.contextParameters(model.withTime(wanted, now.entries))}`
+    const key = `${now.base} ${now.commit} ${model.contextParameters(wanted, now)}`
     if (tree?.key === key) return tree
     const context = await openContext(now, wanted)
     const { classes, graphs, ask } = context

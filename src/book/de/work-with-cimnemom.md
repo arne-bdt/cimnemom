@@ -1,5 +1,5 @@
 ---
-original: "9a82d1cf4c47"
+original: "07be1f70ced0"
 ---
 
 # Arbeiten mit cimnemom
@@ -262,7 +262,7 @@ Wann nimmt man also was?
 
 *Das Problem: „Nimm die neueste Datei jedes Profils“ [ergibt ein falsches Bild](./model-header#the-result-that-is-too-old).*
 
-Ein Dataset kann viele Netze, Stunden und Versionen enthalten. Der **Kontext** ist der Teil, der gerade für Sie gilt. Die Leiste über jeder Seite mit Daten zeigt die Modellverantwortlichen und den Szenariozeitpunkt, und beides lässt sich dort ändern. Der Server geht dann so vor:
+Ein Dataset kann viele Netze, Stunden und Versionen enthalten. Der **Kontext** ist der Teil, der gerade für Sie gilt. Die Leiste über jeder Seite mit Daten zeigt die Modellverantwortlichen und den Szenariozeitpunkt, und beides lässt sich dort ändern. Gibt es Daten für die aktuelle Stunde, sehen Sie zuerst diese; in der Liste heißt sie „Now“. Sonst machen Sie bei dem Zeitpunkt weiter, den Sie zuletzt angesehen haben. Der Zeitpunkt steht immer in der Adresse: Ein Link, den Sie heute verschicken, zeigt also auch morgen noch dieselben Daten. Der Server geht dann so vor:
 
 1. Er nimmt die neuesten Eingaben für diesen Zeitpunkt, zum Beispiel EQ und SSH.
 2. Er folgt ihren Verweisen zu den anderen Modellen, die sie brauchen, zum Beispiel zur Boundary.

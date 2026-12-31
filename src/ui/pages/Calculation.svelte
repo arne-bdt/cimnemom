@@ -55,7 +55,7 @@
       return { modules: found, report: opened.report, models: opened.report.models, owners: [...new Set(opened.report.models.filter((item) => item.data.startsWith('cgmes:model:')).map((item) => item.mas))].sort() }
     }
   })
-  const choices = $derived(calculations.timeChoices(selection, data.entries))
+  const choices = $derived(calculations.timeChoices(selection, data))
   /** After a change of the authorities, the same text can be missing. Then the selected time applies. */
   const times = $derived(choices.find(({ text }) => text === timeChoice) ?? choices[0])
   /** The user can go to a different page while a calculation starts. */
@@ -116,7 +116,7 @@
     const next = calculations.withValues(setting.value, module, values)
     // The next calculation starts with the same choice.
     if (setting.canChange && JSON.stringify(next) !== JSON.stringify(setting.value)) settings.save(CALCULATION, next)
-    const calculation = await calculations.startCalculation(data.base, selection, data.entries,
+    const calculation = await calculations.startCalculation(data.base, selection, data,
       { module: module.name, function: name, parameters, authority: owner, incomplete, times: times?.times ?? [] })
     tell(calculation)
     started = [calculation.id, ...started]

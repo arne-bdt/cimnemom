@@ -133,20 +133,46 @@ Covers:
 Needs: impl, utest
 
 ### Bar with the Selected Data
-`dsn~ui-context-bar~1`
+`dsn~ui-context-bar~2`
 
 Status: approved
 
 The bar above each page contains the dataset and the version. On a page with data of a [context](contexts.md), it also contains the authorities and the scenario time. The list of the pages tells which pages these are.
 
 - Without a selected authority, all authorities apply. The list stays open while the user selects more than one.
-- Without a selected time, the newest one applies, and the bar shows it.
+- The bar always shows a real [scenario time](#scenario-time-of-a-page).
 - The page "Context" can also limit the data to a start or to an exchanged version. The bar then shows this limit on all pages, and a button ends it.
 
 The page "Import and export" has the same selection in the form for the export, because the import does not use it. The form for an object shows no selection, because the object already decides it.
 
 Covers:
 - `req~ui-context-bar~1`
+
+Needs: impl, utest
+
+### Scenario Time of a Page
+`dsn~ui-scenario-time~1`
+
+Status: approved
+
+If the address contains a scenario time, this time applies. If not, the page selects one from the times of the selected authorities. The first of these rules that gives a time applies:
+
+1. The time of now: the time whose period contains the present moment.
+2. The time that this user looked at last in this dataset. The browser remembers it.
+3. The first time.
+
+The period of a time comes from the member `applies` of the [models](contexts.md#interface-for-contexts), thus from the [time slots](studies.md#time-slots) of the service. A time without a time resolution is only valid for exactly this time. For the rule 1, it stands for its hour. If more than one period contains the present moment, the shortest one applies. Of equal periods, the last time that is not after now applies, and otherwise the first one. Data for all times has no time of now.
+
+The list offers the time of now first, as "Now (HH:MM)". All other times have their date. Data with a period only gives a time if there is no other data, as in the [service](contexts.md#resolution-of-a-context).
+
+**Address:** the page puts the real time and the dataset into the address. This makes no new step for the button "Back". Thus a link shows the same time tomorrow. An address without a time stays valid.
+
+**Next period:** if the page shows the time of now and the next period starts, the page does not change. A short notice offers the new time.
+
+**One function:** `contextParameters` makes the parameters of a context for all pages, exports, queries and messages about changes. It needs the data of the page and always adds the time. Thus a page cannot forget it. The default of the HTTP interface applies only to other programs.
+
+Covers:
+- `req~ui-scenario-time~1`
 
 Needs: impl, utest
 

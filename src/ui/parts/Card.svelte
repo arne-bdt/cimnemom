@@ -1,7 +1,7 @@
 <script>
   import { localName } from '@cimnemom/cim'
   import { keyProperties } from '../lib/keys.js'
-  import { contextParameters, withTime } from '../lib/model.js'
+  import { contextParameters } from '../lib/model.js'
   import { choiceName, readable } from '../lib/names.js'
   import { once } from '../lib/once.js'
   import { factsQuery, readFacts } from '../lib/objects.js'
@@ -27,7 +27,7 @@
   const contexts = new Map()
   /** Many previews on one page have the same context. */
   function contextOf(selection) {
-    const key = `${terms.data.base} ${terms.data.commit} ${contextParameters(withTime(selection, terms.data.entries))}`
+    const key = `${terms.data.base} ${terms.data.commit} ${contextParameters(selection, terms.data)}`
     if (!contexts.has(key)) { contexts.clear(); contexts.set(key, once(() => openContext(terms.data, selection))) }
     return contexts.get(key)()
   }

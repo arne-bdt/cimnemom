@@ -7,6 +7,7 @@
   import { defaultPeriod, problemOf, requestOf, toLocal, toUtc } from '../lib/studies.js'
   import { isEdit, readAuthor } from '../lib/session.js'
   import { inParallel } from '../lib/tasks.js'
+  import { scenarioTimes } from '../lib/times.js'
   import { versionName } from '../lib/versions.js'
   import * as workflows from '../lib/workflows.js'
   import InternalChoice from '../parts/InternalChoice.svelte'
@@ -30,7 +31,7 @@
   let form = $state('full')
   const authorities = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.mas).filter(Boolean))].sort())
   const profiles = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.profile))].sort())
-  const times = $derived(period ?? defaultPeriod(model.scenarioTimes(data.entries)))
+  const times = $derived(period ?? defaultPeriod(scenarioTimes(data.entries)))
   const input = $derived({ name: name.trim(), ...times, mas, omit })
 
   // [impl->dsn~ui-study-workflow~2]

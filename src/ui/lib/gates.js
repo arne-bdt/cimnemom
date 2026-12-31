@@ -5,7 +5,7 @@ import { countText, freeName, newRule, scopeOf } from './rules.js'
 
 /** Quality gates: rule sets that tell if data is ready for one task. */
 
-// [impl->dsn~ui-gates~1]
+// [impl->dsn~ui-gates~2]
 /** The texts, and a symbol for each status. Thus the color is never the only difference. */
 const STATUS = { PASSED: ['✔', 'Passed', 'good'], NOT_PASSED: ['✖', 'Not passed', 'missing'], OUT_OF_DATE: ['▲', 'Out of date', 'outdated'], NOT_EXAMINED: ['○', 'Not examined', 'quiet'], RUNNING: ['…', 'Running', 'edited'],
   LIMITED: ['–', 'You cannot read all data of this gate', 'quiet'] }
@@ -36,25 +36,32 @@ export const readGates = (base, at, parameters, signal) => read(`${base}/gates?$
 /** The status of each rule set, also if it is not a quality gate. */
 export const ALL_RULE_SETS = ['ruleSets', 'all']
 
+const ORDER = ['NOT_PASSED', 'RUNNING', 'OUT_OF_DATE', 'NOT_EXAMINED', 'LIMITED', 'PASSED']
+/** The status of a gate from its scopes, by the rule of the service. */
+const statusOfScopes = (scopes, isLimited) => { const found = ORDER.find((status) => scopes.some((scope) => scope.status === status)) ?? 'NOT_EXAMINED'; return found === 'PASSED' && isLimited ? 'LIMITED' : found }
+
 /**
- * The gates for a page where the user can select a context. If the user selected no authority, the other pages show each authority.
- * Thus this page does the same, and it adds a scope with all authorities together.
- * @param context the authorities and the time that the user selected, or null
- * @param entries the models of the version
+ * The gates at one scenario time. If the user selected no authority, each authority has a scope.
+ * @param context    the authorities and the time of the page
+ * @param data       the data of the page
+ * @param isTogether add a scope with all authorities together, for a page that can validate them together
+ * @param more       other parameters
  */
-export async function readForContext(base, at, context, entries, signal) {
-  if (!context) return readGates(base, at, [], signal)
-  const scope = scopeOf(context, entries)
-  const authorities = new Set(entries.filter((entry) => entry.kind === 'grid' && entry.data.mas).map((entry) => entry.data.mas))
-  if (scope.mas.length || authorities.size < 2) return readGates(base, at, contextOfGate(scope), signal)
-  const time = context.scenarioTime
-  const [each, together] = await Promise.all([readGates(base, at, time ? [['times', 'all'], ['from', time]] : [], signal), scope.scenarioTime ? readGates(base, at, contextOfGate(scope), signal).catch((error) => {
+export async function readForContext(base, at, context, data, { isTogether = false, more = [] } = {}, signal = undefined) {
+  const scope = scopeOf(context, data)
+  const authorities = new Set(data.entries.filter((entry) => entry.kind === 'grid' && entry.data.mas).map((entry) => entry.data.mas))
+  if (scope.mas.length || authorities.size < 2) return readGates(base, at, [...contextOfGate(scope), ...more], signal)
+  const time = scope.scenarioTime
+  const [each, together] = await Promise.all([readGates(base, at, [...time ? [['times', 'all'], ['from', time]] : [], ...more], signal), isTogether && time ? readGates(base, at, contextOfGate(scope), signal).catch((error) => {
     if (signal?.aborted) throw error
     // The data of the authorities does not always agree. Then only the status of each authority exists.
     return null
   }) : null])
   const isWanted = (item) => !time || Date.parse(item.scenarioTime) === Date.parse(time)
-  return { ...each, next: null, gates: each.gates.map((gate) => ({ ...gate, scopes: [...gate.scopes.filter(isWanted), ...together?.gates.find(({ name }) => name === gate.name)?.scopes ?? []] })) }
+  return { ...each, next: null, gates: each.gates.map((gate) => {
+    const scopes = [...gate.scopes.filter(isWanted), ...together?.gates.find(({ name }) => name === gate.name)?.scopes ?? []]
+    return { ...gate, scopes, status: statusOfScopes(scopes, each.isLimited) }
+  }) }
 }
 /** The rule sets that are no quality gate, with the scope that has the worst result. Rule sets without a result are not in the list. */
 export const resultsOf = (overview) => overview.gates.filter((gate) => !gate.isGate).flatMap((gate) => {

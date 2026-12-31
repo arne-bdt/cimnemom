@@ -1,7 +1,7 @@
 import { sourcesOf } from '@cimnemom/cim'
 import { borderQuery, changedLimitsQuery, containersQuery, equipmentQuery, evaluate, flowsQuery, nodesQuery, readEquipment, terminalsQuery, voltagesQuery } from '@cimnemom/drawing'
 import { canRetry } from './api.js'
-import { MAX_TIMES, showTime, withTime } from './model.js'
+import { MAX_TIMES, showTime } from './model.js'
 import { fileOf, openContext, resultModels } from './view.js'
 
 /** The loadings, the voltages and the losses at many times. The page reads them from the present data each time, thus nobody stores a report. */
@@ -37,7 +37,7 @@ export function makeReader(data, selection, signal, open = openContext) {
     return known.get(name).value
   }
   const readTime = async (time) => {
-    const context = await open(data, withTime(time ? { ...selection, scenarioTime: time } : selection, data.entries), signal)
+    const context = await open(data, time ? { ...selection, scenarioTime: time } : selection, signal)
     const { report, classes, graphs, table, tableOfFiles } = context
     const all = resultModels(context)
     const problem = problemOf(all, report)

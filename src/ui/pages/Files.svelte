@@ -32,7 +32,7 @@
   const branch = $derived(selection.at.startsWith('branch=') ? selection.at.slice(7) : 'main')
   const isBranch = $derived(!selection.at || selection.at.startsWith('branch='))
   const isLoaded = $derived(!data.refs.some((ref) => ref.loaded === false && ref.type === 'branch' && ref.name === branch && isBranch))
-  const parameters = $derived(model.contextParameters(selection))
+  const parameters = $derived(model.contextParameters(selection, data))
 
   const isBusy = $derived(Boolean(steps.text) || imports.isSending)
   /** After each action, some lists must load again. */
@@ -62,7 +62,7 @@
   $effect(() => { if (imports.lost !== lost) { lost = imports.lost; reload() } })
   /** One archive can contain many times, for example a day. */
   let timeChoice = $state('')
-  const choices = $derived(timeChoices(selection, data.entries))
+  const choices = $derived(timeChoices(selection, data))
   const times = $derived(choices.find(({ text }) => text === timeChoice) ?? choices[0])
   /** The state of the receiver, for an export of differences. */
   let start = $state('')

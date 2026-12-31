@@ -6,23 +6,25 @@
   import { toLocal, toUtc } from '../lib/studies.js'
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
+  import { nearestTime, scenarioTimes } from '../lib/times.js'
   import Problem from './Problem.svelte'
   /**
    * @param branch the branch that gets the copy. It is empty for a calculated grid, because the user then gives a name for a new branch.
    * @param grid   the temporary branch with a calculated grid
+   * @param time   the scenario time of the page. The copy starts with this time.
    * @param first  the proposal for the new time
    * @param done   gets the branch and the new time
    */
-  let { data, mas = [], branch = '', grid = '', first = '', name = '', done } = $props()
+  let { data, mas = [], branch = '', grid = '', time = '', first = '', name = '', done } = $props()
   const id = $props.id()
   const task = new Task(() => {}, 'The data changed. Try again.')
-  const times = $derived(model.scenarioTimes(data.entries.filter((entry) => !mas.length || mas.includes(entry.data.mas))))
+  const times = $derived(scenarioTimes(data.entries.filter((entry) => !mas.length || mas.includes(entry.data.mas))))
   let source = $state('')
   let entered = $state(null)
   let ownName = $state(null)
   const to = $derived(entered ?? first)
   const newName = $derived((ownName ?? name).trim())
-  const from = $derived(times.includes(source) ? source : times.at(-1) ?? '')
+  const from = $derived(times.includes(source) ? source : nearestTime(times, time))
   const nameProblem = $derived(grid ? problemOfBranch(newName, data.refs) : '')
   const problem = $derived(problemOfCopy({ to, times }))
   /** The server does not copy this data. */

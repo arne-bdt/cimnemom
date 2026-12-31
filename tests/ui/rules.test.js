@@ -83,13 +83,13 @@ describe('a validation of the service', () => {
     setTimeout(() => request.abort(), 5)
     await expect(result).rejects.toThrow('does not need')
   })
-  it('names the only authority and the only time, thus a quality gate can use the report', () => {
+  it('names the only authority, and always a time, thus a quality gate can use the report', () => {
     const entry = (mas, scenarioTime, kind = 'grid') => ({ kind, data: { mas, scenarioTime } })
     const none = { mas: [], scenarioTime: '' }
-    expect(rules.scopeOf(none, [entry('a', 't1'), entry('b', undefined, 'boundary')])).toEqual({ mas: ['a'], scenarioTime: 't1' })
-    expect(rules.scopeOf(none, [entry('a', 't1'), entry('b', 't2')])).toEqual({ mas: [], scenarioTime: 't2' })
-    expect(rules.scopeOf({ mas: ['a'], scenarioTime: '' }, [entry('a', 't1'), entry('b', 't2')])).toEqual({ mas: ['a'], scenarioTime: 't1' })
-    expect(rules.scopeOf({ mas: [], scenarioTime: 't1' }, [entry('a', 't1'), entry('b', 't2')])).toEqual({ mas: [], scenarioTime: 't1' })
+    expect(rules.scopeOf(none, { entries: [entry('a', 't1'), entry('b', undefined, 'boundary')] })).toEqual({ mas: ['a'], scenarioTime: 't1' })
+    expect(rules.scopeOf(none, { entries: [entry('a', 't1'), entry('b', 't2')] })).toEqual({ mas: [], scenarioTime: 't1' })
+    expect(rules.scopeOf({ mas: ['a'], scenarioTime: '' }, { entries: [entry('a', 't1'), entry('b', 't2')] })).toEqual({ mas: ['a'], scenarioTime: 't1' })
+    expect(rules.scopeOf({ mas: [], scenarioTime: 't1' }, { entries: [entry('a', 't1'), entry('b', 't2')] })).toEqual({ mas: [], scenarioTime: 't1' })
     expect(rules.severityParameters('g', 'branch=main')).toBe('?rules=g&branch=main')
     expect(rules.severityParameters('', 'branch=main')).toBe('')
   })
@@ -123,8 +123,8 @@ describe('the requests about rules', () => {
     const [T1, T2] = ['2030-01-01T01:30:00Z', '2030-01-01T02:30:00Z']
     const entries = [T1, T2].map((scenarioTime) => ({ kind: 'grid', period: false, data: { scenarioTime, mas: 'a' } }))
     const selection = { at: 'branch=work', mas: ['a', 'b'], scenarioTime: T1, start: '', version: '' }
-    await rules.startValidation('/g', selection, entries, 'rules-1', '')
-    await rules.startValidation('/g', { ...selection, mas: [], scenarioTime: '' }, [], 'rules-1', '')
+    await rules.startValidation('/g', selection, { entries }, 'rules-1', '')
+    await rules.startValidation('/g', { ...selection, mas: [], scenarioTime: '' }, { entries: [] }, 'rules-1', '')
     const [one, other] = requests()
     expect([one.method, [...one.url.searchParams]]).toEqual(['POST', [['rules', 'rules-1'], ['branch', 'work'], ['mas', 'a'], ['mas', 'b'], ['scenarioTime', T1]]])
     expect([...other.url.searchParams]).toEqual([['rules', 'rules-1'], ['branch', 'work']])
