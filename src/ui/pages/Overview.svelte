@@ -71,7 +71,7 @@
     </Table>
   {/if}
   <Legend types={data.entries.flatMap((entry) => model.marks(entry)).map(({ type }) => type)} />
-  {#if branch && may('EDIT') && mayChange(branch)}
+  {#if branch && may('EDIT') && mayChange(branch) && data.session.type !== 'MASTER_DATA'}
     <details class="selection"><summary>Copy a time …</summary>
     <p>The copy contains the inputs of {selection.mas.length ? selection.mas.map(model.showAuthority).join(', ') : 'all authorities'}, for example the loads of today as a start for tomorrow. A calculation makes the results.</p>
     <CopyTime {data} time={selection.scenarioTime} mas={selection.mas} {branch} done={copied} /></details>

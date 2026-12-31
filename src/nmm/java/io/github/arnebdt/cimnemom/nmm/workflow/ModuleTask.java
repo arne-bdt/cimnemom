@@ -66,6 +66,7 @@ class ModuleTask implements Task {
     public Report execute(Call call) throws Exception {
         var attempt = call.attempt();
         var step = attempt.step();
+        calculations.requireOperatingData(attempt.dataset());
         var commit = data.newest(call);
         var request = request(attempt, commit);
         if (request.scenarioTimes().isEmpty()) {

@@ -1,5 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~15]
+// [impl->dsn~cimxml-interface~16]
 @RestController
 class CimXmlController {
 
@@ -82,20 +85,26 @@ class CimXmlController {
      * @param save    "background" if the answer can come before the database contains the data, or null
      * @param id      a new identifier for this import, or null
      * @param after   the identifier of the import that must come before this one, or null
+     * @param newest  the identifiers of the models that the user selected as the newest version of master data, or null
+     * @param later   "reject" if a file with a time in the future is an error for master data, or null
      */
     @Needs(Right.EDIT)
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP, CimXml.JELLY})
-    ResponseEntity<Commit> load(@PathVariable String dataset, @RequestParam(required = false) String mas,
+    ResponseEntity<?> load(@PathVariable String dataset, @RequestParam(required = false) String mas,
                                 @RequestParam(required = false) String kind,
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
                                 @RequestParam(required = false) String save, @RequestParam(name = "request", required = false) String id,
-                                @RequestParam(required = false) String after, HttpServletRequest request) throws IOException {
+                                @RequestParam(required = false) String after, @RequestParam(required = false) List<String> newest,
+                           @RequestParam(required = false) String later, HttpServletRequest request) throws IOException {
         if (save != null && !save.equals("background")) {
             throw new VersionException(Code.INVALID, "The parameter save can only have the value background.");
         }
+        if (later != null && !later.equals("reject")) {
+            throw new VersionException(Code.INVALID, "The parameter later can only have the value reject.");
+        }
         var version = Version.of(request);
         var position = ImportSequence.Position.of(id, after);
-        return Requests.response(dataset, imports.load(dataset, version, files -> {
+        return answer(dataset, imports.load(dataset, version, files -> {
             var in = bodies.stream(request);
             var type = request.getContentType();
             if (Archives.isArchive(type)) {
@@ -105,7 +114,23 @@ class CimXmlController {
             } else {
                 files.xml(null, in);
             }
-        }, mas, kind, shapes, disable, save != null, position));
+        }, mas, kind, shapes, disable, save != null, position, new ModelImport.Choices(newest == null ? Set.of() : Set.copyOf(newest), later != null)));
+    }
+
+    /** The commit, and what the user must know about single files. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private record Answer(@JsonUnwrapped Commit commit, List<ModelImport.Told> notNewest, List<ModelImport.Told> later) {
+    }
+
+    // [impl->dsn~master-data-sequence~1]
+    private static ResponseEntity<?> answer(String dataset, ModelImport.Imported imported) {
+        var response = Requests.response(dataset, imported.result());
+        if (imported.notNewest().isEmpty() && imported.later().isEmpty()) {
+            return response;
+        }
+        // An answer with a body cannot have the status 204.
+        return ResponseEntity.status(response.getBody() == null ? HttpStatus.OK : response.getStatusCode()).headers(response.getHeaders()).contentType(MediaType.APPLICATION_JSON)
+                .body(new Answer(response.getBody(), imported.notNewest(), imported.later()));
     }
 
     private void readArchive(InputStream in, FileReading.Target files) throws IOException {

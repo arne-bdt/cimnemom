@@ -15,7 +15,7 @@ import org.apache.jena.vocabulary.RDFS;
  * Proposes a type for each profile. The schema tells most of them. The operator can write the others into the settings, thus the program
  * contains no list of profiles.
  */
-// [impl->dsn~profile-types~2]
+// [impl->dsn~profile-types~3]
 public final class TypeProposals {
 
     /**

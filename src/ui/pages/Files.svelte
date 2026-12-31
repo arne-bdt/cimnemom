@@ -50,15 +50,21 @@
     navigate({ ...model.NO_DETAILS, view: 'changes', at: `branch=${edit.branch}`, into })
     return 'The changes are ready.'
   }]])
-  async function choose(files) {
+  /** Files that apply only later. Master data has no times, thus the user decides. */
+  // [impl->dsn~master-data-later-file~1]
+  let late = $state.raw(null)
+  const isMasterData = $derived(data.session.type === 'MASTER_DATA')
+  async function choose(files, content = kind, choices = { rejectsLater: isMasterData }) {
     older = null
+    late = null
     steps.results = []
-    const path = importPath(data.base, branch, kind, true)
-    const place = { dataset: data.dataset, branch, kind }
-    await imports.run(data.base, branch, files.map((file) => [file.name, (position) => importFile(inSequence(path, position), optionsOf(file)).catch((error) => {
+    const path = importPath(data.base, branch, content, true, choices)
+    const place = { dataset: data.dataset, branch, kind: content }
+    await imports.run(data.base, branch, files.map((file, i) => [file.name, (position) => importFile(inSequence(path, position), optionsOf(file)).catch((error) => {
       if (error.start) older = { ...place, file, start: error.start }
+      if (error.code === 'later_time') late = { ...place, files: files.slice(i) }
       throw error
-    })]), data.session.parallelImports)
+    }), { file, kind: content }]), data.session.parallelImports)
     reload()
   }
   // After a failed save, the branch is again at an earlier commit.
@@ -126,7 +132,17 @@
 
 <h1>Import and export</h1>
 <StepResults {steps} />
-{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} />{/if}
+{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} {isBusy} onnewest={mayChange(branch) ? (source, id) => choose([source.file], source.kind, { newest: [id] }) : undefined} />{/if}
+{#if late && late.dataset === data.dataset && late.branch === branch}
+  <section aria-label="Files for a later date">
+    <p>Master data applies immediately. Use a project for a later date.</p>
+    <div class="row">
+      <Button size="small" disabled={isBusy} on:click={() => navigate({ ...model.NO_DETAILS, view: 'projects' })}>Import into a project</Button>
+      <Button size="small" kind="secondary" disabled={isBusy} on:click={() => choose(late.files, late.kind, {})}>Import now</Button>
+      <Button size="small" kind="ghost" on:click={() => { late = null }}>Cancel</Button>
+    </div>
+  </section>
+{/if}
 {#if older && older.dataset === data.dataset && older.branch === branch}
   <section aria-label="Combine the changes">
     <p>{older.file.name} contains changes to an earlier version. You can combine them with the newer data. You then see all changes of the file, and select the correct value if both sides changed it. Nothing changes in the branch {branch} before you save.</p>
@@ -166,7 +182,7 @@
         </Select>
         <TextInput size="sm" labelText="Message" placeholder="automatic" bind:value={message} />
       </div>
-      <FilePicker id="models" label="Import models" accept=".xml,.zip,.cimx" isActive={!isBusy && hasSchemas} onchoose={choose} />
+      <FilePicker id="models" label="Import models" accept=".xml,.zip,.cimx" isActive={!isBusy && hasSchemas} onchoose={(files) => choose(files)} />
       {#if schemaProblem}<p class="problem">{schemaProblem.message}</p>{/if}
       {#if !hasSchemas}<p class="quiet">You can import models after the dataset has schemas.</p>{/if}
     </section>

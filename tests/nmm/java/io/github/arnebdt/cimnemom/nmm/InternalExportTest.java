@@ -65,7 +65,7 @@ class InternalExportTest extends GridTestBase {
     }
 
     // [utest->dsn~internal-profiles~1]
-    // [utest->dsn~cimxml-interface~15]
+    // [utest->dsn~cimxml-interface~16]
     // [utest->dsn~model-export~6]
     @Test
     void anExportLeavesInternalDataOut() throws Exception {
@@ -80,7 +80,7 @@ class InternalExportTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~cimxml-interface~15]
+    // [utest->dsn~cimxml-interface~16]
     @Test
     void theNameOfAGraphIsASelection() throws Exception {
         var one = export("/cimxml?graph=cgmes:model:OP");
@@ -91,7 +91,7 @@ class InternalExportTest extends GridTestBase {
         assertThat(other.leftOut()).isNull();
     }
 
-    // [utest->dsn~cimxml-interface~15]
+    // [utest->dsn~cimxml-interface~16]
     @Test
     void theSelectionMustBeCorrect() throws Exception {
         assertProblem(send("GET", "/" + dataset + "/cimxml?internal=EQ", null), 400, "invalid");

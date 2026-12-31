@@ -9,6 +9,9 @@ public interface BranchGuard {
     /** Give an error if nobody can change the branch. */
     void beforeChange(String dataset, String branch);
 
+    /** Tell if the branch contains the changes of a project. */
+    boolean hasProject(String dataset, String branch);
+
     /**
      * The branches whose changes a merge of one commit brings into a different branch.
      *

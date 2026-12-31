@@ -45,7 +45,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Writes the models of a context as CIMXML for other systems. */
-// [impl->dsn~cimxml-interface~15]
+// [impl->dsn~cimxml-interface~16]
 @Component
 public class ModelExport {
 

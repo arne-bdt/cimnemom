@@ -11,8 +11,12 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
@@ -68,6 +72,8 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
     public static final Node USES = property("uses");
     public static final Node INDIRECT = property("usesIndirectly");
     public static final Node MISSING = property("needsModel");
+    /** The properties with a time of the data, in the two forms of a header. */
+    public static final Set<Node> TIMES = Stream.of(CimHeaderForm.values()).flatMap(form -> Stream.of(form.start(), form.end())).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
     static final Node IMPORTED = property("importedModel");
     static final Node IMPORTED_VERSION = property("importedVersion");
 
@@ -106,9 +112,9 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
      *
      * @param header   the header. Its subject is the identifier of the model.
      * @param isExchanged false if the header is not from an exchanged model
-     * @param authority the authority from the client if the header contains none, or null
+     * @param target   what the client tells about the file, and if the dataset keeps no times
      */
-    public static Graph create(Part part, Graph header, Node model, boolean isExchanged, String authority, UUID revision, Collection<Link> links, Collection<Link> indirect,
+    public static Graph create(Part part, Graph header, Node model, boolean isExchanged, Part.Target target, UUID revision, Collection<Link> links, Collection<Link> indirect,
                         Collection<String> missing) {
         var form = CimHeaderForm.of(header, model).orElseThrow();
         var info = GraphMemFactory.createDefaultGraphSameTerm();
@@ -118,10 +124,12 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
         var subject = part.model();
         // The received header stays also. Thus the two descriptions cannot use the same blank nodes.
         var blanks = new HashMap<Node, Node>();
-        header.find().filterDrop(t -> t.getSubject().equals(model) && form.isOnlyForOneVersion(t.getPredicate()))
+        // The received header keeps its time. It is not a time of the data.
+        // [impl->dsn~master-data-names~1]
+        header.find().filterDrop(t -> t.getSubject().equals(model) && (form.isOnlyForOneVersion(t.getPredicate()) || target.hasNoTimes() && TIMES.contains(t.getPredicate())))
                 .forEach(t -> info.add(copy(t, model, subject, blanks)));
-        if (authority != null && !info.contains(subject, form.identity(), Node.ANY)) {
-            info.add(subject, form.identity(), NodeFactory.createLiteralString(authority));
+        if (target.authority() != null && !info.contains(subject, form.identity(), Node.ANY)) {
+            info.add(subject, form.identity(), NodeFactory.createLiteralString(target.authority()));
         }
         info.add(subject, REVISION, commit(revision));
         if (isExchanged) {

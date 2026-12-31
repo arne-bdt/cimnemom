@@ -69,7 +69,7 @@ This list contains the older decisions of agents. The [review list](review.md) c
 | R63 | 2026-12-24 | TP and SV are results. The setting `NMM_RESULT_PROFILES` can change this. | The schemas do not contain this fact. | `dsn~context-resolution~5` |
 | R64 | 2026-12-24 | An older version of a model goes to a commit beside the branch. | The register then finds each version, and the branch keeps the newest data. | `dsn~model-import~5` |
 | R65 | 2026-12-24 | A difference model is an error if a person changed the data after the import of its base. A full model replaces these changes. | A difference model would overwrite the changes of the person without a message. | `dsn~model-import~5` |
-| R66 | 2026-12-24 | An export with GET can add rows to the register. The same request gives the same models again. | The identifier must exist when a partner gets the file. A repeated request is safe. | `dsn~cimxml-interface~15` |
+| R66 | 2026-12-24 | An export with GET can add rows to the register. The same request gives the same models again. | The identifier must exist when a partner gets the file. A repeated request is safe. | `dsn~cimxml-interface~16` |
 | R67 | 2026-12-24 | An export of one graph also contains the new models that it depends on. | The partner does not know their identifiers. | `dsn~model-export~6` |
 | R68 | 2026-12-24 | Datasets from earlier versions need a new import. There is no conversion. | Nobody uses the old version for real data. | [ADR 13](adr/0013-separate-working-data-from-exchanged-models.md) |
 | R69 | 2026-12-24 | The web interface has three pages that only read data. An agent wrote and approved its items. | You asked for a good overview of the models, versions and dependencies. | `docs/requirements/web-interface.md` |

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Instant;
 import java.util.Locale;
 import org.apache.jena.query.QueryCancelledException;
 import org.apache.jena.query.QueryException;
@@ -34,15 +35,15 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
     private static final int MAX_PROBLEMS = 100;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    private record ProblemInFile(String file, String model, String message) {
+    private record ProblemInFile(String file, String model, String message, Instant scenarioTime) {
     }
 
     @ExceptionHandler
     ResponseEntity<Object> version(VersionException e, HttpServletResponse response) {
         var status = switch (e.code()) {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case INVALID -> HttpStatus.BAD_REQUEST;
-            case EXISTS, MERGE_CONFLICT, MODEL_CONFLICT, NOT_LOADED, IN_USE, OLD_ATTEMPT, IMPORT_BEFORE -> HttpStatus.CONFLICT;
+            case INVALID, WRONG_TYPE -> HttpStatus.BAD_REQUEST;
+            case EXISTS, MERGE_CONFLICT, MODEL_CONFLICT, NOT_LOADED, IN_USE, OLD_ATTEMPT, IMPORT_BEFORE, LATER_TIME -> HttpStatus.CONFLICT;
             case PRECONDITION_FAILED -> HttpStatus.PRECONDITION_FAILED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
@@ -61,7 +62,7 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
             // [impl->dsn~import-problems~2]
             problem.setProperty("problemCount", e.fileProblems().size());
             problem.setProperty("problems", e.fileProblems().stream().limit(MAX_PROBLEMS).map(item ->
-                    new ProblemInFile(item.file(), item.model(), item.code() == VersionException.Code.FORBIDDEN ? denied(item.message()) : visible(item.message()))).toList());
+                    new ProblemInFile(item.file(), item.model(), item.code() == VersionException.Code.FORBIDDEN ? denied(item.message()) : visible(item.message()), item.scenarioTime())).toList());
         }
         return send(problem, response, e);
     }

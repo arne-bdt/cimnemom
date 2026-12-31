@@ -2,12 +2,12 @@
 
 The terms are in the [glossary](../glossary.md). The decision is in [ADR 35](../adr/0035-keep-no-times-in-master-data.md). The reasons are in the [concept](../studies/master-data-and-scenarios.md).
 
-These requirements apply only to a dataset with the [type](studies.md) master data. The items have the status "proposed" until their code exists. The decision R1460 in the [log](../review.md) permits an agent to approve each one together with its code and tests.
+These requirements apply only to a dataset with the [type](studies.md) master data. An item has the status "proposed" until its code exists. The decision R1460 in the [log](../review.md) permits an agent to approve each one together with its code and tests.
 
 ### Names without Times
 `req~master-data-names~1`
 
-Status: proposed
+Status: approved
 
 In master data, the server must keep one graph for each authority and structural profile. The name of the graph and the information about the data must not contain a time. The server must keep the complete received header, and the history must show its scenario time.
 
@@ -22,7 +22,7 @@ Needs: dsn
 ### Only Structural Data
 `req~master-data-content~1`
 
-Status: proposed
+Status: approved
 
 The server must reject each change that brings a time or operating data into master data. This applies to all functions and to all users, also to an administrator. The error must tell the solution.
 
@@ -38,7 +38,7 @@ Needs: dsn
 ### Sequence of the Versions
 `req~master-data-sequence~1`
 
-Status: proposed
+Status: approved
 
 If a client imports a model into master data, the server must find the sequence of the versions. The superseded models decide first, then the scenario times, and then the version numbers.
 
@@ -54,7 +54,7 @@ Needs: dsn
 ### Files for a Later Time
 `req~master-data-later-file~1`
 
-Status: proposed
+Status: approved
 
 If the scenario time of a file is in the future, the server must warn the user, because master data applies immediately. The web interface must do this before the import and offer a project as the alternative. In the branch of a project, there must be no warning.
 
@@ -118,7 +118,7 @@ Needs: dsn
 ### Reads and Calculations
 `req~master-data-reads~1`
 
-Status: proposed
+Status: approved
 
 A request with a scenario time must get the data of the master data, for each time. A calculation in master data must be an error that names a study as the solution.
 

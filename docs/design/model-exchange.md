@@ -72,7 +72,7 @@ A boundary has the starts `cgmes:boundary:` and `cgmes:boundary-info:`. Common d
 
 Data that changed after its last exchange has no header in the context.
 
-The names are absolute IRIs with the scheme `cgmes`. The authority is its IRI without the scheme, and `_` replaces special characters. If two authorities get the same name, the import returns an error. The time is in UTC. Data without a scenario time has a name without a time.
+The names are absolute IRIs with the scheme `cgmes`. The authority is its IRI without the scheme, and `_` replaces special characters. If two authorities get the same name, the import returns an error. The time is in UTC. Data without a scenario time has a name without a time. In [master data](master-data.md#names-and-information-in-master-data), all names are without a time.
 
 If a file contains more than one profile, the first short name in the alphabet applies. For CGMES, this is EQ for a file with EQ, OP and SC. An `md:FullModel` needs a schema for each of its profiles. A `dcat:Dataset` needs a schema for one of them, because it can also refer to other specifications.
 
@@ -137,11 +137,11 @@ Needs: impl, utest
 
 Status: approved
 
-An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch, or older than an export from this branch. The superseded models in the headers give the sequence, also through other models. For two models without such a connection, the version numbers decide, and then the times of the creation. If these are also equal, the later file is the newest. The sequence of the files has no other effect.
+An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch, or older than an export from this branch. The superseded models in the headers give the sequence, also through other models. For two models without such a connection, the version numbers decide, and then the times of the creation. If these are also equal, the later file is the newest. The sequence of the files has no other effect. In master data, there is a [different sequence](master-data.md#sequence-of-the-versions-in-master-data).
 
 The service changes the dependencies in the header into links with commits. It writes the commits beside the branch first, then the commit on the branch, and then the register. If it stops before the last step, the received header in the commit contains the necessary data.
 
-**An import overrides.** The new data applies, also if it does not contain the changes that a person made in the data before it. This is the case for full models and for difference models, for the same time and for a later time. After the import, the data is the same as if no person had changed it. The history keeps the changes. Only the changes of a different source [do not disappear](#import-of-a-difference-model). The service does not compare such data with the changes and does not tell the user about them. A user prepares changes in a branch or in a [project](projects.md#transfer-of-changes), and the imports go into the parent. In a branch without a project, a change stays at the time of the data that the user changed. This applies until [master data has no times](../studies/master-data-and-scenarios.md#names-of-graphs).
+**An import overrides.** The new data applies, also if it does not contain the changes that a person made in the data before it. This is the case for full models and for difference models, for the same time and for a later time. After the import, the data is the same as if no person had changed it. The history keeps the changes. Only the changes of a different source [do not disappear](#import-of-a-difference-model). The service does not compare such data with the changes and does not tell the user about them. A user prepares changes in a branch or in a [project](projects.md#transfer-of-changes), and the imports go into the parent. In a branch without a project, a change stays at the time of the data that the user changed. In [master data](master-data.md#names-and-information-in-master-data), there is only one graph without a time, thus this case does not occur.
 
 Covers:
 - `req~import-overrides~2`
@@ -294,11 +294,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~15`
+`dsn~cimxml-interface~16`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). The parameters `request` and `after` give the [sequence of several imports](#sequence-of-several-imports). If only the import of older models succeeds, the response contains the last commit beside the branch.
+`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). The parameters `request` and `after` give the [sequence of several imports](#sequence-of-several-imports). If only the import of older models succeeds, the response contains the last commit beside the branch. For master data, there are the parameters [`newest`](master-data.md#sequence-of-the-versions-in-master-data) and [`later`](master-data.md#files-for-a-later-time-in-master-data), and the answer can contain the lists `notNewest` and `later`.
 
 `GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models. A client can repeat the parameter `base` to select the [versions](#export-of-a-difference-model) from which they start.
 
@@ -405,7 +405,7 @@ Needs: impl, utest
 
 Status: approved
 
-An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive. For a file in an inner archive, the name contains both names, for example `delivery.zip/north_SSH_05.xml`.
+An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. In master data, the codes [`wrong_type`](master-data.md#rule-for-each-change) and [`later_time`](master-data.md#files-for-a-later-time-in-master-data) are also possible. The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive. For a file in an inner archive, the name contains both names, for example `delivery.zip/north_SSH_05.xml`.
 
 ```json
 {"code": "model_conflict", "detail": "2 of 49 files have a problem. The first one is …", "problemCount": 2,

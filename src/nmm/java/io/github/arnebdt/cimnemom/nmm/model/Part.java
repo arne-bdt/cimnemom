@@ -86,9 +86,18 @@ public record Part(Kind kind, String profile, String owner, String time) {
      *
      * @param authority the authority of a file whose header contains none, or null
      * @param kind      the purpose of the file, or null if the header gives it
+     * @param hasNoTimes true if the dataset keeps no times. This comes from the type of the dataset, and not from the client.
      */
-    public record Target(String authority, Kind kind) {
+    public record Target(String authority, Kind kind, boolean hasNoTimes) {
         public static final Target DEFAULT = new Target(null, null);
+
+        public Target(String authority, Kind kind) {
+            this(authority, kind, false);
+        }
+
+        public Target with(Kind other) {
+            return new Target(authority, other, hasNoTimes);
+        }
     }
 
     public String key() {
@@ -98,6 +107,12 @@ public record Part(Kind kind, String profile, String owner, String time) {
     /** The same part at a different scenario time. */
     public Part at(Instant other) {
         return new Part(kind, profile, owner, time(other));
+    }
+
+    /** The same part in a dataset without times. */
+    // [impl->dsn~master-data-names~1]
+    public Part withoutTime() {
+        return time.isEmpty() ? this : new Part(kind, profile, owner, "");
     }
 
     /** The key without the time. A context contains a maximum of one time for it. */

@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 
 /** The types of a dataset and of its profiles: what the service proposes, and what an administrator can select. */
 // [impl->dsn~dataset-type-choice~2]
-// [impl->dsn~profile-types~2]
+// [impl->dsn~profile-types~3]
 @Component
 public class TypeChoices {
 
@@ -213,6 +213,11 @@ public class TypeChoices {
             }
             // The confirmation of a proposal changes nothing. Thus data that is already there cannot prevent it.
             var present = before.of(profile) == null ? proposal.type() : before.of(profile);
+            // In master data, a proposal is not sufficient for data that is already there.
+            // [impl->dsn~master-data-rule~1]
+            if (type == DatasetType.MASTER_DATA && wanted.of(profile) == null && !proposal.isFixed() && parts.stream().anyMatch(part -> part.profile().equals(profile))) {
+                throw new VersionException(Code.INVALID, "The dataset contains data with the profile " + profile + ", and master data needs its type.");
+            }
             if (next != present) {
                 requireFit(type, profile, next, parts.stream().filter(part -> part.profile().equals(profile)).toList());
             }

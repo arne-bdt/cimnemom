@@ -287,7 +287,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | TY6b | Gates for each type, and coverage without operating data | Trust the status in the two types | S | TY1 |
 | TY7 | Change of existing datasets. After it, removal of the special code for projects | Use the new rules with old data | L | TY2, TY3 |
 
-[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. Its items are not in the code yet. If TY2 is in a release without TY3, a planner has no way to calculate a project in typed master data. Thus the two steps are one release, or administrators give types only after TY3.
+[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. The names, the rule for each change, the sequence of the versions and the reads are in the code. The export, the files with the wrong type and the projects are not in the code yet. If TY2 is in a release without TY3, a planner has no way to calculate a project in typed master data. Thus the two steps are one release, or administrators give types only after TY3.
 
 **Decision for TY1:** nobody can give the type master data before TY2 and TY3 are complete. Otherwise, each import would write times into a dataset with this type, and TY2 would find the old names there. TY7 could not change such a dataset, because it starts only for a dataset without a type. The setting `nmm.master-data-type` permits the type for tests. TY2 and TY3 do these things:
 

@@ -88,8 +88,8 @@ class ModelImportTest {
             throw new OutOfMemoryError("This is a test.");
         });
         when(store.saving(eq("grid"), eq(saving.commit()), anyInt())).thenReturn(new StoreClient.Saving(saving.commit(), StoreClient.SavingState.SAVED, null));
-        var service = new ModelImport(store, changes, null, register, null, null, null, null, null, imports);
-        var plan = new Importer.Plan(new ArrayList<>(), new Importer.Step(saving.commit(), new Changes()), List.of(entry(saving.commit())), Set.of(), List.of());
+        var service = new ModelImport(store, changes, null, register, null, null, null, null, null, imports, null);
+        var plan = new Importer.Plan(new ArrayList<>(), new Importer.Step(saving.commit(), new Changes()), List.of(entry(saving.commit())), Set.of(), List.of(), List.of());
         var record = new Exchanges.Exchange();
         assertThatThrownBy(() -> service.commitLater(saving, new Commit.Info("anna", "Import"), plan, CommitOptions.NONE, record)).isInstanceOf(OutOfMemoryError.class);
         assertThat(record.isLogged).isTrue();

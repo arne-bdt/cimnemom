@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -287,6 +288,24 @@ public final class CimXml {
         public String version() {
             return WorkingData.value(header, model, form.version());
         }
+
+        /** The scenario time or the start of the period, or null. */
+        public Instant time() {
+            return CimXml.time(header, model, form);
+        }
+    }
+
+    /** The scenario time or the start of the period in a header, or null. */
+    // [impl->dsn~master-data-sequence~1]
+    public static Instant time(Graph header, Node model, CimHeaderForm form) {
+        var time = WorkingData.value(header, model, form.start());
+        return time == null ? null : Part.parseTime(time);
+    }
+
+    /** The scenario time in the header of a document. A difference model without a time has the time of the model that it changes. The result is then null. */
+    // [impl->dsn~master-data-later-file~1]
+    public static Optional<Instant> time(CimDatasetGraph document) {
+        return Stream.of(CimHeaderForm.values()).map(form -> time(document.getModelHeader(), document.getModelHeader().getModel(), form)).filter(Objects::nonNull).findFirst();
     }
 
     /** The models that a full model or a difference model replaces. */
@@ -334,7 +353,9 @@ public final class CimXml {
                 ? Part.ofDataset(schemas, WorkingData.values(header, iri, CimHeaderVocabulary.PREDICATE_CONFORMS_TO), WorkingData.values(header, iri, CimHeaderForm.PREDICATE_KEYWORD),
                         authority, start, target.kind())
                 : Part.of(schemas, WorkingData.values(header, iri, ModelHeaders.PROFILE), authority, start, target.kind());
-        return new Model(part, iri, form, header, content);
+        // The header keeps the time, and only the sequence of the versions uses it.
+        // [impl->dsn~master-data-names~1]
+        return new Model(target.hasNoTimes() ? part.withoutTime() : part, iri, form, header, content);
     }
 
     /** Make sure that new schemas contain the profile of all working data that the old schemas contain. */
@@ -405,7 +426,7 @@ public final class CimXml {
         again.forEach(step.deletions()::remove);
         var content = ChangedGraph.of(base.content(), step);
         var kind = target.kind() == null ? base.part().kind() : target.kind();
-        return model(iri, header(base, document.getModelHeader()), content, new Part.Target(target.authority(), kind));
+        return model(iri, header(base, document.getModelHeader()), content, target.with(kind));
     }
 
     private static void requireAll(Graph current, Stream<Triple> required, String kind) {

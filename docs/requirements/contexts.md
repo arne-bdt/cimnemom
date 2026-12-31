@@ -7,7 +7,7 @@ The terms are in the [glossary](../glossary.md). The decision is in [ADR 13](../
 
 Status: approved
 
-The server must keep the data of each authority, profile and scenario time apart.
+The server must keep the data of each authority, profile and scenario time apart. For master data, there are [different rules](master-data.md#names-without-times).
 
 Rationale: A server contains many grids and many hours.
 
@@ -188,7 +188,7 @@ Status: approved
 
 A user must be able to copy the inputs of a context to a different scenario time. The copies must refer to each other, and not to the data of the first time.
 
-If there is already data for the new time, the server must return an error.
+If there is already data for the new time, the server must return an error. The same applies to master data, because it [has no times](master-data.md#names-without-times).
 
 Rationale: A grid of the future needs its own time before an export. The data of today is also a good start for the next day.
 

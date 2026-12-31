@@ -92,7 +92,7 @@ Covers:
 Needs: impl, utest
 
 ### Types of the Profiles
-`dsn~profile-types~2`
+`dsn~profile-types~3`
 
 Status: approved
 
@@ -121,14 +121,14 @@ The service rejects a request in these cases:
 
 - The dataset has no type.
 - The dataset has no schema for a profile.
-- Master data contains data with a profile that changes to a type for operating data.
+- Master data contains data with a profile that changes to a type for operating data, or the request contains no type for it.
 - A study contains data without a time, and its profile changes to a type for operating data. Structural data in a study can have a time.
 
 A change is a difference from the confirmed type, or from the proposal if there is none. Thus an administrator can always confirm the proposals. If a request does not contain a profile, this profile gets its proposal again. This is also a change.
 
-An administrator can give TP the type `structural`. Master data can then contain a bus-branch grid.
+Master data can contain only data whose profile has the confirmed type `structural`. Thus an administrator confirms the types before the first import. An administrator can give TP the type `structural`. Master data can then contain a bus-branch grid.
 
-A program can also write the graph with SPARQL Update, with `PUT /{dataset}/data` or with a merge. The service rejects an unknown text in all these changes, but it does not compare the types with the data there. If the graph contains an unknown text, the profile has no confirmed type. Thus such a text does not stop the branch, and the page can replace it.
+A program can also write the graph with SPARQL Update, with `PUT /{dataset}/data` or with a merge. The service rejects an unknown text in all these changes. Only in master data, the [rule for each change](master-data.md#rule-for-each-change) also compares the types with the data. If the graph contains an unknown text, the profile has no confirmed type. Thus such a text does not stop the branch, and the page can replace it.
 
 **One list.** These types are the only list that tells what is structural. If a profile has a confirmed type, the [projects](projects.md#rules-for-the-future-grids) and the contexts use it. There is one exception: data with the time resolution `global` applies to all times, thus it is always structure. An example is the topology of a bus-branch grid. The delivery archives have no schemas, thus the setting `nmm.archive.structural-profiles` stays. It answers a different question: which models start no set. For example, a DL is structural, but no other model names it. If this setting contains a profile that a different setting describes as operating data, the service writes a warning at its start.
 

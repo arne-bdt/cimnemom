@@ -4,12 +4,12 @@ The requirements are in [master-data.md](../requirements/master-data.md). The de
 
 This design applies only to a dataset whose [selected type](studies.md#type-of-a-dataset) is master data. For a dataset without a type and for a study, nothing changes. The type stays [locked](studies.md#selection-of-a-type) until the step TY3 is complete, and tests use the setting `nmm.master-data-type`.
 
-**One place decides.** A new function `hasNoTimes(dataset)` in `DatasetTypes` compares the selected type. It is false for a dataset without a type. All sections below use this function. They do not use the function `of`, because it also returns master data for a dataset without a type.
+**One place decides.** The function `hasNoTimes(dataset)` in `DatasetTypes` compares the selected type. It is false for a dataset without a type. All sections below use this function. They do not use the function `of`, because it also returns master data for a dataset without a type.
 
 ### Names and Information in Master Data
 `dsn~master-data-names~1`
 
-Status: proposed
+Status: approved
 
 An import into master data makes working data with a key without a time. This applies to full models, difference models, grids, boundaries and common data. `CimXml` makes the key for all of them, and gets the decision from the import.
 
@@ -29,7 +29,6 @@ An incorrect time in a header stays an error. For a `dcat:Dataset`, the member `
 Tests:
 - Import an EQ, and then an EQ with a later time. There is one graph, and the two headers are in the register with their times.
 - Import a `dcat:Dataset` with a period. The description contains no start and no end.
-- Delete the entry of the register after the commit, as an interruption does. The next import adds it again with the time.
 - Do the same imports without a type. The names and the information are as before.
 
 Covers:
@@ -40,7 +39,7 @@ Needs: impl, utest
 ### Rule for Each Change
 `dsn~master-data-rule~1`
 
-Status: proposed
+Status: approved
 
 One class examines master data. It gets the result of a change, and not the function that made it.
 
@@ -54,15 +53,17 @@ One class examines master data. It gets the result of a change, and not the func
 
 **Where the rule applies.** There are two cases:
 
-1. **A new commit.** The function in `ModelChanges` that makes each commit also calls the rule for the independent profiles. The new rule comes directly after it. This includes:
+1. **A new commit.** The function in `ModelChanges` that makes each commit also calls the rule for the independent profiles. The new rule comes directly after it. The names are examined before the service adds information, because a new graph often has no description. Without this, the error would tell only that the description is absent. This includes:
    - SPARQL Update, and `PUT`, `POST` and `DELETE` for data
    - Imports with their commits beside the branch
    - Merges with a new commit, reverts, moves, updates of projects and edit forms
 
-   The commit of a future grid does not use this function, thus it calls the rule itself. The rule examines only the graphs that the commit changes.
+   The commit of a future grid does not use this function, thus it calls the rule itself. The rule examines only the graphs that the commit changes. In a description, it examines only new statements.
 2. **A branch gets an existing commit.** This applies to a new branch, a merge that only moves the branch, and each other function that moves a branch. An old commit can come from a time before the dataset had a type. The rule examines all names and descriptions of this commit in the memory of the service.
 
-If a change contains the graph `cgmes:profile-types`, the rule compares the new types with all names of the result. Thus nobody can make data incorrect with a change of its type. `PUT /{dataset}/profile-types` also rejects a request without a type for a profile that has data in master data.
+   A temporary branch can start at each commit, because a user can look at old data there. The merge into the branch then examines the result. A tag only names a commit, thus the rule does not apply.
+
+If a change contains the graph `cgmes:profile-types`, the rule compares the new types with the names of the result. It gives an error for each profile with data that was structural before the change and is not structural after it. Thus nobody can make data incorrect with a change of its type. Data that was incorrect before does not stop the confirmation of the types. `PUT /{dataset}/profile-types` also rejects a request without a type for a profile that has data in master data.
 
 A deletion is always possible. The rule reads no graph with objects and holds no lock.
 
@@ -77,7 +78,7 @@ A deletion is always possible. The rule reads no graph with objects and holds no
 
 If the user cannot read the graph, the text names no graph, no authority and no profile.
 
-**Paths without the rule.** A restore of a backup returns the complete dataset with its table, thus the result is as it was before. A program with direct access to the store can write all data. Such a commit is outside the service. The next change of the same graph then finds the error.
+**Paths without the rule.** A restore of a backup returns the complete dataset with its table, thus the result is as it was before. A program with direct access to the store can write all data. Such a commit is outside the service. The next change of the same graph then finds a time in the name or operating data. It does not find a time that is already in the description.
 
 Tests: one test for each function in case 1 and case 2, with a graph with a time and with an SSH. Also a merge that changes TP from `structural` to `market-time-unit` while the other side has a TP. Also a user who cannot read the graph.
 
@@ -89,7 +90,7 @@ Needs: impl, utest
 ### Sequence of the Versions in Master Data
 `dsn~master-data-sequence~1`
 
-Status: proposed
+Status: approved
 
 The service compares each file with the other files for the same graph, and the newest one with the **last exchanged model** of the branch. This is the model in `importedModel`, or a newer model that this service exported from a commit in the history of the branch. The first row that gives an answer decides:
 
@@ -101,13 +102,17 @@ The service compares each file with the other files for the same graph, and the 
 | 4 | Time of the creation. This applies only between the files of one request. | The later time |
 | 5 | None | The file. In one request, the later file. |
 
-The time of the last exchanged model comes from the register, because a change of a user deletes the received header from the information. The service reads these entries together with the identifiers of the files, in one request. If the register does not contain the model, step 2 gives no answer.
+The time of the last exchanged model comes from the register, because a change of a user deletes the received header from the information. The service reads these entries together with the identifiers of the files, in one request. A second request reads all exchanged models of the changed graphs. It supplies the exports and the known models between two versions. If the register does not contain the model, only the version from the information applies.
+
+One commit can have more than one export. The oldest one then applies, because the others only have a different header for the same content.
+
+**A model from before the type.** If the register has the model under a name with a time, the import is an error with the code `model_conflict`. The server cannot bring this data back without its time. The text asks for a new identifier.
 
 The [rule for imports](model-exchange.md#commits-of-an-import) does not change: a newer file replaces the data with all changes of users.
 
-**A file that is not the newest one** gets a commit [beside the branch](versions.md#commits-of-a-client), as today. The answer names it.
+**A file that is not the newest one** gets a commit [beside the branch](versions.md#commits-of-a-client), as today. The answer names it. A known model that is already in the history of the branch gets no new commit, but the answer also names it.
 
-**Selection of the user.** The parameter `newest` of `POST /{dataset}/cimxml` contains the identifier of a model in the request. A client can repeat it, but only one model for each graph is possible. This model goes to the branch, and the steps above do not apply to it. This also operates if the server knows the model already, for example from the first attempt. An identifier that is not in the request is an error.
+**Selection of the user.** The parameter `newest` of `POST /{dataset}/cimxml` contains the identifier of a model in the request. A client can repeat it, but only one model for each graph is possible. This model goes to the branch, and the steps above do not apply to it. This also operates if the server knows the model already, for example from the first attempt. An identifier that is not in the request is an error. The parameter is also an error if the dataset is not master data.
 
 **Difference models.** The rules of a [difference model](model-exchange.md#import-of-a-difference-model) apply. In master data, the start and the result are always the same graph. Thus the exception for a series never applies, also if the two times are different. Two differences from the same version are an error with the status 409. The text also names the parameter `newest`. If the user selects the difference model with this parameter, the service accepts that other changes disappear.
 
@@ -119,9 +124,9 @@ The [rule for imports](model-exchange.md#commits-of-an-import) does not change: 
 | `later` | The files with a [time in the future](#files-for-a-later-time-in-master-data), with the same members |
 | `omitted` | The [omitted files](#files-with-operating-data), each with `file`, `model`, `profile` and `type` |
 
-If the import changes nothing and one of the lists has an entry, the status is 200 and the body contains only the lists. For all other datasets, the answer does not change.
+If an import changes neither the branch nor the register, the body contains only the lists, and the status is 200. Without an entry in a list, the status is 204. For all other datasets, the answer does not change.
 
-**Many versions in one request.** An archive with one EQ for each hour now contains many versions of one graph. The branch gets only the newest one. All others need commits beside the branch, one after the other, and an import in the background is then [not possible](model-exchange.md#save-an-import-in-the-background). The calculation of the changes must use the threads for all graphs at the same time, as today. The person who writes the code must measure this case with a large EQ before the approval of this item.
+**Many versions in one request.** An archive with one EQ for each hour now contains many versions of one graph. The branch gets only the newest one. All others need commits beside the branch, one after the other, and an import in the background is then [not possible](model-exchange.md#save-an-import-in-the-background). The service compares the content of all versions with the present content at the same time, with the [common threads](versions.md#work-on-many-graphs). @@MEASURE@@
 
 Tests: each step alone, and each pair of steps that contradict each other. Also:
 - A change of a user between two imports, and an export between two imports
@@ -136,13 +141,13 @@ Needs: impl, utest
 ### Files for a Later Time in Master Data
 `dsn~master-data-later-file~1`
 
-Status: proposed
+Status: approved
 
 The service compares the scenario time of each file with the present time. This applies to all branches without a [project](projects.md#records-of-projects). An import with such a file is successful, and the member `later` of the answer names the file.
 
-With the parameter `later=reject`, the service saves nothing. The status is 409, the code is `later_time`, and the list [`problems`](model-exchange.md#problems-in-the-files) names the files. The service examines this after it read the headers, thus before the calculation of the changes.
+With the parameter `later=reject`, the service saves nothing. The status is 409, the code is `later_time`, and the list [`problems`](model-exchange.md#problems-in-the-files) names the files with their `scenarioTime`. This list is also there for a single file. The service examines this after it read the files, thus before the calculation of the changes. In other datasets, the parameter has no effect. A difference model without a time gets no warning.
 
-The web interface always sends this parameter for master data. After the error, the user selects "Import now", "Import into a project" or "Cancel". The first one sends the files again without the parameter. A project needs a target date, and the page proposes the date of the latest file.
+The web interface always sends this parameter for master data. After the error, the user selects "Import now", "Import into a project" or "Cancel". The first one sends the files again without the parameter. The second one opens the page "Projects". There, the user makes a project with its target date, and then sends the files into its branch.
 
 Tests: a file for tomorrow with and without the parameter, and the same file in the branch of a project.
 
@@ -269,11 +274,11 @@ Needs: impl, utest
 ### Reads and Calculations in Master Data
 `dsn~master-data-reads~1`
 
-Status: proposed
+Status: approved
 
 Data without a time and without a period applies to each time. This is the present behavior of the [resolution](contexts.md#resolution-of-a-context), thus its code does not change. A request with `scenarioTime` gets the same data as a request without it. The report contains the time of the request, and each model has no time. The list of the times is empty.
 
-`POST /{dataset}/calculations` returns the status 400 with the code `invalid`. The text tells that a calculation needs a study. The service examines this before it resolves a context. The function that starts a calculation contains the test, thus a workflow gets the same error.
+`POST /{dataset}/calculations` returns the status 400 with the code `invalid`. The text tells that a calculation needs a study. The service examines this before it resolves a context. The start of a calculation contains the test, thus a workflow gets the same error.
 
 A validation has one result for each authority, without a time.
 
@@ -286,17 +291,12 @@ Needs: impl, utest
 
 ## Items that change with the code
 
-The present items describe the present code. The commit with the code of a section also changes these items, and increases their revisions:
+The sections for the names, the rule, the sequence, the files for a later time and the reads are in the code. For the other sections, the present items describe the present code. The commit with the code of a section also changes these items, and increases their revisions:
 
 | Section | Items | Change |
 |---|---|---|
-| Names | `req~working-data~1`, `dsn~logical-graph-names~6`, `dsn~working-data~2`, `dsn~full-model-import~5`, `dsn~context-interface~4` | The time belongs to the key only outside of master data. The new member `scenarioTime`. |
-| Names | `req~time-copy~1`, `dsn~time-copy~3` | Not in master data |
-| Rule | `dsn~profile-types~2`, `dsn~managed-change~3` | Master data needs a confirmed type for each profile with data |
-| Sequence | `dsn~model-import~5`, `dsn~difference-model-import~10`, `dsn~cimxml-interface~15` | The last two sentences of `dsn~model-import~5` contain "until master data has no times". The new parameters and members. |
 | Export | `dsn~model-export~6`, `dsn~export-file-names~1`, `dsn~period-export~1` | A link to the new section |
-| Files | `dsn~import-problems~2`, `dsn~exchange-log~4`, `dsn~import-saving~2` | The new codes, and the text of a successful import |
+| Files | `dsn~exchange-log~4`, `dsn~import-saving~2` | The text of a successful import |
 | Projects | `req~project-update~1`, `dsn~project-transfer~3`, `dsn~project-update~1`, `dsn~project-complete-models~5`, `dsn~project-checks~4`, `dsn~info-merge~1` | Newer models only outside of master data |
-| Reads | `dsn~validation-queue~3` | One result for each authority. The code possibly needs no change. |
 
 If the meaning of an item does not change for other datasets, a link without a new revision is sufficient. The [client guide](../client-guide.md) gets the new parameters, members and codes.

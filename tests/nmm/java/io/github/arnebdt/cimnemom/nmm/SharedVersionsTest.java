@@ -440,7 +440,7 @@ class SharedVersionsTest extends ValidationTestBase {
 
     /** Nothing refers to SC. Thus its own time tells when a new version applies, also after an administrator confirmed that it is structural. */
     // [utest->dsn~workflow-tasks~3]
-    // [utest->dsn~profile-types~2]
+    // [utest->dsn~profile-types~3]
     @Test
     void newStructuralDataIsANewScenarioTimeOfAWorkflow() throws Exception {
         var noon = "2026-01-01T12:00:00Z";

@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.exchange;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
@@ -42,8 +43,10 @@ public class TimeCopy {
     private final WorkingDataCache workingData;
     private final ModelChanges changes;
     private final InternalProfiles internal;
+    private final DatasetTypes types;
 
-    TimeCopy(Users users, StoreClient store, Contexts contexts, Roles roles, WorkingDataCache workingData, ModelChanges changes, InternalProfiles internal) {
+    TimeCopy(Users users, StoreClient store, Contexts contexts, Roles roles, WorkingDataCache workingData, ModelChanges changes, InternalProfiles internal, DatasetTypes types) {
+        this.types = types;
         this.internal = internal;
         this.users = users;
         this.store = store;
@@ -61,6 +64,9 @@ public class TimeCopy {
     public Copied copy(String dataset, Version version, ContextRequest request, Instant to) {
         if (request.start() != null || request.version() != null || !request.models().isEmpty()) {
             throw new VersionException(Code.INVALID, "A copy operates only with the newest data. Do not use the parameters start, version and model.");
+        }
+        if (types.hasNoTimes(dataset)) {
+            throw new VersionException(Code.INVALID, "Master data has no times, thus it has no copy for a different one. Use a project for a later date, or a study for a time of the operation.");
         }
         var branch = version.branch();
         var leftOut = new TreeSet<String>();

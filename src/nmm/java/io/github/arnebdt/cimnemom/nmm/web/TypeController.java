@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 
 /** The type of a dataset, and the types of its profiles. */
 // [impl->dsn~dataset-type-choice~2]
-// [impl->dsn~profile-types~2]
+// [impl->dsn~profile-types~3]
 @RestController
 class TypeController {
 

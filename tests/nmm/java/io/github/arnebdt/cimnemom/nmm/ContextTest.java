@@ -291,7 +291,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~model-export~6]
-    // [utest->dsn~cimxml-interface~15]
+    // [utest->dsn~cimxml-interface~16]
     @Test
     void anExportRegistersNewModelsOneTime() throws Exception {
         loadNorth();
@@ -345,7 +345,7 @@ class ContextTest extends GridTestBase {
         assertThat(context("scenarioTime=" + T1).get("models").toString()).contains(shared);
     }
 
-    // [utest->dsn~context-interface~4]
+    // [utest->dsn~context-interface~5]
     @Test
     void listsAllDataWithItsExchangedModels() throws Exception {
         loadNorth();

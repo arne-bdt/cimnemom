@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.exchange;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.User;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
@@ -22,29 +24,64 @@ import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.version.VersionException.FileProblem;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Reads CIMXML models of other systems into a branch. */
-// [impl->dsn~cimxml-interface~15]
+// [impl->dsn~cimxml-interface~16]
 @Component
 public class ModelImport {
+
+    /**
+     * How a client wants to import into master data.
+     *
+     * @param newest       the identifiers of the models that the user selected as the newest version
+     * @param rejectsLater true if the server must reject a file with a time in the future
+     */
+    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-later-file~1]
+    public record Choices(Set<String> newest, boolean rejectsLater) {
+    }
+
+    /**
+     * What the answer tells about a file.
+     *
+     * @param file the name of the file, or null
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Told(String file, String model, Instant scenarioTime) {
+    }
+
+    /**
+     * The result of an import.
+     *
+     * @param notNewest the files that did not go to the branch of master data
+     * @param later     the files with a time in the future, for a branch of master data without a project
+     */
+    public record Imported(ModelChanges.Result result, List<Told> notNewest, List<Told> later) {
+    }
 
     /** The files of a request. */
     public interface Files {
@@ -61,9 +98,11 @@ public class ModelImport {
     private final FileReading reading;
     private final ImportSequence sequence;
     private final SavingImports imports;
+    private final DatasetTypes types;
 
     public ModelImport(StoreClient store, ModelChanges changes, SchemaCache schemas, Register register, WorkingDataCache workingData, Exchanges exchanges, Users users,
-                       FileReading reading, ImportSequence sequence, SavingImports imports) {
+                       FileReading reading, ImportSequence sequence, SavingImports imports, DatasetTypes types) {
+        this.types = types;
         this.sequence = sequence;
         this.imports = imports;
         this.reading = reading;
@@ -89,10 +128,11 @@ public class ModelImport {
      * @param disable the IRIs of the shapes that the store must ignore, or null
      * @param isLater if true, the result can come before the database contains the commit
      * @param position the place of this import in a sequence of imports
+     * @param choices  what the client selects for master data
      */
     // [impl->dsn~import-sequence~1]
-    public ModelChanges.Result load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable, boolean isLater,
-                                    ImportSequence.Position position) throws IOException {
+    public Imported load(String dataset, Version version, Files files, String mas, String kind, String shapes, List<String> disable, boolean isLater,
+                         ImportSequence.Position position, Choices choices) throws IOException {
         if (position.after() != null && version.expected() != null) {
             throw new VersionException(Code.INVALID, "Use only one of the header If-Match and the parameter after. The import before this one changes the newest commit.");
         }
@@ -100,23 +140,26 @@ public class ModelImport {
         try (var turn = sequence.enter(user.isLocal() ? "" : user.name(), dataset.toLowerCase(Locale.ROOT), version.branch(), position)) {
             // The import has no place while it waits. Otherwise, the import before it could get none.
             turn.awaitStart();
-            ModelChanges.Result result;
+            Imported result;
             try (var place = reading.enter(placeOf(user), "The import into " + dataset)) {
                 turn.start();
-                result = load(dataset, version, files, place, turn, mas, kind, shapes, disable, isLater);
+                result = load(dataset, version, files, place, turn, mas, kind, shapes, disable, isLater, choices);
             }
-            turn.done(result.branch());
+            turn.done(result.result().branch());
             return result;
         }
     }
 
-    private ModelChanges.Result load(String dataset, Version version, Files files, FileReading.Place place, ImportSequence.Turn turn, String mas, String kind, String shapes,
-                                     List<String> disable, boolean isLater) throws IOException {
+    private Imported load(String dataset, Version version, Files files, FileReading.Place place, ImportSequence.Turn turn, String mas, String kind, String shapes,
+                          List<String> disable, boolean isLater, Choices choices) throws IOException {
         return exchanges.record(dataset, Type.IMPORT, users.ownerOf(version.info().author()), record -> {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
             }
-            var target = new Part.Target(mas, Part.Kind.parse(kind));
+            var target = new Part.Target(mas, Part.Kind.parse(kind), types.hasNoTimes(dataset));
+            if (!target.hasNoTimes() && !choices.newest().isEmpty()) {
+                throw new VersionException(Code.INVALID, "The parameter newest is only for master data. This dataset keeps the data of each time.");
+            }
             var known = version.start(store, dataset);
             var schemasKey = schemas.key(known);
             var cimXml = schemas.of(known);
@@ -131,24 +174,47 @@ public class ModelImport {
                 return links(dataset, version.branch(), version.start(store, dataset), headers);
             });
             received.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
+            var later = target.hasNoTimes() && !changes.hasProject(dataset, version.branch()) ? later(received) : List.<Told>of();
+            if (choices.rejectsLater() && !later.isEmpty()) {
+                throw laterError(later, received.models().size());
+            }
             var before = turn.awaitBefore();
-            var result = ModelChanges.oneAtATime(dataset, version.branch(), version.expected() != null, () -> {
+            var imported = ModelChanges.oneAtATime(dataset, version.branch(), version.expected() != null, () -> {
                 while (true) {
                     try {
-                        return commit(dataset, version, before, schemasKey, cimXml, received, target, shapes, disable, isLater, record);
+                        return commit(dataset, version, before, schemasKey, cimXml, received, target, shapes, disable, isLater, record, choices.newest());
                     } catch (SavingLog.KnownModelException e) {
                         // Nothing changed. The next calculation finds the entry of the other import, and waits for it if necessary.
                     }
                 }
             });
+            var result = imported.result();
             if (result.commit() == null) {
                 // The answer tells that the server has the data. This must stay correct. The save can take a long time, thus the import is not in the queue now.
                 imports.requireSaved(result.branch());
             }
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
-            return result;
+            return new Imported(result, imported.notNewest(), later);
         });
+    }
+
+    /** The files that apply only later. Master data has no times, thus their data would apply immediately. */
+    // [impl->dsn~master-data-later-file~1]
+    private static List<Told> later(FileReading.Received received) {
+        var now = Instant.now();
+        return told(received, IntStream.range(0, received.models().size()), i -> CimXml.time(received.models().get(i)).orElse(null)).filter(file -> file.scenarioTime() != null && file.scenarioTime().isAfter(now)).toList();
+    }
+
+    private static Stream<Told> told(FileReading.Received received, IntStream positions, IntFunction<Instant> time) {
+        return positions.mapToObj(i -> new Told(received.names().get(i), CimXml.model(received.models().get(i)).toString(), time.apply(i)));
+    }
+
+    // [impl->dsn~master-data-later-file~1]
+    private static VersionException laterError(List<Told> later, int number) {
+        var problems = later.stream().map(file -> new FileProblem(file.file(), file.model(), Code.LATER_TIME, "The scenario time " + file.scenarioTime()
+                + " is in the future, but master data applies immediately. Import the file into a project, or import it now.", file.scenarioTime())).toList();
+        return new VersionException(Code.LATER_TIME, "").withProblems(number, "model", problems);
     }
 
     /**
@@ -198,7 +264,9 @@ public class ModelImport {
         }
     }
 
-    private Importer.Reader reader(String dataset, UUID head, Access access) {
+    private Importer.Reader reader(RemoteState start, Access access) {
+        var dataset = start.dataset();
+        var head = start.commit();
         return new Importer.Reader() {
             @Override
             public Graph read(UUID commit, Node graph) {
@@ -213,6 +281,16 @@ public class ModelImport {
             @Override
             public List<Register.Entry> exchanged(Node graph) {
                 return permanent(dataset, head, () -> register.graphs(dataset, List.of(graph.getURI())), entries -> entries);
+            }
+
+            @Override
+            public List<Register.Entry> exchanged(Collection<Node> graphs) {
+                return permanent(dataset, head, () -> register.graphs(dataset, graphs.stream().map(Node::getURI).toList()), entries -> entries);
+            }
+
+            @Override
+            public void prepare(Collection<Node> graphs) {
+                start.read(graphs);
             }
 
             @Override
@@ -261,8 +339,8 @@ public class ModelImport {
     }
 
     /** @param before a commit that the branch must contain, or null */
-    private ModelChanges.Result commit(String dataset, Version version, UUID before, SchemaCache.Key schemasKey, CimXml cimXml, FileReading.Received received,
-                            Part.Target target, String shapes, List<String> disable, boolean isLater, Exchanges.Exchange record) {
+    private Imported commit(String dataset, Version version, UUID before, SchemaCache.Key schemasKey, CimXml cimXml, FileReading.Received received,
+                            Part.Target target, String shapes, List<String> disable, boolean isLater, Exchanges.Exchange record, Set<String> selected) {
         var models = received.models();
         var start = version.start(store, dataset);
         var head = start.commit();
@@ -274,8 +352,9 @@ public class ModelImport {
         }
         var newest = workingData.of(dataset, head);
         forgetDiscarded(dataset, models, newest.values());
-        var plan = new Importer(start, newest, cimXml, reader(dataset, head, users.forChange(dataset, version.branch())), target,
-                Instant.now().truncatedTo(ChronoUnit.MILLIS)).plan(received);
+        var plan = new Importer(start, newest, cimXml, reader(start, users.forChange(dataset, version.branch())), target,
+                Instant.now().truncatedTo(ChronoUnit.MILLIS), selected).plan(received);
+        var notNewest = notNewest(plan, received);
         users.requireAnyChange(dataset, version.branch(), plan.names());
         if (plan.main().changes().isEmpty() && shapes == null && version.expected() != null) {
             var last = store.head(dataset, version.branch());
@@ -303,12 +382,21 @@ public class ModelImport {
             result = new ModelChanges.Result(head, null);
         } else if (isLater && !plan.main().changes().isEmpty() && plan.beside().isEmpty() && !version.selector().isTemporary()) {
             var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), users.ownerOf(info.author()), ImportText.of(plan.sent(), target.authority(), received.names()));
-            return commitLater(saving, info, plan, options, record);
+            return new Imported(commitLater(saving, info, plan, options, record), notNewest, List.of());
         } else {
             result = changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
         }
         imports.add(dataset, plan.entries());
-        return result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result;
+        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, notNewest, List.of());
+    }
+
+    /** One archive can contain the same model two times. Then the answer names the two files. */
+    // [impl->dsn~master-data-sequence~1]
+    private static List<Told> notNewest(Importer.Plan plan, FileReading.Received received) {
+        var times = new HashMap<String, Instant>();
+        plan.notNewest().forEach(model -> times.put(model.model().toString(), model.time()));
+        return told(received, IntStream.range(0, received.models().size()).filter(i -> times.containsKey(CimXml.model(received.models().get(i)).toString())),
+                i -> times.get(CimXml.model(received.models().get(i)).toString())).toList();
     }
 
     /** The row and the entries of the register come before the commit. Thus a restart of this service does not lose the import. */

@@ -40,6 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -77,6 +78,15 @@ public final class Importer {
         /** The commits of the branch that changed a graph, from new to old. Merged commits are not in the list, but their merges are. */
         List<Commit> changesOf(Node graph, UUID since);
 
+        /** All exchanged models of more than one graph. For each graph, they are from new to old. */
+        default List<Register.Entry> exchanged(Collection<Node> graphs) {
+            return graphs.stream().flatMap(graph -> exchanged(graph).stream()).toList();
+        }
+
+        /** Read many graphs of the branch at the same time, if this is quicker than one after the other. */
+        default void prepare(Collection<Node> graphs) {
+        }
+
         /** What the user can do in the branch. */
         default Access access() {
             return Access.ALL;
@@ -99,8 +109,9 @@ public final class Importer {
      * @param entries the new entries of the register
      * @param data    the working data that the client sent, for a validation
      * @param sent    all models in the request, also without a change
+     * @param notNewest the models that are not the newest version of master data. It is empty for all other datasets.
      */
-    public record Plan(List<Step> beside, Step main, List<Register.Entry> entries, Set<Node> data, List<Model> sent) {
+    public record Plan(List<Step> beside, Step main, List<Register.Entry> entries, Set<Node> data, List<Model> sent, List<Model> notNewest) {
 
         /** The names of the graphs of all models in the request. */
         List<String> names() {
@@ -146,6 +157,11 @@ public final class Importer {
     private RequestTexts texts;
     /** The model that each difference model of the request changes. */
     private final Map<String, String> bases = new HashMap<>();
+    /** The models that the user selected as the newest version. */
+    private final Set<String> selected;
+    /** The exchanged models of the changed graphs in master data, by the names of the graphs. */
+    private final Map<String, List<Register.Entry>> exchanged = new HashMap<>();
+    private final List<Model> notNewest = new ArrayList<>();
     /** The difference models whose base is other working data, for example the data of an earlier hour. */
     private final Set<String> fromOtherData = new HashSet<>();
     /** The contents of models from the server. */
@@ -156,6 +172,12 @@ public final class Importer {
      * @param newest the information about the working data of this commit
      */
     public Importer(State state, Map<Node, WorkingData> newest, CimXml cimXml, Reader reader, Part.Target target, Instant now) {
+        this(state, newest, cimXml, reader, target, now, Set.of());
+    }
+
+    /** @param selected the identifiers of the models that the user selected as the newest version. This is possible only in master data. */
+    Importer(State state, Map<Node, WorkingData> newest, CimXml cimXml, Reader reader, Part.Target target, Instant now, Set<String> selected) {
+        this.selected = selected;
         this.state = state;
         this.newest = newest;
         this.cimXml = cimXml;
@@ -207,7 +229,10 @@ public final class Importer {
         this.texts = received.texts();
         // One request finds all models. With one request for each model of the branch, an import would become slower as the dataset grows.
         var unchanged = newest.values().stream().filter(data -> !data.isChanged()).toList();
-        register.models(Stream.concat(identifiers(documents).stream(), unchanged.stream().map(WorkingData::imported)).toList());
+        // In master data, the time of the last imported model is important, and after a change only the register contains it.
+        // [impl->dsn~master-data-sequence~1]
+        var last = target.hasNoTimes() ? newest.values().stream().filter(data -> data.imported() != null).toList() : unchanged;
+        register.models(Stream.concat(identifiers(documents).stream(), last.stream().map(WorkingData::imported)).toList());
         // The commit contains the received header. It is sufficient if the register does not have the entry.
         for (var data : unchanged) {
             register.addIfUnknown(data.imported(), () -> Register.Entry.of(NodeFactory.createURI(data.imported()), data.part(), data.revision(), now, ExchangeLog.Type.IMPORT,
@@ -223,6 +248,7 @@ public final class Importer {
                 problems.attempt(i, () -> {
                     if (entry != null) {
                         requireSame(model, entry);
+                        requireNoTime(entry);
                     }
                 });
                 candidates.put(model.model().toString(), new Candidate(model, entry));
@@ -230,20 +256,20 @@ public final class Importer {
         }
         // A file in the format Jelly can contain many models.
         problems.check(documents.size(), documents.size() == received.files() ? "file" : "model", names(received));
+        requireOneSelection();
         var main = Uuid7.create(now);
         var beside = assignCommits(main, changes);
         var steps = new ArrayList<Step>();
-        for (var commit : beside) {
-            var step = new Step(commit, new Changes());
-            add(commit, step.changes());
-            steps.add(step);
-        }
+        beside.forEach(commit -> steps.add(new Step(commit, new Changes())));
         create(main, changes);
-        add(main, changes);
+        var calculations = new ArrayList<Calculation>();
+        steps.forEach(step -> add(step.commit(), step.changes(), calculations));
+        add(main, changes, calculations);
+        replace(calculations);
         var entries = candidates.values().stream().filter(item -> item.isNew() && !item.isWorkingData()).map(item -> Register.Entry.of(item.model.model(), item.model.part(), item.commit, now,
                 ExchangeLog.Type.IMPORT, item.model.header())).toList();
         return new Plan(steps, new Step(main, changes), entries, dataWithLinks(changes),
-                candidates.values().stream().map(item -> item.model).toList());
+                candidates.values().stream().map(item -> item.model).toList(), notNewest);
     }
 
     // Read
@@ -313,7 +339,7 @@ public final class Importer {
         return Stream.concat(Stream.of(CimXml.model(document).toString()), CimXml.supersedes(document).stream()).map(register::model)
                 .filter(entry -> entry != null && reader.access().canRead(entry.graph())).findFirst()
                 .flatMap(entry -> Part.of(NodeFactory.createURI(entry.graph()))).filter(part -> part.kind() != Part.Kind.GRID)
-                .map(part -> new Part.Target(target.authority(), part.kind())).orElse(target);
+                .map(part -> target.with(part.kind())).orElse(target);
     }
 
     private void add(Model model) {
@@ -406,6 +432,15 @@ public final class Importer {
         }
     }
 
+    /** Before a user gave the type to the dataset, its models had times. Their data stays in the old commits, and nobody can bring it back. */
+    // [impl->dsn~master-data-names~1]
+    private void requireNoTime(Register.Entry entry) {
+        if (target.hasNoTimes() && !Part.of(NodeFactory.createURI(entry.graph())).orElseThrow().time().isEmpty()) {
+            throw new VersionException(Code.MODEL_CONFLICT, "The server knows the model " + entry.model() + " from a time when this dataset was not master data. "
+                    + "Send the data with a new identifier, or use a new dataset.");
+        }
+    }
+
     /** The server knows the model, but this branch does not contain it. */
     private void restore(Register.Entry entry, Changes changes) {
         var graph = NodeFactory.createURI(entry.graph());
@@ -423,7 +458,111 @@ public final class Importer {
                 || candidate.entry.model().equals(current.imported()) || reader.contains(candidate.entry.revision()))) {
             return false;
         }
-        return isNewer(candidate.model, current);
+        return target.hasNoTimes() ? isNewerThanLast(candidate.model, current) : isNewer(candidate.model, current);
+    }
+
+    // The sequence in master data
+
+    /**
+     * What the sequence of the versions needs from a model.
+     *
+     * @param time    the scenario time or the start of the period, or null
+     * @param version the version, or null
+     */
+    private record Exchanged(String id, Instant time, String version) {
+        private static Exchanged of(Model model) {
+            return new Exchanged(model.model().toString(), model.time(), model.version());
+        }
+    }
+
+    // [impl->dsn~master-data-sequence~1]
+    private boolean isNewerThanLast(Model model, WorkingData current) {
+        var last = lastExchanged(current);
+        if (last == null) {
+            return true;
+        }
+        var sent = Exchanged.of(model);
+        boolean isAfter = supersedes(sent.id(), last.id());
+        if (isAfter != supersedes(last.id(), sent.id())) {
+            return isAfter;
+        }
+        return compare(sent, last) >= 0;
+    }
+
+    /** Compare two models without a link between them. The result is 0 if the times and the versions give no answer. */
+    // [impl->dsn~master-data-sequence~1]
+    private static int compare(Exchanged one, Exchanged other) {
+        int times = one.time() == null || other.time() == null ? 0 : one.time().compareTo(other.time());
+        return times != 0 ? times : ModelHeaders.compareVersions(one.version(), other.version());
+    }
+
+    /** The last imported model of the branch, or a newer model that this server exported from the branch. It is null if nobody exchanged the data. */
+    // [impl->dsn~master-data-sequence~1]
+    private Exchanged lastExchanged(WorkingData current) {
+        var imported = current.imported() == null ? null : register.model(current.imported());
+        // The identifiers of the commits contain their time. If a commit has more than one export, the first one tells how the content was new.
+        var exports = exchanged.getOrDefault(current.part().model().getURI(), List.of()).reversed().stream()
+                .filter(entry -> entry.type() == ExchangeLog.Type.EXPORT && (imported == null || entry.revision().toString().compareTo(imported.revision().toString()) >= 0))
+                .sorted(Comparator.comparing((Register.Entry entry) -> entry.revision().toString()).reversed()).toList();
+        for (var entry : exports) {
+            if (entry.revision().equals(current.revision()) || reader.contains(entry.revision())) {
+                return exchanged(entry);
+            }
+        }
+        return imported != null ? exchanged(imported) : current.imported() == null ? null : new Exchanged(current.imported(), null, current.importedVersion());
+    }
+
+    private static Exchanged exchanged(Register.Entry entry) {
+        return new Exchanged(entry.model(), entry.scenarioTime(), entry.version());
+    }
+
+    /** Test if a model replaces a different one, directly or through known models. */
+    private boolean supersedes(String id, String other) {
+        var done = new HashSet<>(Set.of(id));
+        var next = new ArrayDeque<>(directlyBefore(id));
+        var work = new WorkTime(texts);
+        while (!next.isEmpty()) {
+            work.step();
+            var version = next.pop();
+            if (version.equals(other)) {
+                return true;
+            }
+            if (done.add(version)) {
+                next.addAll(directlyBefore(version));
+            }
+        }
+        return false;
+    }
+
+    /** Read the exchanged models of all graphs with one request. A long history then needs no request for each version. */
+    // [impl->dsn~master-data-sequence~1]
+    private void readExchanged(Map<Part, List<Candidate>> groups) {
+        var graphs = groups.entrySet().stream().filter(item -> item.getValue().size() > 1 || newest.containsKey(item.getKey().model())).map(item -> item.getKey().model()).toList();
+        if (graphs.isEmpty()) {
+            return;
+        }
+        var entries = reader.exchanged(graphs);
+        register.add(entries);
+        entries.forEach(entry -> exchanged.computeIfAbsent(entry.graph(), graph -> new ArrayList<>()).add(entry));
+    }
+
+    // [impl->dsn~master-data-sequence~1]
+    private void requireOneSelection() {
+        var graphs = new HashMap<Part, String>();
+        for (var id : selected) {
+            var candidate = candidates.get(id);
+            if (candidate == null) {
+                throw new VersionException(Code.INVALID, "The request does not contain the model of the parameter newest: " + id);
+            }
+            var other = graphs.putIfAbsent(candidate.part, id);
+            if (other != null) {
+                throw new VersionException(Code.INVALID, "Only one model of the same data can be the newest one, and not the two models " + other + " and " + id + ".");
+            }
+        }
+    }
+
+    private boolean isSelected(Candidate candidate) {
+        return selected.contains(candidate.model.model().toString());
     }
 
     // New models
@@ -448,8 +587,8 @@ public final class Importer {
     }
 
     /** Compare two models without a link between them. If all values are equal, the first one is newer. */
-    private static boolean isNewer(Model model, Model other) {
-        int versions = ModelHeaders.compareVersions(model.version(), other.version());
+    private boolean isNewer(Model model, Model other) {
+        int versions = target.hasNoTimes() ? compare(Exchanged.of(model), Exchanged.of(other)) : ModelHeaders.compareVersions(model.version(), other.version());
         return versions != 0 ? versions > 0 : Objects.toString(created(model), "").compareTo(Objects.toString(created(other), "")) >= 0;
     }
 
@@ -526,15 +665,27 @@ public final class Importer {
         for (var candidate : candidates.values()) {
             groups.computeIfAbsent(candidate.part, part -> new ArrayList<>()).add(candidate);
         }
-        groups.replaceAll((part, group) -> sort(group));
+        if (target.hasNoTimes()) {
+            readExchanged(groups);
+        }
+        groups.replaceAll((part, group) -> {
+            var sorted = new ArrayList<>(sort(group));
+            // The decision of the user is more important than all others.
+            sorted.sort(Comparator.comparing(this::isSelected));
+            return sorted;
+        });
         var beside = new ArrayList<UUID>();
         groups.forEach((part, group) -> {
             var current = newest.get(part.model());
             requireSameAuthority(part, group, current);
             var last = group.getLast();
-            boolean isNewest = replaces(last, current);
-            if (isNewest) {
+            boolean isSelected = isSelected(last);
+            boolean isNewest = isSelected ? !isPresent(last, current) : replaces(last, current);
+            if (isNewest && !isSelected) {
                 requireNothingLost(last, group, current);
+            }
+            if (target.hasNoTimes()) {
+                group.stream().filter(candidate -> isNewest ? candidate != last : !isPresent(candidate, current)).forEach(candidate -> notNewest.add(candidate.model));
             }
             int position = 0;
             for (var candidate : group) {
@@ -553,6 +704,11 @@ public final class Importer {
             }
         });
         return beside;
+    }
+
+    /** The branch contains exactly the content of a known model. */
+    private static boolean isPresent(Candidate candidate, WorkingData current) {
+        return !candidate.isNew() && current != null && candidate.entry.revision().equals(current.revision());
     }
 
     /** Two difference models can change the same model. Each one contains only its own changes, and the changes of the other one would disappear. */
@@ -575,7 +731,8 @@ public final class Importer {
                 .filter(other -> !before.contains(other))
                 .filter(other -> !Collections.disjoint(previousVersions(other), before)).findFirst().ifPresent(other -> {
                     throw combinable("The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
-                            + " also comes from an earlier version, and its changes would disappear. If the sender knows this model, ask for the differences from it. Otherwise make a branch at the commit of the earlier version, import the difference model there, and merge the branches.",
+                            + " also comes from an earlier version, and its changes would disappear. If the sender knows this model, ask for the differences from it. Otherwise make a branch at the commit of the earlier version, import the difference model there, and merge the branches."
+                            + (target.hasNoTimes() ? " If the other changes can disappear, select the model with the parameter newest." : ""),
                             present.contains(other) ? start() : null);
                 });
     }
@@ -658,15 +815,22 @@ public final class Importer {
             work.step();
             var version = next.pop();
             if (result.add(version)) {
-                Optional.ofNullable(bases.get(version)).ifPresent(next::add);
-                var model = models.get(version);
-                var entry = model == null ? register.model(version) : null;
-                if (model != null) {
-                    next.addAll(model.values(model.form().previous()));
-                } else if (entry != null) {
-                    next.addAll(entry.values(CimHeaderForm::previous));
-                }
+                next.addAll(directlyBefore(version));
             }
+        }
+        return result;
+    }
+
+    /** The models that a known model replaces directly. */
+    private List<String> directlyBefore(String id) {
+        var result = new ArrayList<String>();
+        Optional.ofNullable(bases.get(id)).ifPresent(result::add);
+        var model = models.get(id);
+        var entry = model == null ? register.model(id) : null;
+        if (model != null) {
+            result.addAll(model.values(model.form().previous()));
+        } else if (entry != null) {
+            result.addAll(entry.values(CimHeaderForm::previous));
         }
         return result;
     }
@@ -732,7 +896,22 @@ public final class Importer {
         });
     }
 
-    private void add(UUID commit, Changes changes) {
+    /** The new content of a graph for one commit. */
+    private record Calculation(Changes changes, Node graph, Graph content) {
+    }
+
+    /** Compare the new content with the present one, for many graphs at the same time. The changes keep the sequence of the models. */
+    // [impl->dsn~import-differences~1]
+    private void replace(List<Calculation> calculations) {
+        reader.prepare(calculations.stream().map(Calculation::graph).toList());
+        var results = new ConcurrentHashMap<Integer, Changes>();
+        GraphTasks.forEach(IntStream.range(0, calculations.size()).boxed().toList(), i -> results.put(i, Changes.replace(state, calculations.get(i).graph(), calculations.get(i).content())));
+        for (int i = 0; i < calculations.size(); i++) {
+            calculations.get(i).changes().graphs().putAll(results.get(i).graphs());
+        }
+    }
+
+    private void add(UUID commit, Changes changes, List<Calculation> calculations) {
         var created = changes.newGraphs();
         for (var candidate : candidates.values()) {
             if (candidate.isNew() && candidate.commit.equals(commit)) {
@@ -762,11 +941,10 @@ public final class Importer {
                     indirect.addAll(moveIndirect(links));
                 }
                 if (!created.contains(model.part().model())) {
-                    changes.graphs().putAll(Changes.replace(state, model.part().model(), model.content()).graphs());
+                    calculations.add(new Calculation(changes, model.part().model(), model.content()));
                 }
-                changes.graphs().putAll(Changes.replace(state, model.part().info(),
-                        WorkingData.create(model.part(), model.header(), model.model(), !candidate.isWorkingData(), target.authority(), commit,
-                                links, indirect, missing)).graphs());
+                calculations.add(new Calculation(changes, model.part().info(),
+                        WorkingData.create(model.part(), model.header(), model.model(), !candidate.isWorkingData(), target, commit, links, indirect, missing)));
             }
         }
     }

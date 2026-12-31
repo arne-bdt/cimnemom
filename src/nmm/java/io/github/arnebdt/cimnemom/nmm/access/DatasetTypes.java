@@ -59,6 +59,15 @@ public class DatasetTypes {
         }
     }
 
+    /**
+     * Tell if the data of a dataset must not have times. This is the only place that decides it. Without a selected type, a dataset operates as before,
+     * thus the function {@link #of} does not answer this question.
+     */
+    // [impl->dsn~master-data-names~1]
+    public boolean hasNoTimes(String dataset) {
+        return sources.find(dataset).filter(entry -> entry.type() == DatasetType.MASTER_DATA).isPresent();
+    }
+
     /** Record the decision of a user. */
     public void select(String dataset, DatasetType type) {
         // A dataset of an old version of this service possibly has no entry.

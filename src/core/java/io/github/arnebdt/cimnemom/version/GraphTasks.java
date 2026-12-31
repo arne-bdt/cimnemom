@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ForkJoinPool;
@@ -17,6 +18,7 @@ import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -198,6 +200,28 @@ public final class GraphTasks {
                 now.requests.release();
             }
         }, READERS).thenApplyAsync(work, now.parts);
+    }
+
+    /**
+     * Read data for each item from a different process, then do work with it. The caller waits for the end of all work. A slow answer stops none of the
+     * common threads. If one or more items fail, the method throws the first exception after all work stops.
+     */
+    public static <T, D> void forEach(Collection<T> items, Function<T, D> request, BiConsumer<T, D> work) {
+        var all = items.stream().map(item -> start(() -> request.apply(item), data -> {
+            work.accept(item, data);
+            return item;
+        })).toList();
+        CompletionException failure = null;
+        for (var one : all) {
+            try {
+                one.join();
+            } catch (CompletionException e) {
+                failure = failure == null ? e : failure;
+            }
+        }
+        if (failure != null) {
+            throw failure.getCause() instanceof RuntimeException cause ? cause : failure;
+        }
     }
 
     /**

@@ -143,9 +143,20 @@ The server protects itself against requests that need too much. Each answer has 
 | 429 `too_many` | You have too many [open validations](design/validation.md#open-validations-of-a-user), calculations or imports | Wait for the end of one |
 | 413 `too_large` | The request is larger than a limit, for example of the [examination of a query](design/validation.md#vocabulary-of-a-query) | Divide the request |
 | 413 `too_large` for an import | The archive has [too many files](design/operation.md#files-of-an-archive) or the content of a file is above a [limit](design/operation.md#limits-for-the-content-of-a-file). The time for all files together also has a limit | Read the text. It names the setting. Examine the program that made the file |
+| 400 `wrong_type` | The change brings operating data into [master data](design/master-data.md#rule-for-each-change), or the profile has no type | Use a study, or ask an administrator to set the type |
 | 400 `invalid` | For example, a function makes a [very long text](design/sparql-access.md#limits-for-the-functions-of-a-query) or reads a very long number, or a prefix makes [very long names](design/operation.md#growth-of-names) | Read the text. It names the setting |
 
 If an update gets one of these answers, it changed nothing. The server sends the first part of a large result before the end of the calculation. If it then ends the query, it breaks the connection.
+
+## Import into master data
+
+A dataset with the type master data keeps no times. The newest file for each authority and profile replaces the data. If a file is not the newest version, the answer names it in the list `notNewest`. To use it as the newest one, send it again with its identifier:
+
+```sh
+curl -X POST -H "Content-Type: application/zip" --data-binary @models.zip "http://localhost:8080/grid/cimxml?newest=urn:uuid:MODEL"
+```
+
+Master data applies immediately. If the scenario time of a file is in the future, the answer names the file in the list `later`. With `later=reject`, the server changes nothing and answers with the status 409 and the code `later_time`. You can then import the file into the branch of a project. The [design](design/master-data.md#sequence-of-the-versions-in-master-data) contains the rules.
 
 ## Import in the background
 

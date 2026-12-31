@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.register;
 
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import java.io.ByteArrayOutputStream;
@@ -66,6 +67,12 @@ public interface Register {
             var out = new ByteArrayOutputStream();
             RDFWriter.source(graph).lang(Lang.NTRIPLES).output(out);
             return new Entry(model, this.graph, revision, version, time, type, out.toString(StandardCharsets.UTF_8));
+        }
+
+        /** The scenario time or the start of the period in the header, or null. */
+        public Instant scenarioTime() {
+            var graph = headerGraph();
+            return CimXml.time(graph, node(), CimHeaderForm.of(graph, node()).orElseThrow());
         }
 
         public Node node() {

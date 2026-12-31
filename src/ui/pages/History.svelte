@@ -140,7 +140,7 @@
               {/if}
             </li>
           {:else}
-            <li class={event.type}><div class="message">{event.type === 'import' ? 'Import' : 'Export'} of the version {event.model.version ?? 'unknown'}</div>
+            <li class={event.type}><div class="message">{event.type === 'import' ? 'Import' : 'Export'} of the version {event.model.version ?? 'unknown'}{#if event.model.scenarioTime}, scenario time <Time time={event.model.scenarioTime} />{/if}</div>
               <div class="quiet"><Time time={event.time} />, <code>{event.model.model}</code></div>
               <div class="quiet">Content of the commit {@render commitLink(event.model.revision)}.{event.beside ? ' This commit is not in the history of the selected branch.' : ''}</div></li>
           {/if}

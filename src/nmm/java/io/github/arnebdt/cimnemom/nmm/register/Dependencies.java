@@ -56,6 +56,11 @@ public final class Dependencies {
         return models;
     }
 
+    /** Keep exchanged models that a client read before. Later, they need no request. */
+    public void add(Collection<Register.Entry> entries) {
+        entries.forEach(entry -> known.putIfAbsent(entry.model(), entry));
+    }
+
     public Register.Entry model(String id) {
         return models(List.of(id)).get(id);
     }

@@ -72,6 +72,7 @@ class CalculationController {
     @Needs(Right.EDIT)
     @PostMapping("/{dataset}/calculations")
     ResponseEntity<Calculation> start(@PathVariable String dataset, @RequestBody Request body, HttpServletRequest request) {
+        calculations.requireOperatingData(dataset);
         var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
         if (context.start() != null || context.version() != null || !context.models().isEmpty()) {
             throw new VersionException(Code.INVALID, "A calculation supports only the parameters mas and scenarioTime.");

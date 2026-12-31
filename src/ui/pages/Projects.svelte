@@ -109,7 +109,7 @@
                   {#if reason === 'NEEDS_OTHER'}it needs {titles.get(needs)?.title ?? 'a project'}, and the grid does not contain that project.{:else}{counted(findings.filter(({ severity }) => severity === 'CONFLICT').length, 'conflict')}, because the branch main or an earlier project changed the same data.{/if}</li>{/each}</ul>
               {/if}
               <p><a href={openGrid('structure')}>Open the grid structure</a>{' '}<a href={openGrid('objects')}>Open the data</a>{' '}<a href={openGrid('validation')}>Validate it</a></p>
-              {#if may('EDIT')}
+              {#if may('EDIT') && data.session.type !== 'MASTER_DATA'}
                 <h3>Keep this grid</h3>
                 <p>Not saved: the server deletes this grid after some time. A new branch keeps it, without results.</p>
                 {#key grid.branch}<CopyTime {data} time={selection.scenarioTime} grid={grid.branch} first={`${grid.date}T00:00:00Z`} name={`grid-${grid.date}`} done={kept} />{/key}

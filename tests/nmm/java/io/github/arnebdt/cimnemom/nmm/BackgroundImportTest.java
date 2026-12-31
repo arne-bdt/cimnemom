@@ -145,7 +145,7 @@ class BackgroundImportTest extends GridTestBase {
     }
 
     // [utest->dsn~import-saving~2]
-    // [utest->dsn~cimxml-interface~15]
+    // [utest->dsn~cimxml-interface~16]
     @Test
     void someImportsAlwaysWaitForTheDatabase() throws Exception {
         var eq = zip(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));

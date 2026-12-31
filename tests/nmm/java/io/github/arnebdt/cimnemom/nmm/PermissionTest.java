@@ -452,7 +452,7 @@ class PermissionTest extends PermissionTestBase {
             assertThat(as(ADMIN, "PUT", request.getKey(), request.getValue(), "Content-Type", type).statusCode()).as(request.getKey()).isBetween(200, 299);
         }
         assertThat(as(ANNA, "GET", shapes, null).statusCode()).isEqualTo(200);
-        // [utest->dsn~profile-types~2]
+        // [utest->dsn~profile-types~3]
         assertThat(as(ANNA, "GET", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), null).body()).contains("schedule");
         assertDenied(as(BOSS, "DELETE", "/datasets/" + dataset, null));
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);

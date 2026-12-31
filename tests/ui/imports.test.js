@@ -29,6 +29,19 @@ describe('the answer to an import', () => {
       { commit: { id: 'c1' }, isSaved: false }, { commit: { id: 'c2' }, isSaved: true }, { commit: null, isSaved: true }])
     expect(await change('/g')).toEqual({ id: 'c3' })
   })
+  // [utest->dsn~master-data-sequence~1]
+  // [utest->dsn~master-data-later-file~1]
+  it('tells which files of master data are not the newest version', async () => {
+    const notNewest = [{ file: 'a.xml', model: 'urn:uuid:1', scenarioTime: '2026-01-01T00:00:00Z' }]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(answerJson({ notNewest })).mockResolvedValueOnce(answerJson({ id: 'c1', notNewest }, 201)))
+    expect(await importFile('/g')).toEqual({ commit: null, isSaved: true, notNewest })
+    expect(await importFile('/g')).toMatchObject({ commit: { id: 'c1' }, notNewest })
+    expect(importPath('/g', 'main', '', false, { newest: ['urn:uuid:1', 'urn:uuid:2'] })).toBe('/g/cimxml?branch=main&newest=urn%3Auuid%3A1&newest=urn%3Auuid%3A2')
+    expect(importPath('/g', 'main', '', true, { rejectsLater: true })).toBe('/g/cimxml?branch=main&save=background&later=reject')
+    const imports = new Imports()
+    await imports.run('/g', 'main', [['a', async () => ({ commit: null, isSaved: true, notNewest }), 'the file']])
+    expect(imports.files[0]).toMatchObject({ state: 'UNCHANGED', notNewest, source: 'the file' })
+  })
   it('names the incorrect files', async () => {
     const problems = [{ file: 'a.xml', message: 'wrong' }]
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(answerJson({ detail: 'no', problems, problemCount: 200 }, 400)).mockResolvedValueOnce(answerJson({ detail: 'no' }, 400)))

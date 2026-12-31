@@ -125,7 +125,7 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(send("POST", "/" + dataset + "/projects", PROJECT, "Content-Type", JSON).statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~profile-types~2]
+    // [utest->dsn~profile-types~3]
     @Test
     void anAdministratorConfirmsTheTypesOfTheProfiles() throws Exception {
         assertThat(profiles("{\"EQ\":\"structural\"}").body()).contains("Select the type of the dataset first");
@@ -168,7 +168,7 @@ class DatasetTypeTest extends GridTestBase {
     }
 
     /** The request replaces all types. A profile that is not in it gets its proposal again. */
-    // [utest->dsn~profile-types~2]
+    // [utest->dsn~profile-types~3]
     @Test
     void aTypeCannotDisappearIfTheDataNeedsIt() throws Exception {
         make("MASTER_DATA");
@@ -182,7 +182,7 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(profiles("{\"TP\":\"structural\"}").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~profile-types~2]
+    // [utest->dsn~profile-types~3]
     @Test
     void operatingDataInAStudyNeedsATime() throws Exception {
         make("STUDY");
@@ -196,7 +196,7 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(wrong.body()).contains("without a time");
     }
 
-    // [utest->dsn~profile-types~2]
+    // [utest->dsn~profile-types~3]
     @Test
     void anUnknownTypeDoesNotStopTheBranch() throws Exception {
         make("STUDY");
@@ -218,22 +218,24 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(get(graph)).contains("\"structural\"").doesNotContain("\"Structural\"");
     }
 
-    // [utest->dsn~profile-types~2]
+    // [utest->dsn~profile-types~3]
     @Test
     void operatingDataDoesNotPreventTheConfirmationOfTheProposals() throws Exception {
         make("MASTER_DATA");
-        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
+        // The service brings no such data into the dataset. A program with access to the store can do it.
+        storeGraph("cgmes:model:EQ:example.org_north", "<urn:uuid:" + EQ + "> a <http://iec.ch/TC57/CIM100#Breaker> .");
+        storeGraph("cgmes:model:SSH:example.org_north:20260101T003000Z", "<urn:uuid:" + SSH1 + "> a <http://iec.ch/TC57/CIM100#EnergyConsumer> .");
         assertProblem(profiles("{\"EQ\":\"structural\",\"SSH\":\"schedule\"}"), 400, "invalid");
         assertThat(profiles("{\"EQ\":\"structural\",\"SSH\":\"market-time-unit\"}").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~profile-types~2]
+    // [utest->dsn~profile-types~3]
     // [utest->dsn~study-copy~6]
     @Test
     void aStudyGetsTheTypesOfItsSource() throws Exception {
         make("MASTER_DATA");
         assertThat(profiles("{\"EQ\":\"structural\",\"SSH\":\"market-time-unit\"}").statusCode()).isEqualTo(201);
-        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
         var study = "week-" + dataset;
         var made = send("POST", "/" + dataset + "/studies", "{\"name\":\"" + study + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON);
         assertThat(made.statusCode()).as(made.body()).isEqualTo(201);

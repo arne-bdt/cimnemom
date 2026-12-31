@@ -97,7 +97,11 @@ async function sendChange(path, { method = 'POST', body, type, author, message, 
 export const change = async (path, options) => (await sendChange(path, options)).commit
 
 /** Send a file. If it is not saved in the answer, all users can read the data, but the database does not contain it now. */
-export const importFile = sendChange
+export async function importFile(path, options) {
+  const { commit: answer, isSaved } = await sendChange(path, options)
+  // Master data tells which files are not the newest version. If no file was new, the answer contains no commit.
+  return { commit: answer?.id ? answer : null, isSaved, notNewest: answer?.notNewest }
+}
 
 // [impl->dsn~ui-uploads~1]
 /**

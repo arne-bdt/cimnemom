@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
@@ -45,7 +46,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The report of a context, and the list of all working data. */
-// [impl->dsn~context-interface~4]
+// [impl->dsn~context-interface~5]
 @RestController
 class ContextController {
 
@@ -62,8 +63,11 @@ class ContextController {
     private final InternalProfiles internal;
     private final MissingObjects missingObjects;
     private final List<String> boundaryUsers;
+    private final DatasetTypes types;
 
-    ContextController(Contexts contexts, Roles roles, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences, InternalProfiles internal, MissingObjects missingObjects, NmmSettings settings) {
+    ContextController(Contexts contexts, Roles roles, StoreClient store, WorkingDataCache workingData, Register register, Users users, TimeCopy copies, Differences differences, InternalProfiles internal, MissingObjects missingObjects, NmmSettings settings,
+                      DatasetTypes types) {
+        this.types = types;
         this.internal = internal;
         this.differences = differences;
         this.missingObjects = missingObjects;
@@ -128,8 +132,17 @@ class ContextController {
         return Requests.response(dataset, copied.result(), headers);
     }
 
-    /** One exchanged model in the list. */
-    record Exchanged(String model, String version, Instant time, ExchangeLog.Type type, UUID revision) {
+    /**
+     * One exchanged model in the list.
+     *
+     * @param scenarioTime the scenario time or the start of the period in the header, or null
+     */
+    record Exchanged(String model, String version, Instant time, ExchangeLog.Type type, UUID revision, Instant scenarioTime) {
+        /** All exchanged models of data with a time have this time. Only without it, the header is necessary. */
+        // [impl->dsn~master-data-names~1]
+        private static Exchanged of(Register.Entry entry, Instant time) {
+            return new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision(), time == null ? entry.scenarioTime() : time);
+        }
     }
 
     /** @param used the data that is valid in place of the unknown model */
@@ -172,6 +185,7 @@ class ContextController {
                         .flatMap(entry -> entry.values(form -> form.dependency()).stream())).toList());
         var shared = new SharedVersions(all.values(), dependencies, boundaryUsers);
         var result = new ArrayList<Entry>();
+        var hasNoTimes = types.hasNoTimes(dataset);
         var access = users.forReading(dataset);
         all.forEach((graph, data) -> {
             if (!access.canRead(graph)) {
@@ -182,8 +196,8 @@ class ContextController {
             var notes = dependencies.unknown(data).stream().map(id -> new Unknown(id, shared.inPlaceOf(data, id, data.start()).stream().map(item -> item.part().model()).filter(access::canRead)
                     .map(Node::getURI).toList())).filter(item -> !shared.missing(data, data.start()).contains(item.named())).toList();
             result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all).visible(access)), data.part().kind().name().toLowerCase(Locale.ROOT),
-                    roles.isResult(dataset, commit, data), data.hasPeriod() || slots.isGlobal(data), data.end(), slots.applies(data), shared.missing(data, data.start()), notes, exchanged.stream()
-                            .map(entry -> new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision())).toList()));
+                    roles.isResult(dataset, commit, data), !hasNoTimes && (data.hasPeriod() || slots.isGlobal(data)), data.end(), slots.applies(data), shared.missing(data, data.start()), notes, exchanged.stream()
+                            .map(entry -> Exchanged.of(entry, data.start())).toList()));
         });
         return ResponseEntity.ok().eTag("\"" + commit + "\"").body(result);
     }

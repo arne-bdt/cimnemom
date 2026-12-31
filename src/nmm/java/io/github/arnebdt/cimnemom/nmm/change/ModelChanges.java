@@ -116,8 +116,11 @@ public class ModelChanges {
     private final BranchGuard guard;
     private final SchemaCache schemas;
     private final SavingImports imports;
+    private final MasterDataRule masterData;
 
-    public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard, SchemaCache schemas, SavingImports imports) {
+    public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard, SchemaCache schemas, SavingImports imports,
+                        MasterDataRule masterData) {
+        this.masterData = masterData;
         this.imports = imports;
         this.schemas = schemas;
         this.guard = guard;
@@ -252,6 +255,8 @@ public class ModelChanges {
             return new Result(trial.commit(), null);
         }
         var id = Uuid7.create(Instant.now());
+        // A name with a time usually has no description. The error must name the first cause.
+        masterData.requireNames(state, changes, () -> users.forReading(state.dataset()));
         ModelHeaders.update(state, changes, id, unchanged);
         var info = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)),
                 VersionHeaders.decode(trial.header(VersionHeaders.MESSAGE)));
@@ -309,8 +314,8 @@ public class ModelChanges {
     /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
     // [impl->dsn~validation-gate~3]
     private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access, Runnable before) {
-        requireIndependent(dataset, head, changes);
         ProfileTypes.requireKnown(changes);
+        examine(dataset, head, changes, () -> users.forReading(dataset));
         if (!options.isBeside()) {
             guard.beforeChange(dataset, branch);
         }
@@ -342,11 +347,29 @@ public class ModelChanges {
 
     /** All changes of data by a user or a file come through this class, thus this is the only place that examines them. */
     // [impl->dsn~independent-profiles~1]
-    private void requireIndependent(String dataset, UUID head, Changes changes) {
-        if (changes.graphs().keySet().stream().anyMatch(graph -> Part.INFOS.stream().anyMatch(graph.toString()::startsWith))) {
-            var state = new RemoteState(store, dataset, head);
+    // [impl->dsn~master-data-rule~1]
+    private void examine(String dataset, UUID head, Changes changes, Supplier<Access> access) {
+        boolean hasInfos = changes.graphs().keySet().stream().anyMatch(graph -> Part.INFOS.stream().anyMatch(graph.toString()::startsWith));
+        if (!hasInfos && changes.graphs().keySet().stream().noneMatch(graph -> graph.equals(ProfileTypes.GRAPH) || Part.of(graph).isPresent())) {
+            return;
+        }
+        var state = new RemoteState(store, dataset, head);
+        if (hasInfos) {
             ModelHeaders.requireIndependent(state, changes, schemas.of(state).schemas());
         }
+        masterData.requireStructure(state, changes, access);
+    }
+
+    /** A branch gets an existing commit, and nobody examines its changes again. */
+    // [impl->dsn~master-data-rule~1]
+    private void examine(String dataset, UUID commit) {
+        masterData.requireStructure(dataset, commit, () -> users.forReading(dataset));
+    }
+
+    /** Tell if the branch contains the changes of a project. */
+    // [impl->dsn~master-data-later-file~1]
+    public boolean hasProject(String dataset, String branch) {
+        return guard.hasProject(dataset, branch);
     }
 
     /** Move a branch to a later commit. If the branch has a new commit now, the store returns an error. */
@@ -415,6 +438,7 @@ public class ModelChanges {
     /** Move a branch to a later commit after the validations that this branch needs. */
     private Merged advance(String dataset, String branch, UUID head, UUID to, HttpHeaders headers, Access access, Operation operation) {
         guard.beforeChange(dataset, branch);
+        examine(dataset, to);
         // The validations refer to these commits.
         imports.requireSaved(head);
         imports.requireSaved(to);
@@ -485,6 +509,8 @@ public class ModelChanges {
     public UUID addCalculated(String dataset, String branch, UUID head, UUID from, Content content, String message) {
         var id = Uuid7.create(Instant.now());
         ModelHeaders.update(new RemoteState(store, dataset, head), content.changes(), id, content.unchanged());
+        // The result can contain data that this user cannot read.
+        examine(dataset, head, content.changes(), () -> Access.NONE);
         try (var answer = store.commit(dataset, branch, head, new Commit.Info("cimnemom", message), content.changes(),
                 CommitOptions.NONE.withMerged(from.toString()).withId(id), Access.ALL)) {
             return answer.commit();
@@ -525,6 +551,7 @@ public class ModelChanges {
             return JSON.writeValueAsBytes(branch);
         }
         var from = store.find(dataset, branch.from());
+        examine(dataset, from);
         if (users.isProtected(branch.name())) {
             users.requireNewProtected(dataset, branch.name(), from);
         }

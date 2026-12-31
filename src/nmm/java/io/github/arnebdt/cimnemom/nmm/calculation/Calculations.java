@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.calculation;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.CalculationKeys;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.calculation.ModuleClient.Function;
@@ -223,13 +224,15 @@ public class Calculations implements DisposableBean {
     private final int maxCalculations;
     /** The entries of all reports in memory. One entry needs less than 1 kB. */
     private final int maxEntries;
+    private final DatasetTypes types;
     /** The keys of the open calculations. They are not in the status, because a client gets the status. */
     private final Map<UUID, String> openKeys = new ConcurrentHashMap<>();
     /** The open calculations of workflows. The limit of the user does not apply to them. */
     private final Set<UUID> ofWorkflows = ConcurrentHashMap.newKeySet();
     private final Tasks<Calculation> all;
 
-    Calculations(ModuleClient modules, StoreClient store, Users users, CalculationKeys keys, NmmSettings settings, SavingImports imports) {
+    Calculations(ModuleClient modules, StoreClient store, Users users, CalculationKeys keys, NmmSettings settings, SavingImports imports, DatasetTypes types) {
+        this.types = types;
         this.imports = imports;
         this.modules = modules;
         this.store = store;
@@ -241,6 +244,14 @@ public class Calculations implements DisposableBean {
         this.maxEntries = settings.calculationEntries();
         this.all = new Tasks<>(calculation -> calculation.status().isDone(), Calculation::size,
                 new Tasks.Limits(maxEntries, limits.kept(), limits.statusWait()));
+    }
+
+    /** Give an error for a dataset without operating data. All its times are the same, thus the error of a module would not tell the reason. */
+    // [impl->dsn~master-data-reads~1]
+    public void requireOperatingData(String dataset) {
+        if (types.hasNoTimes(dataset)) {
+            throw new VersionException(Code.INVALID, "Master data contains no operating data, for example load and generation. Make a study, and calculate there.");
+        }
     }
 
     /** @param from the name of the branch, or null if the user selected a commit */
@@ -296,6 +307,7 @@ public class Calculations implements DisposableBean {
 
     /** Make the identifiers and the branch. The module does not know the calculation now. */
     private Calculation prepare(String dataset, String from, UUID commit, Request request, ModuleClient.Module module, String note) {
+        requireOperatingData(dataset);
         if (request.scenarioTimes().size() > limits.maxTimes()) {
             throw new VersionException(Code.INVALID, "A calculation can have " + limits.maxTimes() + " times at most. An administrator can increase the setting nmm.calculations.max-times.");
         }

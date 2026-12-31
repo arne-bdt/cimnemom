@@ -13,7 +13,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
  *
  * @param profiles the types, by the short names of the profiles
  */
-// [impl->dsn~profile-types~2]
+// [impl->dsn~profile-types~3]
 public record ProfileTypes(Map<String, ProfileType> profiles) {
 
     public static final Node GRAPH = NodeFactory.createURI("cgmes:profile-types");

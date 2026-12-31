@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.version;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,7 +25,11 @@ public class VersionException extends RuntimeException {
         /** A newer attempt of the same operation exists, or the operation is complete. */
         OLD_ATTEMPT,
         /** The import that must come before this one failed, or the server does not know it. */
-        IMPORT_BEFORE
+        IMPORT_BEFORE,
+        /** The data has a type that the dataset must not contain, or nobody confirmed its type. */
+        WRONG_TYPE,
+        /** The data applies only later, and the client does not want it now. */
+        LATER_TIME
     }
 
     /**
@@ -39,9 +44,13 @@ public class VersionException extends RuntimeException {
      *
      * @param file  the name of the file, or null
      * @param model the identifier of its model, or null
+     * @param scenarioTime the time in its header, if it is the cause, or null
      */
     // [impl->dsn~import-problems~2]
-    public record FileProblem(String file, String model, Code code, String message) {
+    public record FileProblem(String file, String model, Code code, String message, Instant scenarioTime) {
+        public FileProblem(String file, String model, Code code, String message) {
+            this(file, model, code, message, null);
+        }
     }
 
     private final Code code;

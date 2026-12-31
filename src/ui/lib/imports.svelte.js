@@ -7,7 +7,7 @@ const AGAIN = 5000
 // [impl->dsn~ui-import-saving~3]
 /**
  * The files that this window sends, and the state of each one. It stays while the user looks at other pages.
- * A file has the members id, base, branch, name, state, and possibly commit, problem and error.
+ * A file has the members id, base, branch, name, state, and possibly commit, notNewest, source, problem and error.
  */
 export class Imports {
   files = $state.raw([])
@@ -26,7 +26,8 @@ export class Imports {
   // [impl->dsn~ui-parallel-imports~1]
   /**
    * Send the files. Each request names the one before it, thus the server saves them in their sequence. After a problem, the other files do not start.
-   * @param list pairs of a name and a function that sends the file. It gets { request, after }, and its result is { commit, isSaved }.
+   * @param list pairs of a name and a function that sends the file. It gets { request, after }, and its result is { commit, isSaved, notNewest }.
+   *   A third member is the source, for a page that sends the file again.
    * @param parallel the number of files at the same time
    */
   async run(base, branch, list, parallel = 1) {
@@ -34,7 +35,7 @@ export class Imports {
     const isHere = (file) => file.base === base && file.branch === branch
     // An open save and a lost file stay visible until the user sends the file again.
     const kept = this.files.filter((file) => file.state === 'READABLE' || file.state === 'FAILED' && !(isHere(file) && names.has(file.name)))
-    const items = list.map(([name, send]) => ({ file: { id: ++this.#number, base, branch, name, state: 'WAITING' }, send, request: newUuid() }))
+    const items = list.map(([name, send, source]) => ({ file: { id: ++this.#number, base, branch, name, source, state: 'WAITING' }, send, request: newUuid() }))
     this.files = [...kept, ...items.map(({ file }) => file)]
     const old = new Set(kept.filter(({ state }) => state === 'FAILED').map(({ id }) => id))
     // The save of an earlier file can fail while a later one is on its way.
@@ -44,8 +45,8 @@ export class Imports {
       if (mustStop()) { this.#set(id, { state: 'SKIPPED' }); return false }
       this.#set(id, { state: 'READING' })
       try {
-        const { commit, isSaved } = await send({ request, after: before?.request })
-        this.#set(id, commit ? { commit, state: isSaved ? 'SAVED' : 'READABLE' } : { state: 'UNCHANGED' })
+        const { commit, isSaved, notNewest } = await send({ request, after: before?.request })
+        this.#set(id, { notNewest, ...commit ? { commit, state: isSaved ? 'SAVED' : 'READABLE' } : { state: 'UNCHANGED' } })
         if (commit && !isSaved) this.#follow(base, branch)
         return true
       } catch (error) {

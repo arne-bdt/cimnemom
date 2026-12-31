@@ -34,6 +34,12 @@ class ProjectGuard implements BranchGuard {
         });
     }
 
+    // [impl->dsn~master-data-later-file~1]
+    @Override
+    public boolean hasProject(String dataset, String branch) {
+        return log.ofBranch(dataset, branch).isPresent();
+    }
+
     /**
      * A commit can be in many branches. It belongs to a project if somebody made it for this project: the branch was the first
      * one with this commit, and the parent does not contain it.
