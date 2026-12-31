@@ -52,11 +52,12 @@ The project owner decided this order on 2026-12-30. If a table below shows a dif
 | 5 | Master data without times | TY1, TY2, TY3 |
 | 6 | Converter in the import and export, prepared deliveries, studies from deliveries | C2, D8, D3 |
 | 7 | Test use cases of ReliCapGrid | UC1, UC2 |
-| 8 | Languages of the web interface, and projects as bars | UL1, PJ1 |
-| 9 | The other steps of the blocks A to H, first the notebooks | NB1 and more |
-| 10 | Add-ins | AD1, SD2 |
-| 11 | Results of a security analysis as an export | SR1 |
-| 12 | Help from an AI model | AI1, AI2 |
+| 8 | Public demo: limits for the total size, access for guests and reset | PD5, PD6, PD7 |
+| 9 | Languages of the web interface, and projects as bars | UL1, PJ1 |
+| 10 | The other steps of the blocks A to H, first the notebooks | NB1 and more |
+| 11 | Add-ins | AD1, SD2 |
+| 12 | Results of a security analysis as an export | SR1 |
+| 13 | Help from an AI model | AI1, AI2 |
 
 ### The exception: the archive comes before the notebooks
 
@@ -227,6 +228,16 @@ The profile SecurityAnalysisResult does not replace SV. Its description tells th
 | Notebooks | NB3 (more help, reload of single queries, bars and maps) |
 | Servers | SZ8 (drafts of unsaved work), SZ10 (direct reader for CIMXML, because SZ7 did not reach 2 minutes) |
 | Frames | F3 (list of frames, S). Then the [edge models](network-equivalents.md#steps): F4a (injections) and F4b (quality test). F4c (module for better equivalents), F4d (24 hours) and F4e (short circuit) follow |
+
+### K. Public demo
+
+The [concept](public-demo.md) contains the protection of each installation (PD1 to PD4, complete) and the public demo.
+
+| Step | Content | Size | Needs | Benefit for the user |
+|---|---|:-:|---|---|
+| PD5 | Total size for each dataset and each delivery archive, and a number of datasets for each user | M | – | One user cannot fill the disk |
+| PD6 | Own Compose file, guest button, reset by schedule and by command | M | PD5 | Try cimnemom without an installation |
+| PD7 | Harmful files and requests as automatic tests, and one independent test | S | PD6 | Open the demo with a small risk |
 
 ## Common rules of the concepts
 
