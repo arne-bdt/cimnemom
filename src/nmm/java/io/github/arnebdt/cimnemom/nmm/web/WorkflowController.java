@@ -72,7 +72,7 @@ class WorkflowController {
 
     /** The examination changes nothing. Thus an incorrect definition is not an error of the request. */
     // [impl->dsn~workflow-examination~1]
-    @Needs(Right.CONFIGURE)
+    @Needs(value = Right.CONFIGURE, changes = false)
     @PostMapping("/{dataset}/workflows/{name}/examination")
     Examination examine(@PathVariable String dataset, @PathVariable String name, @RequestBody JsonNode body) {
         return new Examination(definitions.examine(dataset, name, body));

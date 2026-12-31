@@ -33,6 +33,10 @@ class SecurityLogTest extends PermissionTestBase {
         assertThat(events(() -> merge(BOSS, "unknown", "main"))).containsExactly("merge failure boss " + path + "/version/merge 404");
         assertThat(events(() -> as(BOSS, "DELETE", path + "/version/branches/work", null))).containsExactly("deletion success boss " + path + "/version/branches/work 204");
         assertThat(events(() -> as(ADMIN, "PUT", path + "/rule-sets", "{\"rules\":[]}", "Content-Type", JSON)).getFirst()).startsWith("configuration-change success admin " + path + "/rule-sets");
+        // The editor for workflows examines a draft after each input. This changes nothing, but a request without the right is in the log.
+        var examination = path + "/workflows/draft/examination";
+        assertThat(events(() -> assertThat(as(ADMIN, "POST", examination, "{}", "Content-Type", JSON).statusCode()).isEqualTo(200))).isEmpty();
+        assertThat(events(() -> as(ANNA, "POST", examination, "{}", "Content-Type", JSON))).containsExactly("access-denied failure anna " + examination + " 403");
         assertThat(events(() -> as(ADMIN, "PUT", "/permissions", GRANTS, "Content-Type", JSON, "If-Match", "\"0\""))).hasSize(1).first().asString()
                 .startsWith("permission-change failure admin /permissions 412");
         grant(entries(entry("user:anna", dataset, "EQ", ALL, false)));

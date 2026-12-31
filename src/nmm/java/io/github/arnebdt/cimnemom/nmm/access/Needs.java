@@ -19,4 +19,8 @@ public @interface Needs {
      */
     // [impl->dsn~security-events~2]
     String action() default "";
+
+    /** False if the request changes nothing although it is a POST, for example an examination. Then a success is not in the security log. */
+    // [impl->dsn~security-events~2]
+    boolean changes() default true;
 }

@@ -48,7 +48,7 @@ class RightsInterceptor implements HandlerInterceptor {
             throw new IllegalStateException("The method " + method + " does not tell which right it needs.");
         }
         // [impl->dsn~security-events~2]
-        var action = !needs.action().isEmpty() ? needs.action() : needs.value().length > 0 && !Set.of("GET", "HEAD").contains(request.getMethod())
+        var action = !needs.action().isEmpty() ? needs.action() : needs.changes() && needs.value().length > 0 && !Set.of("GET", "HEAD").contains(request.getMethod())
                 && Stream.of(needs.value()).noneMatch(right -> right == Right.READ || right == Right.EDIT) ? "configuration-change" : null;
         request.setAttribute(SecurityEvents.ACTION, action);
         var user = users.current();

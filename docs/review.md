@@ -901,6 +901,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1364 | 2026-12-31 | After the end of the session, no page with input that is not saved loads again. This is revision 2 of the design. | A new load of the page loses the input. The function for all requests is the same. Thus this applies to all pages that ask before the user leaves them. | `dsn~ui-session~2` |
 | R1365 | 2026-12-31 | In a low window, the line with "Save" moves with the page. This also applies to rule sets and reports. | With a zoom of 400 percent, it covered the field in which the user writes. | `dsn~ui-workflow-editor~1` |
 | R1366 | 2026-12-31 | The label "Scenario times that must have a solution" is now "Successful if". | A user thought that it selects the times of the calculation. | `dsn~ui-workflow-editor~1` |
+| R1367 | 2026-12-31 | The examination of a draft of a workflow is not in the security log. A request without the right is still there. | The editor examines the draft after each input. The log must contain only requests that change something. | `dsn~security-events~2` |
 
 ## Questions
 
