@@ -4,9 +4,17 @@ const FLOATS = new Set(['float', 'double'].map((name) => XSD + name))
 /** Tools add floats with a different precision. The absolute part is for a small difference of two large numbers. */
 const tolerance = (datatype) => (FLOATS.has(datatype) ? { relative: 1e-6, absolute: 1e-4 } : { relative: 1e-9, absolute: 0 })
 
-function sameNumber(a, b, { relative, absolute }) {
+const INTEGER = /^[+-]?\d+$/
+
+function sameNumber(a, b, datatype) {
+  // An integer is exact, also if it has more digits than a number of JavaScript.
+  if (datatype === `${XSD}integer` && INTEGER.test(a) && INTEGER.test(b)) return BigInt(a.replace('+', '')) === BigInt(b.replace('+', ''))
   const [x, y] = [a, b].map((text) => Number(text.replace('INF', 'Infinity')))
-  return Object.is(x, y) || x === y || Math.abs(x - y) <= Math.max(absolute, relative * Math.max(Math.abs(x), Math.abs(y)))
+  if (Object.is(x, y) || x === y) return true
+  // A tolerance relative to infinity accepts each number.
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false
+  const { relative, absolute } = tolerance(datatype)
+  return Math.abs(x - y) <= Math.max(absolute, relative * Math.max(Math.abs(x), Math.abs(y)))
 }
 
 /** Return the new mapping of blank nodes if the terms are the same. Otherwise, return null. */
@@ -18,7 +26,7 @@ function matchTerm(a, b, mapping) {
     if (mapping.has(a.value)) return mapping.get(a.value) === b.value ? mapping : null
     return [...mapping.values()].includes(b.value) ? null : new Map(mapping).set(a.value, b.value)
   }
-  const same = NUMBERS.has(a.datatype) ? sameNumber(a.value, b.value, tolerance(a.datatype)) : a.value === b.value
+  const same = NUMBERS.has(a.datatype) ? sameNumber(a.value, b.value, a.datatype) : a.value === b.value
   return same ? mapping : null
 }
 
