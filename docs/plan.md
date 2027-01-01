@@ -31,14 +31,34 @@ The large data has 35 copies of the public RealGrid of ENTSO-E in CGMES 3.0, wit
 
 The target of 2 minutes is realistic. A prototype of the first system saved the same quantity of data in 57 to 103 s on 12 threads.
 
-These cases have no old value. The trial measures them and reports them:
+### The large measurement of part A
 
-- 24 full models for each grid in place of differences. We expect 4 to 7 minutes on 12 threads
-- 70,000 small graphs of one week, because Linux limits the number of mapped files
-- 3,650 daily versions of one EQ
-- changes of 20 % and 100 % of the values in each hour
-- 35 grids with an EQ of 250 MB, and a week in quarter hours. They need a larger computer
-- the same import with 64 cores
+It examines only `core/store` and the reader of CIMXML, without pages, checks and HTTP. The computer has 6 cores with 12 threads, and other programs used it at the same time. [measure.py](../tools/measure/measure.py) repeats it.
+
+| Measure | Result | Runs |
+|---|---|---|
+| Import of everything, saved | 51 s to 95 s, with a median of 63 s. Java needed 490 s to 560 s of processor time | 7 |
+| One grid with 24 hours, saved | 4.0 s to 5.0 s in a new process | 3 |
+| One EQ file of 797 MB | 27 s to 31 s | 3 |
+| Make a study from it | 0.1 s, and 0.2 s to 0.3 s for the first one | 5 |
+| Start of the store and the first value | 0.7 s to 1.1 s, and 1.7 s to 2.1 s without the files in the memory of the operating system | 5 and 3 |
+| SPARQL query of one grid and one hour | 0.1 s to 0.4 s, and 1.0 s to 1.7 s for the first one | 8 |
+| Memory for Java | 2 GB are sufficient (77 s), and 3 GB make the import as fast as 8 GB | 1 |
+| Disk | 0.8 GB in the database and 2.5 GB of files, in 10 mapped files | 7 |
+
+These cases have no old value:
+
+| Case | Result | Runs |
+|---|---|---|
+| 24 full models for each grid | 120 s, and 5.6 s to 7.5 s for one grid. The saved data is the same as with differences | 1 and 3 |
+| The difference from the last hour becomes larger with each hour | 70 s | 1 |
+| 20 % of the values of SSH change in each hour | 81 s, 1.2 GB in the database | 1 |
+| 100 % of the values change | 298 s, 2.2 GB in the database and 6.1 GB of files | 1 |
+| 70,000 small versions of one week | 46 s to 51 s to write them, 3 s for the save, one mapped file | 2 |
+| 3,650 daily versions of one EQ with 1,000 changes each | 45 s, 0.26 GB in the database | 1 |
+| All files of the store are lost | First value after 1.5 s. One thread needs 37 s to 52 s to open all grids of one hour again | 3 |
+
+Six grids needed 80 s with one thread, 19 s with four and 9.6 s with twelve. Nobody measured 64 cores, 35 grids with an EQ of 250 MB, or a week in quarter hours with real data. They need a larger computer.
 
 The file `tools/budget.json` contains the maximum sizes, for example 8,000 lines of Java in the core.
 

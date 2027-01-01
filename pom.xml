@@ -25,6 +25,7 @@
     <module>components/converter</module>
     <module>components/supply</module>
     <module>book/jena</module>
+    <module>tools/measure</module>
   </modules>
 
   <properties>

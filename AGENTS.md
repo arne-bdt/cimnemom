@@ -18,6 +18,7 @@ cimnemom is a new start. The first system is in `backup`, and the [decisions](do
 - `mvn test -pl book/jena`, then `npm run test:jena` in the folder `book`: compare the examples of the book with Apache Jena.
 - `docker compose up -d --wait`, then the command in the [page of the server](core/server/README.md#start): start the system.
 - `mvn test-compile spotbugs:check`: examine the Java code.
+- `python tools/measure/measure.py --help`: measure the core with large data. This needs Docker and private files.
 - `python -m unittest discover -s tools` and `python -m unittest discover -s book/tests`: run the tests of the Python programs.
 
 ## Where to find information
