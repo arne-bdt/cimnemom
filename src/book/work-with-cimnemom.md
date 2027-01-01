@@ -12,7 +12,14 @@ You need Docker with Compose and a copy of the [repository](https://github.com/a
 docker compose -f compose.demo.yaml up --build --wait
 ```
 
-Open `http://localhost:8080`. The demo contains the dataset `demo` with Svedala and Belgovia, some rules and three projects. It also has four users. The [README](https://github.com/arne-bdt/cimnemom#try-the-demo) lists them with their password.
+Open `http://localhost:8080`. The demo has two datasets, and you need both:
+
+| Dataset | What it contains |
+|---|---|
+| `demo` | **Master data**: how the grids of Svedala and Belgovia are built, and three projects that change them. No loads, no times. |
+| `demo-study` | A **study** of these grids: the loads, the generation and the voltages of one summer night. This is where you calculate. |
+
+It also has some rules and four users. The [README](https://github.com/arne-bdt/cimnemom#try-the-demo) lists them with their password.
 
 | User | Role | On this tour |
 |---|---|---|
@@ -29,7 +36,12 @@ The demo has a login, and this book never sends a password or a token. So **Use 
 
 ## Find your way
 
-The menu groups the pages by the type of work. Above each page, you select the **Dataset** and the **Version**. "Current data (main)" is the version that all users share. The other versions have the names of projects and changes, with the name of the branch in parentheses. The same bar tells the time zone of all times. The button "?" explains the page and links to a chapter of this book.
+The menu groups the pages by the type of work. Above each page, you select the **Dataset** and the **Version**. "Current data (main)" is the version that all users share. The other versions have the names of projects and changes, with the name of the branch in parentheses. The button "?" explains the page and links to a chapter of this book.
+
+The rest of the bar depends on the type of the dataset:
+
+- **Master data** shows "Today". A substation does not change from hour to hour, so there is no time to select. But you can select a later date, and then you see [the grid of the future](#plan-the-grid-of-the-future).
+- **A study** shows its time and its time zone, and the master data that it comes from. Its usual version is called "Study data (main)".
 
 If you are lost, go to "Start". It shows how many substations, lines and loads the grid has, your open work, the reviews that wait for you, the problems in the data, and the last changes.
 
@@ -39,10 +51,13 @@ If you are lost, go to "Start". It shows how many substations, lines and loads t
 
 In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Datasets", in the group "Manage" of the menu, for the first two steps, and to "Import and export" for the others:
 
-1. **A dataset.** Enter a name and select "New dataset". It is a container with a history of its own.
+1. **A dataset.** Enter a name, select the type "Master data", and then "New dataset". It is a container with a history of its own.
 2. **Schemas.** Select "Add schemas" and take the RDFS files of your profiles from [ENTSO-E](https://github.com/entsoe/CGMES-AP). They are the [dictionary](./dictionary): from them, the server knows types and units.
 3. **Common data and boundaries.** These are the objects that [all grids share](./boundaries).
-4. **Grids.** EQ, SSH, and then TP and SV if you have them. A ZIP archive with all of them is fine.
+4. **Grids.** EQ, and everything else that describes how the grid is built.
+5. **A study.** SSH, TP and SV tell how the grid operates at one time. They go into a study.
+
+Is everything in one ZIP archive? Take it as it is. The page finds the files with times, imports nothing, and asks you. Select "Import only the structural part". Then take the same archive again and select "Import into a study". The page for the new study opens, with your files and the correct days already filled in.
 
 For steps 3 and 4, use "Import models". Look at the field "Content" first. The usual value is "as the header tells". A CGMES 3.0 boundary with the older header `md:FullModel` can look like a grid. For such a file, select "boundary". For common data with this header, select "common data".
 
@@ -61,9 +76,9 @@ What if two colleagues each send a [difference](./differences), and both started
 3. In the project, select "Update from main". This puts your changes on top of the new data. If both sides changed the same value, you decide.
 4. Merge the project into the parent. Now the newest data contains your changes.
 
-Why a project, and not only a branch? A model has a scenario time. Without a project, a change stays at the time of the data that you changed. Suppose you correct the EQ of Monday in your branch, and `main` gets an EQ for Tuesday. After the merge, your correction is in the EQ of Monday, but not in the one of Tuesday. Only the update of a project moves it. There is a [plan for master data without times](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md), and then this difference will disappear.
+Why a project, and not only a branch? For a small correction, a branch is enough. Master data has no times, so your correction also applies next week. A project has more: a date, the button "Update from main", and a warning if somebody else plans something with the same objects.
 
-No data for tomorrow yet? At the end of the page "Models", you can copy the inputs of one time to a new scenario time. The loads of today are a good start for tomorrow.
+No data for tomorrow yet? At the end of the page "Models" of a study, you can copy the inputs of one time to a new scenario time. The loads of today are a good start for tomorrow.
 
 ## Find and understand data
 
@@ -144,6 +159,8 @@ A report without results does not mean that the grid is correct. It means that [
 
 A grid without data for short circuits is useless for a protection study, and still perfect for a power flow. So one answer for all purposes is not enough. A **quality gate** answers the question for one purpose. It is a rule set with a mark, for example "Ready for power flow".
 
+The demo has one gate for each type of data. "Structure of the grid" examines the master data and the projects. "Ready for power flow" examines the study: does each load have a power? In master data, this question makes no sense, because no load has one there. The field "Applies to" of a gate decides this.
+
 The pages "Start", "Validation", "Your changes", "Review" and the page of a commit show each gate with one of these answers:
 
 | Status | What it tells you |
@@ -159,7 +176,7 @@ The pages "Start", "Validation", "Your changes", "Review" and the page of a comm
 
 ### Make a gate
 
-You need the right "Rules" for this. A model administrator always has it, and can give it to your role on the page "Permissions". Go to "Rules". Below the rule sets, there are two drafts: one for a power flow and one for a short circuit. A draft selects the shapes in your dataset by their profiles. It knows nothing about your work, and it does nothing before you save it. Examine it like a proposal of a new colleague.
+You need the right "Rules" for this. A model administrator always has it, and can give it to your role on the page "Permissions". Go to "Rules". Below the rule sets, there are two drafts: one for a power flow and one for a short circuit. Both are for studies, because they need operating data. A draft selects the shapes in your dataset by their profiles. It knows nothing about your work, and it does nothing before you save it. Examine it like a proposal of a new colleague.
 
 At first, a gate from a draft waits for you: it has a new answer only after somebody selects "Validate". Do you want to see the answer after each change? Open the settings of the gate, and set "Each commit on a branch" to "in the background". The server then does the work while you continue.
 
@@ -202,7 +219,9 @@ A **project** is a plan with a target date and a branch of its own. Go to "Proje
 
 Select "New project" for a plan of your own. It gets a new branch, or you select a branch that already contains your changes. "Data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Update from main". A model manager selects "Agree", and merges it later, when the plan becomes real.
 
-And what does the grid look like on a certain day? Enter a date below "Future grid" and select "Calculate". The server adds all agreed projects up to this date to `main`. You can also include the projects that are only planned. The result is a grid that you can open and validate, but nothing in `main` changes. The page also names each project that did not fit, with the reason.
+And what does the grid look like on a certain day? In the bar above each page, select "Today", and then a later date. The list already contains the dates of the projects. The server takes `main` and adds all projects up to this date, also those that are only planned. You then walk through the grid of the future with the usual pages, but you cannot change it. Nothing in `main` changes either. The bar tells how many projects are in it, and which ones did not fit, with the reason. Do you trust only plans that somebody agreed to? Select "Show only agreed projects".
+
+"Future grid" on the page "Projects" does the same calculation, and from there you can validate the result.
 
 The server deletes this grid after some time. If you need it again, calculate it again.
 
@@ -224,7 +243,7 @@ A mapping has three types of objects:
 
 A target can take a part of a series. If one plan is for a power plant with two equal machines, each machine gets the share 0.5. The factor changes the unit or the sign. A plan with positive numbers for generation needs the factor −1, because in CIM [generation is negative](./numbers#the-sign-is-a-direction).
 
-The page "Time series" then asks the useful questions. What is wrong? A series with shares of 0.5 and 0.4 loses a tenth of its power. What is missing? For each type, you see how many objects have a series, and how much power has none. Select a line, and the largest gap is at the top. "Connect" opens a new target for it.
+The page "Time series" then asks the useful questions. What is wrong? A series with shares of 0.5 and 0.4 loses a tenth of its power. What is missing? For each type, you see how many objects have a series. In a study, you also see how much power has none. Select a line, and the largest gap is at the top. "Connect" opens a new target for it.
 
 There is a second way: the form of a load or a machine has the section "Values from series". So a new machine and its plan enter the grid together, in one commit.
 
@@ -238,7 +257,14 @@ cimnemom does not read the values from the other database yet. Today, the mappin
 
 *The problem: "what if" questions need many changes that nobody wants to keep.*
 
-A **study** is a separate copy of the data for a period. It is a dataset of its own. Go to "Studies", enter a name, a start and an end, and select "Make the study". You can limit it to some authorities, and you can leave out profiles.
+A **study** is a separate copy of the grid for a period. It is a dataset of its own. Select the master data, go to "Studies", and select "New study …". You answer two questions:
+
+- **Which grid?** The one of today, the one of a project, or the one of a later date.
+- **Which operating data?** From files, from a delivery, or from a different study. In the demo, select "From a different study" and `demo-study`. Without operating data, nobody knows how much the loads consume.
+
+The page proposes the period and the name. Look at them, and select "Make the study". With "Only a part of the data", you can limit it to some authorities, or leave out profiles.
+
+The start page of the study then tells what is missing for a calculation. "Ready for a calculation" means: nothing. If not, a list names the missing files and the objects without values, and each name leads to the place where you can add them.
 
 Change what you like. The study has no effect on its source, and new data in the source has no effect on the study. "Compare" shows what you changed since the start, or what is different in a second study. On the page "Compare", you find this below "Studies".
 
@@ -251,12 +277,13 @@ So when do you use what?
 | Correct or change the grid of today | A branch and a review |
 | Prepare a change for a later date | A project |
 | Try other assumptions for a day or a week | A study |
+| Calculate a power flow | A study, also for a project |
 
 ## See which versions belong together
 
 *The problem: "take the newest file of each profile" [gives an incorrect picture](./model-header#the-result-that-is-too-old).*
 
-A dataset can hold many grids, hours and versions. The **context** is the part that applies to you now. The bar above each page with data shows the authorities and the scenario time, and you can change them there. If the data contains the present hour, the page starts with it, and the list calls it "Now". If not, you continue at the time that you looked at last. The address always contains the time, so a link that you send today still shows the same data tomorrow. The server then does this:
+Master data makes this easy: it has one current version of each model. But a study can hold many grids, hours and versions. The **context** is the part that applies to you now. The bar above each page with data shows the authorities and the scenario time, and you can change them there. If the study contains the present hour, the page starts with it, and the list calls it "Now". If not, you continue at the time that you looked at last. The address always contains the time, so a link that you send today still shows the same data tomorrow. The server then does this:
 
 1. It takes the newest inputs for this time, for example EQ and SSH.
 2. It follows their links to the other models that they need, such as the boundary.
@@ -271,6 +298,8 @@ Do you want to see the old result with its old inputs? Select "Start from the ne
 ## Calculate a power flow
 
 *The problem: the data changed, and the result does not fit any more.*
+
+Only a study can have a power flow. In the demo, select the dataset `demo-study` in the bar. If you are in the master data, the page "Calculations" offers you to make a study.
 
 Go to "Calculations". Select one grid and a time, and look at the parameters. If the page already shows a result, "New calculation" opens the form. The usual values are a good start. Then select "Calculate". The calculation runs in a separate program, a **module**. cimnemom comes with a module for PowSyBl, an open-source library for grid calculations. An operator can add a second module for [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Then you can calculate the same grid with both and compare the results.
 
@@ -302,9 +331,11 @@ A whole day needs some time, and you do not have to wait on this page. The tab "
 
 ### Would a second transformer help?
 
-In the demo, the table names the transformer CT31_T401 of Svedala with more than 100 % of its limit. Open it, select "Copy", and enter a name. The page lists what belongs to it: two terminals, two ends, two sets of limits. They all get new identifiers, and the copy has the same connections. That is what "in parallel" means in the data. Calculate again: the overload is gone.
+In `demo-study`, the table names the transformer CT31_T401 of Svedala with more than 100 % of its limit. Open it, select "Copy", and enter a name. The page lists what belongs to it: two terminals, two ends, two sets of limits. They all get new identifiers, and the copy has the same connections. That is what "in parallel" means in the data. Calculate again: the overload is gone.
 
-All this happens in your own copy of the data. If the idea is good, save it into a new branch. Then make a [project](#plan-the-grid-of-the-future) with this branch. If not, discard it.
+That was a quick test, and it stays in the study. For a real plan, the transformer must be in the master data. In the demo, somebody already did this: go to `demo` and open the project "Second transformer in Stenforsen". Select "Make a study …", take the operating data from `demo-study`, and calculate. The highest loading falls from about 127 % to 89 %, and no limit is violated.
+
+The study also tells you that some objects have no values yet. That is correct: nobody has operating data for a transformer that does not exist. The calculation still has a solution. But before you order the transformer, complete the values.
 
 ### Where is space for a solar park?
 
@@ -349,9 +380,9 @@ Every dataset already shows one workflow for studies: "Basic steps for a study".
 
 In the demo, a workflow may do nothing until an administrator agrees. So let `ada` open the page of this workflow, add the permission that is missing, and approve the definition.
 
-Now be `mona` and make a study. In the field "After the copy", the workflow is already selected. Choose the authority of the result and select "Make the study". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the study reminds you that the data can still change.
+Now be `mona` and make a study of `demo`, with the operating data from `demo-study`. In the field "After the copy", the workflow is already selected. Choose the authority of the result and select "Make the study". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the study reminds you that the data can still change.
 
-The grids of the demo already contain a result. So the row of the power flow says "not necessary", and it tells you why: each scenario time has a result. Now change a load in the study, and start the same workflow again on its page "Workflows". The old result no longer counts, and this time the server calculates.
+The new study got the loads of the other one, but not its results. They belong to a different copy of the grid. So the workflow calculates the power flow. Now start the same workflow again in the new study, on the page "Workflows". This time, the row of the power flow says "not necessary", and it tells you why: each scenario time has a result. Change a load, start it a third time, and the server calculates again. The old result no longer counts.
 
 A run can also be **successful, with remarks**. Then something happened that you should read, for example an error in the data that did not stop the other steps.
 
@@ -375,7 +406,7 @@ Correct the data and select "Continue". The steps that were complete stay comple
 
 *The problem: the receiver must know exactly what you sent.*
 
-Go to "Import and export" and look at "Export". Select the authorities and the time, and then "Export". You get an archive with CIMXML files for all models of the context. If the data has many scenario times, you can select a whole day: one archive then contains all hours.
+Go to "Import and export" and look at "Export". Select the authorities, in a study also the time, and then "Export". You get an archive with CIMXML files for all models of the context. If the data has many scenario times, you can select a whole day: one archive then contains all hours.
 
 Some data is only for your own colleagues, for example the names of internal systems. The operator can mark such profiles as internal. An export then leaves them out, and the page names them. Can the receiver have this data? Then select it for this file. The next export leaves it out again.
 

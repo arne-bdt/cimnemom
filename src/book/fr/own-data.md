@@ -1,5 +1,5 @@
 ---
-original: "1025a2571b01"
+original: "0b44f5ff2234"
 ---
 
 # Utiliser son propre réseau
@@ -21,7 +21,7 @@ Un serveur SPARQL charge des données RDF et répond à des requêtes par HTTP. 
 
 Le [README](https://github.com/arne-bdt/cimnemom#readme) montre comment démarrer le serveur. Pour charger des fichiers, utilisez la page « Import and export » de son [interface web](./work-with-cimnemom#bring-in-your-data), ou les commandes du [guide pour les programmes clients](https://github.com/arne-bdt/cimnemom/blob/main/docs/client-guide.md#first-steps). Chargez d’abord les fichiers RDFS de vos profils. Ils disent à cimnemom quelles valeurs sont des nombres et lesquelles sont [du texte](./numbers). ENTSO-E les publie pour [CGMES 3.0](https://github.com/entsoe/CGMES-AP) et pour les [codes de réseau](https://github.com/entsoe/NC-AP).
 
-cimnemom utilise les mêmes noms de graphes que ce livre : `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ`, etc. Vous pouvez donc exécuter les exemples sur votre modèle sans rien changer. Si votre jeu de données contient de nombreux réseaux ou de nombreuses heures, choisissez-les dans l’adresse, par exemple `http://localhost:8080/grid/sparql?scenarioTime=2022-06-16T23:30:00Z&mas=http://svedala.sd/CGMES`. La requête elle-même reste la même. Tous les [modèles de frontière](./boundaries) sont réunis dans `cgmes:boundary:EQ`, et les données communes sont dans `cgmes:common:EQ`.
+cimnemom utilise les mêmes noms de graphes que ce livre : `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ`, etc. Vous pouvez donc exécuter les exemples sur votre modèle sans rien changer. Si votre jeu de données contient de nombreux réseaux, choisissez-en un dans l’adresse. Dans une [étude](./work-with-cimnemom#try-something-without-a-risk), précisez aussi l’heure, par exemple `http://localhost:8080/study/sparql?scenarioTime=2022-06-16T23:30:00Z&mas=http://svedala.sd/CGMES`. La requête elle-même reste la même. Tous les [modèles de frontière](./boundaries) sont réunis dans `cgmes:boundary:EQ`, et les données communes sont dans `cgmes:common:EQ`.
 
 ::: warning Fichiers de frontière avec l’ancien en-tête
 cimnemom lit les deux sortes d’[en-tête](./model-header). Avec `dcat:Dataset`, un mot-clé dit que le fichier est un modèle de frontière. Avec `md:FullModel`, un fichier de frontière pour CGMES 3.0 peut indiquer le profil Core Equipment, le même que pour un réseau. L’en-tête ne montre alors pas la différence, et le fichier **devient un réseau**. Précisez-le donc au serveur : choisissez « boundary » dans le champ « Content » de la page « Import and export », ou importez avec le paramètre `kind=boundary`. Pour les données communes, utilisez « common data » ou `kind=common`.

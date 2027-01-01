@@ -1,5 +1,5 @@
 ---
-original: "1025a2571b01"
+original: "0b44f5ff2234"
 ---
 
 # Gebruik je eigen net
@@ -21,7 +21,7 @@ Een SPARQL-server laadt RDF-data en beantwoordt query's via HTTP. Deze twee werk
 
 De [README](https://github.com/arne-bdt/cimnemom#readme) laat zien hoe je de server start. Om bestanden te laden, gebruik je de pagina "Import and export" van de [webinterface](./work-with-cimnemom#bring-in-your-data), of de commando's in de [handleiding voor clients](https://github.com/arne-bdt/cimnemom/blob/main/docs/client-guide.md#first-steps). Laad eerst de RDFS-bestanden van je profielen. Die vertellen cimnemom welke waarden getallen zijn en welke [tekst](./numbers). ENTSO-E publiceert ze voor [CGMES 3.0](https://github.com/entsoe/CGMES-AP) en voor de [netcodes](https://github.com/entsoe/NC-AP).
 
-cimnemom gebruikt dezelfde graafnamen als dit boek: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` enzovoort. Je kunt de voorbeelden dus zonder wijziging op je model uitvoeren. Bevat je dataset meerdere netten of uren, geef dan in het adres aan welke je wilt, bijvoorbeeld `http://localhost:8080/grid/sparql?scenarioTime=2022-06-16T23:30:00Z&mas=http://svedala.sd/CGMES`. De query zelf blijft hetzelfde. Alle [boundaries](./boundaries) samen staan in `cgmes:boundary:EQ`, en gemeenschappelijke data staat in `cgmes:common:EQ`.
+cimnemom gebruikt dezelfde graafnamen als dit boek: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` enzovoort. Je kunt de voorbeelden dus zonder wijziging op je model uitvoeren. Bevat je dataset meerdere netten, geef dan in het adres aan welk net je wilt. In een [studie](./work-with-cimnemom#try-something-without-a-risk) geef je ook het uur op, bijvoorbeeld `http://localhost:8080/study/sparql?scenarioTime=2022-06-16T23:30:00Z&mas=http://svedala.sd/CGMES`. De query zelf blijft hetzelfde. Alle [boundaries](./boundaries) samen staan in `cgmes:boundary:EQ`, en gemeenschappelijke data staat in `cgmes:common:EQ`.
 
 ::: warning Boundary-bestanden met de oudere header
 cimnemom leest beide soorten [headers](./model-header). Bij `dcat:Dataset` zie je aan een trefwoord dat het bestand een boundary is. Bij `md:FullModel` kan een boundary-bestand voor CGMES 3.0 het profiel Core Equipment noemen, net als een net. Aan de header is het verschil dan niet te zien, en het bestand **wordt als net geladen**. Zeg het er dus zelf bij: kies "boundary" in het veld "Content" op de pagina "Import and export", of importeer met de parameter `kind=boundary`. Voor gemeenschappelijke data gebruik je "common data" of `kind=common`.

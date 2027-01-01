@@ -1,5 +1,5 @@
 ---
-original: "397fed82f390"
+original: "e9666e856c0e"
 ---
 
 # Arbeiten mit cimnemom
@@ -16,7 +16,14 @@ Sie brauchen Docker mit Compose und eine Kopie des [Repositorys](https://github.
 docker compose -f compose.demo.yaml up --build --wait
 ```
 
-Öffnen Sie `http://localhost:8080`. Die Demo enthält das Dataset `demo` mit Svedala und Belgovia, einige Regeln und drei Projekte. Außerdem gibt es vier Benutzer, deren Passwort in der [README](https://github.com/arne-bdt/cimnemom#try-the-demo) steht.
+Öffnen Sie `http://localhost:8080`. Die Demo hat zwei Datasets, und Sie werden beide brauchen:
+
+| Dataset | Was darin steckt |
+|---|---|
+| `demo` | **Stammdaten** (master data): wie die Netze von Svedala und Belgovia aufgebaut sind, dazu drei Projekte, die daran etwas ändern. Keine Lasten, keine Zeitpunkte. |
+| `demo-study` | Eine **Studie** zu diesen Netzen: die Lasten, die Erzeugung und die Spannungen in einer Sommernacht. Hier wird gerechnet. |
+
+Außerdem gibt es einige Regeln und vier Benutzer, deren Passwort in der [README](https://github.com/arne-bdt/cimnemom#try-the-demo) steht.
 
 | Benutzer | Rolle | Auf diesem Rundgang |
 |---|---|---|
@@ -35,7 +42,12 @@ Die Demo verlangt eine Anmeldung, und dieses Buch sendet nie ein Passwort oder e
 
 Die Oberfläche von cimnemom ist englisch. Deshalb stehen die Namen von Menüs und Schaltflächen hier so, wie sie auf dem Bildschirm erscheinen.
 
-Das Menü ordnet die Seiten nach der Art der Arbeit. In der Leiste oben auf jeder Seite wählen Sie das **Dataset** und die **Version**. „Current data (main)“ ist die Version, die sich alle Benutzer teilen. Die anderen Versionen heißen wie die Projekte und Änderungen, zu denen sie gehören, und in Klammern steht der Name des Branches. Die Leiste verrät auch, in welcher Zeitzone alle Zeiten angegeben sind. Die Schaltfläche „?“ erklärt die Seite und verweist auf ein Kapitel dieses Buches.
+Das Menü ordnet die Seiten nach der Art der Arbeit. In der Leiste oben auf jeder Seite wählen Sie das **Dataset** und die **Version**. „Current data (main)“ ist die Version, die sich alle Benutzer teilen. Die anderen Versionen heißen wie die Projekte und Änderungen, zu denen sie gehören, und in Klammern steht der Name des Branches. Die Schaltfläche „?“ erklärt die Seite und verweist auf ein Kapitel dieses Buches.
+
+Was die Leiste sonst noch zeigt, hängt von der Art des Datasets ab:
+
+- **Bei Stammdaten** steht dort „Today“ (heute). Ein Umspannwerk ändert sich nicht von Stunde zu Stunde, also gibt es auch keine Uhrzeit zu wählen. Ein späteres Datum aber schon: Dann sehen Sie [das Netz der Zukunft](#plan-the-grid-of-the-future).
+- **Bei einer Studie** stehen dort der Zeitpunkt mit seiner Zeitzone und die Stammdaten, aus denen sie entstanden ist. Ihre übliche Version heißt „Study data (main)“.
 
 Wenn Sie sich verlaufen haben, gehen Sie zu „Start“. Dort steht, wie viele Umspannwerke, Leitungen und Lasten das Netz hat, was bei Ihnen noch offen ist, welche Reviews auf Sie warten, welche Probleme es in den Daten gibt und was sich zuletzt geändert hat.
 
@@ -45,10 +57,13 @@ Wenn Sie sich verlaufen haben, gehen Sie zu „Start“. Dort steht, wie viele U
 
 In der Demo ist dieser Schritt schon erledigt. Verwenden Sie für Ihr eigenes Netz eine Installation ohne Anmeldung, denn dort haben Sie alle Rechte. Die ersten beiden Schritte erledigen Sie auf der Seite „Datasets“ (im Menü unter „Manage“), die anderen auf „Import and export“:
 
-1. **Ein Dataset.** Geben Sie einen Namen ein und klicken Sie auf „New dataset“. Ein Dataset ist ein Behälter mit einer eigenen Historie.
+1. **Ein Dataset.** Geben Sie einen Namen ein, wählen Sie als Typ „Master data“ (Stammdaten) und klicken Sie auf „New dataset“. Ein Dataset ist ein Behälter mit einer eigenen Historie.
 2. **Schemas.** Klicken Sie auf „Add schemas“ und nehmen Sie die RDFS-Dateien Ihrer Profile von [ENTSO-E](https://github.com/entsoe/CGMES-AP). Sie sind das [Wörterbuch](./dictionary): Aus ihnen erfährt der Server die Typen und Einheiten.
 3. **Gemeinsame Daten und Boundaries.** Das sind die Objekte, die sich [alle Netze teilen](./boundaries).
-4. **Netze.** EQ, SSH und danach TP und SV, falls vorhanden. Sie können auch alles zusammen in ein ZIP-Archiv packen.
+4. **Netze.** EQ und alles andere, was den Aufbau des Netzes beschreibt.
+5. **Eine Studie.** SSH, TP und SV sagen, wie das Netz zu einem bestimmten Zeitpunkt betrieben wird. Sie gehören deshalb in eine Studie.
+
+Bei Ihnen steckt alles in einem einzigen ZIP-Archiv? Nehmen Sie es, wie es ist. Die Seite erkennt die Dateien mit Zeitpunkten, importiert erst einmal nichts und fragt nach. Klicken Sie auf „Import only the structural part“ (nur den Aufbau des Netzes importieren). Danach nehmen Sie dasselbe Archiv noch einmal und klicken auf „Import into a study“. Das Formular für die neue Studie öffnet sich, und Ihre Dateien und die richtigen Tage sind schon eingetragen.
 
 Für die Schritte 3 und 4 verwenden Sie „Import models“. Achten Sie zuerst auf das Feld „Content“ (Inhalt). Normalerweise steht dort „as the header tells“, der Server richtet sich also nach dem Header. Vorsicht beim älteren Header `md:FullModel`: Damit kann eine Boundary für CGMES 3.0 wie ein Netz aussehen. Wählen Sie für eine solche Datei „boundary“ und für gemeinsame Daten mit diesem Header „common data“.
 
@@ -67,9 +82,9 @@ Was, wenn zwei Kollegen je eine [Differenz](./differences) senden und beide von 
 3. Klicken Sie im Projekt auf „Update from main“. Damit bauen Ihre Änderungen auf den neuen Daten auf. Haben beide Seiten denselben Wert geändert, entscheiden Sie.
 4. Führen Sie das Projekt mit dem übergeordneten Branch zusammen. Jetzt enthalten die neuesten Daten Ihre Änderungen.
 
-Warum ein Projekt und nicht einfach ein Branch? Weil jedes Modell zu einem Szenariozeitpunkt gehört. Ohne Projekt gilt eine Änderung nur für den Zeitpunkt, dessen Daten Sie geändert haben. Angenommen, Sie korrigieren in Ihrem Branch das EQ von Montag, und `main` bekommt ein EQ für Dienstag. Nach dem Zusammenführen steht Ihre Korrektur im EQ von Montag, aber nicht in dem von Dienstag. Nur ein Projekt nimmt sie beim Aktualisieren mit in den Dienstag. Für später sind [Stammdaten ohne Zeitpunkte](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md) geplant, und dann verschwindet dieser Unterschied.
+Warum ein Projekt und nicht einfach ein Branch? Für eine kleine Korrektur reicht ein Branch. Stammdaten kennen keine Zeitpunkte, also gilt Ihre Korrektur auch nächste Woche noch. Ein Projekt kann mehr: Es hat ein Datum und die Schaltfläche „Update from main“, und es warnt Sie, wenn jemand anders mit denselben Objekten etwas vorhat.
 
-Sie haben noch keine Daten für morgen? Am Ende der Seite „Models“ können Sie die Eingaben eines Zeitpunkts auf einen neuen Szenariozeitpunkt kopieren. Die Lasten von heute sind ein guter Anfang für morgen.
+Sie haben noch keine Daten für morgen? In einer Studie können Sie am Ende der Seite „Models“ die Eingaben eines Zeitpunkts auf einen neuen Szenariozeitpunkt kopieren. Die Lasten von heute sind ein guter Anfang für morgen.
 
 ## Daten finden und verstehen {#find-and-understand-data}
 
@@ -150,6 +165,8 @@ Ein Bericht ohne Befunde bedeutet nicht, dass das Netz richtig ist. Er bedeutet,
 
 Ein Netz ohne Kurzschlussdaten ist für eine Schutzstudie nutzlos, für eine Lastflussberechnung aber perfekt. Eine einzige Antwort für alle Zwecke genügt also nicht. Ein **Quality Gate** beantwortet die Frage für einen bestimmten Zweck. Es ist ein Regelsatz mit einer Kennzeichnung, zum Beispiel „Ready for power flow“ (bereit für die Lastflussberechnung).
 
+Die Demo hat für jede Art von Daten ein Gate. „Structure of the grid“ prüft den Aufbau des Netzes in den Stammdaten und in den Projekten. „Ready for power flow“ prüft die Studie: Hat jede Last eine Leistung? Bei Stammdaten wäre diese Frage sinnlos, denn dort hat keine Last eine. Wofür ein Gate gilt, steht in seinem Feld „Applies to“.
+
 Die Seiten „Start“, „Validation“, „Your changes“, „Review“ und die Seite eines Commits zeigen jedes Gate mit einer dieser Antworten:
 
 | Status | Was er sagt |
@@ -165,7 +182,7 @@ Die Seiten „Start“, „Validation“, „Your changes“, „Review“ und d
 
 ### Ein Gate anlegen {#make-a-gate}
 
-Dafür brauchen Sie das Recht „Rules“. Ein Model administrator hat es immer und kann es Ihrer Rolle auf der Seite „Permissions“ geben. Gehen Sie zu „Rules“. Unter den Regelsätzen stehen zwei Entwürfe: einer für die Lastflussberechnung und einer für den Kurzschluss. Ein Entwurf wählt die Shapes in Ihrem Dataset nach ihren Profilen aus. Er weiß nichts über Ihre Arbeit, und er bewirkt nichts, solange Sie ihn nicht speichern. Prüfen Sie ihn also wie den Vorschlag eines neuen Kollegen.
+Dafür brauchen Sie das Recht „Rules“. Ein Model administrator hat es immer und kann es Ihrer Rolle auf der Seite „Permissions“ geben. Gehen Sie zu „Rules“. Unter den Regelsätzen stehen zwei Entwürfe: einer für die Lastflussberechnung und einer für den Kurzschluss. Beide sind für Studien gedacht, denn sie brauchen Betriebsdaten. Ein Entwurf wählt die Shapes in Ihrem Dataset nach ihren Profilen aus. Er weiß nichts über Ihre Arbeit, und er bewirkt nichts, solange Sie ihn nicht speichern. Prüfen Sie ihn also wie den Vorschlag eines neuen Kollegen.
 
 Ein Gate aus einem Entwurf wird anfangs nicht von selbst aktiv: Eine neue Antwort gibt es erst, wenn jemand auf „Validate“ klickt. Wenn Sie die Antwort nach jeder Änderung sehen möchten, öffnen Sie die Einstellungen des Gates und setzen „Each commit on a branch“ auf „in the background“. Der Server prüft dann, während Sie weiterarbeiten.
 
@@ -208,7 +225,9 @@ Ein **Projekt** ist ein Plan mit einem Zieldatum und einem eigenen Branch. Gehen
 
 Für einen eigenen Plan klicken Sie auf „New project“. Er bekommt einen neuen Branch, oder Sie wählen einen, der Ihre Änderungen schon enthält. „Data of the project“ führt Sie dorthin, und Sie bearbeiten die Daten wie gewohnt. Sobald es in `main` ein neueres Modell gibt, holen Sie es mit „Update from main“ in Ihr Projekt. Ein Model manager stimmt mit „Agree“ zu und übernimmt den Plan später in den übergeordneten Branch, wenn er Wirklichkeit wird.
 
-Und wie sieht das Netz an einem bestimmten Tag aus? Geben Sie unter „Future grid“ ein Datum ein und klicken Sie auf „Calculate“. Der Server geht von `main` aus und baut alle vereinbarten Projekte bis zu diesem Datum ein, auf Wunsch auch solche, die erst geplant sind. Das Ergebnis ist ein eigenes Netz, das Sie öffnen und validieren können. `main` selbst bleibt, wie es ist. Lässt sich ein Projekt nicht einbauen, steht es mit dem Grund auf der Seite.
+Und wie sieht das Netz an einem bestimmten Tag aus? Klicken Sie in der Leiste oben auf „Today“ und wählen Sie ein späteres Datum. Die Termine der Projekte stehen schon in der Liste. Der Server geht von `main` aus und baut alle Projekte bis zu diesem Datum ein, auch solche, die erst geplant sind. Mit den gewohnten Seiten gehen Sie dann durch das Netz der Zukunft. Ändern können Sie es nicht, und auch `main` bleibt, wie es ist. In der Leiste steht, wie viele Projekte enthalten sind, welche sich nicht einbauen ließen und warum. Sie möchten sich nur auf Pläne verlassen, denen schon jemand zugestimmt hat? Dann klicken Sie auf „Show only agreed projects“.
+
+Dieselbe Berechnung finden Sie auf der Seite „Projects“ unter „Future grid“. Von dort aus können Sie das Ergebnis auch gleich validieren.
 
 Nach einiger Zeit löscht der Server dieses Netz. Wenn Sie es wieder brauchen, lassen Sie es einfach neu berechnen.
 
@@ -230,7 +249,7 @@ Eine Zuordnung hat drei Arten von Objekten:
 
 Ein Ziel kann auch nur einen Teil einer Zeitreihe bekommen. Gilt ein Fahrplan für ein Kraftwerk mit zwei gleichen Maschinen, bekommt jede Maschine den Anteil 0,5. Außerdem gibt es einen Faktor, der die Einheit oder das Vorzeichen ändert. Ein Fahrplan mit positiven Zahlen für die Erzeugung braucht den Faktor −1, denn in CIM ist [Erzeugung negativ](./numbers#the-sign-is-a-direction).
 
-Die Seite „Time series“ stellt dann die nützlichen Fragen. Was ist falsch? Eine Zeitreihe mit den Anteilen 0,5 und 0,4 verliert ein Zehntel ihrer Leistung. Was fehlt? Für jeden Typ sehen Sie, wie viele Objekte eine Zeitreihe haben und für wie viel Leistung noch keine da ist. Klicken Sie auf eine Zeile, und die größte Lücke steht oben. Mit „Connect“ legen Sie dafür ein neues Ziel an.
+Die Seite „Time series“ stellt dann die nützlichen Fragen. Was ist falsch? Eine Zeitreihe mit den Anteilen 0,5 und 0,4 verliert ein Zehntel ihrer Leistung. Was fehlt? Für jeden Typ sehen Sie, wie viele Objekte eine Zeitreihe haben, und in einer Studie auch, für wie viel Leistung noch keine da ist. Klicken Sie auf eine Zeile, und die größte Lücke steht oben. Mit „Connect“ legen Sie dafür ein neues Ziel an.
 
 Es gibt noch einen zweiten Weg: Das Formular einer Last oder einer Maschine hat den Abschnitt „Values from series“. So kommen eine neue Maschine und ihr Fahrplan gemeinsam ins Netz, in einem Commit.
 
@@ -244,7 +263,14 @@ cimnemom liest die Werte noch nicht aus der anderen Datenbank. Im Moment ist die
 
 *Das Problem: Wer „Was wäre, wenn?“ fragt, muss viel ändern, was hinterher niemand behalten möchte.*
 
-Eine **Studie** ist eine getrennte Kopie der Daten für einen Zeitraum, in einem eigenen Dataset. Gehen Sie zu „Studies“, geben Sie einen Namen, einen Anfang und ein Ende ein und klicken Sie auf „Make the study“. Alles müssen Sie nicht kopieren: Sie können Profile weglassen und nur einige Modellverantwortliche auswählen. In der Weboberfläche heißen sie „authorities“. Jeder ist für einen Teil des Modells zuständig, und wer das ist, steht im Header.
+Eine **Studie** ist eine getrennte Kopie des Netzes für einen Zeitraum, in einem eigenen Dataset. Wählen Sie die Stammdaten, gehen Sie zu „Studies“ und klicken Sie auf „New study …“. Zwei Fragen sind zu beantworten:
+
+- **Welches Netz?** Das von heute, das eines Projekts oder das an einem späteren Datum.
+- **Welche Betriebsdaten** (operating data)? Sie kommen aus Dateien, aus einer Lieferung oder aus einer anderen Studie. In der Demo wählen Sie „From a different study“ und dann `demo-study`. Ohne Betriebsdaten weiß niemand, wie viel die Lasten verbrauchen.
+
+Zeitraum und Namen schlägt die Seite vor. Sehen Sie kurz darüber und klicken Sie auf „Make the study“. Alles müssen Sie nicht kopieren: Unter „Only a part of the data“ können Sie Profile weglassen und nur einige Modellverantwortliche auswählen. In der Weboberfläche heißen sie „authorities“. Jeder ist für einen Teil des Modells zuständig, und wer das ist, steht im Header.
+
+Die Startseite der Studie sagt Ihnen dann, was für eine Berechnung noch fehlt. Steht dort „Ready for a calculation“, fehlt nichts. Andernfalls nennt eine Liste die fehlenden Dateien und die Objekte ohne Werte, und jeder Eintrag führt dorthin, wo Sie das Fehlende ergänzen können.
 
 Ändern Sie, was Sie möchten. Die Quelle bekommt davon nichts mit, und umgekehrt ändern neue Daten in der Quelle nichts an der Studie. „Compare“ zeigt, was Sie seit dem Kopieren geändert haben oder was in einer zweiten Studie anders ist. Auf der Seite „Compare“ steht das unter „Studies“.
 
@@ -257,12 +283,13 @@ Wann nimmt man also was?
 | Das Netz von heute korrigieren oder ändern | Einen Branch und ein Review |
 | Eine Änderung für ein späteres Datum vorbereiten | Ein Projekt |
 | Andere Annahmen für einen Tag oder eine Woche ausprobieren | Eine Studie |
+| Einen Lastfluss berechnen | Eine Studie, auch für ein Projekt |
 
 ## Sehen, welche Versionen zusammengehören {#see-which-versions-belong-together}
 
 *Das Problem: „Nimm die neueste Datei jedes Profils“ [ergibt ein falsches Bild](./model-header#the-result-that-is-too-old).*
 
-Ein Dataset kann viele Netze, Stunden und Versionen enthalten. Der **Kontext** ist der Teil, der gerade für Sie gilt. Die Leiste über jeder Seite mit Daten zeigt die Modellverantwortlichen und den Szenariozeitpunkt, und beides lässt sich dort ändern. Gibt es Daten für die aktuelle Stunde, sehen Sie zuerst diese; in der Liste heißt sie „Now“. Sonst machen Sie bei dem Zeitpunkt weiter, den Sie zuletzt angesehen haben. Der Zeitpunkt steht immer in der Adresse: Ein Link, den Sie heute verschicken, zeigt also auch morgen noch dieselben Daten. Der Server geht dann so vor:
+Bei Stammdaten ist das einfach: Von jedem Modell gilt genau eine Version. Eine Studie dagegen kann viele Netze, Stunden und Versionen enthalten. Der **Kontext** ist der Teil, der gerade für Sie gilt. Die Leiste über jeder Seite mit Daten zeigt die Modellverantwortlichen und den Szenariozeitpunkt, und beides lässt sich dort ändern. Gibt es in der Studie Daten für die aktuelle Stunde, sehen Sie zuerst diese; in der Liste heißt sie „Now“. Sonst machen Sie bei dem Zeitpunkt weiter, den Sie zuletzt angesehen haben. Der Zeitpunkt steht immer in der Adresse: Ein Link, den Sie heute verschicken, zeigt also auch morgen noch dieselben Daten. Der Server geht dann so vor:
 
 1. Er nimmt die neuesten Eingaben für diesen Zeitpunkt, zum Beispiel EQ und SSH.
 2. Er folgt ihren Verweisen zu den anderen Modellen, die sie brauchen, zum Beispiel zur Boundary.
@@ -277,6 +304,8 @@ Möchten Sie das alte Ergebnis mit seinen alten Eingaben sehen? Dann klicken Sie
 ## Eine Lastflussberechnung ausführen {#calculate-a-power-flow}
 
 *Das Problem: Die Daten haben sich geändert, und das Ergebnis passt nicht mehr.*
+
+Eine Lastflussberechnung gibt es nur in einer Studie. Wählen Sie in der Demo also oben in der Leiste das Dataset `demo-study`. Sind Sie gerade in den Stammdaten, bietet Ihnen die Seite „Calculations“ an, eine Studie anzulegen.
 
 Gehen Sie zu „Calculations“. Wählen Sie ein Netz und einen Zeitpunkt und sehen Sie sich die Parameter an. Zeigt die Seite schon ein Ergebnis, öffnen Sie das Formular mit „New calculation“. Die voreingestellten Werte sind ein guter Anfang. Klicken Sie dann auf „Calculate“. Die Berechnung läuft in einem getrennten Programm, einem **Modul**. cimnemom bringt ein Modul für PowSyBl mit, eine Open-Source-Bibliothek für Netzberechnungen. Wer den Server betreibt, kann ein zweites Modul für [Sparlectra](https://github.com/Welthulk/Sparlectra.jl) hinzufügen. Dann können Sie dasselbe Netz mit beiden berechnen und die Ergebnisse vergleichen.
 
@@ -308,9 +337,11 @@ Einen ganzen Tag zu berechnen dauert eine Weile, aber Sie müssen nicht auf dies
 
 ### Würde ein zweiter Transformator helfen? {#would-a-second-transformer-help}
 
-In der Demo steht der Transformator CT31_T401 von Svedala mit mehr als 100 % seines Grenzwerts in der Tabelle. Öffnen Sie ihn, klicken Sie auf „Copy“ und geben Sie einen Namen ein. Die Seite zählt auf, was dazugehört: zwei Terminals, zwei Transformatorseiten, zwei Sätze von Grenzwerten. Alle bekommen neue Identifikatoren, und die Kopie hat dieselben Verbindungen. Genau das heißt „parallel“ in den Daten. Rechnen Sie noch einmal: Die Überlastung ist weg.
+In `demo-study` steht der Transformator CT31_T401 von Svedala mit mehr als 100 % seines Grenzwerts in der Tabelle. Öffnen Sie ihn, klicken Sie auf „Copy“ und geben Sie einen Namen ein. Die Seite zählt auf, was dazugehört: zwei Terminals, zwei Transformatorseiten, zwei Sätze von Grenzwerten. Alle bekommen neue Identifikatoren, und die Kopie hat dieselben Verbindungen. Genau das heißt „parallel“ in den Daten. Rechnen Sie noch einmal: Die Überlastung ist weg.
 
-Das alles geschieht in Ihrer eigenen Kopie der Daten. Ist die Idee gut, speichern Sie die Änderungen in einem neuen Branch und legen mit ihm ein [Projekt](#plan-the-grid-of-the-future) an. War sie doch nicht so gut, verwerfen Sie die Änderungen einfach.
+Das war ein schneller Versuch, und er bleibt in der Studie. Für einen echten Plan muss der Transformator in die Stammdaten. In der Demo hat das schon jemand erledigt: Wechseln Sie zu `demo` und öffnen Sie das Projekt „Second transformer in Stenforsen“. Klicken Sie auf „Make a study …“, nehmen Sie die Betriebsdaten aus `demo-study`, und rechnen Sie. Die höchste Auslastung sinkt von rund 127 % auf 89 %, und kein Grenzwert ist mehr verletzt.
+
+Die Studie weist auch darauf hin, dass einige Objekte noch keine Werte haben. Das stimmt, denn woher sollten die Betriebsdaten für einen Transformator kommen, den es noch gar nicht gibt? Eine Lösung findet die Berechnung trotzdem. Aber bevor Sie den Transformator bestellen, sollten Sie die Werte ergänzen.
 
 ### Wo ist Platz für einen Solarpark? {#where-is-space-for-a-solar-park}
 
@@ -355,9 +386,9 @@ Einen Workflow für Studien bringt jedes Dataset schon mit: „Basic steps for a
 
 In der Demo darf ein Workflow erst etwas tun, wenn die Administration zustimmt. Öffnen Sie also als `ada` die Seite dieses Workflows, ergänzen Sie die fehlende Berechtigung und geben Sie die Definition frei.
 
-Schlüpfen Sie jetzt in die Rolle von `mona`, und legen Sie eine Studie an. Im Feld „After the copy“ (nach dem Kopieren) ist der Workflow schon ausgewählt. Wählen Sie den Modellverantwortlichen für das Ergebnis und klicken Sie auf „Make the study“. Sie landen auf der Seite des **Laufs** (run): einer einzelnen Ausführung des Workflows. Zu jedem Schritt steht dort, was er macht, wie lange er braucht und was er gefunden hat, mit einem Link zum Commit, zu den Berichten oder zur Berechnung. Bis der Lauf fertig ist, erinnert jede Seite der Studie daran, dass sich die Daten noch ändern können.
+Schlüpfen Sie jetzt in die Rolle von `mona`, und legen Sie eine Studie zu `demo` an, mit den Betriebsdaten aus `demo-study`. Im Feld „After the copy“ (nach dem Kopieren) ist der Workflow schon ausgewählt. Wählen Sie den Modellverantwortlichen für das Ergebnis und klicken Sie auf „Make the study“. Sie landen auf der Seite des **Laufs** (run): einer einzelnen Ausführung des Workflows. Zu jedem Schritt steht dort, was er macht, wie lange er braucht und was er gefunden hat, mit einem Link zum Commit, zu den Berichten oder zur Berechnung. Bis der Lauf fertig ist, erinnert jede Seite der Studie daran, dass sich die Daten noch ändern können.
 
-Die Netze der Demo enthalten schon ein Ergebnis. Beim Lastfluss steht deshalb „not necessary“ (nicht nötig), und der Grund gleich dabei: Für jeden Zeitpunkt gibt es ein Ergebnis. Ändern Sie nun eine Last in der Studie, und starten Sie denselben Workflow auf ihrer Seite „Workflows“ noch einmal. Das alte Ergebnis zählt jetzt nicht mehr, und diesmal rechnet der Server.
+Die neue Studie hat die Lasten der anderen übernommen, aber nicht deren Ergebnisse. Die gehören zu einer anderen Kopie des Netzes, also berechnet der Workflow den Lastfluss. Starten Sie nun denselben Workflow in der neuen Studie noch einmal, und zwar auf der Seite „Workflows“. Diesmal steht beim Lastfluss „not necessary“ (nicht nötig), und der Grund gleich dabei: Für jeden Zeitpunkt gibt es ein Ergebnis. Ändern Sie eine Last und starten Sie ihn ein drittes Mal, dann rechnet der Server wieder. Das alte Ergebnis zählt jetzt nicht mehr.
 
 Ein Lauf kann auch **erfolgreich, aber mit Anmerkungen** enden (successful, with remarks). Dann ist etwas passiert, das Sie sich ansehen sollten, zum Beispiel ein Fehler in den Daten, der die übrigen Schritte nicht aufgehalten hat.
 
@@ -381,7 +412,7 @@ Korrigieren Sie die Daten und klicken Sie auf „Continue“. Was schon fertig i
 
 *Das Problem: Der Empfänger muss genau wissen, was Sie gesendet haben.*
 
-Gehen Sie zu „Import and export“ und dort zu „Export“. Wählen Sie die Modellverantwortlichen und den Zeitpunkt und klicken Sie auf „Export“. Sie bekommen ein Archiv mit CIMXML-Dateien für alle Modelle des Kontexts. Enthalten die Daten viele Szenariozeitpunkte, können Sie einen ganzen Tag wählen: Ein Archiv enthält dann alle Stunden.
+Gehen Sie zu „Import and export“ und dort zu „Export“. Wählen Sie die Modellverantwortlichen und in einer Studie auch den Zeitpunkt, und klicken Sie auf „Export“. Sie bekommen ein Archiv mit CIMXML-Dateien für alle Modelle des Kontexts. Enthalten die Daten viele Szenariozeitpunkte, können Sie einen ganzen Tag wählen: Ein Archiv enthält dann alle Stunden.
 
 Manche Daten sind nur für die eigenen Kollegen bestimmt, zum Beispiel die Namen interner Systeme. Wer den Server betreibt, kann solche Profile als intern kennzeichnen. Ein Export lässt sie dann weg, und die Seite nennt sie. Wenn der Empfänger solche Daten haben darf, nehmen Sie das Profil für diese eine Datei wieder dazu. Der nächste Export lässt es erneut weg.
 

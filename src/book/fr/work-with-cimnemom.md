@@ -1,5 +1,5 @@
 ---
-original: "397fed82f390"
+original: "e9666e856c0e"
 ---
 
 # Travailler avec cimnemom
@@ -16,7 +16,14 @@ Il vous faut Docker avec Compose et une copie du [dépôt](https://github.com/ar
 docker compose -f compose.demo.yaml up --build --wait
 ```
 
-Ouvrez `http://localhost:8080`. La démo contient le jeu de données `demo` avec Svedala et Belgovia, quelques règles et trois projets. Elle a aussi quatre utilisateurs. Vous trouverez leur mot de passe dans le [README](https://github.com/arne-bdt/cimnemom#try-the-demo).
+Ouvrez `http://localhost:8080`. La démo contient deux jeux de données, et vous aurez besoin des deux :
+
+| Jeu de données | Ce qu’il contient |
+|---|---|
+| `demo` | Les **données structurelles** (master data) : comment les réseaux de Svedala et de Belgovia sont construits, avec trois projets qui les modifient. Ni charges, ni instants. |
+| `demo-study` | Une **étude** de ces réseaux : les charges, la production et les tensions d’une nuit d’été. C’est ici que l’on calcule. |
+
+La démo a aussi quelques règles et quatre utilisateurs. Vous trouverez leur mot de passe dans le [README](https://github.com/arne-bdt/cimnemom#try-the-demo).
 
 | Utilisateur | Rôle | Pendant cette visite |
 |---|---|---|
@@ -33,7 +40,12 @@ La démo demande de s’authentifier, et ce livre n’envoie jamais de mot de pa
 
 ## S’orienter {#find-your-way}
 
-Le menu regroupe les pages par type de travail. En haut de chaque page, une barre vous permet de choisir le jeu de données (**Dataset**) et la version (**Version**). « Current data (main) » est la version que tous les utilisateurs partagent. Les autres versions portent les noms des projets et des modifications, avec le nom de la branche entre parenthèses. La barre indique aussi dans quel fuseau horaire les heures sont affichées. Le bouton « ? » explique la page et renvoie à un chapitre de ce livre.
+Le menu regroupe les pages par type de travail. En haut de chaque page, une barre vous permet de choisir le jeu de données (**Dataset**) et la version (**Version**). « Current data (main) » est la version que tous les utilisateurs partagent. Les autres versions portent les noms des projets et des modifications, avec le nom de la branche entre parenthèses. Le bouton « ? » explique la page et renvoie à un chapitre de ce livre.
+
+Le reste de la barre dépend du type de jeu de données :
+
+- **Pour des données structurelles**, elle affiche « Today » (aujourd’hui). Un poste ne change pas d’une heure à l’autre : il n’y a donc pas d’heure à choisir. Mais vous pouvez choisir une date ultérieure, et vous voyez alors [le réseau du futur](#plan-the-grid-of-the-future).
+- **Pour une étude**, elle affiche l’instant avec son fuseau horaire, et les données structurelles dont l’étude est issue. Sa version habituelle s’appelle « Study data (main) ».
 
 Perdu ? Allez sur « Start ». Vous y voyez combien de postes, de lignes et de charges le réseau contient, votre travail en cours, les relectures qui vous attendent, les problèmes dans les données et les dernières modifications.
 
@@ -43,10 +55,13 @@ Perdu ? Allez sur « Start ». Vous y voyez combien de postes, de lignes et 
 
 Dans la démo, cette étape est déjà faite. Pour votre propre réseau, utilisez une installation sans authentification, où vous avez tous les droits. Les deux premières étapes se passent sur la page « Datasets » (groupe « Manage » du menu), les autres sur « Import and export » :
 
-1. **Un jeu de données.** Entrez un nom et cliquez sur « New dataset ». C’est un conteneur qui a son propre historique.
+1. **Un jeu de données.** Entrez un nom, choisissez le type « Master data » (données structurelles) et cliquez sur « New dataset ». C’est un conteneur qui a son propre historique.
 2. **Les schémas.** Cliquez sur « Add schemas » et prenez les fichiers RDFS de vos profils chez [ENTSO-E](https://github.com/entsoe/CGMES-AP). Ils forment le [dictionnaire](./dictionary) : c’est là que le serveur apprend les types et les unités.
 3. **Les données communes et les frontières.** Ce sont les objets que [tous les réseaux partagent](./boundaries).
-4. **Les réseaux.** EQ, SSH, puis TP et SV si vous les avez. Une archive ZIP avec le tout convient très bien.
+4. **Les réseaux.** EQ, et tout ce qui décrit la construction du réseau.
+5. **Une étude.** SSH, TP et SV disent comment le réseau est exploité à un instant donné. Leur place est dans une étude.
+
+Vous avez tout dans une seule archive ZIP ? Prenez-la telle quelle. La page repère les fichiers rattachés à un instant, n’importe rien pour le moment et vous demande quoi faire. Cliquez sur « Import only the structural part » (n’importer que la structure). Reprenez ensuite la même archive et cliquez sur « Import into a study ». Le formulaire de la nouvelle étude s’ouvre : vos fichiers et les bonnes dates y sont déjà.
 
 Pour les étapes 3 et 4, utilisez « Import models ». Regardez d’abord le champ « Content ». La valeur habituelle est « as the header tells » (comme l’indique l’en-tête). Mais un modèle de frontière CGMES 3.0 qui a encore l’ancien en-tête `md:FullModel` peut ressembler à un réseau. Pour un tel fichier, choisissez « boundary ». Pour des données communes avec cet en-tête, choisissez « common data ».
 
@@ -65,9 +80,9 @@ Que se passe-t-il si deux collègues envoient chacun une [différence](./differe
 3. Dans le projet, cliquez sur « Update from main ». Vos modifications viennent alors se poser sur les nouvelles données. Si les deux côtés ont modifié la même valeur, c’est vous qui décidez.
 4. Fusionnez le projet dans la branche parente. Maintenant, les données les plus récentes contiennent vos modifications.
 
-Pourquoi un projet, et pas seulement une branche ? Parce que chaque modèle vaut pour un instant précis, l’instant du scénario (scenario time). Sans projet, une modification reste attachée à l’instant des données que vous avez modifiées. Supposons que vous corrigiez l’EQ de lundi dans votre branche, et que `main` reçoive un EQ pour mardi. Après la fusion, votre correction est dans l’EQ de lundi, mais pas dans celui de mardi. Seule la mise à jour d’un projet la reporte sur mardi. Il est prévu que les données structurelles [ne soient plus rattachées à un instant](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md). Cette différence disparaîtra alors.
+Pourquoi un projet, et pas seulement une branche ? Pour une petite correction, une branche suffit. Les données structurelles ne sont rattachées à aucun instant : votre correction vaudra donc encore la semaine prochaine. Un projet offre davantage : une date, le bouton « Update from main », et un avertissement si quelqu’un d’autre a des plans pour les mêmes objets.
 
-Pas encore de données pour demain ? Tout en bas de la page « Models », vous pouvez copier les données d’entrée d’un instant vers un nouvel instant du scénario. Les charges d’aujourd’hui sont un bon point de départ pour demain.
+Pas encore de données pour demain ? Dans une étude, tout en bas de la page « Models », vous pouvez copier les données d’entrée d’un instant vers un nouvel instant du scénario (scenario time). Les charges d’aujourd’hui sont un bon point de départ pour demain.
 
 ## Trouver et comprendre les données {#find-and-understand-data}
 
@@ -148,6 +163,8 @@ Un rapport sans résultats ne signifie pas que le réseau est correct. Il signif
 
 Un réseau sans données de court-circuit est inutilisable pour une étude de protection, et pourtant parfait pour un calcul de répartition. Une réponse unique pour tous les usages n’a donc pas de sens. Un **seuil de qualité** (quality gate) répond à la question pour un seul usage. C’est un jeu de règles auquel on a donné une étiquette, par exemple « Ready for power flow » (prêt pour le calcul de répartition).
 
+La démo a un seuil pour chaque type de données. « Structure of the grid » contrôle la construction du réseau, dans les données structurelles et dans les projets. « Ready for power flow » contrôle l’étude : chaque charge a-t-elle une puissance ? Pour des données structurelles, la question n’aurait pas de sens, puisqu’aucune charge n’y a de puissance. C’est le champ « Applies to » qui dit à quoi s’applique un seuil.
+
 Les pages « Start », « Validation », « Your changes », « Review » et la page d’un commit montrent chaque seuil avec l’une de ces réponses :
 
 | État | Ce qu’il vous dit |
@@ -163,7 +180,7 @@ Les pages « Start », « Validation », « Your changes », « Review �
 
 ### Créer un seuil {#make-a-gate}
 
-Il vous faut pour cela le droit « Rules ». Un « model administrator » l’a toujours, et peut le donner à votre rôle sur la page « Permissions ». Allez sur « Rules ». Sous les jeux de règles, vous trouvez deux ébauches : une pour un calcul de répartition et une pour un court-circuit. Une ébauche sélectionne les shapes de votre jeu de données d’après leurs profils. Elle ne sait rien de votre travail, et elle ne fait rien tant que vous ne l’avez pas enregistrée. Relisez-la comme la proposition d’un nouveau collègue.
+Il vous faut pour cela le droit « Rules ». Un « model administrator » l’a toujours, et peut le donner à votre rôle sur la page « Permissions ». Allez sur « Rules ». Sous les jeux de règles, vous trouvez deux ébauches : une pour un calcul de répartition et une pour un court-circuit. Les deux sont destinées aux études, car il leur faut des données d’exploitation. Une ébauche sélectionne les shapes de votre jeu de données d’après leurs profils. Elle ne sait rien de votre travail, et elle ne fait rien tant que vous ne l’avez pas enregistrée. Relisez-la comme la proposition d’un nouveau collègue.
 
 Au début, un seuil issu d’une ébauche ne fait rien de lui-même : il ne donne une nouvelle réponse que lorsque quelqu’un clique sur « Validate ». Vous en voulez une après chaque modification ? Ouvrez les réglages du seuil, et mettez « Each commit on a branch » sur « in the background » (en arrière-plan). Le serveur fait alors le travail pendant que vous continuez.
 
@@ -206,7 +223,9 @@ Un **projet** est un plan avec une date cible et sa propre branche. Allez sur «
 
 Pour créer votre propre plan, cliquez sur « New project ». Il reçoit une nouvelle branche, ou vous lui donnez une branche qui contient déjà vos modifications. « Data of the project » mène à sa branche, où vous modifiez les données comme d’habitude. Si `main` reçoit un modèle plus récent, utilisez « Update from main ». Un « model manager » donne son accord avec « Agree », et fusionne le projet plus tard, quand le plan devient réalité.
 
-Et à quoi ressemblera le réseau à une date donnée ? Entrez cette date sous « Future grid » et cliquez sur « Calculate ». Le serveur ajoute à `main` tous les projets approuvés jusque-là. Vous pouvez aussi inclure les projets qui sont seulement prévus. Vous obtenez un réseau que vous pouvez ouvrir et valider, sans que rien ne change dans `main`. Si un projet n’a pas pu être intégré, la page le signale et vous dit pourquoi.
+Et à quoi ressemblera le réseau à une date donnée ? Dans la barre en haut de la page, cliquez sur « Today » et choisissez une date ultérieure. Celles des projets sont déjà dans la liste. Le serveur part de `main` et y ajoute tous les projets prévus jusque-là, même ceux que personne n’a encore approuvés. Vous parcourez alors le réseau du futur avec les pages habituelles. Vous ne pouvez pas le modifier, et rien ne change dans `main`. La barre indique combien de projets il contient, lesquels n’ont pas pu être intégrés, et pourquoi. Vous ne faites confiance qu’aux plans approuvés ? Cliquez sur « Show only agreed projects ».
+
+Sur la page « Projects », « Future grid » fait le même calcul, et vous pouvez ensuite valider le résultat.
 
 Le serveur supprime ce réseau au bout d’un certain temps. S’il vous le faut à nouveau, relancez simplement le calcul.
 
@@ -228,7 +247,7 @@ Une mise en correspondance a trois types d’objets :
 
 Une cible peut prendre une partie d’une série. Si un programme vaut pour une centrale avec deux machines identiques, chaque machine reçoit la part 0,5. Le facteur, lui, change l’unité ou le signe. Un programme qui compte la production en nombres positifs a besoin du facteur −1, car dans CIM [la production est négative](./numbers#the-sign-is-a-direction).
 
-La page « Time series » pose ensuite les questions utiles. Qu’est-ce qui cloche ? Une série avec des parts de 0,5 et 0,4 perd un dixième de sa puissance. Qu’est-ce qui manque ? Pour chaque type, vous voyez combien d’objets ont une série, et quelle puissance n’en a pas. Cliquez sur une ligne, et les plus grosses lacunes apparaissent en tête. « Connect » crée une nouvelle cible pour les combler.
+La page « Time series » pose ensuite les questions utiles. Qu’est-ce qui cloche ? Une série avec des parts de 0,5 et 0,4 perd un dixième de sa puissance. Qu’est-ce qui manque ? Pour chaque type, vous voyez combien d’objets ont une série, et dans une étude aussi quelle puissance n’en a pas. Cliquez sur une ligne, et les plus grosses lacunes apparaissent en tête. « Connect » crée une nouvelle cible pour les combler.
 
 Vous pouvez aussi passer par le formulaire d’une charge ou d’une machine, dans la section « Values from series ». Une nouvelle machine et son programme entrent ainsi ensemble dans le réseau, en un seul commit.
 
@@ -242,7 +261,14 @@ cimnemom ne lit pas encore les valeurs dans l’autre base de données. Aujourd�
 
 *Le problème : pour répondre à un « et si… ? », il faut beaucoup de modifications que personne ne veut garder.*
 
-Une **étude** (study) est une copie séparée des données pour une période. C’est un jeu de données à part entière. Allez sur « Studies », entrez un nom, un début et une fin, et cliquez sur « Make the study ». Vous n’êtes pas obligé de tout copier : vous pouvez laisser des profils de côté, ou vous limiter à certaines **autorités de modélisation** (authorities), c’est-à-dire aux gestionnaires dont les modèles vous intéressent.
+Une **étude** (study) est une copie séparée du réseau pour une période. C’est un jeu de données à part entière. Sélectionnez les données structurelles, allez sur « Studies » et cliquez sur « New study … ». Vous avez deux questions à régler :
+
+- **Quel réseau ?** Celui d’aujourd’hui, celui d’un projet, ou celui d’une date ultérieure.
+- **Quelles données d’exploitation** (operating data) ? Elles viennent de fichiers, d’une livraison ou d’une autre étude. Dans la démo, choisissez « From a different study », puis `demo-study`. Sans données d’exploitation, personne ne sait combien consomment les charges.
+
+La page propose la période et le nom. Vérifiez-les, puis cliquez sur « Make the study ». Vous n’êtes pas obligé de tout copier : sous « Only a part of the data », vous pouvez laisser des profils de côté, ou vous limiter à certaines **autorités de modélisation** (authorities), c’est-à-dire aux gestionnaires dont les modèles vous intéressent.
+
+La page « Start » de l’étude vous dit ensuite ce qui manque pour un calcul. Si vous lisez « Ready for a calculation », il ne manque rien. Sinon, une liste énumère les fichiers manquants et les objets sans valeurs, et vous mène à l’endroit où vous pouvez les compléter.
 
 Modifiez ce que vous voulez. L’étude n’a aucun effet sur sa source, et de nouvelles données dans la source n’ont aucun effet sur l’étude. « Compare » montre ce que vous avez modifié depuis le début, ou ce qui est différent dans une deuxième étude. Sur la page « Compare », vous trouvez cela sous « Studies ».
 
@@ -255,12 +281,13 @@ Alors, branche, projet ou étude ?
 | Corriger ou modifier le réseau d’aujourd’hui | Une branche et une relecture |
 | Préparer une modification pour une date ultérieure | Un projet |
 | Essayer d’autres hypothèses pour un jour ou une semaine | Une étude |
+| Faire un calcul de répartition | Une étude, même pour un projet |
 
 ## Voir quelles versions vont ensemble {#see-which-versions-belong-together}
 
 *Le problème : « prendre le fichier le plus récent de chaque profil » [donne une image fausse](./model-header#the-result-that-is-too-old).*
 
-Un jeu de données peut contenir de nombreux réseaux, de nombreuses heures et de nombreuses versions. Le **contexte** est la partie qui vous concerne en ce moment. Sur chaque page de données, la barre du haut montre les autorités de modélisation et l’instant du scénario, et c’est là que vous pouvez en changer. S’il existe des données pour l’heure en cours, la page s’ouvre dessus, et la liste l’appelle « Now ». Sinon, vous retrouvez l’instant que vous avez consulté en dernier. L’adresse contient toujours cet instant : un lien envoyé aujourd’hui montrera encore les mêmes données demain. Le serveur procède alors ainsi :
+Avec des données structurelles, c’est simple : chaque modèle n’a qu’une version en vigueur. Une étude, elle, peut contenir de nombreux réseaux, de nombreuses heures et de nombreuses versions. Le **contexte** est la partie qui vous concerne en ce moment. Sur chaque page de données, la barre du haut montre les autorités de modélisation et l’instant du scénario, et c’est là que vous pouvez en changer. Si l’étude contient l’heure en cours, la page s’ouvre dessus, et la liste l’appelle « Now ». Sinon, vous retrouvez l’instant que vous avez consulté en dernier. L’adresse contient toujours cet instant : un lien envoyé aujourd’hui montrera encore les mêmes données demain. Le serveur procède alors ainsi :
 
 1. Il prend les données d’entrée les plus récentes pour cet instant, par exemple EQ et SSH.
 2. Il suit leurs liens vers les autres modèles dont elles ont besoin, comme le modèle de frontière.
@@ -275,6 +302,8 @@ Vous voulez revoir l’ancien résultat avec ses anciennes données d’entrée�
 ## Faire un calcul de répartition {#calculate-a-power-flow}
 
 *Le problème : les données ont changé, et le résultat ne correspond plus.*
+
+Un calcul de répartition se fait toujours dans une étude. Dans la démo, choisissez donc le jeu de données `demo-study` dans la barre. Si vous êtes dans les données structurelles, la page « Calculations » vous propose de créer une étude.
 
 Allez sur « Calculations ». Choisissez un réseau et un instant, et jetez un œil aux paramètres. Si la page affiche déjà un résultat, « New calculation » ouvre le formulaire. Les valeurs proposées conviennent très bien pour commencer. Cliquez ensuite sur « Calculate ». Le calcul s’exécute dans un programme séparé, un **module**. cimnemom est livré avec un module pour PowSyBl, une bibliothèque open source pour les calculs de réseau. L’exploitant du serveur peut ajouter un deuxième module pour [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Vous pouvez alors calculer le même réseau avec les deux et comparer les résultats.
 
@@ -306,9 +335,11 @@ Calculer une journée entière prend un certain temps, mais vous n’êtes pas o
 
 ### Un deuxième transformateur serait-il utile ? {#would-a-second-transformer-help}
 
-Dans la démo, le transformateur CT31_T401 de Svedala figure dans le tableau : il dépasse 100 % de sa limite. Ouvrez-le, cliquez sur « Copy », et entrez un nom. La page montre ce qui sera copié avec lui : deux bornes, deux extrémités, deux ensembles de limites. Tous reçoivent de nouveaux identifiants, et la copie a les mêmes raccordements. C’est ce que veut dire « en parallèle » dans les données. Refaites le calcul : la surcharge a disparu.
+Dans `demo-study`, le transformateur CT31_T401 de Svedala figure dans le tableau : il dépasse 100 % de sa limite. Ouvrez-le, cliquez sur « Copy », et entrez un nom. La page montre ce qui sera copié avec lui : deux bornes, deux extrémités, deux ensembles de limites. Tous reçoivent de nouveaux identifiants, et la copie a les mêmes raccordements. C’est ce que veut dire « en parallèle » dans les données. Refaites le calcul : la surcharge a disparu.
 
-Tout cela se passe dans votre propre copie des données. Si l’idée est bonne, enregistrez-la dans une nouvelle branche, puis créez un [projet](#plan-the-grid-of-the-future) avec cette branche. Sinon, abandonnez-la.
+C’était un essai rapide, et il ne quitte pas l’étude. Pour un vrai plan, le transformateur doit figurer dans les données structurelles. Dans la démo, quelqu’un s’en est déjà chargé : allez dans `demo` et ouvrez le projet « Second transformer in Stenforsen ». Cliquez sur « Make a study … », prenez les données d’exploitation de `demo-study`, et lancez le calcul. Le taux de charge le plus élevé passe d’environ 127 % à 89 %, et plus aucune limite n’est dépassée.
+
+L’étude signale aussi que quelques objets n’ont pas encore de valeurs. C’est normal : personne n’a de données d’exploitation pour un transformateur qui n’existe pas. Le calcul trouve quand même une solution. Mais complétez ces valeurs avant de commander le transformateur.
 
 ### Où y a-t-il de la place pour un parc solaire ? {#where-is-space-for-a-solar-park}
 
@@ -353,9 +384,9 @@ Chaque jeu de données propose d’emblée un workflow pour les études : « B
 
 Dans la démo, un workflow ne peut rien faire sans l’accord d’un administrateur. En tant que `ada`, ouvrez donc la page de ce workflow, ajoutez l’autorisation qui manque et approuvez la définition.
 
-Redevenez maintenant `mona` et créez une étude. Dans le champ « After the copy » (après la copie), le workflow est déjà sélectionné. Choisissez l’autorité de modélisation à laquelle appartiendra le résultat, puis cliquez sur « Make the study ». Vous arrivez sur la page de l’**exécution** (run), où vous suivez le déroulement du workflow. Chaque étape vous dit ce qu’elle fait, combien de temps il lui faut et ce qu’elle a trouvé, avec un lien vers son commit, ses rapports ou son calcul. Tant que l’exécution n’est pas terminée, chaque page de l’étude vous rappelle que les données peuvent encore changer.
+Redevenez maintenant `mona` et créez une étude de `demo`, avec les données d’exploitation de `demo-study`. Dans le champ « After the copy » (après la copie), le workflow est déjà sélectionné. Choisissez l’autorité de modélisation à laquelle appartiendra le résultat, puis cliquez sur « Make the study ». Vous arrivez sur la page de l’**exécution** (run), où vous suivez le déroulement du workflow. Chaque étape vous dit ce qu’elle fait, combien de temps il lui faut et ce qu’elle a trouvé, avec un lien vers son commit, ses rapports ou son calcul. Tant que l’exécution n’est pas terminée, chaque page de l’étude vous rappelle que les données peuvent encore changer.
 
-Les réseaux de la démo contiennent déjà un résultat. Le calcul de répartition est donc marqué « not necessary » (pas nécessaire), et la raison est indiquée : il y a un résultat pour chaque instant. Modifiez maintenant une charge dans l’étude, puis relancez le même workflow depuis sa page « Workflows ». L’ancien résultat ne compte plus, et cette fois le serveur calcule.
+La nouvelle étude a repris les charges de l’autre, mais pas ses résultats : ils appartiennent à une autre copie du réseau. Le workflow calcule donc la répartition. Relancez maintenant le même workflow dans la nouvelle étude, depuis la page « Workflows ». Cette fois, le calcul de répartition est marqué « not necessary » (pas nécessaire), et la raison est indiquée : il y a un résultat pour chaque instant. Modifiez une charge, lancez-le une troisième fois, et le serveur calcule de nouveau. L’ancien résultat ne compte plus.
 
 Une exécution peut aussi être **réussie, avec des remarques** (successful, with remarks). Il s’est alors passé quelque chose qui mérite votre attention, par exemple une erreur dans les données qui n’a pas empêché les autres étapes de se dérouler.
 
@@ -379,7 +410,7 @@ Corrigez les données et cliquez sur « Continue ». Les étapes terminées re
 
 *Le problème : le destinataire doit savoir exactement ce que vous avez envoyé.*
 
-Allez sur « Import and export », à la partie « Export ». Choisissez les autorités de modélisation et l’instant, puis cliquez sur « Export ». Vous obtenez une archive avec des fichiers CIMXML pour tous les modèles du contexte. Si les données ont de nombreux instants du scénario, vous pouvez choisir une journée entière : une seule archive contient alors toutes les heures.
+Allez sur « Import and export », à la partie « Export ». Choisissez les autorités de modélisation, et dans une étude aussi l’instant, puis cliquez sur « Export ». Vous obtenez une archive avec des fichiers CIMXML pour tous les modèles du contexte. Si les données ont de nombreux instants du scénario, vous pouvez choisir une journée entière : une seule archive contient alors toutes les heures.
 
 Certaines données ne sont destinées qu’à vos propres collègues, par exemple les noms de systèmes internes. L’exploitant du serveur peut marquer de tels profils comme internes. Un export les laisse alors de côté, et la page vous dit lesquels. Si le destinataire a le droit de recevoir ces données, sélectionnez-les pour cet envoi. L’export suivant les laissera de nouveau de côté.
 

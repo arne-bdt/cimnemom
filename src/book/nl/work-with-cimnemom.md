@@ -1,5 +1,5 @@
 ---
-original: "397fed82f390"
+original: "e9666e856c0e"
 ---
 
 # Werken met cimnemom
@@ -16,7 +16,14 @@ Je hebt Docker met Compose en een kopie van de [repository](https://github.com/a
 docker compose -f compose.demo.yaml up --build --wait
 ```
 
-Open `http://localhost:8080`. De demo bevat de dataset `demo` met Svedala en Belgovia, een paar regels en drie projecten. Er zijn ook vier gebruikers. Hun wachtwoorden staan in de [README](https://github.com/arne-bdt/cimnemom#try-the-demo).
+Open `http://localhost:8080`. De demo heeft twee datasets, en je hebt ze allebei nodig:
+
+| Dataset | Wat erin zit |
+|---|---|
+| `demo` | **Stamgegevens** (master data): hoe de netten van Svedala en Belgovia in elkaar zitten, plus drie projecten die daar iets aan veranderen. Geen belastingen, geen tijdstippen. |
+| `demo-study` | Een **studie** van die netten: de belastingen, de opwekking en de spanningen in één zomernacht. Hier kun je rekenen. |
+
+Er zijn ook een paar regels en vier gebruikers. Hun wachtwoorden staan in de [README](https://github.com/arne-bdt/cimnemom#try-the-demo).
 
 | Gebruiker | Rol | Tijdens deze rondleiding |
 |---|---|---|
@@ -33,7 +40,12 @@ De demo heeft een login, en dit boek stuurt nooit een wachtwoord of een token. *
 
 ## De weg vinden {#find-your-way}
 
-In het menu staan de pagina's gegroepeerd per soort werk. Boven elke pagina kies je de **Dataset** en de **Version** (versie). "Current data (main)" is de versie die alle gebruikers delen. De andere versies zijn genoemd naar projecten en wijzigingen, met de naam van de branch tussen haakjes. In dezelfde balk zie je ook in welke tijdzone alle tijden staan. Onder de knop "?" vind je uitleg bij de pagina, met een link naar een hoofdstuk van dit boek.
+In het menu staan de pagina's gegroepeerd per soort werk. Boven elke pagina kies je de **Dataset** en de **Version** (versie). "Current data (main)" is de versie die alle gebruikers delen. De andere versies zijn genoemd naar projecten en wijzigingen, met de naam van de branch tussen haakjes. Onder de knop "?" vind je uitleg bij de pagina, met een link naar een hoofdstuk van dit boek.
+
+Wat er verder in de balk staat, hangt af van het type dataset:
+
+- **Bij stamgegevens** lees je "Today" (vandaag). Een station ziet er om vier uur niet anders uit dan om drie uur, dus een tijdstip hoef je niet te kiezen. Een latere datum kan wel: dan zie je [het net van de toekomst](#plan-the-grid-of-the-future).
+- **Bij een studie** zie je het tijdstip met de tijdzone, en de stamgegevens waar de studie uit komt. De gewone versie heet hier "Study data (main)".
 
 De weg kwijt? Ga naar "Start". Daar zie je hoeveel stations, lijnen en belastingen het net heeft, je openstaande werk, de beoordelingen die op je wachten, de problemen in de data en de laatste wijzigingen.
 
@@ -43,10 +55,13 @@ De weg kwijt? Ga naar "Start". Daar zie je hoeveel stations, lijnen en belasting
 
 In de demo is deze stap al gedaan. Voor je eigen net gebruik je een installatie zonder login, waar je alle rechten hebt. Ga naar "Datasets", in het menu onder "Manage", voor de eerste twee stappen, en naar "Import and export" voor de andere:
 
-1. **Een dataset.** Vul een naam in en klik op "New dataset". Dat is een container met een eigen geschiedenis.
+1. **Een dataset.** Vul een naam in, kies het type "Master data" (stamgegevens) en klik op "New dataset". Dat is een container met een eigen geschiedenis.
 2. **Schema's.** Klik op "Add schemas" en neem de RDFS-bestanden van je profielen van [ENTSO-E](https://github.com/entsoe/CGMES-AP). Dat is het [woordenboek](./dictionary): daar haalt de server de types en eenheden vandaan.
 3. **Gemeenschappelijke data en boundaries.** Dat zijn de objecten die [alle netten delen](./boundaries).
-4. **Netten.** EQ, SSH, en daarna TP en SV als je ze hebt. Een ZIP-archief met alles erin mag ook.
+4. **Netten.** EQ, en al het andere dat beschrijft hoe het net in elkaar zit.
+5. **Een studie.** SSH, TP en SV vertellen hoe het net er op een bepaald moment bij staat. Die horen in een studie.
+
+Zit bij jou alles in één ZIP-archief? Dat kan gewoon zo blijven. De pagina herkent de bestanden met een tijdstip, importeert nog niets en vraagt wat je wilt. Klik op "Import only the structural part" (alleen de opbouw van het net importeren). Neem daarna hetzelfde archief nog een keer en klik op "Import into a study". Het formulier voor de nieuwe studie gaat open, en je bestanden en de juiste dagen zijn al ingevuld.
 
 Stap 3 en 4 doe je met "Import models". Kijk eerst naar het veld "Content" (inhoud). Normaal staat daar "as the header tells": de server gaat dan af op de header. Dat kan misgaan bij een CGMES 3.0-boundary met de oudere header `md:FullModel`, want die lijkt soms op een net. Kies voor zo'n bestand zelf "boundary", en voor gemeenschappelijke data met deze header "common data".
 
@@ -65,9 +80,9 @@ Stel dat twee collega's elk een [verschil](./differences) sturen, en allebei van
 3. Klik in het project op "Update from main". Zo komen je wijzigingen boven op de nieuwe data te liggen. Hebben beide kanten dezelfde waarde veranderd, dan beslis jij.
 4. Merge het project in de bovenliggende branch. Nu bevat de nieuwste data jouw wijzigingen.
 
-Waarom een project en niet gewoon een branch? Een model heeft een scenariotijdstip, en zonder project blijft een wijziging vastzitten aan het tijdstip van de data die je hebt veranderd. Stel dat je in je branch de EQ van maandag corrigeert, en `main` krijgt een EQ voor dinsdag. Na de merge zit je correctie wel in de EQ van maandag, maar niet in die van dinsdag. Ze verhuist alleen mee als je een project bijwerkt. Er ligt een [plan voor stamgegevens zonder tijdstip](https://github.com/arne-bdt/cimnemom/blob/main/docs/studies/master-data-and-scenarios.md), en daarmee verdwijnt dit verschil.
+Waarom een project en niet gewoon een branch? Voor een kleine correctie is een branch genoeg. Stamgegevens hebben geen tijdstip, dus je correctie geldt volgende week ook nog. Een project heeft meer te bieden: een datum, de knop "Update from main", en een waarschuwing als iemand anders ook plannen heeft met dezelfde objecten.
 
-Nog geen data voor morgen? Aan het einde van de pagina "Models" kun je de invoer van één tijdstip naar een nieuw scenariotijdstip kopiëren. De belastingen van vandaag zijn een goed begin voor morgen.
+Nog geen data voor morgen? In een studie kun je aan het einde van de pagina "Models" de invoer van één tijdstip naar een nieuw scenariotijdstip kopiëren. De belastingen van vandaag zijn een goed begin voor morgen.
 
 ## Data vinden en begrijpen {#find-and-understand-data}
 
@@ -148,6 +163,8 @@ Een rapport zonder bevindingen betekent niet dat het net klopt. Het betekent dat
 
 Een net zonder kortsluitdata is waardeloos voor een beveiligingsstudie, maar prima voor een loadflow. Met één antwoord voor alle doelen kom je er dus niet. Een **kwaliteitspoort** (quality gate) beantwoordt de vraag voor één doel. Het is een regelset met een kenmerk, bijvoorbeeld "Ready for power flow" (klaar voor de loadflow).
 
+De demo heeft voor elk soort data een poort. "Structure of the grid" controleert hoe het net is opgebouwd, in de stamgegevens en in de projecten. "Ready for power flow" controleert de studie: heeft elke belasting een vermogen? Bij stamgegevens heeft die vraag geen zin, want daar heeft geen enkele belasting er een. Waarvoor een poort geldt, staat in het veld "Applies to".
+
 De pagina's "Start", "Validation", "Your changes", "Review" en de pagina van een commit tonen elke poort met een van deze antwoorden:
 
 | Status | Betekenis |
@@ -163,7 +180,7 @@ Met "Validate" controleer je de data voor alle poorten die geen actueel antwoord
 
 ### Een poort maken {#make-a-gate}
 
-Je hebt hiervoor het recht "Rules" nodig. Een modelbeheerder heeft het altijd, en kan het op de pagina "Permissions" ook aan jouw rol geven. Ga naar "Rules". Onder de regelsets staan twee concepten (drafts): één voor een loadflow en één voor een kortsluitberekening. Zo'n concept zoekt de shapes in je dataset uit op basis van hun profielen. Het weet niets van je werk en doet pas iets als je het opslaat. Bekijk het dus net zo kritisch als een voorstel van een nieuwe collega.
+Je hebt hiervoor het recht "Rules" nodig. Een modelbeheerder heeft het altijd, en kan het op de pagina "Permissions" ook aan jouw rol geven. Ga naar "Rules". Onder de regelsets staan twee concepten (drafts): één voor een loadflow en één voor een kortsluitberekening. Ze zijn allebei voor studies bedoeld, want ze hebben operationele data nodig. Zo'n concept zoekt de shapes in je dataset uit op basis van hun profielen. Het weet niets van je werk en doet pas iets als je het opslaat. Bekijk het dus net zo kritisch als een voorstel van een nieuwe collega.
 
 Een poort die je uit een concept maakt, wacht in het begin op jou: je krijgt pas een nieuw antwoord als iemand op "Validate" klikt. Wil je het antwoord na elke wijziging zien? Open dan de instellingen van de poort en zet "Each commit on a branch" op "in the background" (op de achtergrond). De server doet het werk dan terwijl jij verdergaat.
 
@@ -206,7 +223,9 @@ Een **project** is een plan met een streefdatum en een eigen branch. Ga naar "Pr
 
 Klik op "New project" voor een eigen plan. Het krijgt een nieuwe branch, of je kiest een branch waar je wijzigingen al in zitten. Met "Data of the project" ga je naar die branch, en daar bewerk je de data zoals altijd. Komt er in `main` een nieuwer model, gebruik dan "Update from main". Een modelmanager keurt het plan goed met "Agree" en merget het later, als het werkelijkheid wordt.
 
-En hoe ziet het net er op een bepaalde dag uit? Vul onder "Future grid" (toekomstig net) een datum in en klik op "Calculate". De server neemt de data van `main` en legt daar alle goedgekeurde projecten tot die datum bovenop. Projecten die alleen nog gepland zijn, kun je ook meenemen. Het resultaat is een net dat je kunt openen en valideren, terwijl er in `main` niets verandert. De pagina noemt ook elk project dat niet paste, met de reden.
+En hoe ziet het net er op een bepaalde dag uit? Klik in de balk bovenaan op "Today" en kies een latere datum. De datums van de projecten staan al in de lijst. De server neemt `main` en legt daar alle projecten tot die datum bovenop, ook als ze alleen nog gepland zijn. Met de gewone pagina's loop je dan door het net van de toekomst. Veranderen kun je het niet, en ook aan `main` verandert er niets. In de balk zie je hoeveel projecten erin zitten, welke niet pasten en waarom. Vertrouw je alleen op plannen die al zijn goedgekeurd? Klik dan op "Show only agreed projects".
+
+Op de pagina "Projects" vind je dezelfde berekening onder "Future grid" (toekomstig net). Daar kun je het resultaat ook meteen valideren.
 
 De server wist dit net na enige tijd. Heb je het weer nodig, laat het dan gewoon opnieuw berekenen.
 
@@ -228,7 +247,7 @@ Een mapping bestaat uit drie soorten objecten:
 
 Een doel kan ook maar een deel van een reeks krijgen. Bij één plan voor een centrale met twee gelijke machines krijgt elke machine het aandeel 0,5. Met de factor verander je de eenheid of het teken. Een plan met positieve getallen voor productie heeft de factor −1 nodig, want in CIM is [productie negatief](./numbers#the-sign-is-a-direction).
 
-De pagina "Time series" stelt daarna de juiste vragen. Wat klopt er niet? Een reeks met de aandelen 0,5 en 0,4 verliest een tiende van haar vermogen. Wat ontbreekt er? Voor elk type zie je hoeveel objecten een reeks hebben, en voor hoeveel vermogen er nog geen reeks is. Klik op een rij en het grootste gat staat bovenaan. Met "Connect" maak je er een nieuw doel voor.
+De pagina "Time series" stelt daarna de juiste vragen. Wat klopt er niet? Een reeks met de aandelen 0,5 en 0,4 verliest een tiende van haar vermogen. Wat ontbreekt er? Voor elk type zie je hoeveel objecten een reeks hebben, en in een studie ook voor hoeveel vermogen er nog geen reeks is. Klik op een rij en het grootste gat staat bovenaan. Met "Connect" maak je er een nieuw doel voor.
 
 Het kan ook anders: in het formulier van een belasting of een machine zit het onderdeel "Values from series" (waarden uit reeksen). Zo komen een nieuwe machine en haar plan samen in het net, in één commit.
 
@@ -242,7 +261,14 @@ cimnemom leest de waarden nog niet uit de andere database. Voorlopig is de mappi
 
 *Het probleem: voor een "wat als"-vraag moet je veel wijzigen, en niemand wil die wijzigingen bewaren.*
 
-Een **studie** (study) is een aparte kopie van de data voor een periode. Het is een dataset op zich. Ga naar "Studies", vul een naam, een begin en een einde in en klik op "Make the study". Je kunt de studie beperken tot enkele modelverantwoordelijken (authorities) en profielen weglaten.
+Een **studie** (study) is een aparte kopie van het net voor een periode. Het is een dataset op zich. Kies de stamgegevens, ga naar "Studies" en klik op "New study …". Je krijgt twee vragen:
+
+- **Welk net?** Dat van vandaag, dat van een project, of dat op een latere datum.
+- **Welke operationele data** (operating data)? Die haal je uit bestanden, uit een levering of uit een andere studie. Kies in de demo "From a different study" en dan `demo-study`. Zonder operationele data weet niemand hoeveel de belastingen verbruiken.
+
+De periode en de naam stelt de pagina zelf voor. Kijk ze even na en klik op "Make the study". Onder "Only a part of the data" kun je de studie beperken tot enkele modelverantwoordelijken (authorities), of profielen weglaten.
+
+Op de startpagina van de studie zie je daarna wat er voor een berekening nog ontbreekt. Staat er "Ready for a calculation", dan heb je alles. Zo niet, dan noemt een lijst de ontbrekende bestanden en de objecten zonder waarden, en kun je vanuit de lijst direct naar de plek waar je ze aanvult.
 
 Verander wat je wilt. De bron merkt niets van je studie, en de studie merkt niets van nieuwe data in de bron. "Compare" (vergelijken) toont wat je sinds het begin hebt veranderd, of wat er anders is in een tweede studie. Op de pagina "Compare" vind je dat onder "Studies".
 
@@ -255,12 +281,13 @@ Wat gebruik je dus wanneer?
 | Het net van vandaag corrigeren of veranderen | Een branch en een beoordeling |
 | Een wijziging voor een latere datum voorbereiden | Een project |
 | Andere aannames proberen voor een dag of een week | Een studie |
+| Een loadflow berekenen | Een studie, ook voor een project |
 
 ## Zien welke versies bij elkaar horen {#see-which-versions-belong-together}
 
 *Het probleem: "neem van elk profiel het nieuwste bestand" [geeft een onjuist beeld](./model-header#the-result-that-is-too-old).*
 
-Een dataset kan veel netten, uren en versies bevatten. De **context** is het deel dat nu voor jou geldt. De balk boven elke pagina met data toont de modelverantwoordelijken en het scenariotijdstip, en je kunt ze daar veranderen. Is er data voor het huidige uur, dan begint de pagina daar; in de lijst heet dat "Now". Anders ga je verder bij het tijdstip dat je het laatst hebt bekeken. Het tijdstip staat altijd in het adres, dus een link die je vandaag verstuurt, laat morgen nog dezelfde data zien. De server doet dan dit:
+Bij stamgegevens is dat eenvoudig: van elk model is er één actuele versie. Maar een studie kan veel netten, uren en versies bevatten. De **context** is het deel dat nu voor jou geldt. De balk boven elke pagina met data toont de modelverantwoordelijken en het scenariotijdstip, en je kunt ze daar veranderen. Zit het huidige uur in de studie, dan begint de pagina daar; in de lijst heet dat "Now". Anders ga je verder bij het tijdstip dat je het laatst hebt bekeken. Het tijdstip staat altijd in het adres, dus een link die je vandaag verstuurt, laat morgen nog dezelfde data zien. De server doet dan dit:
 
 1. Hij neemt de nieuwste invoer voor dit tijdstip, bijvoorbeeld EQ en SSH.
 2. Hij volgt de verwijzingen daarvan naar de andere modellen die nodig zijn, zoals de boundary.
@@ -275,6 +302,8 @@ Wil je het oude resultaat met zijn oude invoer zien? Klik daar op "Start from th
 ## Een loadflow berekenen {#calculate-a-power-flow}
 
 *Het probleem: de data is veranderd, en het resultaat past er niet meer bij.*
+
+Een loadflow bereken je altijd in een studie. Kies in de demo dus bovenaan de dataset `demo-study`. Zit je nog in de stamgegevens, dan stelt de pagina "Calculations" voor om een studie te maken.
 
 Ga naar "Calculations". Kies één net en een tijdstip en bekijk de parameters. Staat er al een resultaat op de pagina? Dan open je het formulier met "New calculation". De gebruikelijke waarden zijn een goed begin. Klik dan op "Calculate". De berekening draait in een apart programma, een **module**. Bij cimnemom zit een module voor PowSyBl, een opensourcebibliotheek voor netberekeningen. De beheerder van de server kan een tweede module toevoegen, voor [Sparlectra](https://github.com/Welthulk/Sparlectra.jl). Dan kun je hetzelfde net met allebei doorrekenen en de resultaten vergelijken.
 
@@ -308,9 +337,11 @@ Een hele dag doorrekenen kost wat tijd, maar je hoeft er niet bij te blijven zit
 
 ### Zou een tweede transformator helpen? {#would-a-second-transformer-help}
 
-In de demo staat in de tabel "Violated limits" de transformator CT31_T401 van Svedala, met meer dan 100% van zijn grenswaarde. Open hem, klik op "Copy" en vul een naam in. De pagina laat zien wat er allemaal bij hoort: twee terminals, twee zijden, twee sets grenswaarden. Die krijgen allemaal nieuwe identificaties, en de kopie heeft dezelfde verbindingen. Meer is er in de data niet nodig om twee transformatoren parallel te schakelen. Reken opnieuw en de overbelasting is weg.
+In `demo-study` staat in de tabel "Violated limits" de transformator CT31_T401 van Svedala, met meer dan 100% van zijn grenswaarde. Open hem, klik op "Copy" en vul een naam in. De pagina laat zien wat er allemaal bij hoort: twee terminals, twee zijden, twee sets grenswaarden. Die krijgen allemaal nieuwe identificaties, en de kopie heeft dezelfde verbindingen. Meer is er in de data niet nodig om twee transformatoren parallel te schakelen. Reken opnieuw en de overbelasting is weg.
 
-Dit alles gebeurt in je eigen kopie van de data. Is het een goed idee, sla het dan op in een nieuwe branch en maak met die branch een [project](#plan-the-grid-of-the-future). Valt het tegen, gooi het dan weg.
+Dat was een snelle proef, en die blijft in de studie. Voor een echt plan moet de transformator in de stamgegevens staan. In de demo heeft iemand dat al gedaan: ga naar `demo` en open het project "Second transformer in Stenforsen". Klik op "Make a study …", neem de operationele data uit `demo-study` en laat de loadflow berekenen. De hoogste belastingsgraad daalt van ongeveer 127% naar 89%, en er wordt geen grenswaarde meer overschreden.
+
+De studie meldt ook dat een paar objecten nog geen waarden hebben. Dat klopt: voor een transformator die nog niet bestaat, heeft niemand operationele data. De berekening vindt toch een oplossing. Maar vul de waarden wel aan voordat je de transformator bestelt.
 
 ### Waar is er nog ruimte voor een zonnepark? {#where-is-space-for-a-solar-park}
 
@@ -355,9 +386,9 @@ Elke dataset heeft al één workflow voor studies: "Basic steps for a study" (de
 
 In de demo mag een workflow pas iets doen als een beheerder dat goedvindt. Open dus als `ada` de pagina van deze workflow, voeg het ontbrekende recht toe en keur de definitie goed.
 
-Meld je nu aan als `mona` en maak een studie. In het veld "After the copy" (na de kopie) is de workflow al gekozen. Geef aan wie de modelverantwoordelijke van het resultaat is en klik op "Make the study". Je komt op de pagina van de **run**: één uitvoering van de workflow. Bij elke stap zie je wat hij doet, hoe lang hij duurt en wat hij heeft gevonden, met een link naar zijn commit, zijn rapporten of zijn berekening. Tot de run klaar is, herinnert elke pagina van de studie je eraan dat de data nog kan veranderen.
+Meld je nu aan als `mona` en maak een studie van `demo`, met de operationele data uit `demo-study`. In het veld "After the copy" (na de kopie) is de workflow al gekozen. Geef aan wie de modelverantwoordelijke van het resultaat is en klik op "Make the study". Je komt op de pagina van de **run**: één uitvoering van de workflow. Bij elke stap zie je wat hij doet, hoe lang hij duurt en wat hij heeft gevonden, met een link naar zijn commit, zijn rapporten of zijn berekening. Tot de run klaar is, herinnert elke pagina van de studie je eraan dat de data nog kan veranderen.
 
-De netten van de demo hebben al een resultaat. Bij de loadflow staat daarom "not necessary" (niet nodig), met de reden erbij: er is voor elk tijdstip een resultaat. Verander nu een belasting in de studie en start dezelfde workflow nog eens op de pagina "Workflows". Het oude resultaat telt niet meer mee, en deze keer rekent de server wel.
+De nieuwe studie heeft wel de belastingen van de andere overgenomen, maar niet de resultaten. Die horen bij een andere kopie van het net, en dus berekent de workflow de loadflow. Start dezelfde workflow nu nog eens in de nieuwe studie, op de pagina "Workflows". Deze keer staat er bij de loadflow "not necessary" (niet nodig), met de reden erbij: er is voor elk tijdstip een resultaat. Verander een belasting en start hem een derde keer, en de server rekent weer. Het oude resultaat telt dan niet meer mee.
 
 Een run kan ook **geslaagd zijn, met opmerkingen** (successful, with remarks). Dan is er iets gebeurd wat je even moet lezen, bijvoorbeeld een fout in de data die de andere stappen niet heeft tegengehouden.
 
@@ -381,7 +412,7 @@ Bij "Continue" blijft staan wat je aan het begin hebt ingevuld. Had je de verkee
 
 *Het probleem: de ontvanger moet precies weten wat je hebt gestuurd.*
 
-Ga naar "Import and export" en kijk naar "Export". Kies de modelverantwoordelijken en het tijdstip en klik op "Export". Je krijgt een archief met CIMXML-bestanden voor alle modellen van de context. Bij data met veel scenariotijdstippen kun je ook een hele dag kiezen: dan zitten alle uren in één archief.
+Ga naar "Import and export" en kijk naar "Export". Kies de modelverantwoordelijken, in een studie ook het tijdstip, en klik op "Export". Je krijgt een archief met CIMXML-bestanden voor alle modellen van de context. Bij data met veel scenariotijdstippen kun je ook een hele dag kiezen: dan zitten alle uren in één archief.
 
 Sommige data is alleen voor je eigen collega's, bijvoorbeeld de namen van interne systemen. De beheerder van de server kan zulke profielen als intern markeren. Een export laat ze dan weg, en de pagina noemt ze. Mag de ontvanger deze data wel hebben? Kies die profielen dan voor dit bestand. Bij de volgende export blijven ze weer weg.
 

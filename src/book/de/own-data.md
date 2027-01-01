@@ -1,5 +1,5 @@
 ---
-original: "1025a2571b01"
+original: "0b44f5ff2234"
 ---
 
 # Das eigene Netz verwenden
@@ -21,7 +21,7 @@ Ein SPARQL-Server lädt RDF-Daten und beantwortet Abfragen über HTTP. Diese bei
 
 Wie man den Server startet, zeigt die [README](https://github.com/arne-bdt/cimnemom#readme). Ihre Dateien importieren Sie auf der Seite „Import and export“ der [Weboberfläche](./work-with-cimnemom#bring-in-your-data) oder mit den Befehlen aus dem [Leitfaden für Clients](https://github.com/arne-bdt/cimnemom/blob/main/docs/client-guide.md#first-steps). Beginnen Sie mit den RDFS-Dateien Ihrer Profile. Daraus erfährt cimnemom, welche Werte Zahlen sind und welche [Text](./numbers). ENTSO-E veröffentlicht diese Dateien für [CGMES 3.0](https://github.com/entsoe/CGMES-AP) und für die [Network Codes](https://github.com/entsoe/NC-AP).
 
-cimnemom verwendet dieselben Graphnamen wie dieses Buch: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` und so weiter. Die Beispiele laufen deshalb ohne Änderung auf Ihrem Modell. Enthält Ihr Dataset viele Netze oder viele Stunden, wählen Sie sie in der Adresse aus, zum Beispiel `http://localhost:8080/grid/sparql?scenarioTime=2022-06-16T23:30:00Z&mas=http://svedala.sd/CGMES`. Die Abfrage selbst bleibt gleich. Alle [Boundaries](./boundaries) zusammen stehen in `cgmes:boundary:EQ`, die gemeinsamen Daten in `cgmes:common:EQ`.
+cimnemom verwendet dieselben Graphnamen wie dieses Buch: `cgmes:model:EQ`, `cgmes:header:EQ`, `cgmes:schema:EQ` und so weiter. Die Beispiele laufen deshalb ohne Änderung auf Ihrem Modell. Enthält Ihr Dataset viele Netze, wählen Sie eines davon in der Adresse aus. In einer [Studie](./work-with-cimnemom#try-something-without-a-risk) geben Sie dort auch die Stunde an, zum Beispiel `http://localhost:8080/study/sparql?scenarioTime=2022-06-16T23:30:00Z&mas=http://svedala.sd/CGMES`. Die Abfrage selbst bleibt gleich. Alle [Boundaries](./boundaries) zusammen stehen in `cgmes:boundary:EQ`, die gemeinsamen Daten in `cgmes:common:EQ`.
 
 ::: warning Boundary-Dateien mit dem älteren Header
 cimnemom liest beide Arten von [Header](./model-header). Bei `dcat:Dataset` sagt ein Schlüsselwort, dass die Datei eine Boundary ist. Bei `md:FullModel` kann eine Boundary-Datei für CGMES 3.0 das Profil Core Equipment nennen, dasselbe wie ein Netz. Dann ist der Unterschied am Header nicht zu erkennen, und der Server **hält die Datei für ein Netz**. Sagen Sie ihm also, was es ist: Wählen Sie auf der Seite „Import and export“ im Feld „Content“ den Eintrag „boundary“, oder importieren Sie mit dem Parameter `kind=boundary`. Für gemeinsame Daten heißt es „common data“ oder `kind=common`.
