@@ -5,8 +5,8 @@
   import { keep } from '../lib/way.svelte.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. If the page shows the periods above, the number of times is not necessary. The list of a module is possibly not complete, but the list from the data is. The setting is the one for the length of the list. */
-  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits', hasPeriods = false, isComplete = false, setting = '' } = $props()
+  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. If the page shows the periods above, the number of times is not necessary. The list of a module is possibly not complete. The setting is the one for the length of the list. */
+  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits', hasPeriods = false, setting = '' } = $props()
   const FIRST = 20
   const found = $derived(calculations.limitsOfRuns(runs))
   const isMany = $derived(runs.length > 1)
@@ -33,6 +33,6 @@
       {/each}
     </Table>
     {#if found.length > FIRST && !isAll.value}<Button size="small" kind="ghost" on:click={() => { isAll.value = true }}>Show all {found.length}</Button>{/if}
-    {#if !isComplete && calculations.shortText(runs)}<p class="quiet">{calculations.shortText(runs, setting)}</p>{/if}
+    {#if calculations.shortText(runs)}<p class="quiet">{calculations.shortText(runs, setting)}</p>{/if}
   {/if}
 {/if}

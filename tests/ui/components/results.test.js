@@ -4,13 +4,8 @@ import * as access from '../../../src/ui/lib/access.js'
 import Calculation from '../../../src/ui/pages/Calculation.svelte'
 import Review from '../../../src/ui/pages/Review.svelte'
 import Capacities from '../../../src/ui/parts/Capacities.svelte'
-import GridState from '../../../src/ui/parts/GridState.svelte'
 import Reports from '../../../src/ui/parts/Reports.svelte'
 import { close, json, rows, serve, show } from './page.svelte.js'
-
-/** The state of the grid that the page reads. The queries have their own tests. */
-const STATE = { loadings: [], voltages: [], losses: 12.5, withoutFlow: 7, hasFlows: true, leftOut: [], limited: 1, notCompared: 0, atBorder: 0, isPartial: false, sources: [] }
-vi.mock('../../../src/ui/lib/gridstate.js', async (original) => ({ ...await original(), makeReader: () => async (time) => ({ ...STATE, time }) }))
 
 const session = { login: false, user: null, rights: ['READ', 'EDIT', 'APPROVE'], roles: [], grants: [], protectedBranches: [], internalProfiles: [], content: null }
 const data = { dataset: 'grid', base: '/grid', commit: 'c1', session, entries: [], refs: [{ type: 'branch', name: 'main' }], schema: async () => new Map() }
@@ -63,15 +58,6 @@ describe('the page of a calculation', () => {
     const limit = [...document.querySelectorAll('strong')].find((item) => item.textContent.includes('Without outages (N-0), one new connection at a time'))
     expect(limit).toBeTruthy()
     expect(limit.closest('details, [hidden], .hint-text')).toBeNull()
-  })
-})
-
-// [utest->dsn~ui-state~1]
-describe('the losses', () => {
-  it.each([[false], [true]])('tell in words that elements are absent, with a report %s', async (hasReport) => {
-    serve(() => undefined)
-    show(GridState, { search: '?dataset=grid&view=state', data, times: ['2030-01-15T18:00:00Z'], hasReport })
-    await vi.waitFor(() => expect(document.querySelector('.gaps summary')?.textContent).toContain('7 elements not in the losses'))
   })
 })
 

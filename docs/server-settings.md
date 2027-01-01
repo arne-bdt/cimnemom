@@ -144,6 +144,10 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.ui.max-found` | NMM | The number of objects that a [page](design/operation.md#limits-of-the-pages) reads for one search. A large number needs memory in the browser. | `10000` | 1 to 1000000 |
 | `nmm.ui.max-findings` | NMM | The page of an object does not read a report of a validation with more results. | `5000` | 1 to 1000000 |
 | `nmm.ui.max-reports` | NMM | The number of reports that the page of an object reads | `20` | 1 to 1000 |
+| `nmm.ui.parallel-times` | NMM | The number of times that the page [Results](design/web-interface-data.md#data-of-the-results-over-time) reads at the same time | `6` | 1 to 100 |
+| `nmm.ui.max-columns` | NMM | The number of times in the table of the page "Results". With more times, the page starts with one part of them, usually a day. | `100` | 1 to 1000 |
+| `nmm.ui.max-values` | NMM | The number of values, objects multiplied by times, that the page "Results" keeps in the memory of the browser. One value needs 10 bytes. | `5000000` | 1 to 100000000 |
+| `nmm.ui.max-substations` | NMM | The number of substations in a calculated drawing on the page "Results". A larger grid shows only the substations with a problem and those next to them. | `1000` | 1 to 10000 |
 | `nmm.validation-threads` | NMM | The number of validations at the same time | a quarter of the processors, but not less than 2 | 1 to 10000 |
 | `nmm.workflow-threads` | NMM | The number of steps of [workflows](design/workflows.md) at the same time | half of the processors, but not less than 8 | 1 to 10000 |
 | `nmm.workflow-lease` | NMM | A step starts again if its server gives no sign of life during this time | `30s` | 1s to 1d |

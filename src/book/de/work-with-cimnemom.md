@@ -1,5 +1,5 @@
 ---
-original: "1f5c140d7039"
+original: "9da45efe4190"
 ---
 
 # Arbeiten mit cimnemom
@@ -300,9 +300,9 @@ Bei vielen Zeitpunkten stellt sich noch eine zweite Frage: Wie lange dauert ein 
 
 Aber Vorsicht: Bei mehr als 50 Problemen zu einem Zeitpunkt stehen nur die größten in der Liste. Die Seite sagt dann, dass die Balken nicht vollständig sind.
 
-Und was steht *kurz vor* seinem Grenzwert? Ein Objekt ohne Balken kann trotzdem bei 99 % liegen. Unter den Balken finden Sie deshalb „Highest loadings“, die Betriebsmittel mit der höchsten Auslastung, auch wenn sie unter 100 % liegt. Die Spannungen („Voltages“) und die Verluste stehen ebenfalls dort.
+Und was steht *kurz vor* seinem Grenzwert? Ein Objekt ohne Balken kann trotzdem bei 99 % liegen. Unter den Balken finden Sie deshalb eine Tabelle mit einer Zeile je Objekt und einer Spalte je Stunde. Ganz oben stehen die verletzten Grenzwerte, und mit „near the limit“ sehen Sie, was knapp darunter liegt. Jede Stunde zeigt ihren schlimmsten Wert, damit keine kurze Spitze verloren geht. Klicken Sie auf die Stunde, und Sie sehen alle Viertelstunden. Die kleine Zeichnung neben den größten Problemen zeigt, wo sie liegen: Fünf Probleme rund um ein Umspannwerk haben oft eine gemeinsame Ursache.
 
-Selbst rechnen müssen Sie dafür nicht: Die Seite „Results“ liest dieselben Werte aus den Daten, auch wenn die Ergebnisse aus der Datei eines anderen stammen. Sie nennt auch die Zeitpunkte, für die es kein Ergebnis gibt oder nur ein veraltetes, denn „kein verletzter Grenzwert“ und „kein Ergebnis“ sind zwei sehr verschiedene Dinge. Aus demselben Grund zählt sie die Objekte, die sie nicht vergleichen konnte, zum Beispiel eine Leitung ohne Fluss in der Datei.
+Selbst rechnen müssen Sie dafür nicht: Die Seite „Results“ zeigt dasselbe aus den Daten, auch wenn die Ergebnisse aus der Datei eines anderen stammen. Sie nennt auch die Zeitpunkte, für die es kein Ergebnis gibt oder nur ein veraltetes, und schraffiert ihre Felder in der Tabelle. Denn „kein verletzter Grenzwert“ und „kein Ergebnis“ sind zwei sehr verschiedene Dinge. Aus demselben Grund zählt sie die Objekte, die sie nicht vergleichen konnte, zum Beispiel eine Leitung ohne Fluss in der Datei.
 
 Einen ganzen Tag zu berechnen dauert eine Weile, aber Sie müssen nicht auf dieser Seite warten. Der Reiter „Your calculations“ listet alles auf, was Sie gestartet haben, in allen Datasets: was wartet, was läuft, was fehlgeschlagen ist und warum. Dort können Sie eine Berechnung auch abbrechen, zum Beispiel weil Sie den falschen Tag gewählt haben.
 

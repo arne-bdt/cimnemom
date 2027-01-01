@@ -18,16 +18,15 @@ function run(time, problems, loading, count = problems?.length) {
 }
 const periods = ({ objects }, name = 'a') => objects.find((item) => item.name === name).periods.map((period) => [critical.periodText(period, '2030-01-01', 'UTC'), period.percent])
 
-// [utest->dsn~ui-state~1]
+// [utest->dsn~ui-critical-times~3]
 describe('a list that is not complete', () => {
   it('gives no certain duration, also if it is short', () => {
-    const runs = [run(0, [problem('a', 110)], 110), run(60, [problem('b', 120)], 120), run(120, [], 90)]
-    runs[1].result.isShort = true
-    // Without a violated limit, the last time has no list.
-    runs[2].result = { converged: true, isShort: true, values: [] }
+    // The module found two violated limits at the second time, and it sent only one. It did not examine the limits of the last time.
+    const runs = [run(0, [problem('a', 110)], 110), run(60, [problem('b', 120)], 120, 2), run(120, [], 90)]
+    runs[2].result = { converged: true, values: [] }
     const { isShort, objects, solved, unexamined } = critical.criticalTimes(runs)
     expect([isShort, solved, unexamined.length]).toEqual([true, 2, 1])
-    expect(objects.map((item) => [item.name, critical.durationOf(item)])).toEqual([['b', '≥ 1'], ['a', '≥ 1']])
+    expect(objects.map((item) => [item.name, critical.durationOf(item)])).toEqual([['b', '1'], ['a', '≥ 1']])
   })
 })
 

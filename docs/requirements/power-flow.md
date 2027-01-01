@@ -326,7 +326,7 @@ Needs: dsn
 ### Results over Time
 `req~results-over-time~1`
 
-Status: proposed
+Status: approved
 
 The user must see the loading and the voltage of many objects at many times in one table. Objects with a violated limit must come first. The user must be able to show the objects near their limit, the objects without a comparison, and all others.
 
@@ -345,7 +345,7 @@ Needs: dsn
 ### Drawing of the Problems
 `req~results-drawing~1`
 
-Status: proposed
+Status: approved
 
 Next to the values of the selected time, the user must see a small drawing of the grid. It must show where the objects with a violated limit and the objects near their limit are. The user must be able to open each of them, and the large diagram or map.
 

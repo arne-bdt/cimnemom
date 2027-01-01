@@ -34,7 +34,7 @@ function use(next, step) {
 
 const root = () => document.querySelector('main')
 /** The areas that move inside of the page */
-const AREAS = '.scroll, nav, .projects-line, .workflow-diagram'
+const AREAS = '.scroll, nav, .projects-line, .workflow-diagram, .over-time'
 const digits = /[\d.,\s]+/g
 /** The version and the context of a link. The user can change them before the way back. */
 const CONTEXT = ['at', 'into', 'scenarioTime', 'mas', 'start', 'version']

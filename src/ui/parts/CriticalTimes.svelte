@@ -7,8 +7,8 @@
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   import TimeReasons from './TimeReasons.svelte'
-  /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The time "selected" comes from the address, and the function onselect gets a new one. The snippet actions gets the selected time. The setting is the one for the number of violated limits. The source and the openText are words for the data that is not from a calculation. */
-  let { critical, selected = '', onselect, linkOf, onopen, actions, setting = '', source = 'calculation', openText = 'not calculated', hasReasons = true } = $props()
+  /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The time "selected" comes from the address, and the function onselect gets a new one. The snippet actions gets the selected time. The setting is the one for the number of violated limits. */
+  let { critical, selected = '', onselect, linkOf, onopen, actions, setting = '' } = $props()
   // The tag of the design item is in the file criticaltimes.js.
   const [FIRST, FEW] = [20, 3]
   const times = $derived(critical.times)
@@ -33,8 +33,8 @@
   const place = $derived(Math.max(0, times.findIndex(({ time }) => time === (chosen || critical.worst.time))))
   const current = $derived(times[place])
   const loadingText = ({ loading }) => loading === null ? `no value for “${LOADING}”` : `${LOADING.toLowerCase()} ${loading.toFixed(1)} %`
-  const limitText = ({ count, run }) => count === null ? run.result.isShort ? 'not all limits compared' : 'limits not examined' : count === 1 ? '1 violated limit' : `${count} violated limits`
-  const WITHOUT = $derived({ failed: 'no result', open: openText })
+  const limitText = ({ count }) => count === null ? 'limits not examined' : count === 1 ? '1 violated limit' : `${count} violated limits`
+  const WITHOUT = { failed: 'no result', open: 'not calculated' }
   const describe = (item) => `${showTime(item.time)}: ${WITHOUT[item.state] ?? `${loadingText(item)}, ${limitText(item)}`}`
   const MOVES = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10, Home: -Infinity, End: Infinity }
   function move(event) {
@@ -63,7 +63,7 @@
 {/snippet}
 {#snippet withoutValue()}{#each areas as { x, width, sign, kind } (x)}<span class={['area', kind]} style:left={`${x}%`} style:width={`${width}%`}>{sign}</span>{/each}{/snippet}
 
-{#if hasReasons && (critical.failed.length || critical.unstored.length)}
+{#if critical.failed.length || critical.unstored.length}
   <ul class="facts-list">
     <TimeReasons title="No result" periods={critical.failed} {times} />
     <TimeReasons title="Calculated, but not stored" periods={critical.unstored} {times} />
@@ -96,10 +96,10 @@
 <div class="row centered selected-time"><span><strong>{!hasLoading && !critical.solved || chosen && chosen !== critical.worst.time ? 'Selected time' : 'Worst time'}</strong> {describe(current)}</span>{@render actions?.(current)}</div>
 
 <h3>Objects with a violated limit</h3>
-{#if !critical.objects.length}<p class={{ good: isCertain }}>{isCertain ? 'No limit is violated at the times with a result.' : times.some(({ run }) => run.result?.isShort) ? 'No violated limit was found, but not all limits were compared.' : critical.solved > 0 ? 'No limit is violated at the times with examined limits.' : source === 'calculation' ? 'The module did not examine the limits.' : 'The data contains no limits for the present values.'}</p>
+{#if !critical.objects.length}<p class={{ good: isCertain }}>{isCertain ? 'No limit is violated at the times with a result.' : critical.solved > 0 ? 'No limit is violated at the times with examined limits.' : 'The module did not examine the limits.'}</p>
 {:else}
 
-  {#if critical.isShort}<p><strong class="outdated">The bars are not complete.</strong> {source === 'data' ? 'Not all limits were compared.' : shortText(times.map(({ run }) => run), setting)} More objects can have a violated limit, and “≥” shows that a duration can be longer.</p>{/if}
+  {#if critical.isShort}<p><strong class="outdated">The bars are not complete.</strong> {shortText(times.map(({ run }) => run), setting)} More objects can have a violated limit, and “≥” shows that a duration can be longer.</p>{/if}
   <div class="violated-times">
     <Table label="Objects with a violated limit" columns={['Object', 'Problem', { text: 'Worst value (%)', isNumber: true }, 'Worst time', { text: critical.hasHours ? 'Duration (h)' : 'Number of times', isNumber: true }, { header: periodsHeader }]}>
       {#each rows as item (item.kind + item.object)}
@@ -122,10 +122,10 @@
 {#if hasLoading || critical.objects.length}<ul class="signs quiet">
   {#if critical.objects.length}<li><span class="bar-of-time">!</span> violated limit</li><li>no bar: no violated limit</li>{/if}
   {#if critical.failed.length}<li><span class="area no-result">–</span> no result</li>{/if}
-  {#if critical.open.length}<li><span class="area open">…</span> {openText}</li>{/if}
+  {#if critical.open.length}<li><span class="area open">…</span> not calculated</li>{/if}
   {#if hasUnknown}<li><span class="area unknown">?</span> not known</li>{/if}
 </ul>{/if}
 
-{#if critical.gaps.length}<p class="quiet">The {source} contains no times for: {critical.gaps.slice(0, FEW).map(text).join('; ')}{critical.gaps.length > FEW ? `; and ${critical.gaps.length - FEW} more periods` : ''}. They do not count, and they are a narrow space in the diagram.</p>{/if}
+{#if critical.gaps.length}<p class="quiet">The calculation contains no times for: {critical.gaps.slice(0, FEW).map(text).join('; ')}{critical.gaps.length > FEW ? `; and ${critical.gaps.length - FEW} more periods` : ''}. They do not count, and they are a narrow space in the diagram.</p>{/if}
 
 {#snippet periodsHeader()}<span class="periods-header" bind:clientWidth={barWidth}><span>Periods, with the worst value in %</span>{@render axis(mostTicks(barWidth))}</span>{/snippet}

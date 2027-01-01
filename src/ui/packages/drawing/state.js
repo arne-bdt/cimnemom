@@ -6,7 +6,7 @@ import { FLOW_LIMITS, limitsOf, loadingOf, number, readFacts, readLimits, readSt
  * quicker than a join in the store. A program can keep the tables of the equipment, because they are usually the same for all times.
  */
 
-// [impl->dsn~ui-state~1]
+// [impl->dsn~ui-state~2]
 const LIMIT_CLASSES = [...FLOW_LIMITS, 'VoltageLimit']
 const EQUIPMENT = [...LIMIT_CLASSES.flatMap((name) => [`${name}.normalValue`, `${name}.value`]), 'OperationalLimit.OperationalLimitSet', 'OperationalLimit.OperationalLimitType', 'OperationalLimitSet.Terminal', 'OperationalLimitSet.Equipment',
   'OperationalLimitType.isInfiniteDuration', 'OperationalLimitType.kind', 'OperationalLimitType.limitType', 'VoltageLevel.lowVoltageLimit', 'VoltageLevel.highVoltageLimit', 'VoltageLevel.BaseVoltage', 'Bay.VoltageLevel', 'BaseVoltage.nominalVoltage',
@@ -14,22 +14,44 @@ const EQUIPMENT = [...LIMIT_CLASSES.flatMap((name) => [`${name}.normalValue`, `$
 
 /** The limits, the voltage levels, and which objects have losses. The columns are graph, subject, property and value. */
 export const equipmentQuery = (classes, graphs) => valuesQuery(classes, graphs, EQUIPMENT)
-const pairs = (source, graphs, pattern) => `SELECT ?a ?b WHERE { ${inGraphs(graphs, pattern(names(source.namespace)))} }`
-/** Each terminal with its equipment. */
-export const terminalsQuery = (source) => pairs(source, source.graphs, (cim) => `?a ${cim('Terminal.ConductingEquipment')} ?b`)
-/** Each terminal with its topological node, and each node with its container. */
-export const nodesQuery = (source) => pairs(source, source.graphs, (cim) => `?a ${cim('Terminal.TopologicalNode')} ?b`)
-export const containersQuery = (source) => pairs(source, source.graphs, (cim) => `?a ${cim('TopologicalNode.ConnectivityNodeContainer')} ?b`)
+// [impl->dsn~ui-results-data~1]
+const pairs = (source, graphs, pattern, before = '') => `SELECT ?a ?b WHERE { ${before} ${inGraphs(graphs, pattern(names(source.namespace)))} }`
+const LOSSES = ['?object $ACLineSegment.x ?x', '?object $SeriesCompensator.x ?x', '?end $PowerTransformerEnd.PowerTransformer ?object']
 /** The terminals at a node of a boundary. This node does not belong to the voltage level of the grid. */
-export const borderQuery = ({ namespace, graphs }, boundaries) => `SELECT ?a WHERE {
-  { SELECT ?node WHERE { ${inGraphs(boundaries, `?node ${names(namespace)('ConnectivityNode.ConnectivityNodeContainer')} ?container`)} } }
-  ${inGraphs(graphs, `?a ${names(namespace)('Terminal.ConnectivityNode')} ?node`)}
+const atBorder = ({ namespace, graphs }, boundaries) => `{ SELECT ?node WHERE { ${inGraphs(boundaries, `?node ${names(namespace)('ConnectivityNode.ConnectivityNodeContainer')} ?container`)} } }
+  ${inGraphs(graphs, `?a ${names(namespace)('Terminal.ConnectivityNode')} ?node`)}`
+export const borderQuery = (source, boundaries) => `SELECT ?a WHERE {
+  ${atBorder(source, boundaries)}
 }`
+/**
+ * A part of a query: only the terminals ?a that the calculation needs. A large grid has 20 times more of them.
+ * @param source     the graphs with the terminals
+ * @param owners     the graphs with the limits and the equipment
+ * @param withLosses also the ends of the lines, transformers and series compensators
+ * @param boundaries the graphs of the boundaries, if the terminals at the border are necessary
+ */
+export function neededTerminals(source, owners, { withLosses = false, boundaries = [] } = {}) {
+  const cim = names(source.namespace)
+  const objects = ['?set $OperationalLimitSet.Equipment ?object', ...withLosses ? LOSSES : []].map((pattern) => `{ ${pattern.replace(/\$([\w.]+)/, (_, name) => cim(name))} }`).join(' UNION ')
+  return `{ SELECT DISTINCT ?a WHERE {
+  { ${inGraphs(owners, `?set ${cim('OperationalLimitSet.Terminal')} ?a`)} }
+  UNION { { SELECT DISTINCT ?object WHERE { ${inGraphs(owners, objects)} } } ${inGraphs(source.graphs, `?a ${cim('Terminal.ConductingEquipment')} ?object`)} }
+  ${boundaries.length ? `UNION { ${atBorder(source, boundaries)} }` : ''}
+} }`
+}
+/** The terminals with their equipment. */
+export const terminalsQuery = (source, needed = '') => pairs(source, source.graphs, (cim) => `?a ${cim('Terminal.ConductingEquipment')} ?b`, needed)
+/** The terminals with their topological node, all nodes that have a terminal, and each node with its container. */
+export const nodesQuery = (source, needed = '') => pairs(source, source.graphs, (cim) => `?a ${cim('Terminal.TopologicalNode')} ?b`, needed)
+export const usedNodesQuery = ({ namespace, graphs }) => `SELECT DISTINCT ?b WHERE { ${inGraphs(graphs, `?a ${names(namespace)('Terminal.TopologicalNode')} ?b`)} }`
+/** One terminal with two nodes, if there is one. Then an old topology is next to a newer one. */
+export const doubleNodesQuery = ({ namespace, graphs }) => `SELECT ?a WHERE { ${inGraphs(graphs, `?a ${names(namespace)('Terminal.TopologicalNode')} ?b , ?c FILTER(?b != ?c)`)} } LIMIT 1`
+export const containersQuery = (source) => pairs(source, source.graphs, (cim) => `?a ${cim('TopologicalNode.ConnectivityNodeContainer')} ?b`)
 /** Only with more than one SV, the last column contains the graph. */
 const graphColumn = (files) => files.length > 1 ? ' ?graph' : ''
-export const flowsQuery = ({ namespace }, files) => {
+export const flowsQuery = ({ namespace }, files, needed = '') => {
   const cim = names(namespace)
-  return `SELECT ?t ?p ?q${graphColumn(files)} WHERE { ${inGraphs(files, `?s ${cim('SvPowerFlow.Terminal')} ?t ; ${cim('SvPowerFlow.p')} ?p ; ${cim('SvPowerFlow.q')} ?q`)} }`
+  return `SELECT ?a ?p ?q${graphColumn(files)} WHERE { ${needed} ${inGraphs(files, `?s ${cim('SvPowerFlow.Terminal')} ?a ; ${cim('SvPowerFlow.p')} ?p ; ${cim('SvPowerFlow.q')} ?q`)} }`
 }
 export const voltagesQuery = ({ namespace }, files) => {
   const cim = names(namespace)
@@ -51,7 +73,8 @@ export function readEquipment({ facts, terminals, border }) {
   const of = readFacts(facts.map(([, ...fact]) => fact))
   // Without its type, nobody knows if a limit is permanent.
   const unknown = FLOW_LIMITS.flatMap((name) => limitsOf(of, name).filter(({ isKnown }) => !isKnown).map(({ place }) => place))
-  return { of, limits: readLimits(of), unknown, terminalsOf: group(terminals.map(([terminal, object]) => [object, terminal])), objectOf: new Map(terminals), border: new Set(border.map(([terminal]) => terminal)),
+  // The two ends of a transformer often have the same loading. With a fixed sequence, the same end applies at all times.
+  return { of, limits: readLimits(of), unknown, terminalsOf: group(terminals.map(([terminal, object]) => [object, terminal]).sort(([, a], [, b]) => a < b ? -1 : 1)), objectOf: new Map(terminals), border: new Set(border.map(([terminal]) => terminal)),
     branches: new Set([...of('ACLineSegment.x').keys(), ...of('SeriesCompensator.x').keys(), ...of('PowerTransformerEnd.PowerTransformer').values()]) }
 }
 /** The strictest limits of each voltage level in kV. A single limit belongs to a terminal, and its node belongs to a level. The list "lost" contains the places without a level or without a type. */
@@ -71,7 +94,8 @@ function voltageLimits(of, terminalsOf, levelsOf) {
 }
 /**
  * @param equipment the result of readEquipment
- * @param tables    { flows, voltages, nodes, containers, changed }, each with rows of texts
+ * @param tables    { flows, voltages, nodes, usedNodes, containers, changed }, each with rows of texts. If "nodes" contains only some terminals,
+ *                  "usedNodes" contains all nodes with a terminal.
  * @param order     the graphs of the SV, the newest one first
  * @returns
  *   loadings    for each object with a flow and a permanent limit: { object, percent, value, limit, unit }
@@ -79,11 +103,12 @@ function voltageLimits(of, terminalsOf, levelsOf) {
  *   losses      in MW, or null if no line, transformer or series compensator has a flow at each end
  *   withoutFlow the number of lines, transformers and series compensators that have an end without a flow. They are not in the losses.
  *   hasFlows    false if the results contain only voltages, or only the flows of loads and generators. This is usual in CGMES 2.4.15.
- *   limited     the number of objects with a permanent limit or with a limit of the voltage
- *   notCompared how many of them have a limit without a value in the results. Then nobody knows if this limit is violated.
+ *   limited     all objects with a permanent limit or with a limit of the voltage
+ *   limitedLevels the voltage levels with a limit
+ *   notCompared those of them that have a limit without a value in the results. Then nobody knows if this limit is violated.
  *   atBorder    how many of these are lines without a voltage at the border. A module does not always supply it.
  */
-export function evaluate(equipment, { flows, voltages, nodes, containers, changed }, order = []) {
+export function evaluate(equipment, { flows, voltages, nodes, usedNodes = [], containers, changed }, order = []) {
   const { terminalsOf, objectOf, border, branches } = equipment
   const now = changed.length ? readFacts(changed) : null
   const of = now ? (name) => now(name).size ? new Map([...equipment.of(name), ...now(name)]) : equipment.of(name) : equipment.of
@@ -121,7 +146,8 @@ export function evaluate(equipment, { flows, voltages, nodes, containers, change
   // An old topology can stay in the context. Its nodes do not count if a newer SV contains a different node for the same terminal.
   const replaced = new Set()
   const withNodes = new Set()
-  for (const own of nodesOf.values()) {
+  const known = new Set(nodes.map(([, node]) => node))
+  for (const own of [...nodesOf.values(), ...usedNodes.flatMap(([node]) => known.has(node) ? [] : [[node]])]) {
     const newest = state.voltageOfNodes(own)
     for (const node of own) {
       if (newest && state.voltageOfNode(node) && state.voltageOfNode(node).graph !== newest.graph) replaced.add(node)
@@ -144,6 +170,6 @@ export function evaluate(equipment, { flows, voltages, nodes, containers, change
     levels.set(level, { ...entry, lowest: Math.min(entry.lowest, v), highest: Math.max(entry.highest, v) })
   }
   const hasFlows = withoutFlow < branches.size
-  return { loadings, voltages: [...levels.values()], losses: hasFlows ? losses : null, withoutFlow, hasFlows, limited: limited.size, notCompared: notCompared.size,
+  return { loadings, voltages: [...levels.values()], limitedLevels: new Set([...low.keys(), ...high.keys()]), losses: hasFlows ? losses : null, withoutFlow, hasFlows, limited, notCompared: new Set(notCompared.keys()),
     atBorder: [...notCompared.values()].filter(Boolean).length }
 }

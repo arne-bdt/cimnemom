@@ -1,7 +1,18 @@
-import { crc32 } from 'node:zlib'
+import { crc32, inflateRawSync } from 'node:zlib'
 
 const EQ = 'http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0'
 const PROFILES = { EQ, SSH: 'http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0', TP: 'http://iec.ch/TC57/ns/CIM/Topology-EU/3.0' }
+
+/** One file of an archive. The list at the end of the archive contains the position of each file. */
+export function unzip(archive, part) {
+  let entry = archive.indexOf('PK\x01\x02', 0, 'latin1')
+  for (; entry >= 0; entry = archive.indexOf('PK\x01\x02', entry + 1, 'latin1')) {
+    if (archive.toString('latin1', entry + 46, entry + 46 + archive.readUInt16LE(entry + 28)).includes(part)) break
+  }
+  const [size, at] = [archive.readUInt32LE(entry + 20), archive.readUInt32LE(entry + 42)]
+  const content = at + 30 + archive.readUInt16LE(at + 26) + archive.readUInt16LE(at + 28)
+  return inflateRawSync(archive.subarray(content, content + size)).toString()
+}
 
 /** A ZIP archive without compression. */
 export function zipOf(files) {

@@ -21,8 +21,10 @@ export function voltageColors(voltages) {
   }))
 }
 
-export const LOADS = [[0, 'load1', 'less than 50 %'], [50, 'load2', '50 % to 80 %'], [80, 'load3', '80 % to 100 %'], [100, 'load4', '100 % or more']]
-export const loadColor = (percent) => LOADS.findLast(([least]) => percent >= least)?.[1] ?? 'load1'
+export const LOADS = [[0, 'load1', 'less than 50 %'], [50, 'load2', '50 % to 80 %'], [80, 'load3', '80 % to 100 %'], [100, 'load4', 'more than 100 %']]
+/** The value 100 % satisfies the limit. */
+export const isOverload = (percent) => percent > 100
+export const loadColor = (percent) => LOADS.findLast(([least]) => least === 100 ? isOverload(percent) : percent >= least)?.[1] ?? 'load1'
 /** The classes for the voltage, relative to the nominal voltage. The middle is grey. */
 export const DEVIATIONS = [[-Infinity, 'low3', 'less than 0.90'], [0.9, 'low2', '0.90 to 0.95'], [0.95, 'low1', '0.95 to 0.98'], [0.98, 'normal', '0.98 to 1.02'], [1.02, 'high1', '1.02 to 1.05'], [1.05, 'high2', '1.05 to 1.10'], [1.1, 'high3', '1.10 or more']]
 export const deviationColor = (value) => DEVIATIONS.findLast(([least]) => value >= least)[1]

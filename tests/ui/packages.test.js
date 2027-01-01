@@ -70,7 +70,7 @@ describe('the contract of a package', () => {
   const used = (query) => [...new Set([...query.matchAll(/<http:\/\/test\/cim#([^>]+)>/g)].map(([, name]) => name))]
   const source = { namespace: NS, graphs: ['cgmes:model:X'] }
   /** How to call each query. A new query without an entry here is an error. */
-  const CALLS = { structureQuery: [classes, ['cgmes:model:X']], equipmentQuery: [classes, ['cgmes:model:X']], changedLimitsQuery: [classes, ['cgmes:model:X']], terminalsQuery: [source], nodesQuery: [source], containersQuery: [source], borderQuery: [source, ['cgmes:boundary:X']],
+  const CALLS = { structureQuery: [classes, ['cgmes:model:X']], equipmentQuery: [classes, ['cgmes:model:X']], changedLimitsQuery: [classes, ['cgmes:model:X']], terminalsQuery: [source], nodesQuery: [source], usedNodesQuery: [source], doubleNodesQuery: [source], valuesQuery: [classes, ['cgmes:model:X'], ['VoltageLevel.Substation', 'Bay.VoltageLevel']], containersQuery: [source], borderQuery: [source, ['cgmes:boundary:X']],
     flowsQuery: [source, ['cgmes:file:X:a']], voltagesQuery: [source, ['cgmes:file:X:a']], resultsQuery: [classes, ['cgmes:model:X']], diagramsQuery: [source], diagramItemsQuery: [source, 'urn:d'], diagramPointsQuery: [source, 'urn:d'],
     placesQuery: [source, 'urn:o'], diagramQuery: [{ namespace: NS, graph: 'cgmes:model:DL:a', id: 'urn:d' }], locationsQuery: [source], positionsQuery: [source], objectPositionsQuery: [source],
     rootsQuery: [classes, ['cgmes:model:X']], lostQuery: [classes, ['cgmes:model:X']], childrenQuery: [classes, ['cgmes:model:X'], 'urn:o'], childCountsQuery: [classes, ['cgmes:model:X'], ['urn:o']], parentQuery: [classes, ['cgmes:model:X'], 'urn:o'], contentQuery: [classes, ['cgmes:model:X'], 'urn:o', 10] }

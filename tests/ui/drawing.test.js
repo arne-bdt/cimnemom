@@ -132,7 +132,7 @@ describe('the results of a power flow', () => {
     expect(electric.lineFlow({ v: 1, angle: 0 }, { v: 1, angle: 0 }, { r: 0, x: 0 })).toBeNull()
   })
   it('have a color for each value', () => {
-    expect([0, 49.9, 50, 80, 100, 250].map(paint.loadColor)).toEqual(['load1', 'load1', 'load2', 'load3', 'load4', 'load4'])
+    expect([0, 49.9, 50, 80, 100, 100.1, 250].map(paint.loadColor)).toEqual(['load1', 'load1', 'load2', 'load3', 'load3', 'load4', 'load4'])
     expect([0.5, 0.9, 0.97, 1, 1.02, 1.05, 1.2].map(paint.deviationColor)).toEqual(['low3', 'low2', 'low1', 'normal', 'high1', 'high2', 'high3'])
   })
   it('are in a list with the worst values first', () => {

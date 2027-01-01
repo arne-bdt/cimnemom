@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { evaluate, flowsQuery, readEquipment, voltagesQuery } from '@cimnemom/drawing'
 import { readClasses } from '@cimnemom/cim'
 import { readTable } from '../../src/ui/lib/api.js'
-import { choicesOfTimes } from '../../src/ui/lib/calculations.js'
 import * as grid from '../../src/ui/lib/gridstate.js'
 import { fileOf, resultModels } from '../../src/ui/lib/view.js'
 
@@ -22,7 +21,7 @@ const TABLES = { flows: text([['l1', 300, 40], ['l2', -298, -30], ['x1', 250, 0]
   nodes: NODES, containers: [['n1', 'one'], ['n2', 'two'], ['n3', 'low'], ['border', 'one'], ['dark', 'one']], changed: [] }
 const state = (change = {}, more = []) => evaluate(equipment(more), { ...TABLES, ...change })
 
-// [utest->dsn~ui-state~1]
+// [utest->dsn~ui-results-data~1]
 describe('the state of the grid', () => {
   it('contains the loading of each object with a flow and a permanent limit', () => {
     const { loadings } = state()
@@ -69,11 +68,11 @@ describe('the state of the grid', () => {
     const found = (more) => evaluate(equipment(), { ...TABLES, flows, nodes, containers, voltages: more }, ['new', 'old'])
     expect(found(voltages).voltages.map(({ object, lowest, highest }) => [object, lowest, highest])).toEqual([['one', 400, 400], ['two', 412, 412], ['low', 95, 95]])
     // The old topology is there, but its results are not.
-    expect(found(voltages.filter(([, , graph]) => graph === 'new')).notCompared).toBe(0)
+    expect(found(voltages.filter(([, , graph]) => graph === 'new')).notCompared.size).toBe(0)
   })
   it('counts each object with a limit that the results do not reach', () => {
     const without = (table, ...keys) => ({ [table]: TABLES[table].filter(([key]) => !keys.includes(key)) })
-    const counts = (...parts) => { const { limited, notCompared } = state(...parts); return [notCompared, limited] }
+    const counts = (...parts) => { const { limited, notCompared } = state(...parts); return [notCompared.size, limited.size] }
     // The line, the transformer and the levels "two" and "low"
     expect(counts()).toEqual([0, 4])
     expect(counts(without('flows', 'l1'))).toEqual([1, 4])
@@ -87,17 +86,26 @@ describe('the state of the grid', () => {
     expect(counts(without('containers', 'n3'))).toEqual([1, 4])
     expect(counts({ nodes: [] })).toEqual([2, 3])
   })
+  it('is the same with only the necessary terminals', () => {
+    // The load has no limit and no losses, but its node is the only one of a level. The node "dark" has no terminal at all.
+    const more = [['far', 'VoltageLevel.BaseVoltage', 'b110'], ['alone', 'VoltageLevel.BaseVoltage', 'b110']]
+    const complete = { nodes: [...NODES, ['load1', 'n4']], voltages: text([...TABLES.voltages, ['n4', 108], ['n5', 107]]), containers: [...TABLES.containers, ['n4', 'far'], ['n5', 'alone']] }
+    const isNeeded = ([terminal]) => terminal !== 'load1'
+    const small = { ...complete, nodes: complete.nodes.filter(isNeeded), flows: TABLES.flows.filter(isNeeded), usedNodes: [...new Set(complete.nodes.map(([, node]) => node))].map((node) => [node]) }
+    const all = state(complete, more)
+    expect(all.voltages.map(({ object }) => object)).toContain('far')
+    expect(state(small, more)).toEqual(all)
+  })
   it('tells if only the voltage at the border is absent', () => {
     const limit = [['z', 'CurrentLimit.normalValue', 5], ['z', 'OperationalLimit.OperationalLimitSet', 'zs'], ['z', 'OperationalLimit.OperationalLimitType', 'patl'], ['zs', 'OperationalLimitSet.Terminal', 'edge']]
     const flows = [...TABLES.flows, ['edge', '1', '0']]
     const voltages = TABLES.voltages.filter(([node]) => node !== 'border')
-    expect(state({ flows, voltages }, limit)).toMatchObject({ limited: 5, notCompared: 1, atBorder: 1 })
-    expect(state({ voltages }, limit)).toMatchObject({ notCompared: 1, atBorder: 0 })
-    expect(state({ flows }, limit)).toMatchObject({ notCompared: 0, atBorder: 0 })
+    const counts = (change) => { const { limited, notCompared, atBorder } = state(change, limit); return [limited.size, notCompared.size, atBorder] }
+    expect([{ flows, voltages }, { voltages }, { flows }].map(counts)).toEqual([[5, 1, 1], [5, 1, 0], [5, 0, 0]])
   })
   it('counts a limit whose type is not known, and a limit of an equipment', () => {
     const limit = (type, place) => [['z', 'CurrentLimit.normalValue', 5], ['z', 'OperationalLimit.OperationalLimitSet', 'zs'], ['z', 'OperationalLimit.OperationalLimitType', type], ['zs', 'OperationalLimitSet.Equipment', place]]
-    const counts = (more, change) => { const { limited, notCompared } = state(change, more); return [notCompared, limited] }
+    const counts = (more, change) => { const { limited, notCompared } = state(change, more); return [notCompared.size, limited.size] }
     expect(counts(limit('hidden', 'dead'))).toEqual([1, 5])
     expect(counts(limit('patl', 'dead'))).toEqual([1, 5])
     expect(counts(limit('tatl', 'dead'))).toEqual([0, 4])
@@ -112,61 +120,10 @@ describe('the state of the grid', () => {
   })
 })
 
-// [utest->dsn~ui-state~1]
-describe('the violated limits of the data', () => {
-  it('have the form of a calculation', () => {
-    const run = grid.runOf({ time: 't1', problem: '', ...state() })
-    expect(run.result.violations.map(({ object, kind, percent }) => [object, kind, Math.round(percent)])).toEqual([['trafo', 'OVERLOAD', 125], ['two', 'HIGH_VOLTAGE', 100], ['low', 'LOW_VOLTAGE', 95]])
-    expect(run.result.values.map(({ name, value }) => [name, value])).toEqual([['Violated limits', '3'], ['Highest loading', '125.0'], ['Losses', '2.5']])
-  })
-  it('are not known if there was nothing to compare', () => {
-    const empty = { time: '', problem: '', loadings: [], voltages: [{ object: 'one', lowest: 400, highest: 400 }], losses: null }
-    expect(grid.runOf(empty)).toEqual({ id: '', scenarioTime: null, status: 'DONE', result: { converged: true, isShort: false, values: [] } })
-    expect(grid.runOf({ time: 't1', problem: 'No data' })).toMatchObject({ status: 'FAILED', problem: 'No data' })
-  })
-  it('are absent only if the results contain a value for each limit', () => {
-    const good = { ...state({ flows: text([['l1', 300, 40], ['l2', -298, -30], ['x1', 150, 0], ['x2', -149.5, 3]]), voltages: text([['n1', 400], ['n2', 405], ['n3', 110]]) }), time: 't1', problem: '' }
-    expect(grid.runOf(good).result).toMatchObject({ isShort: false, violations: [] })
-    for (const change of [{ notCompared: 1 }, { isPartial: true }, { limited: 0 }]) expect(grid.runOf({ ...good, ...change }).result).not.toHaveProperty('violations')
-    expect(grid.runOf({ ...good, notCompared: 3 }).result.values).toContainEqual({ name: grid.NOT_COMPARED, value: '3' })
-    // A violated limit is always in the list, and the list is then marked.
-    expect(grid.runOf({ time: 't1', problem: '', ...state({ flows: [['x1', '250', '0']] }) }).result).toMatchObject({ isShort: true, violations: [{ object: 'trafo' }, { object: 'two' }, { object: 'low' }] })
-  })
-})
-
-// [utest->dsn~ui-state~1]
-describe('the summary of many times', () => {
-  it('keeps the worst value and its time', () => {
-    const summary = grid.emptySummary()
-    const add = (time, percent, voltage, change) => grid.addTime(summary, { time, problem: '', loadings: [{ object: 'line', percent }], voltages: [{ object: 'one', nominal: 380, low: 370, high: 410, lowest: voltage, highest: voltage }], losses: percent / 10, withoutFlow: 0, hasFlows: true, leftOut: [], limited: 9, notCompared: 0, isPartial: false, sources: ['a'], ...change })
-    add('t1', 80, 400)
-    add('t2', 95, 390, { withoutFlow: 3, notCompared: 2, atBorder: 1, sources: ['a', 'b'] })
-    add('t3', 60, 415, { leftOut: ['x'] })
-    add('t4', 0, 401, { loadings: [], losses: null, hasFlows: false })
-    grid.addTime(summary, { time: 't5', problem: 'No data' })
-    expect(grid.highestLoadings(summary)).toEqual([{ object: 'line', percent: 95, time: 't2' }])
-    expect(grid.worstVoltages(summary)).toEqual([{ object: 'one', nominal: 380, lowest: 390, low: 370, lowTime: 't2', highest: 415, high: 410, highTime: 't3' }])
-    expect(summary).toMatchObject({ losses: { value: 9.5, time: 't2' }, withoutFlow: { count: 3, time: 't2' }, withoutFlows: ['t4'], leftOut: ['t3'], notCompared: { count: 2, all: 9, atBorder: 1, time: 't2' }, isPartial: false, sources: new Set(['a', 'b']) })
-    add('t6', 1, 400, { isPartial: true })
-    expect(summary.isPartial).toBe(true)
-  })
-  it('puts violated voltages first', () => {
-    const level = (object, highest, high) => [object, { object, nominal: 380, lowest: 380, highest, high }]
-    expect(grid.worstVoltages({ voltages: new Map([level('a', 381), level('b', 450), level('c', 401, 400)]) }).map(({ object }) => object)).toEqual(['c', 'b', 'a'])
-  })
-  it('names the times in a short text', () => {
+// [utest->dsn~ui-results-data~1]
+describe('the times in a text', () => {
+  it('are short', () => {
     expect([[], [''], ['2030-01-01T00:00:00Z'], ['2030-01-01T00:00:00Z', '2030-01-01T01:00:00Z'], ['c', 'b', '2030-01-01T00:00:00Z']].map((times) => grid.timesText(times).replace(/^2030\S* \S+/, 'T'))).toEqual(['', '', 'T', 'T and 1 more time', 'T and 2 more times'])
-  })
-  it('reads all times, or one day if there are many', () => {
-    const times = (count) => Array.from({ length: count }, (_, i) => new Date(Date.parse('2030-01-01T12:00:00Z') + i * 3600e3).toISOString())
-    const chosen = (all, selected) => grid.usualChoice(choicesOfTimes(all, selected), all, selected).times
-    expect(chosen(times(48), times(1)[0])).toHaveLength(48)
-    const week = chosen(times(168), times(40).at(-1))
-    expect(week.length).toBeLessThan(26)
-    expect(week).toContain(times(40).at(-1))
-    // One time for each month: there is no day with more than one time.
-    const months = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2030, i, 1, 12)).toISOString())
-    expect(chosen(months, months[3])).toEqual([])
   })
 })
 
@@ -182,7 +139,7 @@ function service(models, leftOut = [], limited = false) {
   return { asked, fail: (value) => { failures = value }, read: grid.makeReader({ entries: [] }, { mas: [], scenarioTime: '' }, undefined, open) }
 }
 
-// [utest->dsn~ui-state~1]
+// [utest->dsn~ui-results-data~1]
 describe('the reader of the times', () => {
   it('tells that a result is absent or outdated, and asks nothing more', async () => {
     const absent = service(() => [item('EQ')])
@@ -215,14 +172,14 @@ describe('the reader of the times', () => {
     const first = asked.length
     await read('t2')
     // The flows, the voltages and the changed limits. The topology is the same for the two times.
-    expect([first, asked.length - first]).toEqual([7, 3])
-    expect(asked.filter((sparql) => sparql.includes('ACLineSegment.x'))).toHaveLength(1)
+    expect([first, asked.length - first]).toEqual([8, 3])
+    expect(asked.filter((sparql) => sparql.includes('BaseVoltage.nominalVoltage'))).toHaveLength(1)
   })
   it('reads the limits again if the equipment is different', async () => {
     const { asked, read } = service((time) => [item('EQ', time), item('SV', time)])
     await read('t1')
     await read('t2')
-    expect(asked.filter((sparql) => sparql.includes('ACLineSegment.x'))).toHaveLength(2)
+    expect(asked.filter((sparql) => sparql.includes('BaseVoltage.nominalVoltage'))).toHaveLength(2)
   })
   it('sorts more than one SV, and names their files', () => {
     const models = [item('SV', '01a', { time: 'x' }), item('SV', '01c', { time: 'y' }), item('SV', '01b', { time: 'z' }), item('EQ')]
@@ -231,7 +188,7 @@ describe('the reader of the times', () => {
   })
 })
 
-// [utest->dsn~ui-state~1]
+// [utest->dsn~ui-results-data~1]
 describe('a table of the service', () => {
   it('is a list of texts', () => {
     expect(readTable('a,b\r\nurn:1,2.5\r\nurn:2,\r\n')).toEqual([['urn:1', '2.5'], ['urn:2', '']])

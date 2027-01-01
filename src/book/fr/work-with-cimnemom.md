@@ -1,5 +1,5 @@
 ---
-original: "1f5c140d7039"
+original: "9da45efe4190"
 ---
 
 # Travailler avec cimnemom
@@ -298,7 +298,9 @@ Quand le calcul couvre de nombreux instants, une deuxième question se pose : c
 
 Attention tout de même : si un instant a plus de 50 problèmes, seuls les plus importants sont dans la liste. La page vous prévient alors que les barres ne sont pas complètes.
 
-Et qu’est-ce qui est *près* de sa limite ? Un objet sans barre peut quand même être à 99 %. Sous les barres, « Highest loadings » présente les équipements du plus chargé au moins chargé, y compris en dessous de 100 %. Vous y trouvez aussi les tensions (« Voltages ») et les pertes. Inutile de lancer votre propre calcul pour cela : la page « Results » lit les mêmes valeurs dans les données, même si les résultats viennent d’un fichier que quelqu’un d’autre vous a envoyé. Pas de résultat pour un instant, ou seulement un ancien ? La page vous dit de quels instants il s’agit. « Aucune limite dépassée » et « aucun résultat » sont deux choses très différentes. Pour la même raison, la page compte les objets qu’elle n’a pas pu comparer, par exemple une ligne sans flux dans le fichier.
+Et qu’est-ce qui est *près* de sa limite ? Un objet sans barre peut quand même être à 99 %. Sous les barres, un tableau consacre une ligne à chaque objet et une colonne à chaque heure. Les limites dépassées viennent en premier ; « near the limit » montre ce qui n’en est pas loin. Chaque heure affiche sa pire valeur : une pointe de courte durée ne passe donc pas inaperçue. Cliquez sur l’heure pour voir tous ses quarts d’heure. Le petit schéma, à côté des problèmes les plus importants, montre où ils se trouvent : cinq problèmes autour d’un même poste ont souvent une seule cause.
+
+Inutile de lancer votre propre calcul pour cela : la page « Results » montre la même chose à partir des données, même si les résultats viennent d’un fichier que quelqu’un d’autre vous a envoyé. Pas de résultat pour un instant, ou seulement un ancien ? La page vous dit de quels instants il s’agit, et leurs cases sont hachurées. « Aucune limite dépassée » et « aucun résultat » sont deux choses très différentes. Pour la même raison, la page compte les objets qu’elle n’a pas pu comparer, par exemple une ligne sans flux dans le fichier.
 
 Calculer une journée entière prend un certain temps, mais vous n’êtes pas obligé d’attendre sur cette page. L’onglet « Your calculations » montre tout ce que vous avez lancé, dans tous les jeux de données : ce qui attend, ce qui tourne, ce qui a échoué et pourquoi. Vous pouvez aussi y arrêter un calcul, par exemple parce que vous vous êtes trompé de jour.
 

@@ -955,11 +955,12 @@ class PermissionTest extends PermissionTestBase {
         assertThat(load(zip(permitted), "application/zip", "branch=sam").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~page-limits~3]
+    // [utest->dsn~page-limits~4]
     @Test
     void eachUserCanReadTheLimitsOfThePages() throws Exception {
         assertThat(json(as(READER, "GET", "/limits", null)).toString())
-                .matches("\\{\"maxFound\":10000,\"maxFindings\":5000,\"maxReports\":20,\"maxRuns\":500,\"maxImports\":1000,\"maxTimes\":3000,\"parallelUploads\":[1-9]\\d*}");
+                .matches("\\{\"maxFound\":10000,\"maxFindings\":5000,\"maxReports\":20,\"maxRuns\":500,\"maxImports\":1000,\"maxTimes\":3000,\"parallelUploads\":[1-9]\\d*,"
+                        + "\"parallelTimes\":6,\"maxColumns\":100,\"maxValues\":5000000,\"maxSubstations\":1000}");
         assertThat(as(null, "GET", "/limits", null).statusCode()).isEqualTo(401);
     }
 }

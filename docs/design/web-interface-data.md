@@ -470,18 +470,18 @@ Covers:
 Needs: impl, utest
 
 ### Results of a Power Flow
-`dsn~ui-state~1`
+`dsn~ui-state~2`
 
 Status: approved
 
 The page "Results" reads the present data with usual queries when it opens. There is no report function and no stored report. The page does not use the memory of the service for calculations.
 
-**Times:** the user selects one time, one day or all times. With 48 times or fewer, the page starts with all of them. With more times, it starts with the day of the selected time. The page shows the values while it reads the other times.
+**Times:** the [table over time](#table-of-the-results-over-time) tells with which times the page starts. The page shows the values while it reads the other times.
 
 **Steps for each time:**
 
 1. The page reads the [report of the context](contexts.md#report). If there are no results, or if they are outdated, the page tells the reason and asks no more. An empty answer is not a reason, because it has more than one cause.
-2. The page reads small tables as CSV: the flows, the voltages, the node of each terminal, and the container of each node. It also reads the limits whose operating value is different. It reads the limits and the terminals again only if the version of the equipment changes. The same rule applies to the topology, because each profile has its own times.
+2. The page reads [small tables](#data-of-the-results-over-time) as CSV: the flows, the voltages, the nodes of the terminals, and the container of each node. It also reads the limits whose operating value is different. It reads the limits and the terminals again only if the version of the equipment changes. The same rule applies to the topology, because each profile has its own times.
 3. The browser joins the tables. This was 2 times quicker than a join in the store.
 
 **Values:**
@@ -491,26 +491,24 @@ The page "Results" reads the present data with usual queries when it opens. Ther
 - **Losses:** the sum of the active power at all ends of the lines, transformers and series compensators. If an end has no flow, the object does not count, and the page tells the number of these objects. If no object has a flow at each end, the losses are not known.
 - **Not compared:** the number of objects with a limit that has no value in the results. A limit for the current needs a flow and a voltage at its end, but the flow zero is sufficient. A limit for the voltage needs a voltage at each terminal of the level. A limit whose type is not known also counts. A module does not always supply the voltage at the border. The page tells how many lines miss only this voltage.
 
-**No violated limit:** the page tells this only if the results contain a value for each limit. The user must also be able to read all data of the context. In all other cases, the page tells that it did not compare all limits. Such a time has a number of violated limits only if the page found one. The bars over time then have a note that they are not complete. 
+**No violated limit:** the page tells this only if the results contain a value for each limit. The user must also be able to read all data of the context. In all other cases, the page tells that it did not compare all limits. Such a time has a number of violated limits only if the page found one. Its number then has the sign "≥".
 
 **Source:** the page names the authorities of the SV. If the user selects only one authority, the service can select its own older SV instead of a newer common one. The two agree with the inputs, but their values can be different.
 
-**What the user sees:** the same parts as after a calculation. These are the key figures, the [critical times](#critical-times), the violated limits and the values of each time. Two more tables show the highest loadings, also below the limit, and the voltages. They contain 20 rows, or 200 rows after a click. The page of a calculation shows the losses and these two tables for its stored result.
+**What the user sees:** the [layout](#layout-of-the-results) contains all parts of the page. The page of a calculation shows the same parts for its stored result.
 
 | Case | What the page shows |
 |---|---|
 | Some times have no usable results | Their number, their periods with the reason, and a link to a calculation |
 | The results of one authority are outdated | A text with the times |
-| The results contain no flows of lines and transformers, or only those of loads and generators | The voltages, a text that the loadings and the losses are not known, and a link to a calculation |
+| The results contain no flows of lines and transformers, or only those of loads and generators | The voltages, a text that the loadings and the losses are not known, and a link to a calculation. The limits of the equipment count as not compared |
 | Some limits have no value in the results | The number of these objects, and no statement that all limits are satisfied |
 | The user cannot read all data of the context | A text that the page is not complete |
-| The data contains no limits | No statement about violated limits |
+| The data contains no limits | "No limits to compare", and the voltages |
 
 A line to a different grid has its second end at the border. The page uses the two ends if the results contain a voltage at the border. The PowSyBl module uses only one of them for its own list of violated limits. Thus the page can show a higher loading for such a line. The differences for all other objects were smaller than the rounding.
 
 Outages (N-1) and the capacity are not in the data. They stay results of a calculation.
-
-**Known limit:** the complete tables go to the browser. For a grid with 26,000 terminals, this is approximately 5 MB for each time.
 
 Covers:
 - `req~grid-state~1`
@@ -520,33 +518,35 @@ Needs: impl, utest
 ### Layout of the Results
 `dsn~ui-results-layout~1`
 
-Status: proposed
+Status: approved
 
-This item and the next three describe the next form of the page [Results](#results-of-a-power-flow). The rules for the values, the sources and the missing results there stay. The new form replaces the paragraph "What the user sees", the [critical times](#critical-times) on this page, and its tables of loadings and voltages. The stored result of a calculation uses the same parts below its report, without a second line of figures.
+This item and the next three describe the parts of the page "Results". The rules for the values, the sources and the missing results are in [Results of a power flow](#results-of-a-power-flow). The stored result of a calculation uses the same parts below its report, without a second line of figures.
 
 The page goes from the overview to the details. At 1440 × 900 pixels, the first screen shows all parts:
 
 | Part | Content | Size |
 |---|---|---|
 | Title line | The state with a sign and words, for example "✖ Limits violated for 18.5 of 24 h". Then the period and the button "Calculate …" | One line |
-| Figures | The highest loading with its object and its time. The number of objects above their limit and of voltage levels outside their limits. The highest losses with their time | Two lines |
-| Warning | One line in words. It names the times without a result, and the objects without a comparison or not in the losses. It also names data that the user cannot read. "Details" opens the periods and the reasons | One line, or absent |
-| Selected time | On the left, the [drawing](#drawing-of-the-results). On the right, the time with two buttons for the times next to it. Below it, the five worst objects, and the number of objects in each range | 16.5 rem high, the drawing is 24 rem wide |
+| Figures | The highest loading with its object and its time. The number of objects above their limit and of voltage levels outside their limits. The highest losses with their time. A click goes to the value | Two lines |
+| Warning | One line in words. It names the times without a result, and the objects without a comparison or not in the losses. It also names data that the user cannot read. "Details" opens the periods and the reasons. Without a warning, the line tells the source of the results in a quiet color | One line. It is always there, thus the parts below it do not move |
+| Selected time | On the left, the [drawing](#drawing-of-the-results). On the right, the time with two buttons for the times next to it. Below it, the five worst objects. The last line has the number of loadings in each range and the losses | 16.5 rem high, the drawing is 24 rem wide |
 | Selection | On the left, which objects the table shows. On the right, "Hours" or "Quarter hours" | One line |
 | Curve and table | The [values over time](#table-of-the-results-over-time) | The curve is 5 rem high, each row 2 rem |
 | Legend | The signs of the cells | One line |
 
-**What stays small:** the source of the results, the definition of the loading and the rules for the duration rarely change. They are in the help or in "Details". The time zone is only in the bar. A warning is never in a closed part.
+**What stays small:** the definition of the loading and the rules for the duration rarely change. They are in the help. The time zone is only in the bar. A warning is never in a closed part.
 
 **Numbers that are not complete** have the sign "≥". This applies if a time has no result, or if the page did not compare an object.
 
-**Without a violated limit**, the title line tells "No violated limit" only with the conditions of the [present page](#results-of-a-power-flow). Otherwise, it tells "No violated limit found", and the warning names the cause.
+**Without a violated limit**, the title line tells "No violated limit" only with the [conditions of the data](#results-of-a-power-flow). Otherwise, it tells "No violated limit found", and the warning names the cause.
 
 **Small windows:** below 66 rem, the drawing is 20 rem wide, and the list does not show the type and the substation. Below 42 rem, all parts are in one column, the list has no bar, and the names in the table are 7 rem wide. Only the table and the curve scroll to the side, and the selected time is visible at the start.
 
 **One time:** there is no curve, no table over time and no buttons for the time. The list next to the drawing then has the selection of the objects and contains all of them.
 
-**While the page reads:** each part has its final size from the start. The figures and the list show the first time as soon as it is there. The title line tells how many times are complete. The sequence of the rows changes only when all times are complete.
+**The time of the bar:** a selected time on the page also becomes the time of the bar. A different time in the bar selects this time on the page. On the page of a calculation, only the page changes, because the bar there belongs to the next calculation.
+
+**While the page reads:** each part has its final size from the start. The figures and the list show the first time as soon as it is there. Until all times are complete, the title line tells their number in place of the state. The sequence of the rows changes only when all times are complete.
 
 Covers:
 - `req~results-over-time~1`
@@ -557,20 +557,20 @@ Needs: impl, utest
 ### Table of the Results over Time
 `dsn~ui-results-table~1`
 
-Status: proposed
+Status: approved
 
-**Rows:** one row is one object with a limit. The first group contains the loadings in percent of the permanent limit. The second group contains the voltages of the voltage levels in kV.
+**Rows:** one row is one object with a limit, or a voltage level. The first group contains the loadings in percent of the permanent limit. The second group contains the voltages of the voltage levels in kV. Objects without any value in the results are in a third group at the end.
 
 | Selection | Rows |
 |---|---|
-| Above the limit | Each object with a violated limit at one or more times of the period. This is the start |
+| With a violated limit | Each object with a violated limit at one or more times of the period. This is the start |
 | Near the limit | Each object whose worst value is from 80 to 100 percent of its limit. This is the start if no limit is violated. A voltage has no such range |
-| Not compared | Each object with a limit and without a value in the results at one or more times. This selection is absent if there is no such object |
-| All | All objects with a limit |
+| Not compared | Each object with a limit that the page did not compare at one or more times that have a result. This selection is absent if there is no such object |
+| All | All objects with a limit, and the voltage levels without one. These have no state, and the sequence uses the difference from the nominal voltage |
 
 If the first two are empty, the table starts with the five highest loadings. It shows 20 rows at first, and more after a click. Each button contains its number of objects. The selected object is always in the table.
 
-**Sequence:** the worst value of the period. The sequence thus stays when the user selects a different time. The user can also sort by name and by duration. The last column contains the duration above the limit in hours, with the [rules for the duration](#critical-times).
+**Sequence:** the worst value of the period. The sequence thus stays when the user selects a different time. The user can also sort by name and by duration. The last column contains the duration with a violated limit in hours, with the [rules for the duration](#critical-times).
 
 **Cell with a number:**
 
@@ -593,12 +593,13 @@ With more than 31 columns, a cell has no number. A bar then shows the loading, a
 - There are only columns for the times of the data. A gap is a narrow space between two columns.
 - If an hour occurs two times, its heading also shows the difference from UTC. A day thus has 23, 24 or 25 columns.
 - If the times do not start at the full hour and there are fewer than 15 columns, the heading shows the hour and the minute.
+- The page starts with the hours only if there are more than 31 times. Fewer times have space for a number each.
 - If no hour contains more than one time, there is no button for hours. If the distance is not 15 minutes, the second button is "Each time".
 - A column is not narrower than 28 pixels for an hour and 7 pixels for a time, and not wider than 4.5 rem. Otherwise, the table scrolls, and the names stay visible.
 
 **Curve:** it is directly above the table and has the same columns. It shows the highest loading at each time, also in the view of the hours. It has the limit of 100 percent as a dashed line. A time without a result is a grey area and not a line.
 
-**Period:** with 100 times or fewer, the page starts with all times. With more, it starts with the day of the selected time, and two buttons go to the days next to it. The user can also select all times. The figures, the curve and the drawing then apply to all of them, and the table shows the day of the selected time. A text tells this day.
+**Period:** with 100 times or fewer, the page starts with all times. With more, it starts with the day of the selected time, and two buttons go to the days next to it. If a day has more than 100 times, or if most days have only one, a part has 100 times and not one day. The user can also select all times. The figures, the curve and the drawing then apply to all of them, and the table shows the day of the selected time. A text tells this day.
 
 **Selection:** the address contains the selected time (`time`), the selected object (`chosen`), the day, the columns (`mode`), the objects (`state`) and the sequence (`sort`). Without them, the worst time applies, and no object. The time has a blue frame in the curve and in the table. The object has a blue line at its name and a blue area in the drawing, and it is the first one in the list.
 
@@ -614,17 +615,17 @@ Needs: impl, utest
 ### Drawing of the Results
 `dsn~ui-results-drawing~1`
 
-Status: proposed
+Status: approved
 
 The small drawing shows the selected time. The complete grid is one thin grey line without symbols. Only these objects have a color, and the thickness also shows the state:
 
 - A line from 80 percent of its limit is thick, and thicker above the limit.
 - A transformer or a voltage level has a ring at its substation.
-- The three worst objects have their name and their value. A name does not cover a ring or a different name.
+- The three worst objects have their name and their value. A name does not cover a ring or a different name. Without a free place, the name is only in the list and in the tooltip.
 
-A click on a colored object selects it. The link above the drawing opens the large diagram or the map with the same time, the same object and the colors of the loading.
+A click on a colored object selects it. The link above the drawing opens the large diagram or the map with the same time, the same object and the colors of the loading. If the selected time does not contain the data of the drawing, the link opens a calculated diagram, because the large page would be empty.
 
-**Source:** the page uses the first of these that exists. The time does not change it, thus the picture stays the same when the user goes through the day.
+**Source:** the page uses the first of these that exists. The time does not change it, thus the picture stays the same when the user goes through the day. A diagram can apply only to some of the times. If the first time has none, the page shows the map or the calculated drawing, and changes to the diagram after it read all times.
 
 1. The diagram of the data that contains the largest number of objects with a limit.
 2. The map, if the data contains locations.
@@ -647,28 +648,29 @@ Needs: impl, utest
 ### Data of the Results over Time
 `dsn~ui-results-data~1`
 
-Status: proposed
+Status: approved
 
 The browser reads each time with usual queries, as [before](#results-of-a-power-flow). There is no new function of the service. These changes make it quicker:
 
-1. The page does not read the node of each terminal. It reads only the terminals with a limit, and the ends of lines, transformers and series compensators.
-2. It reads the flows only at the same terminals.
+1. The page does not read the node of each terminal. It reads only the terminals with a limit, the terminals of an object with a limit, and those at the border. One more query supplies the nodes that have a terminal. If one terminal has two nodes, the page reads all of them, because only this shows which topology is old.
+2. It reads the flows only at the terminals with a limit, and at the ends of lines, transformers and series compensators.
 3. It reads more than one time in parallel.
-4. For each object and each time, it keeps only the value in percent and the limit, as two numbers of 4 bytes. It discards the tables of the time.
+4. For each object and each time, it keeps only the value in percent and the limit, as two numbers of 4 bytes, and the state. The state comes from the exact value. It discards the tables of the time.
 
 The result for each time must be the same as with the complete tables. This also applies to more than one SV or TP for one terminal. The calculation also supplies the objects that it did not compare, and not only their number.
 
 | Measurement | Complete tables | Small tables |
 |---|---|---|
 | One more time of a grid with 150 objects with a limit | 0.03 s, 0.6 MB | – |
-| One more time of a grid with 5,000 lines and transformers, 117,000 terminals | 0.8 s, 16.8 MB | 0.11 s for the queries of 48 times with 2 in parallel, 0.06 s with 4, 0.04 s with 6, 2.5 MB |
-| Join in the browser for one time of this grid | 0.4 s | 0.12 s |
-| 96 times of this grid (calculated) | 77 s, 1.6 GB | 12 s to 15 s, 0.24 GB |
+| First time of a grid with 5,000 lines and transformers, 117,000 terminals | 1.4 s to 1.9 s, 38.2 MB | 0.7 s to 1.0 s, 14.3 MB |
+| One more time of this grid | 0.8 s, 16.8 MB | 0.3 s to 0.4 s, 2.9 MB |
+| 4 times of this grid in the browser | – | 1.6 s, with the drawing 2.1 s, 26 MB |
+| 96 times of this grid (calculated from one more time, without parallel queries) | 77 s, 1.6 GB | 30 s, 0.3 GB |
 | Values of 5,000 objects in memory (calculated) | – | 4 MB for 96 times, 27 MB for 672 times |
 
 These are single measurements on one computer, without a network between the browser and the service.
 
-**Limits:** these settings of the [pages](operation.md#limits-of-the-pages) are new. They get their row in the [settings of the services](../server-settings.md) together with the code.
+**Limits:** these settings of the [pages](operation.md#limits-of-the-pages) apply. Their ranges are in the [settings of the services](../server-settings.md).
 
 | Setting | Default | Effect |
 |---|---|---|

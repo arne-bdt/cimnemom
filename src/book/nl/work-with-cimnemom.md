@@ -1,5 +1,5 @@
 ---
-original: "1f5c140d7039"
+original: "9da45efe4190"
 ---
 
 # Werken met cimnemom
@@ -298,9 +298,11 @@ Na een loadflow voor veel tijdstippen wil je ook weten hoe lang een probleem duu
 
 Let wel op: bij meer dan 50 problemen op één tijdstip staan alleen de grootste in de lijst. De pagina meldt dan dat de balken niet compleet zijn.
 
-En wat zit er *dicht bij* zijn grens? Een object zonder balk kan best op 99% zitten. Onder de balken staan daarom bij "Highest loadings" (hoogste belastingsgraad) de bedrijfsmiddelen van hoog naar laag, ook die onder 100%. De spanningen ("Voltages") en de verliezen vind je daar ook. Je hoeft hier niet zelf voor te rekenen: de pagina "Results" leest dezelfde waarden uit de data, ook als de resultaten uit een bestand van iemand anders komen.
+En wat zit er *dicht bij* zijn grens? Een object zonder balk kan best op 99% zitten. Onder de balken staat daarom een tabel met een rij per object en een kolom per uur. Bovenaan staan de overschreden grenswaarden. Met "near the limit" zie je wat daar vlak onder zit. Elk uur toont zijn slechtste waarde, dus een korte piek valt niet weg. Klik op het uur en je ziet alle kwartieren. Het tekeningetje naast de grootste problemen laat zien waar ze zitten: vijf problemen rond één station hebben vaak één oorzaak.
 
-De pagina vertelt je ook voor welke tijdstippen er geen resultaat is, of alleen een oud. Want "geen overschreden grenswaarde" is iets heel anders dan "geen resultaat". Om dezelfde reden telt de pagina de objecten die ze niet kon vergelijken, bijvoorbeeld een lijn zonder vermogensstroom in het bestand.
+Je hoeft hier niet zelf voor te rekenen: de pagina "Results" toont hetzelfde op basis van de data, ook als de resultaten uit een bestand van iemand anders komen.
+
+De pagina vertelt je ook voor welke tijdstippen er geen resultaat is, of alleen een oud. In de tabel zijn die vakjes gearceerd. Want "geen overschreden grenswaarde" is iets heel anders dan "geen resultaat". Om dezelfde reden telt de pagina de objecten die ze niet kon vergelijken, bijvoorbeeld een lijn zonder vermogensstroom in het bestand.
 
 Een hele dag doorrekenen kost wat tijd, maar je hoeft er niet bij te blijven zitten. Op het tabblad "Your calculations" staat alles wat je hebt gestart, in alle datasets: wat nog moet beginnen, wat loopt, wat mislukt is en waarom. Je kunt een berekening daar ook stoppen, bijvoorbeeld omdat je de verkeerde dag had gekozen.
 

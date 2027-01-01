@@ -294,7 +294,9 @@ After a power flow for many times, a second question is: how long? A curve shows
 
 One warning. If a time has more than 50 problems, only the largest ones are in the list. The page then says that the bars are not complete.
 
-And what is *near* its limit? An object without a bar can still be at 99 %. Below the bars, "Highest loadings" lists the equipment from the top, also below 100 %. "Voltages" and the losses are there too. You do not need a calculation of your own for this: the page "Results" reads the same values from the data, also if the results came with a file from somebody else. No result for a time, or only an old one? The page tells you which times these are. No violated limit and no result are very different things. For the same reason, the page counts the objects that it could not compare, for example a line without a flow in the file.
+And what is *near* its limit? An object without a bar can still be at 99 %. Below the bars, a table has one row for each object and one column for each hour. It starts with the violated limits. Select "near the limit" to see who is next. An hour shows its worst value, thus a short peak cannot hide in it. Click on the hour, and you see all its quarter hours. The small drawing next to the largest problems shows where they are: five problems around one substation often have one cause.
+
+You do not need a calculation of your own for this. The page "Results" shows the same from the data, also if the results came with a file from somebody else. No result for a time, or only an old one? The page tells you which times these are, and their cells are hatched. No violated limit and no result are very different things. For the same reason, the page counts the objects that it could not compare, for example a line without a flow in the file.
 
 A whole day needs some time, and you do not have to wait on this page. The tab "Your calculations" lists everything that you started, in all datasets: what waits, what runs, what failed and why. You can also stop a calculation there, for example because you selected the wrong day.
 

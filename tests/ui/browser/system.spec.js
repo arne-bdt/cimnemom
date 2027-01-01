@@ -1,23 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
-import { crc32, gunzipSync, inflateRawSync } from 'node:zlib'
+import { crc32, gunzipSync } from 'node:zlib'
 import { expect, test } from '@playwright/test'
+import { unzip } from './archives.js'
 import { supplyMap } from './map.js'
 
 const data = (name) => fileURLToPath(new URL(`data/${name}`, import.meta.url))
 const schema = (name) => fileURLToPath(new URL(`../../nmm/resources/schemas/cgmes-3.0/61970-600-2_${name}-AP-Voc-RDFS2020.rdf`, import.meta.url))
 const BREAKER = 'urn:uuid:30000000-0000-4000-8000-000000000001'
-
-/** One file of an archive. The list at the end of the archive contains the position of each file. */
-function unzip(archive, part) {
-  let entry = archive.indexOf('PK\x01\x02', 0, 'latin1')
-  for (; entry >= 0; entry = archive.indexOf('PK\x01\x02', entry + 1, 'latin1')) {
-    if (archive.toString('latin1', entry + 46, entry + 46 + archive.readUInt16LE(entry + 28)).includes(part)) break
-  }
-  const [size, at] = [archive.readUInt32LE(entry + 20), archive.readUInt32LE(entry + 42)]
-  const content = at + 30 + archive.readUInt16LE(at + 26) + archive.readUInt16LE(at + 28)
-  return inflateRawSync(archive.subarray(content, content + size)).toString()
-}
 
 /** An archive without compression. */
 function archiveOf(files) {
@@ -1174,12 +1164,12 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~page-limits~3]
+// [utest->dsn~page-limits~4]
 // [utest->dsn~ui-table~6]
 // [utest->dsn~ui-findings~3]
 test('a page tells that a limit hides a part of the result', async ({ page, browserName }) => {
   const { problems, dataset, table, files } = start(page, `limits-${browserName}`)
-  expect(await (await page.request.get('/limits')).json()).toEqual({ maxFound: 10000, maxFindings: 5000, maxReports: 20, maxRuns: 500, maxImports: 1000, maxTimes: 3000, parallelUploads: expect.any(Number) })
+  expect(await (await page.request.get('/limits')).json()).toEqual({ maxFound: 10000, maxFindings: 5000, maxReports: 20, maxRuns: 500, maxImports: 1000, maxTimes: 3000, parallelUploads: expect.any(Number), parallelTimes: 6, maxColumns: 100, maxValues: 5_000_000, maxSubstations: 1000 })
   await files()
   const answer = await page.request.post(`/${dataset}/update`, { headers: { 'Content-Type': 'application/sparql-update' },
     data: 'PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:uuid:50000000-0000-4000-8000-000000000002> a cim:ACLineSegment ; cim:IdentifiedObject.name "Line 2" } }' })
@@ -2277,13 +2267,13 @@ test('a user can find the critical times of a calculation', async ({ page, brows
     await page.getByLabel('Sequence').selectOption({ label: 'By time' })
     await expect(times.first()).toHaveText('2030-01-01 01:00')
   })
-  // [utest->dsn~ui-state~1]
-  await test.step('see the loadings below the limits, with the same highest value', async () => {
+  // [utest->dsn~ui-results-layout~1]
+  await test.step('see the values of the worst time in the stored result, with the same highest value', async () => {
     const highest = /Highest loading \(%\)\s*([\d.]+)/.exec(await result.locator('.figures').first().innerText())[1]
-    const loadings = table('Highest loadings').getByRole('row')
-    await expect(loadings.nth(1).getByRole('cell').nth(1)).toHaveText(Number(highest).toFixed(1))
-    await expect(loadings).toHaveCount(21)
-    await expect(result.locator('.figures').last()).toContainText(/Losses \(MW\)[^]*\d+\.\d/)
+    await expect(result.getByRole('heading', { name: /^2030-01-01|^0\d:00/ }).or(result.locator('.selected-values h2')).first()).toContainText('03:00')
+    await expect(table('Largest problems at this time').or(result.getByRole('table', { name: 'Largest problems at this time' })).getByRole('row').nth(1)).toContainText(Number(highest).toFixed(1))
+    await expect(result.locator('.ranges')).toContainText(/Losses \d+\.\d MW/)
+    await expect(result.getByRole('grid', { name: 'Results over time' }).getByRole('gridcell').first()).toBeVisible()
   })
   await test.step('select a time with the keyboard', async () => {
     const line = page.getByRole('slider', { name: 'Time in the diagram' })
@@ -2366,81 +2356,6 @@ test('the critical times of invented results', async ({ page }) => {
   // [utest->dsn~capability-limits~1]
   await page.evaluate(() => { history.pushState(null, '', '/?dataset=grid&view=calculation&calculation=3'); dispatchEvent(new PopStateEvent('popstate')) })
   await expect(page.getByText('For each time, the list contains only the largest problem. An administrator can increase the setting a.max-violations.').first()).toBeVisible()
-  expect(problems).toEqual([])
-})
-
-// [utest->dsn~ui-state~1]
-test('a user sees the loadings and voltages of an imported result', async ({ page, browserName }) => {
-  const { problems, dataset, heading, table } = start(page, `state-${browserName}`)
-  const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
-  const zip = (name) => readFileSync(new URL(`../../../src/demo/${name}.zip`, import.meta.url))
-  const withId = (text, last) => text.replace(/(FullModel rdf:about=")[^"]*/, `$1urn:uuid:60000000-0000-4000-8000-00000000000${last}`)
-  const open = (more = '') => page.goto(`/?dataset=${dataset}&view=results${more}`)
-  const SVEDALA = `&mas=${encodeURIComponent('http://svedala.sd/CGMES')}`
-  const first = table('Highest loadings').getByRole('row').nth(1)
-  await test.step('load two grids with results, and a time without a result', async () => {
-    await send('PUT', `/datasets/${dataset}`, '', 'text/plain')
-    for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, readFileSync(schema(name)), 'application/rdf+xml')
-    await send('POST', `/${dataset}/cimxml?kind=common`, zip('common'), 'application/zip')
-    await send('POST', `/${dataset}/cimxml`, zip('grids'), 'application/zip')
-    await send('POST', `/${dataset}/cimxml`, withId(unzip(zip('grids'), 'Svedala_SSH'), 1).replace(/(Model\.scenarioTime>)[^<]*/, '$12030-01-01T00:00:00Z'), 'application/xml')
-  })
-  await test.step('see the present values, and which time has no result', async () => {
-    await open()
-    await expect(heading('Results')).toBeVisible()
-    await page.getByText(/1 of 2 times without results/).click()
-    await expect(page.getByText(/^No result: 2030-01-01 01:00.* There are no results of a power flow \(SV\)\.$/)).toBeVisible()
-    await expect(first).toContainText('CT31_T401')
-    await expect(first).toContainText('129.6')
-    await expect(page.locator('.figures')).toContainText(/Losses \(MW\).*289\.8.*2022-06-17 01:30/)
-    await expect(table('Voltages').getByRole('row')).toHaveCount(21)
-    await expect(table('Results of the times').getByRole('row').last()).toContainText('no usable results')
-    await page.getByRole('button', { name: /^Show all \d+ loadings$/ }).click()
-    await expect(table('Highest loadings').getByRole('row')).toHaveCount(159)
-    await expect(table('Highest loadings')).not.toContainText('…')
-  })
-  await test.step('select one time, and open an object', async () => {
-    await open('&scenarioTime=2030-01-01T00:00:00Z')
-    await page.getByLabel('Period').selectOption({ label: 'Only 2030-01-01 01:00' })
-    await expect(page.getByText('There are no usable results.')).toBeVisible()
-    await expect(table('Highest loadings')).toHaveCount(0)
-    await open('&scenarioTime=2022-06-16T23:30:00Z')
-    await page.getByLabel('Period').selectOption({ label: 'Only 2022-06-17 01:30' })
-    await expect(page.getByText(/times without results/)).toHaveCount(0)
-    await expect(page.getByText(/9 of 172 objects not compared/)).toBeVisible()
-    await expect(table('Violated limits').getByRole('row')).toHaveCount(3)
-    await first.getByRole('link', { name: 'CT31_T401', exact: true }).click()
-    await expect(heading('CT31_T401')).toBeVisible()
-  })
-  await test.step('results without flows give voltages, but no loading', async () => {
-    await send('POST', `/${dataset}/cimxml`, withId(unzip(zip('grids'), 'Svedala_SV'), 2).replace(/<cim:SvPowerFlow [\s\S]*?<\/cim:SvPowerFlow>/g, ''), 'application/xml')
-    await open(SVEDALA)
-    await expect(page.getByText(/^Loadings and losses are not known\. The results contain no flows at the ends of the lines and transformers: 2022-06-17 01:30\./)).toBeVisible()
-    await expect(page.getByText('No equipment has a flow and a permanent limit (PATL).')).toBeVisible()
-    await expect(table('Voltages').getByRole('row')).toHaveCount(21)
-  })
-  await test.step('outdated results give no values', async () => {
-    await send('POST', `/${dataset}/cimxml`, withId(unzip(zip('grids'), 'Svedala_SSH'), 3).replace(/(<cim:EnergyConsumer\.p>)([^<]*)/, (_, tag, value) => `${tag}${Number(value) + 1}`), 'application/xml')
-    await open(SVEDALA)
-    await expect(page.getByText(/There are no usable results\.|Times without usable results: 2 of 2\./)).toBeVisible()
-    await expect(page.getByText(/^The results of the power flow \(SV\) are not in this context: /).first()).toBeVisible()
-    await expect(table('Voltages')).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Calculate a power flow' })).toBeVisible()
-  })
-  await test.step('satisfied limits need a value for each limit', async () => {
-    const good = page.getByText('No limit is violated')
-    await open(`&mas=${encodeURIComponent('http://belgovia.bo/CGMES')}`)
-    await expect(good).toBeVisible()
-    await expect(page.getByText('Source: SV of belgovia.bo/CGMES')).toBeVisible()
-    // The other grid has outdated results, and no limit of Belgovia is violated.
-    await open('&scenarioTime=2022-06-16T23:30:00Z')
-    await page.getByLabel('Period').selectOption({ label: 'Only 2022-06-17 01:30' })
-    await expect(page.getByText(/^Some results are absent\./)).toBeVisible()
-    await expect(page.getByText(/152 of 172 objects not compared/)).toBeVisible()
-    await expect(first).toContainText('74.2')
-    await expect(page.locator('.figures')).not.toContainText('Violated limits')
-    await expect(good).toHaveCount(0)
-  })
   expect(problems).toEqual([])
 })
 

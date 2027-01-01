@@ -163,7 +163,7 @@ A context can contain more than one SV with the same terminal, for example after
 
 The page [Results](web-interface-data.md#results-of-a-power-flow) uses the same function.
 
-The colors go from green to red, with steps at 50, 80 and 100 percent. The width of a line repeats this information. The value is next to the name of the object, and the names of the highest loadings come first. The voltage is relative to the nominal voltage, from blue to red. The details of an object also contain its voltage in kV. Next to the drawing is a list of the worst values.
+The colors go from green to red, with steps at 50, 80 and 100 percent. Exactly 100 percent satisfies the limit. The width of a line repeats this information. The value is next to the name of the object, and the names of the highest loadings come first. The voltage is relative to the nominal voltage, from blue to red. The details of an object also contain its voltage in kV. Next to the drawing is a list of the worst values.
 
 If the context marks the results as outdated, the page shows a warning above the drawing. If a context has no results, the page tells the reason.
 

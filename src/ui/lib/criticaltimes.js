@@ -32,6 +32,13 @@ export function lengthsOf(times) {
   })
 }
 
+/** Each time with its length, and with the information if there is a gap after it. Without a known length, all times are far apart. The times are in their sequence. */
+export function axisOf(times) {
+  const starts = times.map((time) => Date.parse(time))
+  const lengths = lengthsOf(starts)
+  return times.map((time, i) => ({ time, length: lengths[i], hasGap: i < starts.length - 1 && (lengths[i] === null || lengths[i] < starts[i + 1] - starts[i]) }))
+}
+
 /** The numbers of the module are texts. A missing value is not zero. */
 const numberOf = (run, name) => { const value = valueOfRun(run, name); return value !== '' && Number.isFinite(Number(value)) ? Number(value) : null }
 /** The states of a time: the module examined the limits, or it did not, or there is no result, or the calculation did not reach the time. */
@@ -54,7 +61,8 @@ function groupsOf(times, test) {
   }
   return groups
 }
-const hoursOf = (times) => times.reduce((sum, { length }) => sum + length, 0) / HOUR
+/** The sum of the lengths in hours */
+export const hoursOf = (times) => times.reduce((sum, { length }) => sum + length, 0) / HOUR
 /** A group as a period. The end is not a part of it. Without a known length, the end is the last time itself. */
 function periodOf(times) {
   const [first, last] = [times[0], times.at(-1)]
@@ -74,14 +82,13 @@ export const worstFirst = (times) => times.toSorted(compareTimes)
 export function criticalTimes(runs) {
   if (runs.length < 2 || !runs.some((run) => run.result?.converged)) return null
   const sorted = runs.map((run, index) => ({ run, index })).sort((a, b) => Date.parse(a.run.scenarioTime) - Date.parse(b.run.scenarioTime))
-  const starts = sorted.map(({ run }) => Date.parse(run.scenarioTime))
-  const lengths = lengthsOf(starts)
-  const hasHours = lengths[0] !== null
+  const axis = axisOf(sorted.map(({ run }) => run.scenarioTime))
+  const hasHours = axis[0].length !== null
   const times = sorted.map(({ run, index }, i) => {
     const found = run.result?.converged ? run.result.violations ?? null : null
     const all = numberOf(run, COUNT)
-    return { run, index, time: run.scenarioTime, state: stateOf(run), length: lengths[i], hasGap: i < starts.length - 1 && (!hasHours || lengths[i] < starts[i + 1] - starts[i]),
-      loading: run.result?.converged ? numberOf(run, LOADING) : null, count: found && Math.max(all ?? 0, found.length), isShort: Boolean(run.result?.isShort) || isShortList({ result: { ...run.result, violations: found } }) }
+    return { run, index, ...axis[i], state: stateOf(run),
+      loading: run.result?.converged ? numberOf(run, LOADING) : null, count: found && Math.max(all ?? 0, found.length), isShort: isShortList({ result: { ...run.result, violations: found } }) }
   })
   place(times)
   const solved = times.filter(({ state }) => state === 'solved')
@@ -89,7 +96,7 @@ export function criticalTimes(runs) {
   return { times, hasHours, objects: objectsOf(times, hasHours), isShort: times.some((time) => time.isShort),
     worst: worstFirst(times)[0], highest: times.reduce((a, b) => (b.loading ?? -1) > (a?.loading ?? -1) ? b : a, null),
     solved: hasHours ? hoursOf(solved) : solved.length, violated: hasHours ? hoursOf(violated) : violated.length,
-    gaps: hasHours ? times.flatMap((item, i) => item.hasGap ? [{ from: new Date(starts[i] + item.length).toISOString(), until: times[i + 1].time }] : []) : [],
+    gaps: hasHours ? times.flatMap((item, i) => item.hasGap ? [{ from: new Date(Date.parse(item.time) + item.length).toISOString(), until: times[i + 1].time }] : []) : [],
     failed: periodsOf(times, ({ state }) => state === 'failed', reasonOf), open: periodsOf(times, ({ state }) => state === 'open'), unexamined: periodsOf(times, ({ state }) => state === 'unexamined'),
     // The module already sent the values before the service stored them. Thus they count, but nobody can open them.
     unstored: periodsOf(times, ({ state, run }) => run.status === 'FAILED' && state !== 'failed', reasonOf) }
@@ -109,7 +116,7 @@ function place(times) {
 }
 const reasonOf = ({ run }) => run.problem ?? ''
 /** The periods that agree with the test. Times with a different reason are different periods. */
-function periodsOf(times, test, reasonOf = () => '') {
+export function periodsOf(times, test, reasonOf = () => '') {
   return groupsOf(times, test).flatMap((group) => {
     const parts = []
     for (const time of group) {
@@ -137,7 +144,8 @@ function objectsOf(times, hasHours) {
   })
 }
 
-const least = (value, isLeast) => `${isLeast ? '≥ ' : ''}${showNumber(String(Number(value.toFixed(2))))}`
+/** A number with two decimals at most, and with a sign if it can be larger */
+export const least = (value, isLeast) => `${isLeast ? '≥ ' : ''}${showNumber(String(Number(value.toFixed(2))))}`
 export const durationOf = ({ duration, unknown }) => least(duration, unknown.length > 0)
 const HOURS = 'A time counts until the next one, for one hour at most. The last time counts as long as the time before it.'
 const COUNTED = 'All times are more than one hour apart. Thus the page tells the number of times, and not a duration.'

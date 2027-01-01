@@ -319,7 +319,8 @@
     {/if}
     <Violations runs={shown.runs} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} drawing={calculations.isReport(shown) || isStored ? drawing : null} linkOf={linkOfResult} hasPeriods={Boolean(critical)} setting={calculations.settingOf(known, shown, 'max-violations')} />
     {#if isStored && !calculations.isReport(shown)}{#key shown.id}<GridState {data} selection={{ ...selection, ...model.NO_DETAILS, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, start: '', version: '' }}
-      times={shown.runs.filter(({ status }) => status === 'DONE').map(({ scenarioTime }) => scenarioTime ?? '')} selected={critical?.worst.time} hasReport onopen={() => remember(shown)} />{/key}{/if}
+      place={selection} onplace={(change) => navigate(change, true)}
+      times={shown.runs.filter(({ status }) => status === 'DONE').map(({ scenarioTime }) => scenarioTime ?? '')} hasReport onopen={() => remember(shown)} />{/key}{/if}
     {#if progress.all > 1}{#key shown.id}<TimeResults calculation={shown} {critical} columns={values.different} onopen={(item) => open(shown, item, 'objects')} oncompare={(item) => compare(shown, item)} />{/key}{/if}
   </section>
 {/if}
