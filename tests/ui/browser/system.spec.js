@@ -1718,13 +1718,17 @@ test('a user keeps the input and the place in the list during a change', async (
 })
 
 // [utest->dsn~ui-context-bar~4]
-test('no field of the bar covers a different one, and the facts for a decision are always complete', async ({ page, browserName }) => {
-  const { problems, dataset, files } = start(page, `a-long-name-of-a-study-for-the-year-2030-${browserName}`)
-  await files()
+for (const [type, isStudy] of [['Study', true], ['Master data', false]]) test(`no field of the bar covers a different one, and the facts for a decision are always complete: ${type}`, async ({ page, browserName }) => {
+  const { problems, dataset, files } = start(page, `a-long-name-of-a-dataset-for-the-year-2030-${isStudy}-${browserName}`)
+  await files(type)
   const branch = 'a-long-name-of-a-branch-for-a-project'
   expect((await page.request.post(`/${dataset}/version/branches`, { data: { name: branch, from: 'main' } })).ok()).toBe(true)
-  const answer = await page.request.post(`/${dataset}/projects`, { data: { title: 'A second transformer in the substation with a long name', target: '2030-01-01', branch, parent: 'main' } })
-  expect(answer.ok(), await answer.text()).toBe(true)
+  const title = 'A second transformer in the substation with a long name'
+  // Only master data has projects. There, the version has the title of the project.
+  if (!isStudy) {
+    const answer = await page.request.post(`/${dataset}/projects`, { data: { title, target: '2030-01-01', branch, parent: 'main' } })
+    expect(answer.ok(), await answer.text()).toBe(true)
+  }
   const bar = page.locator('.bar')
   /** The fields that cover a different one or are not complete */
   const wrong = () => bar.evaluate((element) => {
@@ -1742,14 +1746,14 @@ test('no field of the bar covers a different one, and the facts for a decision a
   for (const [width, search] of [1280, 1100, 1024, 800, 375].flatMap((width) => [[width, `?dataset=${dataset}&view=objects&at=branch%3D${branch}`], [width, changed.search.replace('view=edit', 'view=objects')]])) {
     await page.setViewportSize({ width, height: 700 })
     await page.goto(`/${search}`)
-    await expect(page.getByLabel('Scenario time', { exact: true })).toBeVisible()
+    await expect(page.getByLabel(isStudy ? 'Scenario time' : 'Version', { exact: true })).toBeVisible()
     if (search.includes('temporary-')) await expect(bar.locator('.edits')).toBeVisible()
     await expect.poll(wrong, { message: `${width} ${search}` }).toEqual([])
   }
   // The tooltip has the complete name.
   await page.goto(`/?dataset=${dataset}&view=objects&at=branch%3D${branch}`)
   await page.getByLabel('Version', { exact: true }).focus()
-  await expect(bar.locator('.versions > .tip-text')).toContainText('A second transformer in the substation with a long name')
+  await expect(bar.locator('.versions > .tip-text')).toContainText(isStudy ? branch : title)
   await expect(bar.locator('.versions > .tip-text')).toHaveCSS('opacity', '1')
   expect(problems).toEqual([])
 })

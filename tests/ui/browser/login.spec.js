@@ -36,6 +36,14 @@ async function makeUser(name, role, realm = 'cimnemom') {
   }
 }
 
+/** Make a dataset on the page "Datasets". Only master data has a protected branch. */
+async function makeMasterData(page, dataset) {
+  await page.getByLabel('Name of the new dataset').fill(dataset)
+  await page.locator('label').filter({ hasText: /^\s*Master data/ }).click()
+  await page.getByRole('button', { name: 'New dataset' }).click()
+  await expect(page.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+}
+
 // [utest->dsn~ui-session~2]
 // [utest->dsn~ui-permissions~8]
 // [utest->dsn~ui-review~3]
@@ -63,11 +71,15 @@ test('users with different roles work on the same data', async ({ browser, baseU
   const admin = await open(names.admin, '/?view=datasets')
   await test.step('an administrator makes a dataset and permissions', async () => {
     // The address is the same after the login.
-    await admin.getByLabel('Name of the new dataset').fill(dataset)
-    await admin.getByRole('button', { name: 'New dataset' }).click()
-    await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+    await makeMasterData(admin, dataset)
     await admin.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
     await done(admin, 'SteadyStateHypothesis')
+    // The test needs a secret profile in master data. With this type, its data is there without a time.
+    await admin.goto(`/?view=datasets&dataset=${dataset}`)
+    await admin.getByLabel('Type of SSH').selectOption('structural')
+    await admin.getByRole('button', { name: 'Save the types' }).click()
+    await expect(admin.getByRole('button', { name: 'Save the types' })).toBeDisabled()
+    await expect(admin.getByLabel('Type of SSH')).toHaveValue('structural')
     await admin.goto(`/?view=files&dataset=${dataset}`)
     await expect(admin.getByText('Your role does not permit an import.')).toBeVisible()
     await expect(admin.locator('#models')).toHaveCount(0)
@@ -253,9 +265,7 @@ test('an administrator gives the right for the rules to a role, and takes it awa
     return page
   }
   const admin = await open(adminName, '/?view=datasets')
-  await admin.getByLabel('Name of the new dataset').fill(dataset)
-  await admin.getByRole('button', { name: 'New dataset' }).click()
-  await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+  await makeMasterData(admin, dataset)
   const address = `/?view=rules&dataset=${dataset}`
   const rita = await open(ritaName, address)
   await expect(rita.getByText('You can see the rules, but not change them.')).toBeVisible()
@@ -448,9 +458,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
   const list = `/?view=workflows&dataset=${dataset}`
   const address = `${list}&group=check-master-data`
   const admin = await open(adminName, '/?view=datasets')
-  await admin.getByLabel('Name of the new dataset').fill(dataset)
-  await admin.getByRole('button', { name: 'New dataset' }).click()
-  await expect(admin.getByRole('heading', { name: `Branches of ${dataset}` })).toBeVisible()
+  await makeMasterData(admin, dataset)
   await admin.goto(list)
   await save(admin, text)
   await expect(admin.locator('.bx--inline-notification--success')).toHaveCount(1)
@@ -498,6 +506,11 @@ test('a workflow operates only after an administrator gave it permissions and ap
     // The dataset is empty, thus the validation cannot be successful.
     await expect(max.locator('.facts')).toContainText('failed', { timeout: 60_000 })
   })
+  /** Master data has no times, thus the user selects the period. */
+  const period = async () => {
+    await max.getByLabel('Start', { exact: true }).fill('2030-01-15T00:00')
+    await max.getByLabel('End (not included)', { exact: true }).fill('2030-01-16T00:00')
+  }
   // [utest->dsn~supplied-workflows~1]
   // [utest->dsn~ui-study-workflow~2]
   await test.step('a supplied workflow also needs an administrator, and it does not stop a new study', async () => {
@@ -513,6 +526,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
     await expect(max.getByLabel('After the copy')).toHaveValue('')
     await expect(max.getByText('The workflow "Basic steps for a study" cannot start now. The workflow does not have all necessary permissions.')).toBeVisible()
     await max.getByLabel('Name of the study').fill(`${dataset}-study`)
+    await period()
     await expect(max.getByRole('button', { name: 'Make the study', exact: true })).toBeEnabled()
   })
   // [utest->dsn~example-modules~1]
@@ -527,6 +541,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
     await max.reload()
     await expect(max.getByLabel('After the copy')).toHaveValue('basic-study')
     await max.getByLabel('Name of the study').fill(`${dataset}-study`)
+    await period()
     await max.getByLabel('Authority of the result').selectOption({ index: 1 })
     await max.getByRole('button', { name: 'Make the study', exact: true }).click()
     await expect(max.locator('.facts')).toContainText('successful, with remarks: Study complete, with remarks', { timeout: 60_000 })
