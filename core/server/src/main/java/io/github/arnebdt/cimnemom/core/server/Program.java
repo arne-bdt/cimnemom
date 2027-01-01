@@ -31,7 +31,7 @@ class Program {
             "spring.main.banner-mode", "off",
             "server.shutdown", "immediate",
             "spring.servlet.multipart.enabled", "false",
-            "spring.web.resources.add-mappings", "false",
+            "spring.web.resources.static-locations", "classpath:/pages/",
             "spring.jackson.deserialization.fail-on-unknown-properties", "true",
             "spring.jackson.mapper.accept-case-insensitive-enums", "true",
             "spring.jackson.datatype.enum.write-enums-to-lowercase", "true");

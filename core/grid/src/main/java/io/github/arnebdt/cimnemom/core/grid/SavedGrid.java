@@ -62,7 +62,7 @@ public final class SavedGrid implements Grid {
     @Override
     public GridRef ref() {
         if (draft != null) {
-            return new GridRef(CallerGrids.UNSAVED + draft);
+            return GridDraft.ref(draft);
         }
         // The caller sees no difference between a hidden change and the visible one before it.
         return history().stream().findFirst().map(change -> new GridRef(CallerGrids.EARLIER + change.id())).orElse(study.ref());
@@ -113,16 +113,17 @@ public final class SavedGrid implements Grid {
     public List<Difference> compare(Grid other) {
         var to = ((SavedGrid) other).entries;
         return Stream.concat(entries.parts().keySet().stream(), to.parts().keySet().stream()).distinct().sorted().parallel()
-                .flatMap(part -> places(entries.of(part), to.of(part)).stream().map(place -> difference(Access.part(part), place))).toList();
+                .flatMap(part -> places(entries.of(part), to.of(part)).stream().map(place -> difference(Access.part(part), place)).flatMap(Optional::stream)).toList();
     }
 
-    private Difference difference(Part part, Place place) {
+    /** Two versions can have equal content, for example if a person changed a value and then changed it back. This is no difference. */
+    private Optional<Difference> difference(Part part, Place place) {
         if (place.from() == null || place.to() == null) {
             // A new part can have a million statements, and nobody needs a copy of them.
-            return new Difference(part, place.period(), graph(place.to()), graph(place.from()));
+            return Optional.of(new Difference(part, place.period(), graph(place.to()), graph(place.from())));
         }
         var difference = io.github.arnebdt.cimnemom.core.store.Difference.between(graph(place.from()), graph(place.to()));
-        return new Difference(part, place.period(), difference.added(), difference.removed());
+        return difference.added().isEmpty() && difference.removed().isEmpty() ? Optional.empty() : Optional.of(new Difference(part, place.period(), difference.added(), difference.removed()));
     }
 
     /** The periods with different versions in the two lists. */

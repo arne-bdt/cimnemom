@@ -99,8 +99,24 @@ class TwoCorrectChangesTest {
     void thePagesGetTheSentencesOfTheComponent() {
         var component = ada.get("/api/components").valueStream().filter(line -> line.get("name").asString().equals("supply")).findFirst().orElseThrow();
         for (var language : List.of("en", "de")) {
-            assertThat(component.get("texts").get(language).propertyNames()).containsExactlyInAnyOrder("lost", "lost-together");
+            assertThat(component.get("texts").get(language).propertyNames()).containsExactlyInAnyOrder("separated", "lost", "lost-together");
         }
+        assertThat(component.get("pages").asBoolean()).isTrue();
+    }
+
+    /** The address for the drawing of the pages. */
+    @Test
+    void thePagesGetTheSubstationsWithoutAConnection() {
+        var study = ada.importSmallGrid();
+        var address = "/api/components/supply/state?at=" + Person.NOON + "&grid=";
+        assertThat(ada.get(address + study).get("separated")).isEmpty();
+        var draft = open(ada, study, LINE_1);
+        ada.set(study, draft, LINE_2, "Switch.open", "true");
+        var unsaved = draft.replace("/api/drafts/", "unsaved:");
+        assertThat(ada.get(address + unsaved).get("separated").valueStream().map(JsonNode::asString)).containsExactly(ada.object(study, "HAMMARVATTNET ST3"));
+        assertThat(ben.ask("GET", address + unsaved, null).status()).isEqualTo(404);
+        assertThat(ada.ask("GET", address + study + "&color=red", null).json().get("code").asString()).isEqualTo("unknown-parameter");
+        assertThat(ada.ask("GET", "/api/components/supply/state?grid=" + study + "&at=noon", null).json().get("values").get("field").asString()).isEqualTo("at");
     }
 
     /** Scenario 2: two people save at the same moment. Each study has its own pair of people. */

@@ -1,6 +1,6 @@
 # Supply
 
-This component tells before a save which substations lose their connection to the grid. It adds one check with the name `supply/connection`. An administrator can make it necessary for each save.
+This component tells before a save which substations lose their connection to the grid. It adds one check with the name `supply/connection`. An administrator can make it necessary for each save. It also marks the substations without a connection in the drawing of the grid.
 
 ## What it examines
 
@@ -23,8 +23,11 @@ For `lost-together`, the check searches the open equipment at the border of the 
 
 The file `texts.json` contains the sentences for the pages.
 
+`GET /api/components/supply/state?grid=&at=` gives the substations that have no connection in this grid: `{"separated": ["urn:uuid:…"]}`. The file `ui.js` uses it for the drawing.
+
 ## Limits
 
+- The drawing marks all substations outside of the largest piece. This is not correct for a grid with two separate areas.
 - It calculates no voltages, no flows and no overload.
 - It knows connectivity nodes, and no topological nodes. Data without connectivity nodes gives no finding.
 - A substation with different voltage levels can have more than one piece. The check uses the piece with the most substations.

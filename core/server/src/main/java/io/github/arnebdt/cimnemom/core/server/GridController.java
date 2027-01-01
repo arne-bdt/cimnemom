@@ -11,6 +11,7 @@ import io.github.arnebdt.cimnemom.core.grid.GridView;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,8 +61,13 @@ class GridController {
 
     @GetMapping("/{ref}/objects")
     ObjectList objects(CallerGrids grids, @PathVariable GridRef ref, @RequestParam Instant at, @RequestParam(required = false) String type, @RequestParam(required = false) String text,
-            @RequestParam(defaultValue = "0") int offset) {
-        return new GridView(grids.open(ref), at).objects(type, text, Math.max(0, offset), options.answer().objects());
+            @RequestParam(required = false) String to, @RequestParam(defaultValue = "0") int offset) {
+        return new GridView(grids.open(ref), at).objects(type, text, to == null ? null : NodeFactory.createURI(to), Math.max(0, offset), options.answer().objects());
+    }
+
+    @GetMapping("/{ref}/values")
+    Map<String, Map<String, String>> values(CallerGrids grids, @PathVariable GridRef ref, @RequestParam Instant at, @RequestParam List<String> property) {
+        return new GridView(grids.open(ref), at).values(property);
     }
 
     @GetMapping("/{ref}/object")

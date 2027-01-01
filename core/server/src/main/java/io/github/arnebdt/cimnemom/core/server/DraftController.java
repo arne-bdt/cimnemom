@@ -52,7 +52,7 @@ class DraftController {
     record DraftLine(UUID id, GridRef of, GridRef grid) {
 
         static DraftLine of(GridDraft draft) {
-            return new DraftLine(draft.id(), draft.study().ref(), draft.after().ref());
+            return new DraftLine(draft.id(), draft.study().ref(), draft.ref());
         }
     }
 

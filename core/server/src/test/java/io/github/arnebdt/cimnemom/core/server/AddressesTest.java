@@ -93,6 +93,28 @@ class AddressesTest {
     }
 
     @Test
+    void aValueThatIsBackIsNoChange() {
+        var draft = ada.draft(study);
+        ada.set(study, draft, BREAKER, "Switch.open", "true");
+        ada.set(study, draft, BREAKER, "Switch.open", "false");
+        assertThat(ada.get(draft + "/preview").get("changes")).isEmpty();
+        assertThat(ada.save(draft, "Nothing").json().get("values").get("reason").asString()).isEqualTo("no-changes");
+    }
+
+    /** The drawing of the pages needs these two answers. */
+    @Test
+    void aGridGivesSingleValuesAndReferences() {
+        var breaker = ada.object(study, BREAKER);
+        var at = "?at=" + Person.NOON;
+        var values = ada.get("/api/grids/" + study + "/values" + at + "&property=Switch.open&property=Equipment.EquipmentContainer&property=Other.property");
+        assertThat(values.get("Switch.open").get(breaker).asString()).isEqualTo("false");
+        assertThat(values.get("Other.property")).isEmpty();
+        var level = values.get("Equipment.EquipmentContainer").get(breaker).asString();
+        var users = ada.get("/api/grids/" + study + "/objects" + at + "&to=" + Person.encoded(level)).get("objects");
+        assertThat(users.valueStream().map(object -> object.get("name").asString(""))).contains(BREAKER, "FS50-ST3_L2-S", "ST3_A50_HAMMARVA").doesNotContain("RT133_A50");
+    }
+
+    @Test
     void nobodySeesTheUnsavedChangeOfOthers() {
         var draft = ada.draft(study);
         ada.set(study, draft, BREAKER, "Switch.open", "true");

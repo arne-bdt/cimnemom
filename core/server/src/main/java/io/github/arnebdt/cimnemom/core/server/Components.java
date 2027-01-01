@@ -7,6 +7,7 @@ import io.github.arnebdt.cimnemom.core.api.Host;
 import io.github.arnebdt.cimnemom.core.api.Job;
 import io.github.arnebdt.cimnemom.core.api.Route;
 import io.github.arnebdt.cimnemom.core.grid.GridSystem;
+import io.github.arnebdt.cimnemom.core.grid.Problem;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -14,28 +15,40 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.TreeMap;
 import javax.sql.DataSource;
+import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Finds and starts the components. Each folder is one component: its JAR files, or target/classes directly after a build. A failure stops only its component. */
 @org.springframework.stereotype.Component
 class Components implements AutoCloseable {
 
-    /** @param texts the sentences for the codes of its findings, for each language. The file texts.json of the component contains them */
-    record Line(String name, JsonNode texts) {
+    /**
+     * @param texts the sentences for the codes of its findings, for each language. The file texts.json of the component contains them
+     * @param pages the component has the file ui.js, which adds its part to the pages
+     */
+    record Line(String name, JsonNode texts, boolean pages) {
+    }
+
+    private record Address<I extends Record>(Class<I> input, Route<I> route) {
     }
 
     private static final System.Logger LOG = System.getLogger(Components.class.getName());
     private final GridSystem system;
     private final JsonMapper json;
     private final List<Line> lines = new ArrayList<>();
+    private final Map<String, byte[]> pages = new HashMap<>();
+    private final Map<String, Address<?>> addresses = new HashMap<>();
     private final List<URLClassLoader> loaders = new ArrayList<>();
 
     Components(GridSystem system, JsonMapper json, Options options) throws IOException {
@@ -53,6 +66,27 @@ class Components implements AutoCloseable {
         return lines;
     }
 
+    byte[] page(String component) {
+        return Optional.ofNullable(pages.get(component)).orElseThrow();
+    }
+
+    /** @param input the parameters of the request, which become the fields of the record */
+    Record answer(String address, Map<String, String> input, Grids grids) throws Exception {
+        return answer(Optional.ofNullable(addresses.get(address)).orElseThrow(), input, grids);
+    }
+
+    private <I extends Record> Record answer(Address<I> address, Map<String, String> input, Grids grids) throws Exception {
+        I fields;
+        try {
+            fields = json.convertValue(input, address.input());
+        } catch (UnrecognizedPropertyException e) {
+            throw new Problem("unknown-parameter", Map.of("name", e.getPropertyName()));
+        } catch (DatabindException e) {
+            throw new Problem("wrong-request", Map.of("field", e.getPath().isEmpty() ? "" : e.getPath().getFirst().getPropertyName()));
+        }
+        return address.route().answer(fields, grids);
+    }
+
     private void start(Path folder) {
         try {
             var files = new ArrayList<URL>();
@@ -68,17 +102,22 @@ class Components implements AutoCloseable {
             loaders.add(loader);
             for (var component : ServiceLoader.load(Component.class, loader)) {
                 component.start(new ComponentHost(component.name(), folder));
-                lines.add(new Line(component.name(), texts(loader)));
+                var page = resource(loader, "ui.js");
+                if (page != null) {
+                    pages.put(component.name(), page);
+                }
+                var texts = resource(loader, "texts.json");
+                lines.add(new Line(component.name(), texts == null ? json.createObjectNode() : json.readTree(texts), page != null));
                 LOG.log(System.Logger.Level.INFO, "Component " + component.name());
             }
-        } catch (Exception | LinkageError | ServiceConfigurationError e) {
+        } catch (IOException | RuntimeException | LinkageError | ServiceConfigurationError e) {
             LOG.log(System.Logger.Level.ERROR, "The component in " + folder + " does not start", e);
         }
     }
 
-    private JsonNode texts(ClassLoader loader) throws IOException {
-        try (var in = loader.getResourceAsStream("texts.json")) {
-            return in == null ? json.createObjectNode() : json.readTree(in);
+    private static byte[] resource(ClassLoader loader, String name) throws IOException {
+        try (var in = loader.getResourceAsStream(name)) {
+            return in == null ? null : in.readAllBytes();
         }
     }
 
@@ -133,7 +172,7 @@ class Components implements AutoCloseable {
 
         @Override
         public <I extends Record> void route(String path, Class<I> input, Route<I> route) {
-            throw later();
+            addresses.put(name + "/" + path, new Address<>(input, route));
         }
 
         @Override

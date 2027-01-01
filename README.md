@@ -9,7 +9,7 @@ This repository contains two projects about CIM (Common Information Model) and C
 
 ## State: a fresh start
 
-We build cimnemom again from the start, with a small core and optional components. The [new server](core/server/README.md) has its first part: import, edit, preview, conflicts, undo and restart. It has no pages at this time. The component for the conversion between CGMES 2.4.15 and 3.0 already operates. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
+We build cimnemom again from the start, with a small core and optional components. The [new server](core/server/README.md) has its first part: import, edit, preview, conflicts, undo and restart. It also has the first [pages](core/ui/README.md). The component for the conversion between CGMES 2.4.15 and 3.0 already operates. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
 
 The first system is complete and stays in the folder [backup](backup/README.md). You can still start it, but nobody extends it.
 

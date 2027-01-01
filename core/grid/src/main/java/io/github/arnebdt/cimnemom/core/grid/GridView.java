@@ -95,13 +95,26 @@ public final class GridView {
     /**
      * @param type only objects of this class, or null
      * @param text only objects with this text in the name, or null
+     * @param to   only objects that refer to this object, or null
      */
-    public ObjectList objects(String type, String text, int offset, int limit) {
+    public ObjectList objects(String type, String text, Node to, int offset, int limit) {
         var part = text == null ? "" : text.toLowerCase(Locale.ROOT);
-        var found = typesOfObjects().entrySet().stream().map(entry -> name(entry.getKey(), entry.getValue()))
+        var found = typesOfObjects().entrySet().stream().filter(entry -> to == null || sources.stream().anyMatch(source -> source.graph().contains(entry.getKey(), Node.ANY, to))).map(entry -> name(entry.getKey(), entry.getValue()))
                 .filter(object -> type == null || type.equals(object.type())).filter(object -> part.isEmpty() || object.name() != null && object.name().toLowerCase(Locale.ROOT).contains(part))
                 .sorted(Comparator.comparing(ObjectName::name, Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(ObjectName::id)).toList();
         return new ObjectList(found.size(), found.stream().skip(offset).limit(limit).toList());
+    }
+
+    /** For each of these properties, the objects that have it and their value. A reference is the identifier of its object. */
+    public Map<String, Map<String, String>> values(Collection<String> properties) {
+        var found = new TreeMap<String, Map<String, String>>();
+        for (var name : properties) {
+            var values = new HashMap<String, String>();
+            schemas.values().stream().flatMap(schema -> schema.named(name)).distinct().forEach(property -> sources.forEach(source -> source.graph().stream(Node.ANY, property, Node.ANY)
+                    .forEach(triple -> values.put(triple.getSubject().toString(), triple.getObject().isLiteral() ? triple.getObject().getLiteralLexicalForm() : triple.getObject().toString()))));
+            found.put(name, values);
+        }
+        return found;
     }
 
     /** One object with all properties that its schema permits. */

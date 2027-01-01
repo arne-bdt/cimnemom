@@ -38,7 +38,7 @@ final class ConnectionCheck implements Check {
             }
         });
         return pieces.values().stream().filter(parts -> parts.size() > 1).flatMap(parts -> {
-            var rest = parts.entrySet().stream().max(Comparator.<Map.Entry<Node, List<Node>>>comparingInt(part -> part.getValue().size()).thenComparing(part -> cim.name(part.getValue().getFirst()))).orElseThrow();
+            var rest = parts.entrySet().stream().max(Map.Entry.comparingByValue(Islands.largest(cim))).orElseThrow();
             return parts.entrySet().stream().filter(part -> part != rest).map(part -> finding(before, cim, old, present, part.getKey(), part.getValue()));
         }).sorted(Comparator.comparing(finding -> finding.values().get("substations"))).toList();
     }

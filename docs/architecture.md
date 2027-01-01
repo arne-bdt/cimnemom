@@ -1,6 +1,6 @@
 # Architecture
 
-This page follows the [rules](rules.md). The [glossary](glossary.md) explains the words. The [trial](plan.md#step-1-the-trial) fills the modules. Part A is complete without `core/ui`. Until part B, there are no permissions, and jobs and files are only in the memory.
+This page follows the [rules](rules.md). The [glossary](glossary.md) explains the words. The [trial](plan.md#step-1-the-trial) fills the modules. Part A is complete. Until part B, there are no permissions, and jobs and files are only in the memory.
 
 ## The picture
 
@@ -23,7 +23,7 @@ flowchart TD
 ```
 
 - The file `package-info.java` of each module tells its purpose. `DependenciesTest` in `core/server` contains the exact list of permitted modules and libraries, and stops the build if a class does not follow it.
-- `core/ui` contains the pages, with Svelte and Carbon. They use only HTTP.
+- `core/ui` contains the pages, with Svelte and Carbon. They use only HTTP. Its [page](../core/ui/README.md) tells how.
 
 ## The interface for components
 
@@ -155,7 +155,7 @@ job(id, kind, who, key, input, status, progress, result, started, ended)
 
 - **A folder contains everything:** `pom.xml`, `src`, `db/*.sql`, `settings.properties`, `ui` with its own libraries, `NOTICE` and a `README.md` of one page. The name has only small letters, digits and hyphens.
 - **The only place outside of the folder** is one line in the main `pom.xml`. The start finds the built components in their folders, with the Java `ServiceLoader`. Each component has its own class loader, so two components can use different versions of a library. Only `core/api`, Jena and Java are common.
-- The build of a component makes one file with its pages. The page of the core loads it at run time, with its menu entries, tabs and tiles.
+- A component adds its part of the pages with one file, `ui.js`. The pages of the core load it at run time. Until now, it can [mark objects](../core/ui/README.md#the-part-of-a-component). Menu entries and tabs come with the first component that needs them.
 - A component never uses another component in Java, and never writes into the transaction of a save.
 - An error in a component ends its job or its page. Code that needs much memory, or that we do not trust, operates in its own process.
 - **An own process** gets the key of its job. The key operates only while the job runs, and gives through HTTP the same grids as `Work.grids()`. All its queries use the address of one saved state.
@@ -168,7 +168,7 @@ The [page of the server](../core/server/README.md) describes the present address
 ```text
 GET  /api/grids                                   projects and studies
 GET  /api/grids/{ref}                             its entries
-GET  /api/grids/{ref}/summary | types | objects | object?id= | history
+GET  /api/grids/{ref}/summary | types | objects | object?id= | values | history
 GET  /api/grids/{ref}/compare/{ref}
 POST /api/grids/{ref}/sparql?at=TIME              only reading, large answers as Jelly
 POST /api/drafts                                  {grid} or {newProject} or {newStudy}

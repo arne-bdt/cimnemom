@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.supply;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -84,6 +85,18 @@ final class Islands {
             return order != 0 ? order : one.toString().compareTo(other.toString());
         }).orElseThrow()));
         return result;
+    }
+
+    /** The substations that are not in the largest piece of the grid. */
+    List<String> separated() {
+        var pieces = bySubstation().entrySet().stream().collect(Collectors.groupingBy(Map.Entry::getValue, Collectors.mapping(Map.Entry::getKey, Collectors.toList())));
+        var grid = pieces.values().stream().max(largest(cim));
+        return pieces.values().stream().filter(piece -> piece != grid.orElseThrow()).flatMap(List::stream).map(Node::toString).sorted().toList();
+    }
+
+    /** The piece with the most substations is the grid. If two pieces are equal, the name decides. */
+    static Comparator<List<Node>> largest(Cim cim) {
+        return Comparator.<List<Node>>comparingInt(List::size).thenComparing(piece -> piece.stream().map(cim::name).min(Comparator.naturalOrder()).orElseThrow());
     }
 
     /** The open equipment between this island and any other one. */

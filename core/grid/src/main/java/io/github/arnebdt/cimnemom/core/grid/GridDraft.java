@@ -4,6 +4,7 @@ import io.github.arnebdt.cimnemom.core.api.Change;
 import io.github.arnebdt.cimnemom.core.api.Conflict;
 import io.github.arnebdt.cimnemom.core.api.Draft;
 import io.github.arnebdt.cimnemom.core.api.Grid;
+import io.github.arnebdt.cimnemom.core.api.GridRef;
 import io.github.arnebdt.cimnemom.core.api.NotSaved;
 import io.github.arnebdt.cimnemom.core.api.Part;
 import io.github.arnebdt.cimnemom.core.api.Period;
@@ -80,6 +81,15 @@ public final class GridDraft implements Draft {
     @Override
     public UUID id() {
         return id;
+    }
+
+    /** The address of the grid with this change. It exists also if the draft ended a moment ago. */
+    public GridRef ref() {
+        return ref(id);
+    }
+
+    static GridRef ref(UUID draft) {
+        return new GridRef(CallerGrids.UNSAVED + draft);
     }
 
     public Study study() {

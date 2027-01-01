@@ -1,10 +1,12 @@
 {
   "en": {
-    "lost": "These substations lose their connection to the grid: {substations}.",
-    "lost-together": "These substations lose their connection to the grid: {substations}. {who} already changed {equipment} ({at, time}), and both changes together cause this."
+    "separated": "No connection to the grid",
+    "lost": "{substations} would lose the connection to the grid.",
+    "lost-together": "{substations} would lose the connection to the grid. {who} already switched off {equipment} at {at, time}. Only both changes together have this effect."
   },
   "de": {
-    "lost": "Diese Umspannwerke verlieren die Verbindung zum Netz: {substations}.",
-    "lost-together": "Diese Umspannwerke verlieren die Verbindung zum Netz: {substations}. {who} hat bereits {equipment} geändert ({at, time}). Erst beide Änderungen zusammen haben diese Folge."
+    "separated": "Keine Verbindung zum Netz",
+    "lost": "Ohne Verbindung zum Netz: {substations}.",
+    "lost-together": "Ohne Verbindung zum Netz: {substations}. {who} hat bereits {equipment} ausgeschaltet ({at, time}). Erst beide Änderungen zusammen haben diese Folge."
   }
 }

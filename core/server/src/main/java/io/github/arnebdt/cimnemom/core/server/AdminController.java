@@ -11,16 +11,14 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The decisions of the administrator, and the installed components. */
+/** The decisions of the administrator. */
 @RestController
 class AdminController {
 
     private final GridSystem system;
-    private final Components components;
 
-    AdminController(GridSystem system, Components components) {
+    AdminController(GridSystem system) {
         this.system = system;
-        this.components = components;
     }
 
     @GetMapping("/api/admin/profiles")
@@ -46,10 +44,5 @@ class AdminController {
     @PutMapping("/api/admin/checks")
     void requireChecks(@RequestBody Set<String> names) {
         system.checks().require(names);
-    }
-
-    @GetMapping("/api/components")
-    List<Components.Line> components() {
-        return components.lines();
     }
 }

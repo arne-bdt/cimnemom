@@ -6,9 +6,12 @@ It answers the requests of the pages and of other programs. This page is the con
 
 ```bash
 docker compose up -d --wait
+(cd core/ui && npm ci && npm run build)
 mvn package -DskipTests
 java -jar core/server/target/cimnemom-core-server-0.1.0-SNAPSHOT-app.jar --login.test=Ada,Ben,Ines
 ```
+
+Then open <http://localhost:8080>. Without the second command, the program operates but has no pages. To start with a small grid, drop the files of these two folders on the page: `core/server/src/test/resources/hammarvattnet` and `core/server/src/test/resources/schemas`.
 
 The file [settings.properties](settings.properties) contains all settings with their defaults. You can set each one in the command, as `login.test` above.
 
@@ -51,7 +54,8 @@ If a value is a reference, `object` contains the identifier of its object, and `
 | `GET /api/grids` | The studies: `[{"ref": "study:…", "title": "Week 18", "from": "…", "until": "…", "zone": "Europe/Stockholm", "changed": change}]` |
 | `GET /api/grids/{ref}` | `{"state": "earlier:…", "title": "…", "from": "…", "until": "…", "zone": "…", "entries": [{"part": part, "from": "…", "until": "…", "version": "…"}]}`. `state` is the address of exactly this state |
 | `GET /api/grids/{ref}/types?at=` | `[{"type": "Breaker", "count": 12}]` |
-| `GET /api/grids/{ref}/objects?at=&type=&text=&offset=` | `{"total": 12, "objects": [object]}`, in the sequence of the names. `text` is a part of the name. Only `at` is necessary |
+| `GET /api/grids/{ref}/objects?at=&type=&text=&to=&offset=` | `{"total": 12, "objects": [object]}`, in the sequence of the names. `text` is a part of the name. `to` gives the objects that refer to this object. Only `at` is necessary |
+| `GET /api/grids/{ref}/values?at=&property=Switch.open&property=…` | For each property, its objects and their value: `{"Switch.open": {"urn:uuid:…": "false"}}`. A reference is an identifier. The answer has no limit, thus the page asks only for small grids |
 | `GET /api/grids/{ref}/object?at=&id=` | One object, see below |
 | `GET /api/grids/{ref}/history` | `[change]`, with the newest one first |
 
@@ -169,7 +173,9 @@ The reasons are `conflicts`, `required-check`, `new-preview` (the grid changed, 
 | `GET /api/events` | Server-sent events: `saved` with `{"grid": "study:…", "change": change}`, and `job` with your job. `ready` is the first one. After a new connection, read the data again, because events can get lost |
 | `GET` or `PUT /api/admin/profiles` | `[{"profile": "EQ", "applies": "study"}, {"profile": "SSH", "applies": "hour"}]`. Possible values are `study`, `day`, `hour`, `quarter` and `moment`. An import needs a line for each of its profiles |
 | `GET` or `PUT /api/admin/checks` | `[{"check": "example/voltage", "required": true, "available": true}]`. `PUT` needs only the names of the required checks: `["example/voltage"]` |
-| `GET /api/components` | `[{"name": "example", "texts": {"en": {"too-high": "The voltage is higher than {limit} kV."}}}]` |
+| `GET /api/components` | `[{"name": "example", "texts": {"en": {"too-high": "The voltage is higher than {limit} kV."}}, "pages": true}]` |
+| `GET /api/components/{name}/ui.js` | The [part of the pages](../ui/README.md#the-part-of-a-component), if `pages` is true |
+| `GET /api/components/{name}/{path}?…` | An address of the component. Its `README.md` describes it |
 
 ## All codes of errors
 
@@ -196,4 +202,4 @@ An error of an import also has the value `file`.
 
 ## Texts of a component
 
-The file `texts.json` in the resources of a component contains a sentence for each code and language. `{limit}` is a value of the finding. `{at, time}` is a time in UTC, and the page shows it in the time zone of the study.
+The file `texts.json` in the resources of a component contains a sentence for each code and language. `{limit}` is a value of the finding. `{at, time}` is a time in UTC, and the page shows it in the time zone of the user.
