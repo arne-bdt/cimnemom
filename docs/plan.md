@@ -60,7 +60,7 @@ These cases have no old value:
 | 3,650 daily versions of one EQ with 1,000 changes each | 45 s, 0.26 GB in the database | 1 |
 | All files of the store are lost | First value after 1.5 s. One thread needs 37 s to 52 s to open all grids of one hour again | 3 |
 
-Six grids needed 80 s with one thread, 19 s with four and 9.6 s with twelve. Nobody measured 64 cores, 35 grids with an EQ of 250 MB, or a week in quarter hours with real data. They need a larger computer.
+Six grids needed 80 s with one thread, 19 s with four and 9.6 s with twelve. After these runs, the reader changed. Then six grids needed 10.4 s to 10.8 s, one grid 3.8 s to 4.0 s, and the EQ file 21 s to 22 s. Nobody repeated the import of 35 grids with the new reader. Nobody measured 64 cores, 35 grids with an EQ of 250 MB, or a week in quarter hours with real data. They need a larger computer.
 
 The file `tools/budget.json` contains the maximum sizes, for example 8,000 lines of Java in the core.
 
