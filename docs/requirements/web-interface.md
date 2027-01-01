@@ -268,11 +268,11 @@ Covers:
 Needs: dsn
 
 ### Menu for a Role
-`req~ui-menu~1`
+`req~ui-menu~2`
 
 Status: approved
 
-The menu must contain only the pages that are useful for the rights of the user. The address of each page must operate for all users.
+The menu must contain only the pages that are useful for the rights of the user and for the type of the dataset. If a page has no content for master data, it must tell this and show the way to a study. The address of each page must operate for all users.
 
 Rationale: A short menu is quicker to read. A link from a different user must open the page and show the reason if something is not permitted.
 

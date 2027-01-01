@@ -110,7 +110,7 @@
         {@render notes('You can see this rule set, but not change it. The right "Rules" is necessary. A model administrator can give it to your role.', may('RULES'))}
         {#if opened.isDraft}<p class="problem" role="status">This is a draft. Nobody examined if these rules are sufficient for this task. Examine the sets and the severities, then delete the word "draft" from the title and save the rule set.</p>{/if}
         {@render results()}
-        {#if opened.old && place === placeOf(selection) && steps.length && steps.every(({ isDone }) => isDone)}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'validation' })}>{opened.old.gate ? 'See the status of the quality gate and validate the data' : 'Validate the data'}</a></p>{/if}
+        {#if opened.old && place === placeOf(selection) && steps.length && steps.every(({ isDone }) => isDone) && rules.appliesIn(opened.old, data.session.type)}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'validation' })}>{opened.old.gate ? 'See the status of the quality gate and validate the data' : 'Validate the data'}</a></p>{/if}
         {#key JSON.stringify([selection.mode, selection.type, opened.old, opened.old ? '' : opened.initial.name])}
           <RuleSet old={opened.old} initial={opened.initial} others={list.filter((rule) => rule !== opened.old)} {sets} {profiles} base={data.base} at={selection.at} canEdit={Boolean(ruleBranch)} isBusy={Boolean(task)}
             filter={ruleFilter.value.group === selection.group ? ruleFilter.value.filter : NO_RULE_FILTER} onfilter={(filter) => { ruleFilter.value = { group: selection.group, filter } }}
@@ -133,8 +133,8 @@
 
       <Table label="Rule sets" columns={['Rule set', 'Quality gate', 'Shapes', { text: 'Own severities', isNumber: true }, 'Validation', ...ruleBranch ? ['Action'] : []]}>
         {#each list as rule (rule.name)}
-          <tr><th scope="row"><a href={link({ group: rule.name })}>{rules.nameOfRule(rule)}</a></th><td>{rule.gate ? 'yes' : ''}</td><td>{[...rule.profiles ? ['for the profiles of the data'] : [], ...rule.shapes.length ? [counted(rule.shapes.length, 'set')] : []].join(', ')}{#if lostOf(rule, sets).length}<div class="missing">{counted(lostOf(rule, sets).length, 'set')} not in the dataset</div>{/if}</td><td class="number">{rule.severities.length || ''}</td>
-            <td class="text">{#each rules.activeTriggers(rule) as [name, mode] (name)}<div>{name}: {mode}</div>{:else}<span class="quiet">only if a user starts it</span>{/each}</td>
+          <tr><th scope="row"><a href={link({ group: rule.name })}>{rules.nameOfRule(rule)}</a>{#if rule.appliesTo}<div class="mark quiet">{rules.appliesText(rule)}</div>{/if}</th><td>{rule.gate ? 'yes' : ''}</td><td>{[...rule.profiles ? ['for the profiles of the data'] : [], ...rule.shapes.length ? [counted(rule.shapes.length, 'set')] : []].join(', ')}{#if lostOf(rule, sets).length}<div class="missing">{counted(lostOf(rule, sets).length, 'set')} not in the dataset</div>{/if}</td><td class="number">{rule.severities.length || ''}</td>
+            <td class="text">{#if !rules.appliesIn(rule, data.session.type)}<span class="quiet">not in this dataset</span>{:else}{#each rules.activeTriggers(rule) as [name, mode] (name)}<div>{name}: {mode}</div>{:else}<span class="quiet">only if a user starts it</span>{/each}{/if}</td>
             {#if ruleBranch}<td><span class="actions"><Button kind="ghost" size="small" href={link({ group: rule.name })} aria-label={`Change ${rules.nameOfRule(rule)}`}>Change</Button><Button kind="ghost" size="small" href={link({ group: rule.name, mode: 'copy' })} aria-label={`Copy ${rules.nameOfRule(rule)}`}>Copy</Button></span></td>{/if}</tr>
         {/each}
       </Table>

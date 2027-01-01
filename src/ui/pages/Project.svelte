@@ -7,6 +7,7 @@
   import { counted } from '../lib/names.js'
   import { CHECKS, STATUSES, again, cellOf, changeProject, choicesOf, decisionsOf, deleteProject, entryText, isEditable, isIncomplete, isOpen, keyOf, readProject, readProjects, rulesText, solutionOf, stepsOf, updateProject } from '../lib/projects.js'
   import { readAuthor } from '../lib/session.js'
+  import { newStudyLink } from '../lib/studies.js'
   import { Task } from '../lib/task.svelte.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { guard } from '../lib/unsaved.svelte.js'
@@ -114,7 +115,8 @@
       {#if project.merged}<li><a href={link({ view: 'commit', commit: project.merged, at: '', into: '' })}>Commit in {project.parent}</a></li>{/if}
     </ul>
     {#if may('EDIT') && isEditable(project) && !isEditing}
-      <p><Button size="small" kind="tertiary" on:click={() => edit()}>Edit<span class="hidden">{' '}the description</span></Button>
+      <p class="row buttons"><Button size="small" kind="tertiary" on:click={() => edit()}>Edit<span class="hidden">{' '}the description</span></Button>
+        {#if head && isOpen(project)}<Button size="small" kind="tertiary" href={newStudyLink(selection, { at: `branch=${project.branch}` })}>Make a study …</Button>{/if}
         {#if isOpen(project) && !decisions.length}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => update(view, [])}>Update from {project.parent}</Button>{/if}
         <Button size="small" kind="ghost" on:click={() => { isDeleting = true }}>Delete …</Button></p>
     {/if}

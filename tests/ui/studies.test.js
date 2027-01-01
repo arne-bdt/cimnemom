@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { contextOf } from '../../src/ui/lib/model.js'
+import { contextOf, readSelection } from '../../src/ui/lib/model.js'
 import * as studies from '../../src/ui/lib/studies.js'
 
-// [utest->dsn~ui-studies~2]
+// [utest->dsn~ui-studies~3]
 describe('a new study', () => {
   const good = { name: 'study-1', start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', mas: [], omit: [] }
   it('gets its times in UTC', () => {
@@ -22,7 +22,30 @@ describe('a new study', () => {
   })
   it('gets its files one time', () => {
     studies.handOver('study-1', ['a'])
-    expect([studies.takeFiles('other'), studies.takeFiles('study-1'), studies.takeFiles('study-1')]).toEqual([[], ['a'], []])
+    expect([studies.takeFiles('other'), studies.takeFiles('study-1'), studies.takeFiles('study-1')]).toEqual([null, { kind: '', files: ['a'] }, null])
+    studies.handOver(studies.forNewStudy('grid'), ['a'], { kind: 'common' })
+    expect(studies.takeFiles('grid')).toBe(null)
+    expect(studies.takeFiles(studies.forNewStudy('grid')).kind).toBe('common')
+    studies.handOver('study-1', [])
+    expect(studies.takeFiles('study-1')).toBe(null)
+  })
+  // [utest->dsn~master-data-wrong-files~4]
+  it('contains the complete days of its files', () => {
+    const time = (local) => studies.toUtc(local)
+    const profiles = [{ profile: 'EQ', type: 'structural', firstTime: time('2020-01-01T00:00'), lastTime: time('2020-01-01T00:00') }, { profile: 'SSH', type: 'market-time-unit', firstTime: time('2026-03-02T10:30'), lastTime: time('2026-03-03T23:30') },
+      { profile: 'SV', type: 'market-time-unit', firstTime: time('2026-03-01T09:30'), lastTime: null }, { profile: 'GL', type: 'schedule', firstTime: null, lastTime: null }]
+    const times = studies.timesOf(profiles)
+    expect(studies.daysOf(times)).toEqual({ start: time('2026-03-01T00:00'), end: time('2026-03-04T00:00') })
+    expect(studies.isOutside(studies.daysOf(times), times)).toBe(false)
+    expect(studies.isOutside({ start: time('2026-03-01T00:00'), end: time('2026-03-03T23:30') }, times)).toBe(true)
+    expect(studies.isOutside({ start: time('2026-03-01T10:00'), end: time('2026-03-05T00:00') }, times)).toBe(true)
+    expect([studies.daysOf(studies.timesOf([])), studies.isOutside(good, {})]).toEqual([null, false])
+  })
+  // [utest->dsn~ui-needs-study~1]
+  it('has an address with the version or the date of the page', () => {
+    const link = (search, change) => studies.newStudyLink(readSelection(search), change)
+    expect(link('?dataset=grid&view=project&project=p', { at: 'branch=wind' })).toBe('?dataset=grid&view=studies&at=branch%3Dwind&mode=new')
+    expect(Object.fromEntries(new URLSearchParams(link('?dataset=grid&view=objects&date=2031-01-01&agreed=1&type=x')))).toEqual({ dataset: 'grid', view: 'studies', date: '2031-01-01', agreed: '1', mode: 'new' })
   })
   it('needs a new name and a correct period', () => {
     expect(studies.problemOf(good, ['grid'])).toBe('')

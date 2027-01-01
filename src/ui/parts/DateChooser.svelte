@@ -1,5 +1,5 @@
 <script>
-  // [impl->dsn~ui-later-date~1]
+  // [impl->dsn~ui-later-date~2]
   import { atDate, writeSelection } from '../lib/model.js'
   import { TODAY, datesOf } from '../lib/projects.js'
   /** The date of master data in the bar: today, or a later date with its projects. Without an open project, all dates show the same grid. */

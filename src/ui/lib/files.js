@@ -3,7 +3,7 @@ import { counted } from './names.js'
 
 /** Functions for the page with the files and the branches. */
 
-// [impl->dsn~ui-files~3]
+// [impl->dsn~ui-files~4]
 export const typeOf = (name) => /\.(zip|cimx)$/i.test(name) ? 'application/zip' : 'application/xml'
 
 /**
@@ -41,8 +41,9 @@ export const receiversOf = (log) => [...new Set(log.map(({ receiver }) => receiv
  * @param exchange the number of the exchange from which the differences start. Without it, they start from the models that the receiver got before.
  * @param receiver the name of the receiver for the list of exchanges. Without it, the differences start from the last exchanged version.
  * @param internal the internal profiles that the user selected
+ * @param scenarioTime the time for the headers of an export from master data. Without it, the server uses the time of the last change.
  */
-export function exportPath(base, context, isDifference, times = [], exchange = '', receiver = '', internal = []) {
+export function exportPath(base, context, isDifference, times = [], exchange = '', receiver = '', internal = [], scenarioTime = '') {
   const parameters = new URLSearchParams(context)
   if (times.length) {
     parameters.set('scenarioTime', times[0])
@@ -50,6 +51,7 @@ export function exportPath(base, context, isDifference, times = [], exchange = '
     // These selections are for one time only.
     for (const name of ['start', 'version']) parameters.delete(name)
   }
+  if (scenarioTime) parameters.set('scenarioTime', scenarioTime)
   if (isDifference) parameters.set('difference', 'true')
   if (isDifference && exchange) parameters.set('exchange', exchange)
   if (receiver.trim()) parameters.set('receiver', receiver.trim())
@@ -57,7 +59,7 @@ export function exportPath(base, context, isDifference, times = [], exchange = '
   return `${base}/cimxml?${parameters}`
 }
 
-// [impl->dsn~ui-export~6]
+// [impl->dsn~ui-export~7]
 export const FORMATS = [['cimxml', 'CIMXML models (.cimxml.zip)'], ['jsonld', 'JSON-LD for other RDF databases (.jsonld.gz)'], ['jelly', 'Jelly for other RDF databases (.jelly.gz)']]
 
 export function viewPath(base, context, format, internal = []) {

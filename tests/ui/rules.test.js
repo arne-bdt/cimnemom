@@ -6,10 +6,17 @@ import * as rules from '../../src/ui/lib/rules.js'
 const rule = rules.newRule([])
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-rules~2]
+// [utest->dsn~ui-rules~3]
 describe('the rule sets', () => {
   it('get a new name', () => {
     expect(rules.newRule([{ name: 'rules-2' }]).name).toBe('rules-3')
+  })
+  it('can apply to one type of datasets', () => {
+    const study = { ...rule, appliesTo: 'STUDY', commit: 'BACKGROUND', project: 'BACKGROUND' }
+    expect([rules.appliesIn(rule, 'STUDY'), rules.appliesIn(study, 'STUDY'), rules.appliesIn(study, 'MASTER_DATA')]).toEqual([true, true, false])
+    expect([rules.appliesText(rule), rules.appliesText(study)]).toEqual(['Master data and studies', 'Only studies'])
+    // A study has no projects.
+    expect([rules.activeTriggers({ ...study, appliesTo: undefined }), rules.activeTriggers(study)].map((list) => list.length)).toEqual([2, 1])
   })
   it('need a correct name and shapes', () => {
     expect(rules.problemOfRule(rule, [])).toBe('')
@@ -111,7 +118,7 @@ describe('a validation of the service', () => {
 describe('the requests about rules', () => {
   const requests = () => fetch.mock.calls.map(([path, { method, body, headers }]) => ({ url: new URL(path, 'http://x'), method, body, headers }))
   beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => new Response('{"rules":[{"name":"a"}]}'))))
-  // [utest->dsn~ui-rules~2]
+  // [utest->dsn~ui-rules~3]
   it('change the branch that the user sees, with the name of the user', async () => {
     expect((await rules.readRules('/g', 'tag=v 1')).rules).toEqual([{ name: 'a' }])
     await rules.changeRule('/g', 'a&b', null, rule, 'Zoë', 'My rules')

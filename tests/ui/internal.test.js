@@ -29,7 +29,7 @@ test('without a login or without internal profiles, nothing is different', () =>
   expect([access.isInternal('OP'), access.internalOf(['OP']), access.isLimited(grant('*'))]).toEqual([false, [], false])
 })
 
-// [utest->dsn~ui-export~6]
+// [utest->dsn~ui-export~7]
 test('an export contains internal profiles only after a selection', () => {
   const context = new URLSearchParams({ mas: 'a' })
   expect(exportPath('/g', context, false, [], '', '', ['OP', 'TS'])).toBe('/g/cimxml?mas=a&internal=OP&internal=TS')

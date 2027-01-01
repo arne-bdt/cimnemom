@@ -1,10 +1,11 @@
 <script>
+  import { untrack } from 'svelte'
   import { Button, InlineLoading, InlineNotification, Modal, RadioButton, RadioButtonGroup, TextInput } from 'carbon-components-svelte'
   import { getSession, may, readSession } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { describeFile, runSteps, save, STUDY_FORMS, studyPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
-  import { handOver } from '../lib/studies.js'
+  import { forNewStudy, handOver, takeFiles } from '../lib/studies.js'
   import { isEdit, readAuthor } from '../lib/session.js'
   import { inParallel } from '../lib/tasks.js'
   import { versionName } from '../lib/versions.js'
@@ -27,6 +28,17 @@
   let form = $state('full')
   /** A new study starts from master data. Thus the page of a study leads to its master data. */
   const isStudy = $derived(data.session.type === 'STUDY')
+  /** The files that the user selected on the page "Import and export" */
+  let given = $state.raw(null)
+  // A link from a different page opens the dialogue. The address then loses this part, thus a new load of the page does not open it again.
+  $effect(() => {
+    if (selection.mode !== 'new') return
+    untrack(() => {
+      given = takeFiles(forNewStudy(data.dataset))
+      isOpen = !isStudy && !reason
+      navigate({ mode: '' }, true)
+    })
+  })
   const load = $derived.by(() => {
     const { datasets } = data
     return async () => {
@@ -51,9 +63,9 @@
     return steps.every((step) => step.isDone)
   }
   const open = (dataset, more = {}) => ({ ...model.NO_DETAILS, view: 'overview', dataset, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', ...more })
-  /** @param files the import of these files starts on the page of the new study */
-  async function make({ name, body, files, source, day, workflow }, keys) {
-    isOpen = false
+  /** @param files the import of these files starts on the page of the new study. The kind is the content that the user selected for them. */
+  async function make({ name, body, files, kind, source, day, workflow }, keys) {
+    close()
     if (workflow) {
       let started
       if (await run([[`Start the workflow "${workflows.titleOf(workflow)}"`, async () => {
@@ -64,10 +76,14 @@
     }
     if (!await run([[`Make the study ${name}`, async () => { await send(body); return 'The study is ready. Changes in it have no effect on the master data.' }]])) return
     if (source === 'files') {
-      handOver(name, files)
+      handOver(name, files, { kind })
       navigate(open(name, { view: 'files' }))
     } else if (source === 'deliveries') navigate({ ...open(name, { view: 'deliveries' }), day })
     else made = name
+  }
+  function close() {
+    isOpen = false
+    given = null
   }
   const send = (body) => change(`${data.base}/studies${body.grid ? '' : `?${new URLSearchParams(model.versionParameters(body.at))}`}`, { body: JSON.stringify({ ...body, at: undefined }), type: 'application/json', author: readAuthor() })
   const remove = async (dataset) => {
@@ -103,7 +119,7 @@
   <p>{#if all?.origin}<a href={model.writeSelection(open(all.origin.source, { view: 'studies' }))}>New study from {all.origin.source}</a>{:else}To make a new study, select master data above.{/if}</p>
 {:else}
   <p class="row centered"><Button size="small" disabled={Boolean(task || reason)} on:click={() => { isOpen = true }}>New study …</Button>{#if reason}<span class="reason" role="status">{reason}</span>{/if}</p>
-  {#if isOpen}<NewStudy {selection} {data} {titles} {load} onmake={make} onclose={() => { isOpen = false }} />{/if}
+  {#if isOpen}<NewStudy {selection} {data} {titles} {load} onmake={make} {given} onclose={close} />{/if}
 {/if}
 
 {#snippet remover(dataset)}<Button size="small" kind="ghost" aria-label={`Delete ${dataset}`} disabled={Boolean(task)} on:click={() => { typed = ''; deleted = dataset }}>Delete …</Button>{/snippet}

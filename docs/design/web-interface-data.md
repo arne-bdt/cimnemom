@@ -211,7 +211,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Import and Export
-`dsn~ui-files~3`
+`dsn~ui-files~4`
 
 Status: approved
 
@@ -224,6 +224,10 @@ Without a login, the user enters a name on this page. The browser keeps it and s
 An export uses the parameters of the context.
 
 If the dataset has no schemas, the page starts with the three steps of a first import: schemas, common data and boundaries, grids. It names the role that can do each step, and an import is not possible before the first step. The first step is a link to the page with the schemas.
+
+In a study, one sentence tells that an import changes only this study, and not the master data.
+
+If files are [not the newest version](master-data.md#sequence-of-the-versions-in-master-data), the page tells that the branch keeps its newer data. A table shows these files with their times, and the user can use one as the newest version. For many files, it shows the first 10, and a button shows all.
 
 Covers:
 - `req~ui-files~1`
@@ -326,11 +330,13 @@ Covers:
 Needs: impl, utest
 
 ### Exports in the Web Interface
-`dsn~ui-export~6`
+`dsn~ui-export~7`
 
 Status: approved
 
 On the page "Import and export", the user selects the format of the export. The user can name the [receiver](model-exchange.md#receivers-of-exports), and the page offers the names from the last exchanges. For differences, the user also selects the state of the receiver: all that it got before, or one of the last imports and exports. Without a name, the first choice is the last exchanged version. The page then sends the [number of this exchange](model-exchange.md#receivers-of-exports). If the receiver has all data, the page tells it, and this is not an error. On the page with the studies, each study has a button that opens a dialog for its archive. The dialog tells which version the archive contains, and the user selects one of the three [forms of the models](studies.md#archive-of-a-study). One sentence for each form tells the size of the file and the effect of a lost hour. The first selection is "Only full models". Before the export, the page warns if data of the context is left out or missing, with a link to the reasons. After the export, the page shows the name and the size of the file, and the number of models that are not in it.
+
+Master data has no scenario times. For a receiver that needs one, a closed part of the form contains a field for the time in the headers of the grids. Its title shows the present choice, and "automatic" is the default. The part is only there for CIMXML.
 
 The page and the dialog name the [internal profiles](login.md#internal-profiles) that the file does not contain. The user can include each of them. After an export, no internal profile is selected. The dialog for a study shows all internal profiles, because it does not know the data of the study. After the export, the page tells which internal profiles the server left out.
 
@@ -475,7 +481,7 @@ The page "Results" reads the present data with usual queries when it opens. Ther
 
 **Times:** the page shows the times of the [operating data](studies.md#types-of-the-profiles). An EQ can have a different time, and a power flow has no result at this time. Only without operating data, all times of the data apply. The same times are in the form for a calculation. The [table over time](#table-of-the-results-over-time) tells with which times the page starts. The page shows the values while it reads the other times.
 
-**Master data:** it has no results. The page shows one sentence and a link to a new study.
+**Master data:** it has no results. The page shows the [way to a study](web-interface.md#pages-that-need-a-study).
 
 **Steps for each time:**
 

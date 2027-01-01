@@ -15,6 +15,7 @@
   import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
   import NextPeriod from './parts/NextPeriod.svelte'
+  import NeedsStudy from './parts/NeedsStudy.svelte'
   import Notice from './parts/Notice.svelte'
   import AbsentAuthorities from './parts/AbsentAuthorities.svelte'
   import RunNotice from './parts/RunNotice.svelte'
@@ -35,7 +36,7 @@
   import { enterStep, pushStep, repeatStep, replaceStep, returnTo, startWay, wayBack } from './lib/way.svelte.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { authoritiesAt, lastTime, rememberTime, withTime } from './lib/times.js'
-  import { FIRST, VIEWS, areaOf, bookOf, hasContext, hasTime, keyOf, showsLater } from './lib/views.js'
+  import { FIRST, VIEWS, areaOf, bookOf, hasContext, hasTime, keyOf, showsLater, studyNeed } from './lib/views.js'
 
   const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
   const terms = makeTerms()
@@ -86,7 +87,7 @@
   let session = $state.raw(null)
   let isBusy = $state(true)
   const wantedSelection = $derived(model.readSelection(address))
-  // [impl->dsn~ui-later-date~1]
+  // [impl->dsn~ui-later-date~2]
   /** What the page must load. At a later date, the service calculates the version. */
   const versionOf = ({ at, date, agreed }) => date ? `date=${date} ${agreed}` : at
   const isOpenData = (wanted) => data?.version === versionOf(wanted) && (!wanted.dataset || wanted.dataset === data.dataset)
@@ -205,7 +206,7 @@
     isBusy = true
     let version
     let { at } = wanted
-    const next = { datasets: [], dataset, at, version: versionOf(wanted), grid: null, projects: [], projectProblem: null, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null, archives: [], archiveProblem: null, lastTime: '' }
+    const next = { datasets: [], dataset, at, version: versionOf(wanted), grid: null, projects: [], projectProblem: null, study: null, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null, archives: [], archiveProblem: null, lastTime: '' }
     try {
       next.session = await readSession(dataset, signal)
       setSession(next.session)
@@ -234,11 +235,13 @@
         if (wanted.date && !isMasterData) next.at = at = ''
         try {
           // A user can lose the access to a dataset at each time. Pages such as the settings must operate all the same.
-          const [refs, projects, grid] = await Promise.all([read(`${next.base}/version/refs`, signal),
+          const [refs, projects, study, grid] = await Promise.all([read(`${next.base}/version/refs`, signal),
             // The bar needs the dates of the projects. They load together with the data, thus nothing in the bar moves later.
             isMasterData ? readProjects(next.base, {}, signal).catch((error) => { next.projectProblem = error; return [] }) : [],
+            // A study without a copy of master data has no source.
+            isMasterData ? null : read(`${next.base}/study`, signal).catch(() => null),
             wanted.date && isMasterData ? readLater(next.base, wanted) : null])
-          Object.assign(next, { refs, projects, grid })
+          Object.assign(next, { refs, projects, study, grid })
           if (grid) next.at = at = `branch=${grid.branch}`
           version = new URLSearchParams(model.versionParameters(at))
           const { commit, content } = await readWithCommit(`${next.base}/models?${version}`, signal)
@@ -269,6 +272,8 @@
   const view = $derived(VIEWS[selection.view])
   /** The old page must not send a request about a grid that does not exist yet. */
   const isCalculating = $derived(Boolean(selection.date) && isBusy && !isOpenData(wantedSelection))
+  /** In master data, this page has no content. It only shows the way to a study. */
+  const need = $derived(studyNeed(selection.view, data?.session?.type))
   const needsData = $derived(!view.isFree)
   const isLoaded = $derived(data?.problem?.code !== 'not_loaded' && !data?.refs.some((ref) => ref.loaded === false && `${ref.type}=${ref.name}` === (selection.at || 'branch=main')))
   const isGone = $derived(data?.problem?.code === 'not_found' && isEdit(selection))
@@ -410,12 +415,13 @@
       </Select><span class="tip-text" aria-hidden="true">Dataset: {data.dataset}</span></div>
       {#if data.session?.type === 'MASTER_DATA'}<span class="quiet" title={TYPES.MASTER_DATA[1]}>{TYPES.MASTER_DATA[0]}</span>{/if}
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
+      {#if data.study && data.datasets.includes(data.study.source)}<span class="origin quiet">from <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: FIRST, dataset: data.study.source, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '' })} title="Open the master data of this study">{data.study.source}</a></span>{/if}
       <div class={['named', 'versions', shownVersion !== 'branch=main' && 'other']}><Select inline size="sm" labelText="Version" selected={shownVersion} on:update={(event) => event.detail !== shownVersion && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select><span class="tip-text" aria-hidden="true">Version: {versions.find(({ key }) => key === shownVersion)?.text}</span></div>
       {#if isEdit(selection) && !isGone}<span class={['content', 'edits', !hasChanges && 'unchanged']} title={EDIT_TEXT}><span aria-hidden="true">✎</span> {hasChanges ? 'Not saved' : 'Editing'}<span class="hidden">. {EDIT_TEXT}</span></span>{/if}
       {#if data.session?.type === 'MASTER_DATA' && data.entries.length && shownVersion === 'branch=main' && showsLater(selection.view)}<DateChooser {selection} projects={data.projects} problem={data.projectProblem} navigate={(next) => leave(() => navigate(next), next)} />{/if}
-      {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} navigate={changeContext} />{/if}
+      {#if hasContext(selection) && data.entries.length && !need}<ContextBar entries={data.entries} selection={current} navigate={changeContext} />{/if}
       {/key}
     {/if}
     <span class="zone quiet"><span class="hidden">Time zone:</span>{' '}{model.zoneName()}<span class="tip-text" aria-hidden="true">Time zone of all times</span></span>
@@ -464,6 +470,8 @@
   {:else if !data.datasets.length && !view.isGlobal}
     <h1>Welcome</h1>
     <p>There is no dataset. {#if session?.rights.includes('CONFIGURE')}<a href="?view=datasets">Make the first dataset</a>.{:else}A model administrator can make the first dataset.{/if}</p>
+  {:else if need}
+    <NeedsStudy selection={current} title={view.title} text={need} />
   {:else if isEmpty}
     <h1>{view.title}</h1>
     <AbsentAuthorities selection={current} entries={data.entries} />

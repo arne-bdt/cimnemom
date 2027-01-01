@@ -5,6 +5,7 @@
   import { counted } from '../lib/names.js'
   import { CHECKS, STATUSES, TODAY, again, cellOf, contentOf, createProject, groupsOf, isOpen, readLater, readProjects } from '../lib/projects.js'
   import { readAuthor } from '../lib/session.js'
+  import { newStudyLink } from '../lib/studies.js'
   import { Task } from '../lib/task.svelte.js'
   import { keep } from '../lib/way.svelte.js'
   import GridProjects from '../parts/GridProjects.svelte'
@@ -98,7 +99,7 @@
               <h3>The grid of {grid.date} contains {counted(grid.projects.length, 'project')}</h3>
               {#if !grid.projects.length && !grid.leftOut.length}<p>No project is ready before this date.</p>{/if}
               <GridProjects content={contentOf(grid, views, grid.date)} {selection} />
-              <p><a href={openGrid('structure')}>Open the grid structure</a>{' '}<a href={openGrid('objects')}>Open the data</a>{' '}<a href={openGrid('validation')}>Validate it</a></p>
+              <p><a href={openGrid('structure')}>Open the grid structure</a>{' '}<a href={openGrid('objects')}>Open the data</a>{' '}<a href={openGrid('validation')}>Validate it</a>{#if may('EDIT') && grid.date > TODAY()}{' '}<a href={newStudyLink(model.atDate(selection, grid.date, grid.agreed))}>Make a study</a>{/if}</p>
             </div>
           {/if}
         </section>

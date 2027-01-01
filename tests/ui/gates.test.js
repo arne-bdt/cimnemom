@@ -182,7 +182,7 @@ describe('the status of a quality gate', () => {
   })
 })
 
-// [utest->dsn~ui-gate-drafts~2]
+// [utest->dsn~ui-gate-drafts~3]
 // [utest->dsn~ui-result-first~1]
 describe('the text of the gates at a decision', () => {
   const scope = (status) => ({ status })

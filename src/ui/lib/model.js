@@ -11,7 +11,7 @@ export const NO_FILTER = { graph: '', type: '', property: '', state: '', search:
 /** With more columns, the table is not readable. The user then selects a day. */
 export const MAX_TIMES = 48
 
-// [impl->dsn~ui-later-date~1]
+// [impl->dsn~ui-later-date~2]
 /** The place of the calculated grid until the page knows its temporary branch. No request contains it. */
 export const LATER = 'branch=temporary-grid'
 const isDate = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))

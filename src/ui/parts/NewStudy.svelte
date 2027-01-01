@@ -4,7 +4,7 @@
   import { LATER, showAuthority, showTime } from '../lib/model.js'
   import { counted } from '../lib/names.js'
   import { TODAY, contentOf, datesOf, isOpen, readLater } from '../lib/projects.js'
-  import { SOURCES, defaultPeriod, problemOf, proposeName, requestOf, toLocal, toUtc } from '../lib/studies.js'
+  import { SOURCES, daysOf, defaultPeriod, problemOf, proposeName, requestOf, toLocal, toUtc } from '../lib/studies.js'
   import { dayOf } from '../lib/deliveries.js'
   import { versionName } from '../lib/versions.js'
   import * as workflows from '../lib/workflows.js'
@@ -16,9 +16,10 @@
   /**
    * The dialogue for a new study: the grid, the period and the operating data. The defaults are good for most studies, thus the user can make it immediately.
    * @param load the list of all studies, for the operating data of a different study
+   * @param given  the files that the user selected on a different page, with their times
    * @param onmake gets the request and what follows after it
    */
-  let { selection, data, titles, load, onmake, onclose } = $props()
+  let { selection, data, titles, load, given = null, onmake, onclose } = $props()
   const OTHER = 'other'
   const today = TODAY()
   const keys = workflows.makeKeys()
@@ -55,15 +56,17 @@
   const content = $derived(future && contentOf(future, data.projects, date))
 
   // The operating data
-  let source = $state('')
+  // svelte-ignore state_referenced_locally (the files do not change while the dialogue is open)
+  let source = $state(given ? 'files' : '')
   let study = $state('')
-  let files = $state.raw([])
+  // svelte-ignore state_referenced_locally
+  let files = $state.raw(given?.files ?? [])
   let list = $state.raw(null)
   /** The service permits only studies of the same master data. */
   const loadStudies = $derived.by(() => { const now = data.dataset; return async (signal) => list = (await load(signal)).studies.filter((item) => item.study?.source === now) })
 
   // The period and the name
-  const proposal = defaultPeriod()
+  const proposal = $derived((given && source === 'files' && files === given.files ? daysOf(given) : null) ?? defaultPeriod())
   let edited = $state.raw(null)
   const other = $derived(source === 'study' ? list?.find(({ dataset }) => dataset === study)?.study : null)
   const period = $derived(edited ?? (other ? { start: other.start, end: other.end } : proposal))
@@ -106,7 +109,7 @@
   function make() {
     if (problem) return
     const body = { ...requestOf(input), ...!input.projects?.length && { at: isLater ? '' : grid }, ...workflow && { workflow: workflow.name, inputs: workflows.inputValues(workflow, values) } }
-    onmake({ name: input.name, body, files, source, day: dayOf(period.start), workflow }, keys)
+    onmake({ name: input.name, body, files, kind: files === given?.files ? given.kind : '', source, day: dayOf(period.start), workflow }, keys)
   }
 </script>
 
@@ -138,7 +141,7 @@
           {#if studies.length}<Select size="sm" labelText="Study with the operating data" selected={study} on:update={(event) => { study = event.detail; edited = null }}>
               <SelectItem value="" text="Select a study" />{#each studies as { dataset } (dataset)}<SelectItem value={dataset} text={dataset} />{/each}</Select>
           {:else}<p>There is no other study from {data.dataset}.</p>{/if}{/snippet}</Loader>
-      {:else if source === 'files'}<FilePicker id="study-files" label="Select files" accept=".xml,.zip,.gz" kind="tertiary" onchoose={(chosen) => { files = chosen }} />
+      {:else if source === 'files'}<FilePicker id="study-files" label="Select files" accept=".xml,.zip,.cimx" kind="tertiary" onchoose={(chosen) => { files = chosen }} />
         {#if files.length}<p class="quiet">{files.length > 3 ? counted(files.length, 'file') : files.map((file) => file.name).join(', ')}</p>{/if}
       {:else if source === 'deliveries'}<p class="quiet">After the copy, the page “Deliveries” opens. Download the files there, and import them into the study.</p>{/if}</div>
 

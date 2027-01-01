@@ -1,7 +1,7 @@
 import { isSameDay, showAuthority, showClock, showTime } from './model.js'
 import { authoritiesAt, nowOf, scenarioTimes } from './times.js'
 
-// [impl->dsn~ui-context-bar~5]
+// [impl->dsn~ui-context-bar~6]
 /** What the bar offers for the authorities. A selection that the data does not contain stays visible. */
 export const choicesOf = (entries, selection) => [...new Set([...entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.mas).filter(Boolean), ...selection.mas])]
   .sort((a, b) => showAuthority(a).localeCompare(showAuthority(b), 'en'))

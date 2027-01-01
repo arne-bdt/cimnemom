@@ -6,7 +6,10 @@
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   /** The state of each file that this window sent, and what the user must do. */
-  let { files, isBusy = false, onnewest } = $props()
+  /** @param decided the file of an error that a different part of the page explains */
+  let { files, isBusy = false, decided = null, onnewest } = $props()
+  const FIRST = 10
+  let all = $state.raw([])
   const DETAILS = {
     FAILED: (file) => file.problem ?? 'The server could not save this import. Send this file again.',
     UNKNOWN: (file) => `The server does not tell if this file is saved: ${file.error.message} Send the file again. If the server has it, nothing changes.`,
@@ -26,7 +29,7 @@
           <td class="text wide">{file.state === 'ERROR' ? 'See the message below.' : detailOf(file)}</td></tr>
       {/each}
     </Table>
-    <!-- [impl->dsn~master-data-wrong-files~3] -->
+    <!-- [impl->dsn~master-data-wrong-files~4] -->
     {#each files.filter(({ omitted }) => omitted?.length) as { id, name, omitted } (id)}
       <h3>Not imported from {name}</h3>
       <Table label={`Files that the import left out of ${name}`} columns={['File', 'Profile', 'Type']}>
@@ -35,15 +38,18 @@
     {/each}
     <!-- [impl->dsn~master-data-sequence~3] -->
     {#each files.filter(({ notNewest }) => notNewest?.length) as { id, name, notNewest, source } (id)}
+      {const shown = $derived(all.includes(id) ? notNewest : notNewest.slice(0, FIRST))}
       <h3>Not the newest version in {name}</h3>
+      <p>The branch keeps its newer data. {counted(notNewest.length, 'file')} {notNewest.length === 1 ? 'is' : 'are'} only in the history.</p>
       <Table label={`Files that are not the newest version in ${name}`} columns={['File', 'Scenario time', 'Action']}>
-        {#each notNewest as item, i (i)}
+        {#each shown as item, i (i)}
           <tr><th scope="row">{item.file ?? name}</th><td>{#if item.scenarioTime}<Time time={item.scenarioTime} />{:else}–{/if}</td>
             <td>{#if source && onnewest}<Button size="small" kind="ghost" disabled={isBusy} on:click={() => onnewest(source, item.model)}>Use as the newest version<span class="hidden">: {item.file ?? name}</span></Button>{/if}</td></tr>
         {/each}
       </Table>
+      {#if shown.length < notNewest.length}<Button size="small" kind="ghost" on:click={() => { all = [...all, id] }}>Show all {notNewest.length}</Button>{/if}
     {/each}
-    {#each files.filter(({ state }) => state === 'ERROR') as { id, name, error } (id)}
+    {#each files.filter(({ state, source }) => state === 'ERROR' && !(decided && source?.file === decided)) as { id, name, error } (id)}
       <InlineNotification kind="error" role="alert" lowContrast hideCloseButton focusOnOpen={false} title={name} subtitle={error.message} />
       {#if error.problems.length}
         <Table label={`Incorrect files in ${name}`} columns={['Incorrect file', 'Problem']}>

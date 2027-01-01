@@ -37,11 +37,11 @@ Covers:
 Needs: dsn
 
 ### Rules in the Browser
-`req~ui-rules~1`
+`req~ui-rules~2`
 
 Status: approved
 
-The web interface must let a user make, change and delete rule sets. It must show the profiles of each set of shapes, the source of this information and the errors in it.
+The web interface must let a user make, change and delete rule sets. The user must be able to select the type of the datasets to which a rule set applies. It must show the profiles of each set of shapes, the source of this information and the errors in it.
 
 Covers:
 - `feat~web-interface~1`

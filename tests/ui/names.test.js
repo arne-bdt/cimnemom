@@ -7,7 +7,7 @@ import { cellsQuery, objectsQuery, readCells, readTargets, targetsQuery } from '
 import { problemsOf, reviewsOf } from '../../src/ui/lib/start.js'
 import { columnScale, isNumeric, largeChange, otherUnit, scaleOf, showFixed, showNumber, showQuantity, unitOf } from '../../src/ui/lib/units.js'
 import { SERIES_PROFILE } from '../../src/ui/lib/seriesnames.js'
-import { HEADER, MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf, menuFor, partsFor } from '../../src/ui/lib/views.js'
+import { HEADER, MENU, RELOADS, VIEWS, areaOf, bookOf, keyOf, menuFor, partsFor, studyNeed } from '../../src/ui/lib/views.js'
 import { existsSync, readFileSync } from 'node:fs'
 
 const CIM = 'http://iec.ch/TC57/CIM100#'
@@ -165,7 +165,21 @@ describe('the table of the pages', () => {
     expect(names(['READ'], 'rules')).toContain('rules')
     expect(names(['READ', 'EDIT'], 'calculations')).toContain('calculation')
   })
-  // [utest->dsn~ui-menu~7]
+  // [utest->dsn~ui-menu~8]
+  it('shows only the pages with a use for the type of the dataset, and the page that is open', () => {
+    const names = (type, view = 'start') => menuFor(['READ', 'EDIT'], view, [], [], type).flatMap(([, views]) => views)
+    const only = (type) => ['projects', 'results', 'calculation'].filter((view) => names(type).includes(view))
+    expect([only('MASTER_DATA'), only('STUDY'), only('')]).toEqual([['projects', 'calculation'], ['results', 'calculation'], ['projects', 'results', 'calculation']])
+    expect(names('MASTER_DATA', 'results')).toContain('results')
+    expect(names('STUDY', 'project')).toContain('projects')
+    expect([partsFor('differences', ['READ'], 'MASTER_DATA'), partsFor('differences', ['READ'], 'STUDY')].map((list) => list.length)).toEqual([1, 2])
+    expect(partsFor('compare', ['READ'], 'MASTER_DATA')).toHaveLength(2)
+  })
+  // [utest->dsn~ui-needs-study~1]
+  it('has a text for the pages that need a study', () => {
+    expect(['results', 'calculation', 'calculations', 'objects'].map((view) => Boolean(studyNeed(view, 'MASTER_DATA')))).toEqual([true, true, false, false])
+    expect(studyNeed('results', 'STUDY')).toBe('')
+  })
   // [utest->dsn~ui-archives~1]
   it('shows the deliveries only to a user who can see an archive or make one', () => {
     const has = (rights, archives, view = 'start') => menuFor(rights, view, [], archives).flatMap(([, views]) => views).includes('deliveries')

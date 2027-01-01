@@ -155,7 +155,7 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await expect(anna.getByRole('button', { name: 'New dataset' })).toHaveCount(0)
   })
   // [utest->dsn~ui-gates~3]
-  // [utest->dsn~ui-rules~2]
+  // [utest->dsn~ui-rules~3]
   await test.step('only an administrator can change a quality gate, and a modeler with hidden data does not see its result', async () => {
     await admin.goto(`/?view=rules&mode=new&dataset=${dataset}`)
     await admin.getByLabel('Title').fill('Ready for tests')
@@ -568,7 +568,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
   })
 })
 
-// [utest->dsn~ui-menu~7]
+// [utest->dsn~ui-menu~8]
 // [utest->dsn~ui-archives~1]
 // [utest->dsn~ui-imports~1]
 // [utest->dsn~ui-uploads~1]

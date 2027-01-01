@@ -15,7 +15,7 @@ Covers:
 Needs: impl, utest
 
 ### Rules Page
-`dsn~ui-rules~2`
+`dsn~ui-rules~3`
 
 Status: approved
 
@@ -23,12 +23,12 @@ A table shows the [rule sets](validation.md#rule-sets) with the time of each val
 
 To save, the page reads all rule sets again, replaces the changed one, and sends the commit that it read. If a different user changed the same rule set, the page saves nothing, keeps the input and tells this. Changes of other rule sets and other data stop nobody.
 
-The table also shows which rule sets are quality gates, and the number of their own severities. A form marks a rule set as a gate and selects the profiles whose data must exist. "Copy" makes a variant of a rule set with its own severities. The actions of the variant are off. A rule set can name a set of shapes that the dataset does not contain. Then the table and the page of the rule set tell this. The page also offers to delete the name.
+The table also shows which rule sets are quality gates, and the number of their own severities. A form marks a rule set as a gate and selects the profiles whose data must exist. The form also selects if the rule set applies to master data, to studies, or to both. For studies only, it does not offer a validation of open projects, because a study has no projects. The table names the type only if there is a limit. If the rule set does not apply to this dataset, the table shows "not in this dataset" in place of its validations. "Copy" makes a variant of a rule set with its own severities. The actions of the variant are off. A rule set can name a set of shapes that the dataset does not contain. Then the table and the page of the rule set tell this. The page also offers to delete the name.
 
 A second table is closed at first, because most users do not need it. Its title tells the number of the profiles with findings. It shows the profiles, their [descriptions](validation.md#descriptions-of-profiles) and the findings. For a profile without a description, the user can put the generated one into the dataset or save it as a file. A user can change the rules only in a branch, and not in an edit. The rule sets need the [right "Rules"](login.md#right-for-the-rules). The shapes and the descriptions need "Configure". Without the right, the page shows the same data and no buttons.
 
 Covers:
-- `req~ui-rules~1`
+- `req~ui-rules~2`
 
 Needs: impl, utest
 
@@ -148,7 +148,7 @@ Covers:
 Needs: impl, utest
 
 ### Drafts of Quality Gates
-`dsn~ui-gate-drafts~2`
+`dsn~ui-gate-drafts~3`
 
 Status: approved
 
@@ -160,6 +160,8 @@ The page "Rules" makes the drafts from the [sets of shapes](validation.md#interf
 | Ready for short circuit (draft) | EQ, EQBD, SC, SSH, TP | EQ, SC, SSH |
 
 SSH is necessary for a short circuit, because it contains the states of the switches.
+
+A draft applies only to studies, because master data contains no SSH.
 
 A draft contains a set if all its profiles are in the list, or if the set is for all data. It has no own severities. All its actions are off, and only violations stop. A text tells which action to set, so that each commit gives the gate a new status. The severity of a rule is a decision of an expert, thus the draft does not guess it.
 

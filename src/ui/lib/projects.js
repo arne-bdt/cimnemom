@@ -13,7 +13,7 @@ export const TODAY = () => new Date().toISOString().slice(0, 10)
 const pathOf = (base, ...parts) => [`${base}/projects`, ...parts.map(encodeURIComponent)].join('/')
 const post = (path, body, options) => change(path, { ...options, type: 'application/json', body: JSON.stringify(body) })
 
-// [impl->dsn~ui-projects~4]
+// [impl->dsn~ui-projects~5]
 export const readProjects = (base, wanted = {}, signal) => read(`${pathOf(base)}${Object.keys(wanted).length ? `?${new URLSearchParams(wanted)}` : ''}`, signal)
 export const readProject = (base, id, signal) => read(pathOf(base, id), signal)
 export const createProject = (base, step, options) => post(pathOf(base), step, options)
@@ -22,7 +22,7 @@ export const deleteProject = (base, id, options) => change(pathOf(base, id), { .
 /** Use the newest data of the parent. */
 export const updateProject = (base, id, choices, options) => post(pathOf(base, id, 'update'), { choices }, options)
 export const readGrid = (base, request) => post(pathOf(base, 'grid'), request)
-// [impl->dsn~ui-later-date~1]
+// [impl->dsn~ui-later-date~2]
 /** The grid at a later date with all open projects up to it. The service supplies the same result again if nothing changed. */
 export const readLater = (base, { date, agreed }) => readGrid(base, { date, planned: !agreed })
 /** The dates after today at which a project changes the grid, each with the titles of its projects. */
@@ -185,7 +185,7 @@ export function stepFrom(form, project = null) {
   return form.needs.toSorted().join() === old.needs.toSorted().join() ? step : { ...step, needs: form.needs }
 }
 
-// [impl->dsn~ui-projects~4]
+// [impl->dsn~ui-projects~5]
 const GRIDS = 'cimnemom.grids'
 /** The names of the calculated grids and results. The server only knows the names of their branches. */
 export function gridName(branch, storage = sessionStorage) {

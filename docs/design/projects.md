@@ -191,7 +191,7 @@ Covers:
 Needs: impl, utest
 
 ### Pages of the Projects
-`dsn~ui-projects~4`
+`dsn~ui-projects~5`
 
 Status: approved
 
@@ -215,7 +215,9 @@ The page and the form of an object show the open projects that change this objec
 
 The calculation of the future grid on the list contains all open projects, or only the agreed ones. Its links use the [date in the bar](web-interface.md#date-of-the-grid-in-master-data), thus the two ways show the same grid.
 
+The page of an open project and the result of this calculation have a link to a [new study](web-interface.md#pages-that-need-a-study). The study then starts with the branch of the project, or with the grid at this date. The link is absent without the right "Edit".
+
 Covers:
-- `req~ui-projects~2`
+- `req~ui-projects~3`
 
 Needs: impl, utest

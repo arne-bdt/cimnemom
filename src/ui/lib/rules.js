@@ -5,15 +5,21 @@ import { shapesName } from './shapes.js'
 
 /** Rule sets, descriptions of profiles, and the validations that the service does. */
 
-// [impl->dsn~ui-rules~2]
+// [impl->dsn~ui-rules~3]
 export const TRIGGERS = [['edit', 'Changes in an edit'], ['commit', 'Each commit on a branch'], ['branch', 'New branches'], ['merge', '"Save" and other merges'], ['project', 'Open projects together']]
+/** The types of the datasets for a rule set. Most rule sets apply to the two types. */
+export const APPLIES = [['', 'Master data and studies'], ['MASTER_DATA', 'Only master data'], ['STUDY', 'Only studies']]
+export const appliesText = ({ appliesTo }) => APPLIES.find(([key]) => key === (appliesTo ?? ''))?.[1] ?? appliesTo
+export const appliesIn = ({ appliesTo }, type) => !appliesTo || appliesTo === type
+/** A study has no projects. */
+export const triggersOf = ({ appliesTo }) => TRIGGERS.filter(([key]) => key !== 'project' || appliesTo !== 'STUDY')
 /** The service examines the grid of the future only in the background, because a finding about a project never stops an action. */
 export const modesOf = (trigger) => trigger === 'project' ? MODES.filter(([mode]) => mode !== 'REQUIRED') : MODES
 export const MODES = [['OFF', 'no validation'], ['BACKGROUND', 'in the background'], ['REQUIRED', 'before the action']]
 export const SEVERITIES = [['VIOLATION', 'violations'], ['WARNING', 'violations and warnings'], ['INFO', 'all results']]
 const modeText = (mode) => MODES.find(([key]) => key === mode)?.[1] ?? mode
 /** The actions that start a validation, and what they do with it. */
-export const activeTriggers = (rule) => TRIGGERS.filter(([key]) => rule[key] !== 'OFF').map(([key, name]) => [name, modeText(rule[key])])
+export const activeTriggers = (rule) => triggersOf(rule).filter(([key]) => rule[key] !== 'OFF').map(([key, name]) => [name, modeText(rule[key])])
 
 /** A name for a program that no rule set of the list has. */
 export function freeName(start, rules) {

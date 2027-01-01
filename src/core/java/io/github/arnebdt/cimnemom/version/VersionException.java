@@ -56,10 +56,12 @@ public class VersionException extends RuntimeException {
     /**
      * The number of files with the same profile in a request.
      *
-     * @param type the type of the profile, or null if nobody knows it
+     * @param type      the type of the profile, or null if nobody knows it
+     * @param firstTime the earliest scenario time in the headers, or null if no header contains one
+     * @param lastTime  the latest scenario time, or null
      */
-    // [impl->dsn~master-data-wrong-files~3]
-    public record ProfileFiles(String profile, String type, int files) {
+    // [impl->dsn~master-data-wrong-files~4]
+    public record ProfileFiles(String profile, String type, int files, Instant firstTime, Instant lastTime) {
     }
 
     private final Code code;

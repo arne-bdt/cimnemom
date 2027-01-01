@@ -10,7 +10,7 @@
   import { Steps } from '../lib/steps.svelte.js'
   import { contextOfPeriod } from '../lib/times.js'
   import { openContext } from '../lib/view.js'
-  import { takeFiles } from '../lib/studies.js'
+  import { takeFiles, toUtc } from '../lib/studies.js'
   import { readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Author from '../parts/Author.svelte'
@@ -24,6 +24,7 @@
   import Loader from '../parts/Loader.svelte'
   import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
   import StepResults from '../parts/StepResults.svelte'
+  import WrongFiles from '../parts/WrongFiles.svelte'
   let { selection, data, navigate, reload } = $props()
 
   let author = $state(readAuthor())
@@ -56,8 +57,8 @@
   // [impl->dsn~master-data-later-file~1]
   let late = $state.raw(null)
   /** Files with operating data. Master data cannot contain it. */
-  // [impl->dsn~master-data-wrong-files~3]
   let wrong = $state.raw(null)
+  const isHere = (item) => item.dataset === data.dataset && item.branch === branch
   const isMasterData = $derived(data.session.type === 'MASTER_DATA')
   async function choose(files, content = kind, choices = { rejectsLater: isMasterData }) {
     older = null
@@ -69,17 +70,17 @@
     await imports.run(data.base, branch, files.map((file, i) => [file.name, (position) => importFile(inSequence(path, position), optionsOf(file)).catch((error) => {
       if (error.start) older = { ...place, file, start: error.start }
       if (error.code === 'later_time') late = { ...place, choices, files: files.slice(i) }
-      if (error.profiles?.length) wrong = { ...place, choices, profiles: error.profiles, files: files.slice(i) }
+      if (error.profiles?.length) wrong = { ...place, choices, profiles: error.profiles, problems: error.problems, problemCount: error.problemCount, files: files.slice(i) }
       throw error
     }), { file, kind: content, omitsOperating: choices.omitsOperating }]), data.session.parallelImports)
     reload()
   }
-  // [impl->dsn~ui-studies~2]
+  // [impl->dsn~ui-studies~3]
   /** A new study with files: their import starts when the page of the study opens. */
   $effect(() => {
     if (!data.dataset || data.problem) return
-    const files = takeFiles(data.dataset)
-    if (files.length) untrack(() => choose(files))
+    const given = takeFiles(data.dataset)
+    if (given) untrack(() => { kind = given.kind; choose(given.files) })
   })
   // After a failed save, the branch is again at an earlier commit.
   let lost = imports.lost
@@ -97,6 +98,8 @@
   let hasNoStarts = $state(false)
   let receiver = $state('')
   let receivers = $state.raw([])
+  /** Master data has no times. The time of the user only goes into the headers. */
+  let headerTime = $state('')
   $effect(() => {
     void changes
     if (!data.dataset || data.problem || format !== 'cimxml') return
@@ -115,10 +118,11 @@
   let choice = $state.raw({ dataset: '', names: [] })
   const internal = $derived(choice.dataset === data.dataset ? choice.names.filter((name) => internalProfiles.includes(name)) : [])
   const exportFiles = () => run([['Export', async () => {
-    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, period, start, receiver, internal) : viewPath(data.base, parameters, format, internal))
+    const file = await download(format === 'cimxml' ? exportPath(data.base, parameters, isDifference, period, start, receiver, internal, isMasterData ? toUtc(headerTime) : '') : viewPath(data.base, parameters, format, internal))
     if (!file) return 'There is no difference. The receiver has all data.'
     save(file.name, file.content)
     choice = { dataset: '', names: [] }
+    headerTime = ''
     return describeFile(file)
   }]])
   /** The list is null while the page does not know it. The section with the schemas then waits, because its place depends on the list. */
@@ -146,8 +150,8 @@
 
 <h1>Import and export</h1>
 <StepResults {steps} />
-{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} {isBusy} onnewest={mayChange(branch) ? (source, id) => choose([source.file], source.kind, { newest: [id], omitsOperating: source.omitsOperating }) : undefined} />{/if}
-{#if late && late.dataset === data.dataset && late.branch === branch}
+{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} {isBusy} decided={wrong?.files[0]} onnewest={mayChange(branch) ? (source, id) => choose([source.file], source.kind, { newest: [id], omitsOperating: source.omitsOperating }) : undefined} />{/if}
+{#if late && isHere(late)}
   <section aria-label="Files for a later date">
     <p>Master data applies immediately. Use a project for a later date.</p>
     <div class="row">
@@ -157,23 +161,8 @@
     </div>
   </section>
 {/if}
-{#if wrong && wrong.dataset === data.dataset && wrong.branch === branch}
-  {@const structural = wrong.profiles.filter(({ type }) => type === 'structural')}
-  {@const others = wrong.profiles.filter(({ type }) => type !== 'structural')}
-  {@const hasUnknown = others.some(({ type }) => !type)}
-  <section aria-label="Files with the wrong type">
-    <p>Master data contains only structural data.</p>
-    <p>Structural: {structural.map(({ profile }) => profile).join(', ') || 'none'}</p>
-    <p>Not structural: {others.map(({ profile, type }) => `${profile} (${type ?? 'no type'})`).join(', ')}</p>
-    {#if hasUnknown}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'datasets' })}>Add the schema</a> of a profile without a type.</p>{/if}
-    <div class="row">
-      {#if structural.length && !hasUnknown}<Button size="small" disabled={isBusy} on:click={() => choose(wrong.files, wrong.kind, { ...wrong.choices, omitsOperating: true })}>Import only the structural part</Button>{/if}
-      <Button size="small" kind="secondary" disabled={isBusy} on:click={() => navigate({ ...model.NO_DETAILS, view: 'studies' })}>Import into a study</Button>
-      <Button size="small" kind="ghost" on:click={() => { wrong = null }}>Cancel</Button>
-    </div>
-  </section>
-{/if}
-{#if older && older.dataset === data.dataset && older.branch === branch}
+{#if wrong && isHere(wrong)}<WrongFiles {wrong} {selection} {data} {isBusy} {navigate} onstructural={() => choose(wrong.files, wrong.kind, { ...wrong.choices, omitsOperating: true })} oncancel={() => { wrong = null }} />{/if}
+{#if older && isHere(older)}
   <section aria-label="Combine the changes">
     <p>{older.file.name} contains changes to an earlier version. You can combine them with the newer data. You then see all changes of the file, and select the correct value if both sides changed it. Nothing changes in the branch {branch} before you save.</p>
     <Button size="small" disabled={isBusy} on:click={() => combine(older)}>Combine the changes</Button>
@@ -205,6 +194,7 @@
   {:else if isBranch}
     <section>
       <h2>Import into the branch {branch}</h2>
+      {#if data.session.type === 'STUDY'}<p>An import changes only this study, and not the master data.</p>{/if}
       <p>CIMXML or ZIP <Hint about="the import">Each file or archive becomes one commit. For a boundary or common data of CGMES 3.0 with the older header <code>md:FullModel</code>, select the content. The header does not contain it.</Hint></p>
       <div class="row">
         <Select size="sm" labelText="Content" bind:selected={kind}>
@@ -240,7 +230,10 @@
         <Checkbox labelText="Only differences" bind:checked={isDifference} />
         {#if isDifference}<Select size="sm" labelText="The receiver has" helperText={hasNoStarts ? 'The list of the last exchanges is not available now.' : 'Data without an earlier version is complete in the file.'} bind:selected={start}>
           <SelectItem value="" text={receiver.trim() ? 'all that it got before' : 'the last exchanged version'} />{#each starts as { id, text } (id)}<SelectItem value={`${id}`} {text} />{/each}
-        </Select>{/if}{/if}
+        </Select>{/if}
+        {#if isMasterData}<details class="header-time"><summary>Scenario time in the files: <span class={headerTime ? '' : 'quiet'}>{headerTime ? model.showTime(toUtc(headerTime)) : 'automatic'}</span></summary>
+          <div class="row centered"><div class="bx--form-item"><label class="bx--label" for="header-time">Scenario time</label><input class="bx--text-input bx--text-input--sm" id="header-time" type="datetime-local" bind:value={headerTime} /></div>
+            <Hint about="the scenario time">The time in the headers of the grids, for a receiver that needs one. Without it, the server uses the time of the last change. Boundaries and common data keep their time.</Hint></div></details>{/if}{/if}
       <InternalChoice profiles={internalProfiles} bind:chosen={() => internal, (names) => { choice = { dataset: data.dataset, names } }} />
       {#if !times?.times.length}<Loader load={loadReport} title="The page cannot examine if the context is complete">{#snippet children(report)}<Gaps {report} {selection} />{/snippet}</Loader>{/if}
       <Button size="small" disabled={isBusy} on:click={exportFiles}>Export</Button>

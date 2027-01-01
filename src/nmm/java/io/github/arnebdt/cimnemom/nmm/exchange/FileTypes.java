@@ -11,6 +11,7 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.FileProblem;
 import io.github.arnebdt.cimnemom.version.VersionException.ProfileFiles;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -26,7 +27,7 @@ import java.util.stream.IntStream;
 import org.apache.jena.graph.NodeFactory;
 
 /** Finds the files that master data must not contain. Only the headers decide. */
-// [impl->dsn~master-data-wrong-files~3]
+// [impl->dsn~master-data-wrong-files~4]
 final class FileTypes {
 
     private static final String STRUCTURAL = ProfileType.STRUCTURAL.toString();
@@ -69,7 +70,7 @@ final class FileTypes {
         }
         if (!omits || !unknown.isEmpty() || wrong.size() == files.size()) {
             throw new VersionException(Code.WRONG_TYPE, "").withProblems(files.size(), "model", (omits && !unknown.isEmpty() ? unknown : wrong).stream()
-                    .map(file -> new FileProblem(file.file(), file.model(), Code.WRONG_TYPE, text(file))).toList(), profiles(files));
+                    .map(file -> new FileProblem(file.file(), file.model(), Code.WRONG_TYPE, text(file))).toList(), profiles(files, received));
         }
         var kept = IntStream.range(0, files.size()).filter(i -> STRUCTURAL.equals(files.get(i).type())).boxed().toList();
         return new Selected(new FileReading.Received(kept.stream().map(received.models()::get).toList(), kept.stream().map(received.names()::get).collect(Collectors.toCollection(ArrayList::new)),
@@ -86,11 +87,26 @@ final class FileTypes {
                 : "Master data contains only structural data. The type of the profile " + file.profile() + " is " + file.type() + ". Use a study for it.";
     }
 
-    private static List<ProfileFiles> profiles(List<Omitted> files) {
+    /** The profiles with their times. A client can then propose the period of a study for these files. */
+    private static List<ProfileFiles> profiles(List<Omitted> files, FileReading.Received received) {
         var numbers = new TreeMap<String, ProfileFiles>();
-        files.stream().filter(file -> file.profile() != null).forEach(file -> numbers.merge(file.profile() + " " + file.type(), new ProfileFiles(file.profile(), file.type(), 1),
-                (one, other) -> new ProfileFiles(one.profile(), one.type(), one.files() + 1)));
+        for (int i = 0; i < files.size(); i++) {
+            var file = files.get(i);
+            if (file.profile() != null) {
+                var time = CimXml.time(received.models().get(i)).orElse(null);
+                numbers.merge(file.profile() + " " + file.type(), new ProfileFiles(file.profile(), file.type(), 1, time, time),
+                        (one, other) -> new ProfileFiles(one.profile(), one.type(), one.files() + 1, first(one.firstTime(), other.firstTime()), last(one.lastTime(), other.lastTime())));
+            }
+        }
         return List.copyOf(numbers.values());
+    }
+
+    private static Instant first(Instant one, Instant other) {
+        return one == null || other != null && other.isBefore(one) ? other : one;
+    }
+
+    private static Instant last(Instant one, Instant other) {
+        return one == null || other != null && other.isAfter(one) ? other : one;
     }
 
     /** A difference model without a profile has the purpose of the model that it changes. */

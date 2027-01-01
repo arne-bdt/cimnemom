@@ -24,7 +24,7 @@ describe('the address', () => {
   it('ignores incorrect values', () => {
     expect(model.readSelection('?view=other').view).toBe('start')
   })
-  // [utest->dsn~ui-later-date~1]
+  // [utest->dsn~ui-later-date~2]
   it('contains a later date, and never the temporary branch of its grid', () => {
     const later = model.readSelection('?view=objects&dataset=grid&date=2031-01-01&agreed=1')
     expect(later).toMatchObject({ at: model.LATER, date: '2031-01-01', agreed: '1' })

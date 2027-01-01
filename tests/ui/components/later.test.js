@@ -3,9 +3,10 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as access from '../../../src/ui/lib/access.js'
 import App from '../../../src/ui/App.svelte'
+import { forNewStudy, handOver, takeFiles, toUtc } from '../../../src/ui/lib/studies.js'
 import Studies from '../../../src/ui/pages/Studies.svelte'
 import MissingInputs from '../../../src/ui/parts/MissingInputs.svelte'
-import { close, json, open, press, rows, serve, show } from './page.svelte.js'
+import { button as buttonOf, close, json, open, press, rows, serve, show } from './page.svelte.js'
 
 /** Master data at a later date, a new study from it, and what a study misses. */
 
@@ -21,7 +22,7 @@ const service = ({ type = 'MASTER_DATA', list = projects, calculated = () => jso
 beforeEach(() => { vi.stubGlobal('EventSource', class { addEventListener() {} close() {} }); localStorage.clear(); sessionStorage.clear(); access.setSession(session) })
 afterEach(() => { close(); vi.unstubAllGlobals(); access.setSession(null) })
 
-// [utest->dsn~ui-later-date~1]
+// [utest->dsn~ui-later-date~2]
 describe('the later date of master data', () => {
   const lines = (requests, start) => requests.filter(({ line }) => line.startsWith(start))
   it('shows the calculated grid, and tells what is not in it', async () => {
@@ -69,7 +70,43 @@ describe('the later date of master data', () => {
   })
 })
 
-// [utest->dsn~ui-studies~2]
+const linkOf = (name) => [...document.querySelectorAll('a')].find((item) => item.textContent.trim() === name)
+
+// [utest->dsn~ui-needs-study~1]
+// [utest->dsn~ui-state~3]
+describe('a page that needs a study', () => {
+  it('leads from master data to a study, and reads nothing', async () => {
+    for (const [view, title] of [['results', 'Results'], ['calculation', 'Calculations']]) {
+      const requests = service()
+      open(App, `/?dataset=grid&view=${view}`)
+      await vi.waitFor(() => expect(text()).toContain('A power flow needs a study.'))
+      expect(document.querySelector('h1').textContent).toBe(title)
+      expect(buttonOf('Make a study …')).toBeTruthy()
+      expect(document.querySelector('main table')).toBe(null)
+      expect(requests.filter(({ line }) => /sparql|solution|calculations|context\?/.test(line))).toEqual([])
+    }
+  })
+  it('has no button without the right', async () => {
+    serve((line) => line.startsWith('GET /datasets') ? json(['grid']) : line.startsWith('GET /session') ? json({ ...session, rights: ['READ'] }) : line.startsWith('GET /grid/models') ? json([model], { headers: { ETag: '"c1"' } })
+      : line.startsWith('GET /grid/version/refs') ? json([{ type: 'branch', name: 'main' }]) : undefined)
+    open(App, '/?dataset=grid&view=results')
+    await vi.waitFor(() => expect(linkOf('Show the studies')).toBeTruthy())
+    expect(buttonOf('Make a study …')).toBeUndefined()
+  })
+})
+
+// [utest->dsn~ui-context-bar~6]
+it('the bar of a study has a link to its master data, if the user can see it', async () => {
+  for (const source of ['grid', 'secret']) {
+    serve((line) => line.startsWith('GET /datasets') ? json(['grid', 'hours']) : line.startsWith('GET /session') ? json({ ...session, type: 'STUDY', content: 'STUDY' }) : line === 'GET /hours/study' ? json({ name: 'hours', source, start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z' })
+      : line.startsWith('GET /hours/models') ? json([model], { headers: { ETag: '"c1"' } }) : line.startsWith('GET /hours/version/refs') ? json([{ type: 'branch', name: 'main' }]) : /sparql/.test(line) ? rows([]) : undefined)
+    open(App, '/?dataset=hours&view=settings')
+    await vi.waitFor(() => expect(document.querySelector('.bar .content')?.textContent).toBe('Study'))
+    expect(document.querySelector('.bar .origin a')?.getAttribute('href')).toBe(source === 'grid' ? '?dataset=grid&view=start' : undefined)
+  }
+})
+
+// [utest->dsn~ui-studies~3]
 describe('the dialogue for a new study', () => {
   const data = { dataset: 'grid', base: '/grid', datasets: ['grid', 'hours'], commit: 'c1', session, entries: [model], projects, refs: [{ type: 'branch', name: 'main' }, { type: 'branch', name: 'p1' }] }
   const studies = (more = () => undefined) => serve((line, body) => more(line, body) ?? (line === 'GET /hours/study' ? json({ name: 'hours', source: 'grid', sourceCommit: 'c0', start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', mas: [], projects: [] })
@@ -101,6 +138,26 @@ describe('the dialogue for a new study', () => {
     await press('Make the study')
     await vi.waitFor(() => expect(sent(requests)).toHaveLength(1))
     expect(sent(requests)[0]).toEqual(['POST /grid/studies', expect.objectContaining({ grid: { projects: ['p2'] }, operating: { study: 'hours' }, start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z' })])
+  })
+  // [utest->dsn~ui-needs-study~1]
+  // [utest->dsn~master-data-wrong-files~4]
+  it('opens from a different page, with the files of this page', async () => {
+    const requests = studies((line) => line.startsWith('POST /grid/studies') ? json({ name: 'new' }, { status: 201 }) : undefined)
+    const file = new File(['<rdf/>'], 'hours.zip')
+    handOver(forNewStudy('grid'), [file], { kind: 'common', firstTime: toUtc('2026-03-01T09:30'), lastTime: toUtc('2026-03-02T10:30') })
+    const page = show(Studies, { search: '?view=studies&dataset=grid&mode=new', data })
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog]')?.textContent).toContain('hours.zip'))
+    expect(page.props.navigate).toHaveBeenCalledWith({ mode: '' }, true)
+    await press('Make the study')
+    await vi.waitFor(() => expect(sent(requests)).toHaveLength(1))
+    expect(sent(requests)[0][1]).toMatchObject({ start: toUtc('2026-03-01T00:00'), end: toUtc('2026-03-03T00:00') })
+    await vi.waitFor(() => expect(takeFiles(sent(requests)[0][1].name)).toMatchObject({ kind: 'common', files: [file] }))
+  })
+  it('stays closed in a study', async () => {
+    studies()
+    const page = show(Studies, { search: '?view=studies&dataset=hours&mode=new', data: { ...data, dataset: 'hours', base: '/hours', session: { ...session, type: 'STUDY' } } })
+    expect(page.props.navigate).toHaveBeenCalledWith({ mode: '' }, true)
+    expect(document.querySelector('[role=dialog]')).toBe(null)
   })
   it('is not in a study. A link leads to its master data.', async () => {
     studies()

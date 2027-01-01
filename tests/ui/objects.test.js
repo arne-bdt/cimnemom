@@ -203,25 +203,26 @@ describe('the changes of a commit', () => {
   })
 })
 
-// [utest->dsn~ui-files~3]
+// [utest->dsn~ui-files~4]
 describe('the files', () => {
   it('have the addresses of the service', () => {
     expect([typeOf('a.ZIP'), typeOf('a.xml'), typeOf('a.rdf')]).toEqual(['application/zip', 'application/xml', 'application/xml'])
     expect(importPath('/g', 'my branch', 'common')).toBe('/g/cimxml?branch=my+branch&kind=common')
     expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), true)).toBe('/g/cimxml?mas=a&difference=true')
     expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), true, [], '12')).toBe('/g/cimxml?mas=a&difference=true&exchange=12')
+    expect(exportPath('/g', new URLSearchParams({ mas: 'a' }), false, [], '', '', [], '2026-01-01T00:00:00Z')).toBe('/g/cimxml?mas=a&scenarioTime=2026-01-01T00%3A00%3A00Z')
     // [utest->dsn~receivers~1]
     expect(exportPath('/g', new URLSearchParams(), true, [], '', ' Centre A ')).toBe('/g/cimxml?difference=true&receiver=Centre+A')
     expect(receiversOf([{ receiver: 'B' }, { receiver: null }, { receiver: 'A' }, { receiver: 'B' }])).toEqual(['A', 'B'])
     expect(exportPath('/g', new URLSearchParams({ mas: 'a', scenarioTime: 'x', start: 'SV' }), false, ['1', '2', '3'])).toBe('/g/cimxml?mas=a&scenarioTime=1&until=3')
   })
-  // [utest->dsn~ui-export~6]
+  // [utest->dsn~ui-export~7]
   it('can start from an earlier exchange', () => {
     const entry = (type, result, number) => ({ id: number, time: '2026-01-01T00:00:00Z', type, result, models: Array.from({ length: number }, (_, index) => `m${index}`) })
     const starts = startsOf([entry('EXPORT', 'DONE', 1), entry('EXPORT', 'FAILED', 1), entry('IMPORT', 'DONE', 2), entry('EXPORT', 'DONE', 101), entry('IMPORT', 'NO_CHANGE', 0)])
     expect(starts.map(({ id, text }) => [id, text.replace(/of .* \(/, 'of … (')])).toEqual([[1, 'the export 1 of … (1 model)'], [2, 'the import 2 of … (2 models)'], [101, 'the export 101 of … (101 models)']])
   })
-  // [utest->dsn~ui-export~6]
+  // [utest->dsn~ui-export~7]
   it('have an address for each type of export', () => {
     expect(viewPath('/g', new URLSearchParams({ mas: 'a' }), 'jelly')).toBe('/g/context/data?mas=a&format=jelly')
     expect(STUDY_FORMS.map(([form]) => studyPath('a b', { branch: 'x' }, form)))

@@ -143,11 +143,11 @@ Covers:
 Needs: dsn
 
 ### Pages for Projects
-`req~ui-projects~2`
+`req~ui-projects~3`
 
 Status: approved
 
-The web interface must show all open projects by target date, together with the findings of each check. For each finding, it must show the values of all sides. A user must be able to decide about conflicts there. For a conflict between two projects, it must tell who decides, and which solutions there are.
+The web interface must show all open projects by target date, together with the findings of each check. For each finding, it must show the values of all sides. A user must be able to decide about conflicts there. For a conflict between two projects, it must tell who decides, and which solutions there are. From an open project and from the future grid, a user must be able to go directly to a new study of this grid.
 
 The page and the form of an object must show the open projects that change this object.
 

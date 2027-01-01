@@ -308,7 +308,7 @@ class MasterDataTest extends MasterDataTestBase {
     }
 
     // [utest->dsn~master-data-rule~2]
-    // [utest->dsn~master-data-wrong-files~3]
+    // [utest->dsn~master-data-wrong-files~4]
     @Test
     void aBoundaryAndCommonDataAreAlsoStructural() throws Exception {
         load(eq('e', T1, 1, "eq"));

@@ -4,6 +4,7 @@
   import { may } from '../lib/access.js'
   import { save } from '../lib/files.js'
   import * as model from '../lib/model.js'
+  import { newStudyLink } from '../lib/studies.js'
   import { counted } from '../lib/names.js'
   import { branchOf, readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
@@ -172,7 +173,7 @@
           </Table>
           {#if item.access}{@render rights(item)}{/if}
           <h2>Start</h2>
-          {#if reason}<p role="status">{reason}{#if type === 'MASTER_DATA' && workflows.forNewStudy(answer).includes(item)}{' '}<a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'studies' })}>Make a study</a>{/if}</p>
+          {#if reason}<p role="status">{reason}{#if type === 'MASTER_DATA' && workflows.forNewStudy(answer).includes(item)}{' '}<a href={newStudyLink(selection)}>Make a study</a>{/if}</p>
           {:else if !may('EDIT')}<p role="status">You do not have the right to start a workflow.</p>
           {:else}
             {const values = $derived(edited ?? workflows.firstValues(item, authorities, oldInputs(item)))}

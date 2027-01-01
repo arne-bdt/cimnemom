@@ -200,7 +200,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertThat(files.stream().filter(file -> file != border).findFirst().orElseThrow().value("scenarioTime")).isEqualTo(T2);
     }
 
-    // [utest->dsn~master-data-wrong-files~3]
+    // [utest->dsn~master-data-wrong-files~4]
     // [utest->dsn~import-problems~3]
     @Test
     void operatingDataIsAnErrorOrItIsOmitted() throws Exception {
@@ -211,8 +211,10 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertProblem(refused, "wrong_type", "2 of 3 models have a problem", "Use a study");
         var error = JsonMapper.shared().readTree(refused.body());
         assertThat(error.get("problems").valueStream().map(item -> item.get("file").asString())).containsExactly("folder/1.xml", "folder/2.xml");
-        assertThat(error.get("profiles").toString()).isEqualTo("[{\"profile\":\"EQ\",\"type\":\"structural\",\"files\":1},{\"profile\":\"SSH\",\"type\":\"market-time-unit\",\"files\":1},"
-                + "{\"profile\":\"TP\",\"type\":\"market-time-unit\",\"files\":1}]");
+        assertThat(error.get("profiles").toString()).isEqualTo("[" + profile("EQ", "structural", 1, T1, T1) + "," + profile("SSH", "market-time-unit", 1, T1, T1) + "," + profile("TP", "market-time-unit", 1, T1, T1) + "]");
+        // The times of all files are necessary for the period of a study.
+        var hours = deliver("", model(SSH1, "SteadyStateHypothesis", NORTH, T2, 1, "b", EQ), model(id('8'), "SteadyStateHypothesis", NORTH, T1, 1, "a", EQ));
+        assertThat(JsonMapper.shared().readTree(hours.body()).get("profiles").toString()).isEqualTo("[" + profile("SSH", "market-time-unit", 2, T1, T2) + "]");
         assertThat(head("main")).isEqualTo(before);
         // Without a structural file, there is nothing to import.
         assertProblem(deliver("omit=operating", ssh, tp), "wrong_type", "Use a study");
@@ -233,7 +235,11 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertThat(answer("omit=operating", eq('7', T2, 2, "eq 2")).has("omitted")).isFalse();
     }
 
-    // [utest->dsn~master-data-wrong-files~3]
+    private static String profile(String name, String type, int files, String first, String last) {
+        return "{\"profile\":\"%s\",\"type\":\"%s\",\"files\":%d,\"firstTime\":\"%s\",\"lastTime\":\"%s\"}".formatted(name, type, files, first, last);
+    }
+
+    // [utest->dsn~master-data-wrong-files~4]
     @Test
     void aDifferenceModelHasTheTypeOfItsBase() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -251,7 +257,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertProblem(unknown, 409, "model_conflict");
     }
 
-    // [utest->dsn~master-data-wrong-files~3]
+    // [utest->dsn~master-data-wrong-files~4]
     // [utest->dsn~import-saving~3]
     @Test
     void anImportInTheBackgroundKeepsTheNamesOfTheOmittedFiles() throws Exception {

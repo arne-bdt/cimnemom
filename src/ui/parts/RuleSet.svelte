@@ -39,7 +39,7 @@
 </script>
 
 
-<!-- [impl->dsn~ui-rules~2] -->
+<!-- [impl->dsn~ui-rules~3] -->
 {#if lost.length}<div class="problem" role="status"><p>The dataset does not contain {lost.length === 1 ? 'this set' : 'these sets'} of shapes now: {lost.join(', ')}. Thus each validation with this rule set gives an error.{canEdit ? ' If a new version has a different name, also select it in the settings.' : ''}</p>
   {#if canEdit}<Button size="small" kind="tertiary" on:click={() => put({ shapes: rule.shapes.filter((name) => !lost.includes(name)) })}>Remove {lost.length === 1 ? 'it' : 'them'} from the rule set</Button>{/if}</div>{/if}
 <details open={!old} class="settings">
@@ -49,6 +49,7 @@
       <div class="fields">
         <TextInput size="sm" labelText="Title" value={rule.title} on:input={(event) => put({ title: `${event.detail ?? ''}` })} />
         <TextInput size="sm" labelText="Short name" helperText="For programs" value={rule.name} on:input={(event) => put({ name: `${event.detail ?? ''}`.trim() })} />
+        <Select size="sm" labelText="Applies to" selected={rule.appliesTo ?? ''} on:update={(event) => event.detail !== (rule.appliesTo ?? '') && put({ appliesTo: event.detail || undefined })}>{#each rules.APPLIES as [value, label] (value)}<SelectItem {value} text={label} />{/each}</Select>
       </div>
       <Checkbox labelText="This rule set is a quality gate" helperText="The pages then show if the data passes it." checked={rule.gate} on:check={(event) => event.detail !== rule.gate && put({ gate: event.detail })} />
       {#if rule.gate}
@@ -66,7 +67,7 @@
       <fieldset class="parameters"><legend class="bx--label">Validation</legend>
         <div class="fields">
           <Select size="sm" labelText={rule.gate ? 'The gate is not passed with these results' : 'These results stop an action'} helperText={rule.gate ? 'They also stop an action that waits for this rule set.' : ''} selected={rule.severity} on:update={(event) => event.detail !== rule.severity && put({ severity: event.detail })}>{#each rules.SEVERITIES as [value, label] (value)}<SelectItem {value} text={label} />{/each}</Select>
-          {#each rules.TRIGGERS as [key, name] (key)}
+          {#each rules.triggersOf(rule) as [key, name] (key)}
             <Select size="sm" labelText={name} selected={rule[key]} on:update={(event) => event.detail !== rule[key] && put({ [key]: event.detail })}>{#each rules.modesOf(key) as [value, label] (value)}<SelectItem {value} text={label} />{/each}</Select>
           {/each}
         </div>
@@ -78,6 +79,7 @@
   {:else}
     <dl>
       <dt>Short name</dt><dd>{rule.name}</dd>
+      <dt>Applies to</dt><dd>{rules.appliesText(rule)}</dd>
       <dt>Quality gate</dt><dd>{rule.gate ? `yes, it is not passed with ${stopping}` : 'no'}</dd>
       {#if rule.needs.length}<dt>Necessary data</dt><dd>{rule.needs.join(', ')}</dd>{/if}
       <dt>Rules</dt><dd>{[...rule.profiles ? ['all shapes that apply to the profiles of the data'] : [], ...rule.shapes].join(', ')}</dd>

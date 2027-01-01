@@ -200,7 +200,7 @@ Covers:
 Needs: impl, utest
 
 ### Files with Operating Data
-`dsn~master-data-wrong-files~3`
+`dsn~master-data-wrong-files~4`
 
 Status: approved
 
@@ -215,16 +215,16 @@ The service finds the type of each file after it read all files, and before it e
 
 In a study, the parameter has no effect.
 
-The error has the status 400 and the list [`problems`](model-exchange.md#problems-in-the-files). The member `profiles` contains one entry for each profile of the request, with its type and the number of its files. The page makes its two lists from it. All names come from the files of the user. In the list `problems` are all files that are not structural. With the parameter, a file without a type is the only problem, if there is one.
+The error has the status 400 and the list [`problems`](model-exchange.md#problems-in-the-files). The member `profiles` contains one entry for each profile of the request, with its type and the number of its files. `firstTime` and `lastTime` are the earliest and the latest scenario time in the headers of these files. They are null if no header contains a time. The page makes its two lists from this member, and the period for a new study. All names come from the files of the user. In the list `problems` are all files that are not structural. With the parameter, a file without a type is the only problem, if there is one.
 
 A header can name an omitted model. The service reports it as a missing model, as for each unknown model.
 
 **Exchange log.** The member `detail` of the entry contains the names of all omitted files with their profiles. An omitted model is not in the member `models`, because the register does not know it. An import in the background keeps this text when its result changes from `SAVING` to `DONE`. Only the author and users who can read all data get the text, because it names data that is possibly secret. The deliveries and the workflows use the same import. They do not set the parameter, thus they get the error.
 
-**Page "Files".** After the error, the page shows the profiles in two lists. The user selects one of these:
+**Page "Files".** After the error, the page tells that nothing is imported. It shows the profiles in two lists, and the times of the operating data. The single problems are in closed details. The user selects one of these:
 
 - "Import only the structural part". The page sends the files again with the parameter. It is absent if there is no structural file.
-- "Import into a study". This opens the page "Studies". There, the user selects a study or makes a new one, and then sends the files.
+- "Import into a study". A list contains a new study, which is the default, and the studies of this master data with their periods. For a study of the list, its page "Import and export" opens and imports the files. For a new study, the [dialogue](web-interface-editing.md#studies-page) opens with the files. The user does not select the files again. If the period of the selected study does not contain the times of the files, a text tells this.
 - "Cancel"
 
 For a profile without a type, the page shows a link to the schemas.

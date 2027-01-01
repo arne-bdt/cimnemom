@@ -7,7 +7,7 @@
   let { selection, session, settings, profiles = [], archives = [], isOpen, close, logout } = $props()
   const area = $derived(areaOf(selection.view))
   const setting = $derived(settingOf(settings.list, MENU_GROUPS))
-  // [impl->dsn~ui-menu~7]
+  // [impl->dsn~ui-menu~8]
   /**
    * What the user opened or closed and the setting does not contain. The settings can load later than the menu, and an administrator can prohibit a change
    * of the setting. Then the choice applies until the page loads again.
@@ -30,7 +30,7 @@
 </script>
 
 <nav id="menu" class={['menu', isOpen && 'open']} aria-label="Pages">
-  {#each menuFor(session?.rights ?? [], selection.view, profiles, archives) as [group, views] (group)}
+  {#each menuFor(session?.rights ?? [], selection.view, profiles, archives, session?.type) as [group, views] (group)}
     <h2 id={`menu-${group}`}>{#if CLOSED_GROUPS.includes(group)}<button type="button" aria-expanded={isShown(group)} aria-controls={`pages-${group}`} onclick={() => toggle(group)}><span aria-hidden="true">{isShown(group) ? '▾' : '▸'}</span>{' '}{group}</button>{:else}{group}{/if}</h2>
     <ul id={`pages-${group}`} aria-labelledby={`menu-${group}`} hidden={!isShown(group)}>
       {#each views as view (view)}

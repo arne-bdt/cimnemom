@@ -10,7 +10,7 @@ const schema = (name) => readFileSync(new URL(`../../nmm/resources/schemas/cgmes
 const HEADER = 'cimnemom-left-out-internal'
 
 // [utest->dsn~internal-profiles~1]
-// [utest->dsn~ui-export~6]
+// [utest->dsn~ui-export~7]
 // [utest->dsn~ui-copy~3]
 // [utest->dsn~ui-csv~6]
 test('internal data stays in the system until a user selects it', async ({ page, browserName }) => {

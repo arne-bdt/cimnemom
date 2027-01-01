@@ -50,7 +50,7 @@ function start(page, browserName) {
   const done = (text) => expect(page.locator('.bx--inline-notification--success').or(saved).filter({ hasText: text }).first()).toBeVisible()
   const menu = page.getByRole('navigation', { name: 'Pages', exact: true })
   const area = async (name) => {
-    // [utest->dsn~ui-menu~7]
+    // [utest->dsn~ui-menu~8]
     const group = menu.getByRole('button', { name: 'Manage' })
     if (['Datasets', 'Rules', 'Permissions', 'Settings'].includes(name) && await group.getAttribute('aria-expanded') === 'false') await group.click()
     await menu.getByRole('link', { name, exact: true }).click()
@@ -291,7 +291,7 @@ test('a user can import, find, compare and export data', async ({ page, browserN
     expect((await download).suggestedFilename()).toMatch(/\.cimxml\.zip$/)
     await done('Export')
   })
-  // [utest->dsn~ui-export~6]
+  // [utest->dsn~ui-export~7]
   await test.step('export the view for a different database', async () => {
     for (const format of ['jelly', 'jsonld']) {
       await page.getByLabel('Format').selectOption(format)
@@ -833,7 +833,7 @@ test('a user can validate data before saving', async ({ page, browserName }) => 
 })
 
 // [utest->dsn~ui-gates~3]
-// [utest->dsn~ui-gate-drafts~2]
+// [utest->dsn~ui-gate-drafts~3]
 // [utest->dsn~ui-severities~1]
 // [utest->dsn~ui-rule-list~1]
 test('an administrator can make a quality gate from a draft and change its severities', async ({ page, browserName }) => {
@@ -934,7 +934,7 @@ test('an administrator can make a quality gate from a draft and change its sever
 // [utest->dsn~ui-unsaved~3]
 // [utest->dsn~ui-severities~1]
 // [utest->dsn~ui-gates~3]
-// [utest->dsn~ui-rules~2]
+// [utest->dsn~ui-rules~3]
 test('unsaved severities stay in their rule set, and a deleted set of shapes stops nobody', async ({ page, browserName }) => {
   const { problems, dataset, table, done, area, files } = start(page, `unsaved-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
@@ -1012,7 +1012,65 @@ test('unsaved severities stay in their rule set, and a deleted set of shapes sto
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-studies~2]
+// [utest->dsn~ui-studies~3]
+// [utest->dsn~master-data-wrong-files~4]
+// [utest->dsn~ui-needs-study~1]
+test('files with operating data go from master data into a study', async ({ page, browserName }) => {
+  const { problems, dataset, heading, done, area, files } = start(page, `into-study-${browserName}`)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const study = `${dataset}-hours`
+  await files('Master data')
+  const wrong = page.getByRole('region', { name: 'Files with the wrong type' })
+  const origin = page.locator('.bar .origin')
+  await test.step('make a study with the selected files', async () => {
+    await page.locator('#models').setInputFiles(data('ssh.xml'))
+    await expect(wrong).toContainText('Nothing is imported.')
+    await expect(wrong).toContainText(/Only for a study\s*SSH/)
+    await expect(button('Import only the structural part')).toHaveCount(0)
+    await wrong.getByRole('button', { name: 'Import into a study' }).click()
+    const dialog = page.getByRole('dialog', { name: `New study from ${dataset}` })
+    await expect(dialog).toContainText('ssh.xml')
+    // The period contains the time of the file, and not tomorrow.
+    await expect(dialog.getByLabel('Start', { exact: true })).toHaveValue(/^202(5-12-31|6-01-01)T00:00$/)
+    expect(page.url()).not.toContain('mode=')
+    await dialog.getByLabel('Name of the study').fill(study)
+    await button('Make the study').click()
+    await done('ssh.xml')
+    await expect(page.getByText('An import changes only this study, and not the master data.')).toBeVisible()
+    await expect(origin).toContainText(dataset)
+  })
+  await test.step('go back to the master data, and use the study again', async () => {
+    await expect(page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Projects', exact: true })).toHaveCount(0)
+    await origin.getByRole('link').click()
+    await expect(heading(dataset)).toBeVisible()
+    await expect(origin).toHaveCount(0)
+    await area('Import and export')
+    await page.locator('#models').setInputFiles([data('eq-new-name.xml'), data('ssh.xml')])
+    await expect(wrong).toBeVisible()
+    await wrong.getByLabel('Study', { exact: true }).selectOption(study)
+    await expect(wrong).not.toContainText('outside of the period')
+    await wrong.getByRole('button', { name: 'Import into a study' }).click()
+    await done('ssh.xml')
+    await expect(page.locator('.bar .content')).toHaveText('Study')
+  })
+  await test.step('a calculation in master data leads to a new study', async () => {
+    await page.goto(`/?dataset=${dataset}`)
+    await expect(page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Results', exact: true })).toHaveCount(0)
+    await area('Calculations')
+    await expect(page.getByText('A power flow needs a study.')).toBeVisible()
+    await page.getByRole('link', { name: 'Make a study …' }).click()
+    await expect(page.getByRole('dialog', { name: `New study from ${dataset}` })).toBeVisible()
+    await button('Cancel').click()
+    await page.reload()
+    await expect(button('New study …')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.goBack()
+    await expect(heading('Calculations')).toBeVisible()
+  })
+  await test.step('delete the study', async () => { expect((await page.request.delete(`/datasets/${study}`)).status()).toBe(204) })
+  expect(problems).toEqual([])
+})
+
 test('a user can make, compare and delete a study', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, done, area, files } = start(page, `study-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
@@ -1068,7 +1126,7 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
     await expect(row).toContainText('Selected here.')
     await page.goto(`/?view=studies&dataset=${dataset}`)
   })
-  // [utest->dsn~ui-export~6]
+  // [utest->dsn~ui-export~7]
   await test.step('export a study', async () => {
     const dialog = page.getByRole('dialog', { name: `Export ${one}` })
     await button(`Export ${one}`).click()
@@ -1644,7 +1702,7 @@ test('a user sees that the data changed, and can let the view reload automatical
 })
 
 // [utest->dsn~ui-way-back~2]
-// [utest->dsn~ui-context-bar~5]
+// [utest->dsn~ui-context-bar~6]
 test('a user comes back to the same line, and the bar uses one line', async ({ page, browserName }) => {
   const { problems, dataset, heading, files } = start(page, `back-${browserName}`)
   await files()
@@ -1732,7 +1790,7 @@ test('a user keeps the input and the place in the list during a change', async (
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-context-bar~5]
+// [utest->dsn~ui-context-bar~6]
 for (const [type, isStudy] of [['Study', true], ['Master data', false]]) test(`no field of the bar covers a different one, and the facts for a decision are always complete: ${type}`, async ({ page, browserName }) => {
   const { problems, dataset, files } = start(page, `a-long-name-of-a-dataset-for-the-year-2030-${isStudy}-${browserName}`)
   await files(type)
@@ -1820,8 +1878,8 @@ test('a user can delete a branch with unsaved changes only after a second questi
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-projects~4]
-// [utest->dsn~ui-later-date~1]
+// [utest->dsn~ui-projects~5]
+// [utest->dsn~ui-later-date~2]
 test('a planner can see and solve the conflicts of projects', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, area, files } = start(page, browserName)
   const STATION = 'urn:uuid:10000000-0000-4000-8000-000000000001'
@@ -1954,8 +2012,9 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
     expect(page.url()).not.toContain('date=')
   })
   await test.step('make a study of this grid', async () => {
-    await page.goto(`/?dataset=${dataset}&view=studies&date=2050-06-30`)
-    await button('New study …').click()
+    await page.goto(`/?dataset=${dataset}&view=objects&date=2050-06-30`)
+    await page.locator('details.later summary').click()
+    await page.getByRole('link', { name: 'Make a study of this grid' }).click()
     const dialog = page.getByRole('dialog', { name: `New study from ${dataset}` })
     await expect(dialog.getByLabel('Grid', { exact: true }).locator('option:checked')).toContainText('Wind park')
     await expect(dialog).toContainText('1 project not in it')

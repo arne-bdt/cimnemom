@@ -163,7 +163,7 @@ Covers:
 Needs: impl, utest
 
 ### Studies Page
-`dsn~ui-studies~2`
+`dsn~ui-studies~3`
 
 Status: approved
 
@@ -186,6 +186,8 @@ The button "New study" opens a dialogue. A study has no such button, but a link 
 - **Deliveries:** after the copy, the page "Deliveries" opens at the first day of the period. The user downloads the files there and imports them.
 
 The user enters local times. If the clock shows an hour two times, the input means the first one. The button stays inactive while the lists load, and a text tells why.
+
+A [link from a different page](web-interface.md#pages-that-need-a-study) opens the dialogue with the version or the date of that page. If it comes with [files](master-data.md#files-with-operating-data), the dialogue contains them already. The proposed period is then the complete days that contain the times of these files.
 
 After the service made the study, the page has a button that opens it, and a link to its calculations.
 

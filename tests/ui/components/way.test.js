@@ -268,7 +268,7 @@ describe('the steps', () => {
 
 const menuGroup = () => [...document.querySelectorAll('nav#menu button')].find((item) => item.textContent.includes('Manage'))
 const isShown = () => !document.getElementById('pages-Manage').hidden
-// [utest->dsn~ui-menu~7]
+// [utest->dsn~ui-menu~8]
 describe('the group "Manage" of the menu', () => {
   it('is closed until the user opens it, and stays open', async () => {
     service([{ name: 'menu', value: [], defaultValue: [], canChange: true, isOwn: false }])
@@ -315,7 +315,7 @@ describe('the group "Manage" of the menu', () => {
   })
 })
 
-// [utest->dsn~ui-context-bar~5]
+// [utest->dsn~ui-context-bar~6]
 // [utest->dsn~ui-local-time~3]
 describe('the bar', () => {
   it('names each field for a screen reader, and tells the type of the data and the version', async () => {

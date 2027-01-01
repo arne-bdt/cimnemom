@@ -7,7 +7,7 @@
   const drafts = $derived(draftsOf(sets, rules))
 </script>
 
-<!-- [impl->dsn~ui-gate-drafts~2] -->
+<!-- [impl->dsn~ui-gate-drafts~3] -->
 <h3>Drafts of quality gates</h3>
 <p>Drafts: nobody examined if these rules are sufficient.</p>
 <div class="tiles">

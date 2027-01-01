@@ -111,8 +111,8 @@ export function gateTable(gates) {
 }
 export const openScopes = (gates) => gates.flatMap((gate) => gate.scopes.filter(isOpen).map((scope) => ({ gate, scope })))
 
-// [impl->dsn~ui-gate-drafts~2]
-/** The product contains no rules. A draft only selects sets of shapes by their profiles, and the dataset contains these sets. */
+// [impl->dsn~ui-gate-drafts~3]
+/** All drafts need the operating data, thus they apply only to studies. The product contains no rules. A draft only selects sets of shapes by their profiles, and the dataset contains these sets. */
 const DRAFTS = [{ name: 'power-flow', title: 'Ready for power flow (draft)', profiles: ['EQ', 'EQBD', 'SSH', 'TP'], needs: ['EQ', 'SSH'] },
   { name: 'short-circuit', title: 'Ready for short circuit (draft)', profiles: ['EQ', 'EQBD', 'SC', 'SSH', 'TP'], needs: ['EQ', 'SC', 'SSH'] }]
 /**
@@ -124,5 +124,5 @@ export const draftsOf = (sets, rules) => DRAFTS.map(({ name, title, profiles, ne
   const without = profiles.filter((profile) => !used.some((set) => set.profiles.includes(profile)))
   const missing = needs.filter((profile) => without.includes(profile))
   return { name, title, needs, sets: used, without, problem: missing.length ? `This dataset has no shapes for ${missing.join(' and ')}.` : '',
-    rule: { ...newRule(rules), name: freeName(name, rules), title, gate: true, needs, profiles: false, shapes: used.map((set) => set.name), commit: 'OFF' } }
+    rule: { ...newRule(rules), name: freeName(name, rules), title, gate: true, needs, appliesTo: 'STUDY', profiles: false, shapes: used.map((set) => set.name), commit: 'OFF' } }
 })

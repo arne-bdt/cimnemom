@@ -233,7 +233,7 @@ Covers:
 Needs: impl, utest
 
 ### Bar with the Selected Data
-`dsn~ui-context-bar~5`
+`dsn~ui-context-bar~6`
 
 Status: approved
 
@@ -241,7 +241,7 @@ The bar above each page contains the dataset and the version. For master data, i
 
 The bar has one line. If the values do not fit, it uses more lines. No field covers a different one. The names of the fields are visible with the pointer or the focus, and a screen reader always tells them.
 
-- The type of the data is always next to the dataset. The mark of a study is filled. Thus a user sees that a [study](studies.md) is not the official data.
+- The type of the data is always next to the dataset. The mark of a study is filled. Thus a user sees that a [study](studies.md) is not the official data. Next to it, a quiet link opens the master data of the study, if the user can see this dataset. The way back is the page "Studies".
 - If the version is not the branch main, its field has a colored line. The name tells the version, also without the color.
 - Only the names of the dataset and of the version get shorter, and only if they do not fit. They use the free space of the bar. With the pointer or the focus, the complete name is visible. The type of the data, the mark of the changes, the authorities and the time are always complete.
 - The button "?" opens the help.
@@ -258,7 +258,7 @@ Covers:
 Needs: impl, utest
 
 ### Date of the Grid in Master Data
-`dsn~ui-later-date~1`
+`dsn~ui-later-date~2`
 
 Status: approved
 
@@ -267,7 +267,7 @@ For the branch main of master data, the bar shows "Today". A list offers the lat
 - **Grid:** the page gets the [future grid](projects.md#calculation-of-the-future-grid) with all open projects one time, and then reads its temporary branch as each other version. The service supplies the same branch again while no project changes.
 - **Address:** it contains `date`, and `agreed=1` if the user wants only agreed projects. It does not contain the temporary branch, because this branch disappears. Thus a link stays valid, and it shows the grid with the data of its opening.
 - **Pages:** only pages that read data keep the date. The list of the pages tells which ones these are. All other pages show the data of today, and the bar tells this. The page "Studies" uses the date as its proposal.
-- **Sign:** each page shows one line with the words "Future grid", the number of the projects, the number of the planned ones and "Read only". If a project is not in the grid, the line tells this and the reason: a conflict, or a necessary project that is absent. After a click, the line shows the projects with their dates, and where the user can edit: in the project.
+- **Sign:** each page shows one line with the words "Future grid", the number of the projects, the number of the planned ones and "Read only". If a project is not in the grid, the line tells this and the reason: a conflict, or a necessary project that is absent. After a click, the line shows the projects with their dates, and where the user can edit: in the project. A link makes a [study of this grid](#pages-that-need-a-study).
 - **Problem:** if the grid does not load, the page shows the reason and a link to the grid of today. During the calculation, the page shows no old data.
 
 A study has no such date. The page then ignores the parameter.
@@ -478,7 +478,7 @@ Covers:
 Needs: impl, utest
 
 ### Entries of the Menu
-`dsn~ui-menu~7`
+`dsn~ui-menu~8`
 
 Status: approved
 
@@ -490,11 +490,21 @@ The [list of the pages](#menu-help-and-search) contains the rights for which a p
 | Datasets | Edit or Configure |
 | Rules | Edit, Configure or Rules |
 
+The list also tells if only one type of dataset has a use for a page:
+
+| Page | Type |
+|---|---|
+| Projects | Master data |
+| Results | Study |
+| Compare: studies | Study |
+
+Without a dataset, the menu shows the pages of the two types. "Calculations" stays in the menu of master data, because its page shows the [way to a study](#pages-that-need-a-study).
+
 The page "Time series" is visible only if the dataset contains the [profile for the mapping](web-interface-series.md). The page "Deliveries" has its [own rule](web-interface-deliveries.md#page-of-the-archives). All other pages are visible for each user. If a user opens a page with its address, the menu also shows its entry. The page "Permissions" is visible for each user, because it contains the own permissions.
 
 **Closed group:** the group "Manage" shows only its title until the user opens it, because most users seldom need its pages. The web interface remembers this choice as a [setting](settings.md#settings-in-the-service). If the user opens the group before the settings load, the choice stays, and the page saves it after the load. On a page of this group, the group is always open. If the user closes it there, this applies only until the user goes to a different group.
 
-Some entries have more than one page. Links above the content connect these pages:
+Some entries have more than one page. Links above the content connect these pages. If only one page remains, there are no links:
 
 | Entry | Pages |
 |---|---|
@@ -504,7 +514,26 @@ Some entries have more than one page. Links above the content connect these page
 | Deliveries | Week, imports, archives |
 
 Covers:
-- `req~ui-menu~1`
+- `req~ui-menu~2`
 - `req~ui-user~1`
+
+Needs: impl, utest
+
+### Pages that Need a Study
+`dsn~ui-needs-study~1`
+
+Status: approved
+
+A power flow needs operating data, and master data contains none. Thus in master data, the pages "Calculations" and "Results" show only the sentence "A power flow needs a study." Below it are a button for a new study and a link to the studies. The pages have no form, no table and no selection of authorities or times. The button is absent without the right "Edit".
+
+The part "Your calculations" stays, because it lists the calculations of all datasets.
+
+The list of the pages contains the sentence. Thus the page does not load, and it sends no requests.
+
+Each link to a new study opens the page "Studies" with the [open dialogue](web-interface-editing.md#studies-page). The address contains `mode=new`, and the version or the date for the proposal. The page deletes `mode` from the address after it opened the dialogue. Thus a new load of the page does not open the dialogue again. In a study, or without the right, the dialogue stays closed.
+
+Covers:
+- `req~ui-menu~2`
+- `req~ui-studies~2`
 
 Needs: impl, utest

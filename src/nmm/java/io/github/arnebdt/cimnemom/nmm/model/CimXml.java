@@ -331,7 +331,7 @@ public final class CimXml {
      * @param kind the kind of data that the client gives, or null
      * @return empty if the header contains no profile. This is possible for a difference model.
      */
-    // [impl->dsn~master-data-wrong-files~3]
+    // [impl->dsn~master-data-wrong-files~4]
     public Optional<Purpose> purpose(CimDatasetGraph document, Part.Kind kind) {
         var header = document.getModelHeader();
         var profiles = WorkingData.values(header, header.getModel(), ModelHeaders.PROFILE);
