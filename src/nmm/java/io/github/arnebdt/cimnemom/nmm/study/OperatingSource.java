@@ -98,15 +98,16 @@ class OperatingSource {
             }
         });
         var isSame = isSame(study, structure, others);
+        var onlyInSource = StudyCopy.onlyInSource(models);
         var infos = new HashMap<Node, Graph>();
         data.values().forEach(item -> {
             var exact = Dependencies.exact(item, Map.of());
             var links = found.dependencies().links(item).stream().map(link -> {
                 var used = Dependencies.exact(link, exact);
                 boolean isCopied = data.containsKey(used.graph()) ? data.get(used.graph()).revision().equals(used.revision()) : isSame.test(used);
-                return isCopied ? new Link(link.graph(), id) : link;
+                return isCopied ? new Link(link.graph(), id) : used;
             }).toList();
-            infos.put(item.part().info(), StudyCopy.info(item, id, links, found.dependencies().unknown(item)));
+            infos.put(item.part().info(), StudyCopy.info(item, id, links, found.dependencies().unknown(item), onlyInSource));
         });
         return new Selected(new GraphCopies.Source(name, graphs), infos, models);
     }

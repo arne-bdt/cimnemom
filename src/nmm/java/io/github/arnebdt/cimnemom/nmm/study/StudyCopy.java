@@ -34,6 +34,7 @@ import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.function.Consumer;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -174,13 +175,13 @@ public class StudyCopy {
             selected.data().values().removeIf(data -> !slots.isStructure(data));
             operating = operatingData.select(study, selected, slots, omit, known, id);
         }
-        var content = copy(dataset, commit, selected, study.mas(), id, operating);
+        var models = entries(register, imports, dataset, selected.data(), selector.asOf(), id);
+        var content = copy(dataset, commit, selected, study.mas(), id, operating, models);
         put(content.changes(), Study.GRAPH, study.graph(author));
         var source = users.source(dataset);
         if (source == null) {
             throw new VersionException(Code.INVALID, "The source of the study " + dataset + " is not known.");
         }
-        var models = entries(register, imports, dataset, selected.data(), selector.asOf(), id);
         if (operating != null) {
             models.addAll(operating.models());
         }
@@ -241,7 +242,7 @@ public class StudyCopy {
 
     /** The store copies the data. This service makes only the information about the data. */
     // [impl->dsn~study-copy~7]
-    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id, OperatingSource.Selected operating) {
+    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id, OperatingSource.Selected operating, List<Register.Entry> models) {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();
         newest.stream().filter(name -> name.equals(TimeSlots.GRAPH) || name.equals(ProfileTypes.GRAPH) || name.toString().startsWith(Schemas.START)
@@ -253,6 +254,7 @@ public class StudyCopy {
                 && (owners.isEmpty() || owners.stream().anyMatch(owner -> name.toString().endsWith(":" + owner))))
                 .forEach(name -> graphs.put(name, commit));
         var infos = new Changes();
+        var onlyInSource = onlyInSource(models);
         selected.data().forEach((name, data) -> {
             if (!selected.isNewest(data)) {
                 graphs.put(name, data.revision());
@@ -260,7 +262,7 @@ public class StudyCopy {
                 // A model can contain only a header. Then its data has no graph.
                 graphs.put(name, commit);
             }
-            put(infos, data.part().info(), info(data, selected, id, roles.isResult(dataset, commit, data)));
+            put(infos, data.part().info(), info(data, selected, id, roles.isResult(dataset, commit, data), onlyInSource));
         });
         var sources = new ArrayList<>(List.of(new GraphCopies.Source(dataset, graphs)));
         if (operating != null) {
@@ -275,7 +277,7 @@ public class StudyCopy {
      *
      * @param isResult true for the result of a calculation. All data that it uses agrees with it, also if a link names an older commit with the same content.
      */
-    private static Graph info(WorkingData data, Contexts.Selection selected, UUID id, boolean isResult) {
+    private static Graph info(WorkingData data, Contexts.Selection selected, UUID id, boolean isResult, Map<WorkingData.Link, String> onlyInSource) {
         var exact = Dependencies.exact(data, Map.of());
         // Data that the study does not contain keeps its old commit. The contexts of the study show it as missing. The same applies to a link to a
         // different content. Thus the study can tell that somebody made the data for a different version.
@@ -283,19 +285,38 @@ public class StudyCopy {
             var used = selected.data().get(link.graph());
             boolean isSame = used != null && (isResult && used.part().kind() == Part.Kind.GRID || selected.dependencies().isForGrids(used)
                     || used.revision().equals(Dependencies.exact(link, exact).revision()));
-            return isSame ? new WorkingData.Link(link.graph(), id) : link;
+            return isSame ? new WorkingData.Link(link.graph(), id) : Dependencies.exact(link, exact);
         }).toList();
-        return info(data, id, links, selected.dependencies().unknown(data));
+        return info(data, id, links, selected.dependencies().unknown(data), onlyInSource);
     }
 
-    /** The information about some data for the first commit of a study. */
-    static Graph info(WorkingData data, UUID id, List<WorkingData.Link> links, List<String> missing) {
+    /** The exchanged models that only the source has. If a commit has more than one, the oldest applies. */
+    static Map<WorkingData.Link, String> onlyInSource(List<Register.Entry> models) {
+        var found = new HashMap<WorkingData.Link, String>();
+        models.stream().filter(Register.Entry::isOnlyInSource).forEach(entry -> found.put(Dependencies.link(entry), entry.model()));
+        return found;
+    }
+
+    /**
+     * The information about some data for the first commit of a study.
+     *
+     * @param onlyInSource the exchanged models that only the source has. The data names them by their identifiers, as after an import. If the study gets
+     *                     such a model later, the data thus belongs to it.
+     */
+    static Graph info(WorkingData data, UUID id, List<WorkingData.Link> links, List<String> missing, Map<WorkingData.Link, String> onlyInSource) {
         var subject = data.part().model();
         var replaced = Set.of(WorkingData.REVISION, WorkingData.USES, WorkingData.INDIRECT, WorkingData.MISSING);
         var info = GraphFactory.createDefaultGraph();
         data.info().find().filterDrop(t -> t.getSubject().equals(subject) && replaced.contains(t.getPredicate())).forEach(info::add);
         info.add(subject, WorkingData.REVISION, WorkingData.commit(id));
-        links.forEach(link -> info.add(subject, WorkingData.USES, link.node()));
+        links.forEach(link -> {
+            var model = onlyInSource.get(link);
+            if (model == null) {
+                info.add(subject, WorkingData.USES, link.node());
+            } else {
+                info.add(subject, WorkingData.MISSING, NodeFactory.createURI(model));
+            }
+        });
         missing.forEach(model -> info.add(subject, WorkingData.MISSING, NodeFactory.createURI(model)));
         return info;
     }

@@ -71,6 +71,47 @@ class WorkflowTest extends WorkflowModuleTestBase {
         assertThat(step(again, "flow").get("result").get("times").asInt()).isEqualTo(2);
     }
 
+    /** The database keeps the versions that only the source has. */
+    // [utest->dsn~study-future-grid~1]
+    // [utest->dsn~study-operating-data~1]
+    // [utest->dsn~study-known-versions~1]
+    @Test
+    void aRunCalculatesAProjectWithTypicalHours() throws Exception {
+        make("MASTER_DATA");
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
+        save(study(COPY, FLOW.formatted("copy", "")));
+        var master = dataset;
+        var typical = name();
+        json(send("POST", "/" + master + "/studies", "{\"name\":\"" + typical + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-01T02:00:00Z\"}", "Content-Type", JSON));
+        dataset = typical;
+        load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good 1", EQ), model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "good 2", EQ));
+        dataset = master;
+        var project = json(send("POST", "/" + master + "/projects", "{\"title\":\"wind\",\"branch\":\"wind\",\"target\":\"2031-01-01\"}", "Content-Type", JSON)).get("id").asString();
+        json(send("POST", "/" + master + "/update?branch=wind", "PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <cgmes:model:EQ:example.org_north> { <urn:uuid:" + id('9')
+                + "> a cim:Substation ; cim:IdentifiedObject.name 'Wind' } }", "Content-Type", "application/sparql-update"));
+
+        var name = name();
+        var response = create(name, ",\"grid\":{\"projects\":[\"" + project + "\"]},\"operating\":{\"study\":\"" + typical + "\"}");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
+        var run = end(json(response).get("id").asString());
+        assertStatus(run, "DONE");
+        assertThat(step(run, "flow").get("result").get("calculated").asInt()).isEqualTo(2);
+        dataset = name;
+        var origin = json(send("GET", "/" + name + "/study", null));
+        assertThat(origin.get("projects").toString()).contains(project);
+        assertThat(origin.get("operating").get("study").asString()).isEqualTo(typical);
+        var missing = json(send("GET", "/" + name + "/study/missing", null));
+        assertThat(missing.get("isComplete").asBoolean()).as(missing.toString()).isTrue();
+        assertThat(missing.get("outdated")).hasSize(1);
+
+        // The user selects the version before the project. Its entry in the register then belongs to the study.
+        for (int i = 0; i < 2; i++) {
+            assertThat(load(zip(model(EQ, "CoreEquipment", NORTH, T1, 1, "good")), "application/zip", "newest=" + encode("urn:uuid:" + EQ)).statusCode()).isBetween(200, 299);
+            assertThat(json(send("GET", "/" + name + "/study/missing", null)).get("outdated")).isEmpty();
+            assertThat(select("EQ:example.org_north", "").body()).isEqualTo("n\r\ngood\r\n");
+        }
+    }
+
     // [utest->dsn~workflow-start~2]
     // [utest->dsn~workflow-types~3]
     @Test
