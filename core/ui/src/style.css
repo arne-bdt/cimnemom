@@ -49,7 +49,7 @@ svg.warning { fill: var(--warning); }
 .top .notice { background: color-mix(in srgb, var(--mine) 12%, var(--card)); }
 @keyframes arrive { from { opacity: 0; transform: translateY(-.5rem); } }
 .offline { padding: .5rem 1rem !important; background: var(--warning-back); color: var(--warning-text); }
-.message { position: fixed; z-index: 40; top: 3.5rem; left: 50%; width: min(36rem, calc(100vw - 2rem)); transform: translateX(-50%); }
+.message { position: fixed; z-index: 40; top: 0; left: 50%; width: min(36rem, calc(100vw - 2rem)); transform: translateX(-50%); }
 .message .bx--inline-notification { max-width: none; margin: 0; box-shadow: 0 4px 16px #0003; }
 
 /* Login and the list of the studies */
@@ -137,6 +137,12 @@ summary { cursor: pointer; }
 .values th { padding-left: .5rem; color: var(--cds-text-secondary); text-align: left; cursor: help; }
 .about { line-height: 1.2; }
 .panel .conflict { margin-bottom: 1rem; }
+.panel .conflict header, .panel .conflict .who { flex-wrap: wrap; }
+.panel .conflict :is(th, td) { padding: .5rem .25rem; }
+.panel .conflict thead th:nth-child(2) { width: 4.75rem; }
+.panel .conflict .choice { font-size: 1rem !important; }
+.panel .conflict th:last-child { width: 2.5rem; }
+.panel .conflict .bx--btn { min-height: 2.5rem; padding: .25rem .5rem; }
 .values td:nth-child(2) { width: 50%; max-width: 12rem; overflow-wrap: anywhere; }
 .values td:last-child { width: 1%; padding-right: 0; }
 .values .changed th { box-shadow: inset 3px 0 var(--mine); color: var(--cds-text-primary); }

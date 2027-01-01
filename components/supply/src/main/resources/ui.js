@@ -1,7 +1,7 @@
 /** The drawing of the grid: its substations, the lines between them, and the switch at each end of a line. The address "picture" supplies the content. */
 
 const STYLE = `
-.supply .numbers { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.supply .numbers { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding-top: .75rem; }
 .supply .numbers .open { color: var(--warning-text); font-weight: 600; }
 .supply svg { display: block; }
 .supply a > path, .supply rect, .supply .point { fill: none; stroke: var(--cds-text-secondary); stroke-width: 2; }
@@ -152,7 +152,7 @@ class Picture {
     const places = this.#grid.places.map((place) => {
       const { x, y } = this.#grid.positions.get(place.id)
       // The names are above the upper places and below the other ones, and thus not on the lines.
-      return { ...place, x: SIDE + x * Math.max(0, width - 2 * SIDE), y: TOP + y * (height - 2 * TOP), nameAt: y >= 0.5 ? 38 : -28 }
+      return { ...place, x: SIDE + x * Math.max(0, width - 2 * SIDE), y: TOP + y * (height - 2 * TOP), nameAt: y >= 0.5 ? 38 : this.#state.isMarked(place.id) ? -38 : -28 }
     })
     const lines = curves(this.#grid.lines, new Map(places.map((place) => [place.id, place])))
     const isSmall = places.length < 40
