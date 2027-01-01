@@ -25,6 +25,9 @@ public record Difference(Graph added, Graph removed) {
     }
 
     public static Difference between(Graph from, Graph to) {
+        if (to instanceof ChangedGraph changed && changed.root() == from) {
+            return changed.difference();
+        }
         return new Difference(without(to, from), without(from, to));
     }
 

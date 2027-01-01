@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -45,6 +46,7 @@ class EntriesTest {
         var random = new Random(1);
         var entries = Entries.NONE;
         var model = new UUID[24];
+        var added = new ArrayList<Entry>();
         for (int i = 0; i < 20_000; i++) {
             int from = random.nextInt(24);
             int until = from + 1 + random.nextInt(24 - from);
@@ -52,6 +54,13 @@ class EntriesTest {
             entries = version == null ? entries.without("p", hour(from), hour(until)) : entries.with(entry(from, until, version));
             Arrays.fill(model, from, until, version);
             var all = entries.of("p");
+            if (version != null) {
+                added.add(entry(from, until, version));
+            } else {
+                added.clear();
+                added.addAll(all);
+            }
+            assertThat(Entries.of(added)).isEqualTo(entries);
             for (int hour = 0; hour < 24; hour++) {
                 var found = entries.at(hour(hour)).all();
                 assertThat(found.isEmpty() ? null : found.getFirst().version()).isEqualTo(model[hour]);

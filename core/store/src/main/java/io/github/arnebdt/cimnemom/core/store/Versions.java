@@ -32,24 +32,32 @@ final class Versions implements AutoCloseable {
     private record Form(UUID base, int statements) {
     }
 
+    /** A complete version together with all versions that are differences from it */
+    private record Family(int versions, long statements) {
+        Family with(Family other) {
+            return new Family(versions + other.versions, statements + other.statements);
+        }
+    }
+
     private record Block(boolean isRemoved, int number, byte[] bytes) {
     }
 
     private final Database database;
     private final GraphFiles files;
-    private final Map<UUID, Form> forms;
+    private final Map<UUID, Form> forms = new ConcurrentHashMap<>();
+    /** For each complete version */
+    private final Map<UUID, Family> families = new ConcurrentHashMap<>();
     private final Object[] locks = IntStream.range(0, LOCKS).mapToObj(i -> new Object()).toArray();
 
     Versions(Database database, Path folder) {
         this.database = database;
-        forms = database.transaction(connection -> {
-            var found = new ConcurrentHashMap<UUID, Form>();
+        database.transaction(connection -> {
             try (var statement = connection.createStatement(); var rows = statement.executeQuery("select id, base, statements from store.version")) {
                 while (rows.next()) {
-                    found.put(rows.getObject(1, UUID.class), new Form(rows.getObject(2, UUID.class), rows.getInt(3)));
+                    add(rows.getObject(1, UUID.class), new Form(rows.getObject(2, UUID.class), rows.getInt(3)));
                 }
             }
-            return found;
+            return null;
         });
         files = new GraphFiles(folder, forms.keySet(), GraphFiles.SIZE);
     }
@@ -70,21 +78,26 @@ final class Versions implements AutoCloseable {
         }
     }
 
+    private void add(UUID version, Form form) {
+        remove(version);
+        forms.put(version, form);
+        families.merge(form.base() == null ? version : form.base(), new Family(1, form.statements()), Family::with);
+    }
+
+    private void remove(UUID version) {
+        var form = forms.remove(version);
+        if (form != null) {
+            families.computeIfPresent(form.base() == null ? version : form.base(), (base, family) -> family.versions() == 1 ? null : family.with(new Family(-1, -form.statements())));
+        }
+    }
+
     /**
      * The average number of saved statements of all versions on a base, with the base. If the next version needs more, a new base makes the average
      * smaller. Thus the daily versions of many years stay small.
      */
     private long averageSize(UUID base) {
-        return database.transaction(connection -> {
-            try (var statement = connection.prepareStatement("select avg(statements)::bigint from store.version where id = ? or base = ?")) {
-                statement.setObject(1, base);
-                statement.setObject(2, base);
-                try (var rows = statement.executeQuery()) {
-                    rows.next();
-                    return rows.getLong(1);
-                }
-            }
-        });
+        var family = families.get(base);
+        return family == null ? 0 : family.statements() / family.versions();
     }
 
     private static PackedGraph packed(Graph graph) {
@@ -114,7 +127,7 @@ final class Versions implements AutoCloseable {
         if (removed != null) {
             add(new Key(version.id(), true), removed);
         }
-        forms.put(version.id(), form);
+        add(version.id(), form);
     }
 
     private static Stream<Block> blocks(PackedGraph graph, boolean isRemoved) {
@@ -243,7 +256,7 @@ final class Versions implements AutoCloseable {
                     return uuids(statement);
                 }
             });
-            forms.keySet().removeAll(deleted);
+            deleted.forEach(this::remove);
             files.delete(deleted);
         }
     }

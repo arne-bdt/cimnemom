@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * A list of versions that never changes. At each time, it has a maximum of one version for each part.
@@ -20,9 +22,21 @@ public record Entries(SortedMap<String, List<Entry>> parts) {
     public static final Entries NONE = new Entries(Collections.emptySortedMap());
 
     public static Entries of(Collection<Entry> entries) {
-        var result = NONE;
+        var result = new TreeMap<String, List<Entry>>();
+        entries.stream().collect(Collectors.groupingBy(Entry::part)).forEach((part, list) -> result.put(part, List.copyOf(inSequence(list))));
+        return new Entries(Collections.unmodifiableSortedMap(result));
+    }
+
+    /** Usually, the entries of a part do not overlap. Then the time increases only linearly, also for a year with 8,760 hours. */
+    private static List<Entry> inSequence(List<Entry> entries) {
+        var sorted = entries.stream().sorted(Comparator.comparing(Entry::from)).toList();
+        boolean isFree = IntStream.range(1, sorted.size()).noneMatch(i -> sorted.get(i).from().isBefore(sorted.get(i - 1).until()));
+        if (isFree) {
+            return joined(sorted);
+        }
+        var result = List.<Entry>of();
         for (var entry : entries) {
-            result = result.with(entry);
+            result = add(result, entry);
         }
         return result;
     }
@@ -44,12 +58,14 @@ public record Entries(SortedMap<String, List<Entry>> parts) {
 
     /** Add an entry. It cuts the older entries of its part, and it joins neighbours with the same version. */
     public Entries with(Entry entry) {
-        return change(entry.part(), entries -> {
-            var all = new ArrayList<>(cut(entries, entry.from(), entry.until()));
-            all.add(entry);
-            all.sort(Comparator.comparing(Entry::from));
-            return joined(all);
-        });
+        return change(entry.part(), entries -> add(entries, entry));
+    }
+
+    private static List<Entry> add(List<Entry> entries, Entry entry) {
+        var all = new ArrayList<>(cut(entries, entry.from(), entry.until()));
+        all.add(entry);
+        all.sort(Comparator.comparing(Entry::from));
+        return joined(all);
     }
 
     public Entries without(String part, Instant from, Instant until) {
