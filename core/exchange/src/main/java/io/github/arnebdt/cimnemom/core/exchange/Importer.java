@@ -2,13 +2,13 @@ package io.github.arnebdt.cimnemom.core.exchange;
 
 import de.soptim.opencgmes.cimxml.graph.CimProfile;
 import io.github.arnebdt.cimnemom.core.api.GridRef;
-import io.github.arnebdt.cimnemom.core.api.NewStudy;
-import io.github.arnebdt.cimnemom.core.api.NotSaved;
 import io.github.arnebdt.cimnemom.core.api.Part;
-import io.github.arnebdt.cimnemom.core.api.Work;
 import io.github.arnebdt.cimnemom.core.grid.CallerGrids.Saved;
 import io.github.arnebdt.cimnemom.core.grid.GridDraft;
 import io.github.arnebdt.cimnemom.core.grid.GridSystem;
+import io.github.arnebdt.cimnemom.core.grid.Jobs.Work;
+import io.github.arnebdt.cimnemom.core.grid.NewStudy;
+import io.github.arnebdt.cimnemom.core.grid.NotSaved;
 import io.github.arnebdt.cimnemom.core.grid.Problem;
 import io.github.arnebdt.cimnemom.core.grid.ProfileSetting;
 import io.github.arnebdt.cimnemom.core.grid.SavedGrid;
@@ -51,6 +51,7 @@ public final class Importer {
     public record Result(UUID draft, Saved saved, Set<String> unknown) {
     }
 
+    private static final String NOT_DECIDED = "profile-not-decided";
     private final GridSystem system;
 
     public Importer(GridSystem system) {
@@ -60,12 +61,11 @@ public final class Importer {
 
     public Result run(String who, Request request, Work work) throws IOException {
         var grids = system.grids(who);
-        var id = UUID.fromString(work.key());
-        var saved = grids.saved(id);
+        var saved = grids.saved(work.id());
         if (saved.isPresent()) {
             return new Result(null, saved.get(), Set.of());
         }
-        var draft = request.study() != null ? grids.change(request.study(), id) : grids.change(request.grid(), id);
+        var draft = request.study() != null ? grids.newChange(request.study(), work.id()) : grids.newChange(request.grid(), work.id());
         try {
             var unknown = fill(draft, request.files(), system.files(who), work);
             if (!request.save()) {
@@ -97,26 +97,45 @@ public final class Importer {
             // The schemas go first, because they can belong to the other files.
             var schema = read(uploads, file, CimXml::readSchema);
             var profile = read(uploads, file, in -> CimXml.profile(schema));
+            var keyword = profile.getDcatKeyword().strip();
+            if (keyword.chars().anyMatch(Character::isWhitespace)) {
+                throw new Problem("not-a-schema", Map.of("file", uploads.name(file)));
+            }
             if (!profile.isHeaderProfile()) {
-                draft.replace(new Part(SavedGrid.SCHEMA, profile.getDcatKeyword().strip()), draft.study().period(), schema, Set.of());
+                draft.replace(new Part(SavedGrid.SCHEMA, keyword), draft.study().period(), schema);
             }
         }
         var schemas = new Profiles(draft.after().schemas(), system.profiles());
         var contents = new ArrayList<CimXml.Model>();
+        var undecided = new TreeSet<String>();
         for (var file : models) {
             if (work.stopped()) {
                 throw new CancellationException();
             }
-            contents.add(read(uploads, file, in -> CimXml.readModel(in, schemas::of)));
+            try {
+                contents.add(read(uploads, file, in -> CimXml.readModel(in, schemas::of)));
+            } catch (Problem e) {
+                if (!e.code().equals(NOT_DECIDED)) {
+                    throw e;
+                }
+                undecided.addAll(List.of(e.values().get("profiles").split(" ")));
+            }
             work.progress((double) contents.size() / (models.size() + 1));
+        }
+        // The administrator decides about all of them at the same time.
+        if (!undecided.isEmpty()) {
+            throw new Problem(NOT_DECIDED, Map.of("profiles", String.join(" ", undecided)));
         }
         // If two files have the same part and period, the later one applies.
         contents.sort(Comparator.<CimXml.Model, Instant>comparing(model -> model.header().time(), Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(model -> model.header().created(), Comparator.nullsFirst(Comparator.naturalOrder())));
         var unknown = new TreeSet<String>();
         for (var model : contents) {
+            if (model.header().authority().equals(SavedGrid.SCHEMA)) {
+                throw new Problem("reserved-authority", Map.of("authority", SavedGrid.SCHEMA));
+            }
             model.graphs().forEach((profile, graph) -> draft.replace(new Part(model.header().authority(), profile),
-                    draft.study().period(schemas.setting(profile).applies(), model.header().time()), graph, Set.of()));
+                    draft.study().period(schemas.setting(profile).applies(), model.header().time()), graph));
             unknown.addAll(model.unknown());
             log(draft, model);
         }
@@ -164,14 +183,17 @@ public final class Importer {
             if (found.isEmpty()) {
                 throw new Problem("no-profile", Map.of());
             }
-            found.forEach(this::setting);
+            var open = found.stream().filter(profile -> settings.stream().noneMatch(line -> line.profile().equals(profile))).toList();
+            if (!open.isEmpty()) {
+                throw new Problem(NOT_DECIDED, Map.of("profiles", String.join(" ", open)));
+            }
             var result = new LinkedHashMap<String, Schema>();
             settings.stream().map(ProfileSetting::profile).filter(found::contains).forEach(keyword -> result.put(keyword, schemas.get(keyword)));
             return result;
         }
 
         private ProfileSetting setting(String profile) {
-            return settings.stream().filter(line -> line.profile().equals(profile)).findFirst().orElseThrow(() -> new Problem("profile-not-decided", Map.of("profile", profile)));
+            return settings.stream().filter(line -> line.profile().equals(profile)).findFirst().orElseThrow();
         }
     }
 }

@@ -12,9 +12,9 @@ import java.util.UUID;
  * @param who    any name. The store does not know its meaning
  * @param parts  the parts with different entries after this change
  */
-public record Change(UUID id, UUID history, int number, Instant at, String who, String text, Set<String> parts) {
+public record SavedChange(UUID id, UUID history, int number, Instant at, String who, String text, Set<String> parts) {
 
-    public Change {
+    public SavedChange {
         parts = Set.copyOf(parts);
     }
 }

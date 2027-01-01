@@ -7,6 +7,7 @@
   import { day, period, text } from '../lib/texts.js'
   import { localTime } from '../lib/times.js'
   import Files from '../parts/Files.svelte'
+  import Moment from '../parts/Moment.svelte'
   import Person from '../parts/Person.svelte'
 
   let studies = $state.raw(null)
@@ -49,12 +50,15 @@
       <h2>{text('home.new')}</h2>
       <p class="names">{files.map(({ name }) => name).join(', ')}</p>
       <TextInput labelText={text('form.title')} bind:value={form.title} required />
-      <label>{text('form.from')}<input class="moment" type="datetime-local" bind:value={form.from} max={form.until} required></label>
-      <label>{text('form.until')}<input class="moment" type="datetime-local" bind:value={form.until} min={form.from} required></label>
-      <div class="buttons"><Button kind="secondary" on:click={() => { form = null }}>{text('form.cancel')}</Button><Button type="submit">{text('form.import')}</Button></div>
+      <Moment label={text('form.from')} bind:value={form.from} />
+      <Moment label={text('form.until')} bind:value={form.until} />
+      <div class="buttons"><Button kind="secondary" on:click={() => { form = null }}>{text('form.cancel')}</Button><Button type="submit" disabled={form.from >= form.until}>{text('form.import')}</Button></div>
     </form>
   {/if}
   {#if studies}
+    {#if !studies.length && !drafts.length}
+      <div class="first"><p>{text('home.start')}</p><ol>{#each ['home.step-1', 'home.step-2', 'home.step-3'] as step (step)}<li>{text(step)}</li>{/each}</ol></div>
+    {/if}
     <ul class="studies">
       {#each drafts.filter(({ title }) => title) as draft (draft.id)}
         <li><a class="card study" href={changeLink(draft.of)}><h2>{draft.title}</h2><p class="unsaved">{text('home.unsaved')}</p></a></li>
@@ -68,7 +72,7 @@
         </a></li>
       {/each}
       <li><button class="card study add" onclick={() => importing.choose()}>
-        <DocumentAdd size={32} /><strong>{text(studies.length ? 'home.drop' : 'home.none')}</strong><small>{text('home.files')}</small>
+        <DocumentAdd size={32} /><strong>{text('home.drop')}</strong><small>{text('home.files')}</small>
       </button></li>
     </ul>
   {/if}

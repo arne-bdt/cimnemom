@@ -1,5 +1,5 @@
 import { Failure, get, post } from './api.js'
-import { errorText } from './texts.js'
+import { errorText, textOf } from './texts.js'
 
 /**
  * What all pages share: the person, the address in the browser, the installed components, and one message.
@@ -35,7 +35,7 @@ export async function attempt(action) {
 async function startComponent(component) {
   try {
     const module = component.pages && await import(/* @vite-ignore */ `/api/components/${component.name}/ui.js`)
-    return { ...component, part: module ? module.start({ get: (path, parameters) => get(`/api/components/${component.name}/${path}`, parameters) }) : {} }
+    return { ...component, part: module ? module.start({ get: (path, parameters) => get(`/api/components/${component.name}/${path}`, parameters), text: textOf(component) }) : {} }
   } catch (error) {
     console.error(component.name, error)
     return { ...component, part: {} }

@@ -1,19 +1,19 @@
 <script>
   import { Button } from 'carbon-components-svelte'
-  import { readable, unitName, valueName } from '../lib/names.js'
-  import { moment, text } from '../lib/texts.js'
+  import { readable, unitName } from '../lib/names.js'
+  import { moment, period, text, valuesText } from '../lib/texts.js'
   import Person from './Person.svelte'
   import Profile from './Profile.svelte'
+  import PropertyName from './PropertyName.svelte'
   import Symbol from './Symbol.svelte'
 
   /** The old value, the value of the other person, and your value. One click decides. */
   let { conflict, me, decide } = $props()
-  const show = (values) => values.map((value) => valueName(value, text('value.yes'), text('value.no'))).join(', ') || text('object.nothing')
   const other = $derived(conflict.savedBy ? `${conflict.savedBy.who}, ${moment(conflict.savedBy.at)}` : text('conflict.somebody'))
 </script>
 
 <article class="conflict">
-  <header><Symbol type={conflict.object.type} /><h3>{conflict.object.name ?? readable(conflict.object.type)}</h3><Profile name={conflict.part.profile} /></header>
+  <header><Symbol type={conflict.object.type} /><h3>{conflict.object.name ?? readable(conflict.object.type)}</h3><Profile name={conflict.part.profile} /> <small>{period(conflict.from, conflict.until)}</small></header>
   <table>
     <thead><tr>
       <th><span class="hidden">{text('object.property')}</span></th>
@@ -24,7 +24,7 @@
     </tr></thead>
     <tbody>
       {#each conflict.properties as { property, before, saved, mine } (property.id)}
-        <tr><th scope="row" title={property.name}>{readable(property.name)}</th><td>{show(before)}</td><td class="choice">{show(saved)}</td><td class="choice">{show(mine)}</td><td>{unitName(property.unit)}</td></tr>
+        <tr><th scope="row"><PropertyName {property} /></th><td>{valuesText(before)}</td><td class="choice">{valuesText(saved)}</td><td class="choice">{valuesText(mine)}</td><td>{unitName(property.unit)}</td></tr>
       {/each}
       <tr class="decide"><td></td><td></td>
         <td><Button size="small" kind="tertiary" on:click={() => decide(false)}>{text('conflict.take')}</Button></td>

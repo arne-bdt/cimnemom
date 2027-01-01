@@ -1,6 +1,5 @@
 package io.github.arnebdt.cimnemom.core.grid;
 
-import io.github.arnebdt.cimnemom.core.api.Period;
 import io.github.arnebdt.cimnemom.core.grid.Study.Applies;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

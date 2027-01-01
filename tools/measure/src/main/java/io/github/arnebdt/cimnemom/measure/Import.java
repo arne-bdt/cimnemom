@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.measure;
 
-import io.github.arnebdt.cimnemom.core.exchange.cimxml.CimXmlReader;
+import de.soptim.opencgmes.cimxml.rdfs.CimProfileRegistry;
+import io.github.arnebdt.cimnemom.core.exchange.CimXmlReader;
 import io.github.arnebdt.cimnemom.core.store.Difference;
 import io.github.arnebdt.cimnemom.core.store.Entries;
 import io.github.arnebdt.cimnemom.core.store.Entry;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.IntStream;
 import java.util.zip.ZipFile;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Triple;
 
 /** Imports the files of large_data.py into one study, with one save at the end. The complete hour of each part is the similar version of the others. */
 final class Import {
@@ -34,16 +36,16 @@ final class Import {
 
     private final Store store;
     private final ForkJoinPool threads;
-    private final CimXmlReader reader;
+    private final CimProfileRegistry schemas;
     private final Collection<Entry> entries = new ConcurrentLinkedQueue<>();
     private final LongAdder statements = new LongAdder();
     private final LongAdder reading = new LongAdder();
     private final LongAdder writing = new LongAdder();
 
-    Import(Store store, ForkJoinPool threads, CimXmlReader reader) {
+    Import(Store store, ForkJoinPool threads, CimProfileRegistry schemas) {
         this.store = store;
         this.threads = threads;
-        this.reader = reader;
+        this.schemas = schemas;
     }
 
     void run(Path folder, int grids) throws Exception {
@@ -131,7 +133,17 @@ final class Import {
         var added = new GraphPacker();
         var removed = new GraphPacker();
         try (var in = new BufferedInputStream(zip.getInputStream(zip.getEntry(file)), 1 << 16)) {
-            reader.read(in, added, removed, removed);
+            CimXmlReader.read(in, schemas, header -> new CimXmlReader.Target() {
+                @Override
+                public void add(Triple triple) {
+                    added.accept(triple);
+                }
+
+                @Override
+                public void remove(Triple triple) {
+                    removed.accept(triple);
+                }
+            });
         } catch (IOException e) {
             throw new java.io.UncheckedIOException(e);
         }

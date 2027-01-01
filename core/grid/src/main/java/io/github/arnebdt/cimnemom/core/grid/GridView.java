@@ -1,8 +1,7 @@
 package io.github.arnebdt.cimnemom.core.grid;
 
-import io.github.arnebdt.cimnemom.core.api.Entry;
 import io.github.arnebdt.cimnemom.core.api.Part;
-import io.github.arnebdt.cimnemom.core.api.Period;
+import io.github.arnebdt.cimnemom.core.grid.Answers.EntryAnswer;
 import io.github.arnebdt.cimnemom.core.grid.Answers.ObjectAnswer;
 import io.github.arnebdt.cimnemom.core.grid.Answers.ObjectList;
 import io.github.arnebdt.cimnemom.core.grid.Answers.ObjectName;
@@ -37,7 +36,7 @@ public final class GridView {
     private static final String NAME = "IdentifiedObject.name";
     private static final Node TYPE = RDF.type.asNode();
 
-    private record Source(Entry entry, Graph graph) {
+    private record Source(EntryAnswer entry, Graph graph) {
     }
 
     private final Map<String, Schema> schemas;
@@ -61,11 +60,11 @@ public final class GridView {
     }
 
     public ObjectName name(Node object) {
-        return name(object, values(object, TYPE).collect(Collectors.toSet()));
+        return name(object, values(object, TYPE).filter(Node::isURI).collect(Collectors.toSet()));
     }
 
     private ObjectName name(Node object, Collection<Node> types) {
-        var name = names.stream().flatMap(property -> values(object, property)).findFirst().map(Node::getLiteralLexicalForm).orElse(null);
+        var name = names.stream().flatMap(property -> values(object, property)).filter(Node::isLiteral).findFirst().map(Node::getLiteralLexicalForm).orElse(null);
         return new ObjectName(object.toString(), name, type(types).map(Schema::localName).orElse(null));
     }
 
@@ -81,7 +80,7 @@ public final class GridView {
 
     private Map<Node, Set<Node>> typesOfObjects() {
         var types = new HashMap<Node, Set<Node>>();
-        sources.forEach(source -> source.graph().stream(Node.ANY, TYPE, Node.ANY).filter(triple -> triple.getSubject().isURI())
+        sources.forEach(source -> source.graph().stream(Node.ANY, TYPE, Node.ANY).filter(triple -> triple.getSubject().isURI() && triple.getObject().isURI())
                 .forEach(triple -> types.computeIfAbsent(triple.getSubject(), object -> new HashSet<>()).add(triple.getObject())));
         return types;
     }
@@ -105,28 +104,15 @@ public final class GridView {
         return new ObjectList(found.size(), found.stream().skip(offset).limit(limit).toList());
     }
 
-    /** For each of these properties, the objects that have it and their value. A reference is the identifier of its object. */
-    public Map<String, Map<String, String>> values(Collection<String> properties) {
-        var found = new TreeMap<String, Map<String, String>>();
-        for (var name : properties) {
-            var values = new HashMap<String, String>();
-            schemas.values().stream().flatMap(schema -> schema.named(name)).distinct().forEach(property -> sources.forEach(source -> source.graph().stream(Node.ANY, property, Node.ANY)
-                    .forEach(triple -> values.put(triple.getSubject().toString(), triple.getObject().isLiteral() ? triple.getObject().getLiteralLexicalForm() : triple.getObject().toString()))));
-            found.put(name, values);
-        }
-        return found;
-    }
-
     /** One object with all properties that its schema permits. */
     public ObjectAnswer object(Node object) {
         var parts = sources.stream().filter(source -> source.graph().contains(object, Node.ANY, Node.ANY)).map(source -> {
             var entry = source.entry();
-            var type = source.graph().stream(object, TYPE, Node.ANY).map(Triple::getObject).findFirst();
-            var permitted = type.map(found -> schema(entry.part()).of(found)).orElse(List.of()).stream();
+            var permitted = type(source.graph(), object).map(found -> schema(entry.part()).of(found)).orElse(List.of()).stream();
             var present = source.graph().stream(object, Node.ANY, Node.ANY).map(Triple::getPredicate).filter(property -> !property.equals(TYPE))
                     .distinct().filter(property -> schema(entry.part()).find(property).isEmpty());
             var properties = Stream.concat(permitted.map(property -> answer(source.graph(), object, property.id(), property)), present.map(property -> answer(source.graph(), object, property, null)));
-            return new PartAnswer(entry.part(), entry.period().from(), entry.period().until(), properties.toList());
+            return new PartAnswer(entry.part(), entry.from(), entry.until(), properties.toList());
         }).toList();
         if (parts.isEmpty()) {
             throw new NoSuchElementException(object.toString());
@@ -134,10 +120,14 @@ public final class GridView {
         return new ObjectAnswer(name(object), parts);
     }
 
+    private static Optional<Node> type(Graph graph, Node object) {
+        return graph.stream(object, TYPE, Node.ANY).map(Triple::getObject).filter(Node::isURI).findFirst();
+    }
+
     /** @param property null if the schema does not know it */
     private PropertyAnswer answer(Graph graph, Node object, Node id, Schema.Property property) {
         var kind = property == null ? Schema.Kind.TEXT : property.kind();
-        return new PropertyAnswer(property(id), property == null ? null : property.about(), kind.name().toLowerCase(Locale.ROOT),
+        return new PropertyAnswer(property(id), kind.name().toLowerCase(Locale.ROOT),
                 property == null ? List.of() : property.choices().stream().map(this::value).toList(), values(graph, object, id));
     }
 
@@ -146,8 +136,8 @@ public final class GridView {
     }
 
     public PropertyName property(Node property) {
-        var unit = schemas.values().stream().flatMap(schema -> schema.find(property).stream()).findFirst().map(Schema.Property::unit).orElse(null);
-        return new PropertyName(property.toString(), Schema.localName(property), unit);
+        var known = schemas.values().stream().flatMap(schema -> schema.find(property).stream()).findFirst();
+        return new PropertyName(property.toString(), Schema.localName(property), known.map(Schema.Property::about).orElse(null), known.map(Schema.Property::unit).orElse(null));
     }
 
     List<Value> values(Graph graph, Node object, Node property) {
@@ -176,24 +166,30 @@ public final class GridView {
         return sources.stream().filter(source -> source.entry().part().equals(part)).findFirst();
     }
 
-    /** Put the values of one property into a draft. The schema supplies the datatype. */
-    public void set(GridDraft draft, Part part, Period period, Node object, Node property, List<String> values) {
-        var source = source(part).filter(found -> !found.entry().period().until().isBefore(period.until())).filter(found -> found.graph().contains(object, Node.ANY, Node.ANY))
-                .orElseThrow(() -> new NoSuchElementException(object.toString()));
-        var known = schema(part).find(property).orElseThrow(() -> new Problem("unknown-property", Map.of("property", property.toString())));
-        var added = SavedGrid.newGraph();
-        values.forEach(text -> added.add(Triple.create(object, property, node(known, text))));
-        var removed = SavedGrid.newGraph();
-        source.graph().stream(object, property, Node.ANY).forEach(removed::add);
-        draft.edit(part, period, added, removed);
+    /**
+     * Put the values of one property into a draft. The schema supplies the datatype.
+     *
+     * @param old the values that the person saw, or null
+     */
+    public void set(GridDraft draft, Part part, Period period, Node object, Node property, List<String> values, List<String> old) {
+        var type = source(part).flatMap(source -> type(source.graph(), object)).orElseThrow(() -> new NoSuchElementException(object.toString()));
+        var schema = schema(part);
+        var known = schema.find(property).filter(found -> schema.permits(type, property)).orElseThrow(() -> new Problem("unknown-property", Map.of("property", property.toString())));
+        if (known.isSingle() && values.size() > 1) {
+            throw new Problem("only-one-value", Map.of("property", Schema.localName(property)));
+        }
+        values.stream().filter(text -> !isPossible(known, text)).findFirst().ifPresent(text -> {
+            throw new Problem("wrong-value", Map.of("property", Schema.localName(property), "value", text));
+        });
+        draft.set(part, period, object, property, nodes(known, values), old == null ? null : nodes(known, old));
     }
 
-    private static Node node(Schema.Property property, String text) {
-        boolean isPossible = property.datatype() != null ? property.datatype().isValid(text) : property.choices().isEmpty() ? text.matches("[a-z][\\w+.-]*:[^\\s<>\"{}|\\\\^`]+")
+    private static boolean isPossible(Schema.Property property, String text) {
+        return property.datatype() != null ? property.datatype().isValid(text) : property.choices().isEmpty() ? text.matches("[a-z][\\w+.-]*:[^\\s<>\"{}|\\\\^`]+")
                 : property.choices().stream().anyMatch(choice -> choice.getURI().equals(text));
-        if (!isPossible) {
-            throw new Problem("wrong-value", Map.of("property", Schema.localName(property.id()), "value", text));
-        }
-        return property.datatype() == null ? NodeFactory.createURI(text) : NodeFactory.createLiteralDT(text, property.datatype());
+    }
+
+    private static List<Node> nodes(Schema.Property property, List<String> texts) {
+        return texts.stream().map(text -> property.datatype() == null ? NodeFactory.createURI(text) : Schema.literal(text, property.datatype())).toList();
     }
 }

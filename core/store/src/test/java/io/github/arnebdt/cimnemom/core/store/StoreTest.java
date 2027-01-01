@@ -75,7 +75,7 @@ class StoreTest {
         return id;
     }
 
-    private Change save(State before, UUID version) throws OutdatedException {
+    private SavedChange save(State before, UUID version) throws OutdatedException {
         return store.save(before, Entries.of(List.of(new Entry("p", Instant.MIN, Instant.MAX, version))), UUID.randomUUID(), "Ada", "Text", Store.Addition.NONE);
     }
 
@@ -176,8 +176,8 @@ class StoreTest {
             states.add(store.newest(history));
         }
         var changes = store.changes(history);
-        assertThat(changes).extracting(Change::number).containsExactly(4, 3, 2, 1);
-        assertThat(changes).extracting(Change::parts).containsExactly(Set.of("p"), Set.of("p", "q"), Set.of("p", "q"), Set.of("p"));
+        assertThat(changes).extracting(SavedChange::number).containsExactly(4, 3, 2, 1);
+        assertThat(changes).extracting(SavedChange::parts).containsExactly(Set.of("p"), Set.of("p", "q"), Set.of("p", "q"), Set.of("p"));
         restart();
         for (var state : states) {
             assertThat(store.state(history, state.number())).isEqualTo(state);

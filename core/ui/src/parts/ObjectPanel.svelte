@@ -4,11 +4,13 @@
   import Undo from 'carbon-components-svelte/src/icons/Undo.svelte'
   import WarningAltFilled from 'carbon-components-svelte/src/icons/WarningAltFilled.svelte'
   import { get } from '../lib/api.js'
-  import { readable, unitName, valueName } from '../lib/names.js'
-  import { attempt, go, studyLink } from '../lib/session.svelte.js'
-  import { text } from '../lib/texts.js'
+  import { readable, unitName } from '../lib/names.js'
+  import { attempt, go, session, studyLink } from '../lib/session.svelte.js'
+  import { findingText, text, valuesText } from '../lib/texts.js'
+  import Conflict from './Conflict.svelte'
   import ObjectLink from './ObjectLink.svelte'
   import Profile from './Profile.svelte'
+  import PropertyName from './PropertyName.svelte'
   import Symbol from './Symbol.svelte'
   import Value from './Value.svelte'
 
@@ -17,7 +19,7 @@
   let found = $state.raw(null)
   let users = $state.raw([])
   let isAbsent = $state(false)
-  let isEmptyShown = $state(false)
+  let isAllShown = $state(false)
   let heading = $state(null)
 
   $effect(() => {
@@ -36,21 +38,19 @@
     return () => { isOld = true }
   })
 
-  /** A symbol such as "p" needs its explanation. */
-  const isSymbol = ({ property }) => /\.[a-z]\w{0,2}$/.test(property.name)
-  const firstWords = (about) => about?.split(/[.,;(]/)[0] ?? ''
   const length = ({ from, until }) => new Date(until) - new Date(from)
-  /** The name is already in the heading, and the identifier is the least readable value. */
-  const place = ({ property: { name } }) => name.endsWith('.mRID') ? 2 : name.startsWith('IdentifiedObject.') ? 1 : 0
+  /** The name is already in the heading. */
+  const place = ({ property: { name } }) => name.startsWith('IdentifiedObject.') ? 1 : 0
   const rows = $derived((found?.parts ?? []).toSorted((a, b) => length(a) - length(b) || b.part.profile.localeCompare(a.part.profile)).flatMap((part) =>
     part.properties.toSorted((a, b) => place(a) - place(b)).map((property) => {
       const before = view.changes.before(part.part, id, property.property.id)
-      return { part, property, before, key: `${part.part.authority} ${part.part.profile} ${property.property.id}`, isEmpty: !property.values.length && !before }
+      return { part, property, before, key: `${part.part.authority} ${part.part.profile} ${property.property.id}`, isRare: !before && (!property.values.length || property.property.name.endsWith('.mRID')) }
     })))
-  const shown = $derived(rows.filter(({ isEmpty }) => isEmptyShown || !isEmpty))
+  const shown = $derived(rows.filter(({ isRare }) => isAllShown || !isRare))
   const marks = $derived(view.marks.filter(({ object }) => object === id))
-  const save = (row, values) => attempt(() => view.edit(row.part, id, row.property.property.id, values))
-  const text0 = (values) => values.map((value) => valueName(value, text('value.yes'), text('value.no'))).join(', ') || text('object.nothing')
+  const conflicts = $derived((view.preview?.conflicts ?? []).map((conflict, number) => ({ conflict, number })).filter(({ conflict }) => conflict.object.id === id))
+  const plain = (values) => values.map((value) => value.object ?? value.text)
+  const save = (row, values, old) => attempt(() => view.edit(row.part, id, row.property.property.id, values, plain(old)))
 </script>
 
 <svelte:window onkeydown={(event) => { if (event.key === 'Escape' && !event.target.closest('input, select')) go(studyLink(view.study)) }} />
@@ -64,7 +64,8 @@
     </div>
     <Button kind="ghost" size="small" icon={Close} iconDescription={text('object.close')} tooltipPosition="left" href={studyLink(view.study)} />
   </header>
-  {#each marks as { sentence }}<p class="finding"><WarningAltFilled /> {sentence}</p>{/each}
+  {#each marks as { finding }}<p class="finding"><WarningAltFilled /> {findingText(finding.check, finding, session.components)}</p>{/each}
+  {#each conflicts as { conflict, number } (number)}<Conflict {conflict} me={session.me.name} decide={(mine) => attempt(() => view.decide(number, mine))} />{/each}
   {#if isAbsent}<p class="empty">{text('object.absent')}</p>{/if}
   {#if found}
     <table class="values">
@@ -72,13 +73,13 @@
       <tbody>
         {#each shown as row (row.key)}
           <tr class={{ changed: row.before }}>
-            <th scope="row" title="{row.property.property.name}&#10;{row.property.about ?? ''}">{readable(row.property.property.name)}{#if isSymbol(row.property)}<small>{firstWords(row.property.about)}</small>{/if}</th>
+            <th scope="row"><PropertyName property={row.property.property} /></th>
             <td>
-              <Value property={row.property} study={view.study} save={(values) => save(row, values)} />
+              <Value property={row.property} study={view.study} save={(values, old) => save(row, values, old)} />
               {#if row.before}
-                <small class="was">{text('object.was', { value: text0(row.before) })}
+                <small class="was">{text('object.was', { value: valuesText(row.before) })}
                   <button class="icon" title={text('object.restore', { property: readable(row.property.property.name) })} aria-label={text('object.restore', { property: readable(row.property.property.name) })}
-                    onclick={() => save(row, row.before.map((value) => value.object ?? value.text))}><Undo /></button></small>
+                    onclick={() => save(row, plain(row.before), row.property.values)}><Undo /></button></small>
               {/if}
             </td>
             <td class="unit">{unitName(row.property.property.unit)}</td>
@@ -87,8 +88,8 @@
         {/each}
       </tbody>
     </table>
-    {#if rows.some(({ isEmpty }) => isEmpty)}
-      <Button kind="ghost" size="small" on:click={() => { isEmptyShown = !isEmptyShown }}>{isEmptyShown ? text('object.not-empty') : text('object.empty', { count: rows.filter(({ isEmpty }) => isEmpty).length })}</Button>
+    {#if rows.some(({ isRare }) => isRare)}
+      <Button kind="ghost" size="small" on:click={() => { isAllShown = !isAllShown }}>{isAllShown ? text('object.fewer') : text('object.more', { count: rows.filter(({ isRare }) => isRare).length })}</Button>
     {/if}
     {#if users.length}
       <h3>{text('object.users')}</h3>

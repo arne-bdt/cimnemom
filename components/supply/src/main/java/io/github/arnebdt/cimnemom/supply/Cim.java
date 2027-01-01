@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.apache.jena.atlas.iterator.Iter;
+import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -34,9 +35,10 @@ final class Cim {
         return graphs.stream().flatMap(graph -> graph.stream(Node.ANY, property(property), Node.ANY));
     }
 
-    /** The objects for which this property has the value. */
-    Stream<Node> with(String property, String value) {
-        return all(property).filter(triple -> triple.getObject().isLiteral() && triple.getObject().getLiteralLexicalForm().equals(value)).map(Triple::getSubject);
+    /** The objects for which this property has the value. XML has two forms for each of them. */
+    Stream<Node> with(String property, boolean value) {
+        var wanted = NodeFactory.createLiteralDT(Boolean.toString(value), XSDDatatype.XSDboolean);
+        return all(property).filter(triple -> wanted.sameValueAs(triple.getObject())).map(Triple::getSubject);
     }
 
     Optional<Node> value(Node object, String property) {

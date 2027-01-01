@@ -1,7 +1,5 @@
 import { get, post } from './api.js'
-import { changesAt, countOf, timeOf } from './changes.js'
-import { PROPERTIES, layout, readGrid } from './grid.js'
-import { session } from './session.svelte.js'
+import { changesAt, countOf, findingsOf, marksAt, timeOf } from './changes.js'
 import { stepAt, steps } from './times.js'
 
 /** One grid at one time, as both pages show it. It is the saved study, or your unsaved change of it. */
@@ -16,19 +14,15 @@ export class GridView {
   info = $state.raw(null)
   at = $state(null)
   types = $state.raw([])
-  /** The places and lines, and their positions. Null if the grid is too large for a drawing. */
-  drawing = $state.raw(null)
-  openSwitches = $state.raw(new Set())
-  /** What the components tell about single objects: { object, sentence } */
-  marks = $state.raw([])
   /** It increases when the data is new. */
   round = $state(0)
   grid = $derived(this.draft?.grid ?? this.study)
   steps = $derived(this.info ? steps(this.info) : [])
   changes = $derived(changesAt(this.preview, this.at))
   count = $derived(countOf(this.preview))
+  findings = $derived(findingsOf(this.preview))
+  marks = $derived(marksAt(this.preview, this.at))
   #last = Promise.resolve()
-  #round = 0
 
   /** One request after the other. After "await", the page thus always has data that is newer than its call. */
   #next(action) {
@@ -40,9 +34,10 @@ export class GridView {
   /** Read the study, together with your unsaved change if there is one. */
   open = (study) => this.#next(() => this.#open(study))
   reload = () => this.open(this.study)
-  show = (at) => this.#next(async () => {
-    Object.assign(this, { at, ...await this.#read(this.grid, at) })
-    this.#ask()
+  /** Show the step with this time. */
+  show = (time) => this.#next(async () => {
+    const at = stepAt(this.steps, time).from
+    Object.assign(this, { at, types: await this.#types(this.grid, at), round: this.round + 1 })
   })
 
   async #open(study) {
@@ -52,37 +47,11 @@ export class GridView {
     // At the start, the page shows the time of the unsaved change.
     const wanted = study === this.study ? this.at : timeOf(preview)
     const at = stepAt(steps(info), wanted).from
-    const data = await this.#read(grid, at)
-    Object.assign(this, { study, draft, info, preview, isNew: !studies.some(({ ref }) => ref === study), at, ...data })
-    this.#ask()
+    const types = await this.#types(grid, at)
+    Object.assign(this, { study, draft, info, preview, isNew: !studies.some(({ ref }) => ref === study), at, types, round: this.round + 1 })
   }
 
-  async #read(grid, at) {
-    const path = `/api/grids/${grid}`
-    const [types, substations] = await Promise.all([get(`${path}/types`, { at }), get(`${path}/objects`, { at, type: 'Substation' })])
-    // The server limits the lists. A grid with more substations needs a different overview.
-    const isSmall = substations.total > 0 && substations.total === substations.objects.length
-    const values = isSmall ? await get(`${path}/values`, { at, property: PROPERTIES }) : {}
-    const drawing = isSmall ? readGrid(substations.objects, values) : null
-    const openSwitches = new Set(Object.entries(values['Switch.open'] ?? {}).filter(([, isOpen]) => isOpen === 'true').map(([object]) => object))
-    return { types, openSwitches, drawing: drawing && { ...drawing, positions: layout(drawing) }, round: this.round + 1 }
-  }
-
-  /** Each component answers when it is ready. The page does not wait for it. */
-  #ask() {
-    const mine = ++this.#round
-    const [grid, at] = [this.grid, this.at]
-    const found = new Map()
-    if (!session.components.some(({ part }) => part.marks)) this.marks = []
-    for (const { name, part, texts } of session.components) {
-      if (!part.marks) continue
-      Promise.resolve().then(() => part.marks({ grid, at })).catch((error) => { console.error(name, error); return [] }).then((marks) => {
-        if (mine !== this.#round) return
-        found.set(name, marks.map(({ object, code }) => ({ object, sentence: texts.en[code] })))
-        this.marks = [...found.values()].flat()
-      })
-    }
-  }
+  #types = (grid, at) => get(`/api/grids/${grid}/types`, { at })
 
   async #change(action, body) {
     const draft = this.draft ?? await post('/api/drafts', { grid: this.study })
@@ -90,9 +59,12 @@ export class GridView {
     return draft
   }
 
-  /** @param part one part of the answer for an object, with its period */
-  async edit(part, object, property, values) {
-    await this.#change('edits', { part: part.part, from: part.from, until: part.until, object, property, values })
+  /**
+   * @param part one part of the answer for an object, with its period
+   * @param old  the values that the person saw. If they are different now, the preview contains a conflict
+   */
+  async edit(part, object, property, values, old) {
+    await this.#change('edits', { part: part.part, from: part.from, until: part.until, object, property, values, old })
     await this.reload()
     return true
   }

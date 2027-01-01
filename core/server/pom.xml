@@ -58,6 +58,21 @@
     </resources>
     <plugins>
       <plugin>
+        <!-- Each build of the pages has new file names. Without this, the program would also contain all old files. -->
+        <artifactId>maven-clean-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>old-pages</id>
+            <phase>generate-resources</phase>
+            <goals><goal>clean</goal></goals>
+            <configuration>
+              <excludeDefaultDirectories>true</excludeDefaultDirectories>
+              <filesets><fileset><directory>${project.build.outputDirectory}/pages</directory></fileset></filesets>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
         <configuration>

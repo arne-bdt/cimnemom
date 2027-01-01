@@ -27,7 +27,7 @@ class Errors {
 
     private static final System.Logger LOG = System.getLogger(Errors.class.getName());
     private static final Map<String, HttpStatus> STATUS = Map.of("not-logged-in", HttpStatus.UNAUTHORIZED, "not-permitted", HttpStatus.FORBIDDEN, "too-large", HttpStatus.CONTENT_TOO_LARGE,
-            "decide-first", HttpStatus.CONFLICT, "outdated-preview", HttpStatus.CONFLICT);
+            "decide-first", HttpStatus.CONFLICT, "outdated-preview", HttpStatus.CONFLICT, "unsaved-change", HttpStatus.CONFLICT);
 
     private static ResponseEntity<Answer> answer(HttpStatusCode status, String code, Map<String, String> values) {
         return ResponseEntity.status(status).body(new Answer(code, values));

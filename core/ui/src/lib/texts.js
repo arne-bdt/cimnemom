@@ -1,3 +1,5 @@
+import { valueName } from './names.js'
+
 /** All sentences of the pages. A new language is a second list with the same names. A text with "one" and "other" depends on {count}. */
 
 export const en = {
@@ -12,18 +14,22 @@ export const en = {
   'lost.connection': 'No connection to the server. This page tries again.',
 
   'home.title': 'Studies',
-  'home.none': 'Start with your first study. Drop the files of your grid here.',
+  'home.start': 'See what a change does to the grid before you save it.',
+  'home.step-1': 'Drop the files of your grid on this page. They become a study.',
+  'home.step-2': 'Change a value: select an object in the drawing or in the list.',
+  'home.step-3': 'Look at the effects, and save.',
   'home.changed': '{who}, {at, time}',
   'home.unsaved': 'Your unsaved change',
   'home.new': 'New study',
   'home.drop': 'Drop the files of a grid here',
-  'home.files': 'CIMXML and RDFS',
+  'home.files': 'Your grid files (CIMXML) and the schema files (RDFS) from ENTSO-E',
   'files.choose': 'Choose files',
   'files.drop': 'Drop the files into this study',
-  'files.decide-first': 'Save or discard your unsaved change first. Then import the files.',
   'files.send': 'The files are on their way: {name}',
   'files.read': 'Reading the files',
-  'files.applies': 'How long does one file of {profile} apply?',
+  'files.applies': 'How long does one file apply?',
+  'files.help': 'Equipment usually stays the same for the complete study. The states of switches and the power usually change each hour. Your answer applies to all studies.',
+  'files.select': 'Select',
   'files.unknown': { one: 'No schema describes {names}. The import keeps the values.', other: 'No schema describes {count} properties. The import keeps their values: {names}' },
   'applies.study': 'The complete study',
   'applies.day': 'One day',
@@ -33,18 +39,12 @@ export const en = {
   'form.title': 'Name',
   'form.from': 'From',
   'form.until': 'Until',
+  'form.hour': 'hour',
   'form.import': 'Import',
   'form.cancel': 'Cancel',
 
   'time.title': 'Time',
   'time.missing': 'No {profiles}',
-  'drawing.title': 'The grid',
-  'drawing.substations': { one: '1 substation', other: '{count} substations' },
-  'drawing.lines': { one: '1 line', other: '{count} lines' },
-  'drawing.open': { one: '1 open', other: '{count} open' },
-  'drawing.switch': '{name}, {state}',
-  'state.open': 'open',
-  'state.closed': 'closed',
   'state.changed': 'changed by you',
 
   'objects.title': 'Objects',
@@ -64,8 +64,9 @@ export const en = {
   'object.was': 'was {value}',
   'object.nothing': 'nothing',
   'object.restore': 'Take back: {property}',
-  'object.empty': { one: 'Show 1 empty property', other: 'Show {count} empty properties' },
-  'object.not-empty': 'Hide the empty properties',
+  'object.saved': '{who} saved {value}',
+  'object.more': { one: 'Show 1 more property', other: 'Show {count} more properties' },
+  'object.fewer': 'Show fewer properties',
   'object.users': 'Used by',
   'object.absent': 'This object is not in the grid at this time.',
   'value.yes': 'yes',
@@ -89,6 +90,7 @@ export const en = {
   'change.new': 'new',
   'change.changed': 'changed',
   'change.deleted': 'deleted',
+  'change.schemas': { one: '1 schema', other: '{count} schemas' },
   'change.schema': 'Schema of {profile}',
   'change.statements': { one: '1 value', other: '{count} values' },
   'change.more': { one: 'and 1 more object', other: 'and {count} more objects' },
@@ -98,25 +100,27 @@ export const en = {
   'change.saved': 'Saved',
   'change.decide': { one: 'First decide the conflict.', other: 'First decide {count} conflicts.' },
   'change.stopped': 'A required check stops this save.',
-  'change.fine': 'The checks found nothing.',
+  'change.examined': 'Examined, and nothing found: {checks}',
+  'change.unchecked': 'No check is installed.',
 
   'finding.title': { one: '1 warning', other: '{count} warnings' },
   'finding.required': 'You cannot save with this',
   'finding.optional': 'You can save with this',
+  'finding.show': 'Show this time',
   'finding.unknown': '{check} tells: {code}',
   'check-absent': 'The required check {check} is not available. An administrator can delete this requirement.',
   'check-failed': 'The check {check} did not operate.',
 
   'conflict.title': { one: 'You and a different person changed the same value', other: 'You and other people changed {count} equal values' },
   'conflict.before': 'Before',
-  'conflict.somebody': 'Saved',
+  'conflict.somebody': 'A different person',
   'conflict.mine': 'You',
   'conflict.take': 'Take this value',
   'conflict.keep': 'Keep my value',
 
   'reason.conflicts': 'Not saved. A different person changed the same value.',
   'reason.required-check': 'Not saved. A required check stops this save.',
-  'reason.new-preview': 'Not saved. The grid changed, and a check found something new.',
+  'reason.new-preview': 'Not saved. Look at the present changes and warnings first.',
   'reason.no-changes': 'Not saved. Nothing is different.',
   'reason.busy': 'Not saved. Other people saved at the same time. Try again.',
 
@@ -129,6 +133,10 @@ export const en = {
   'error.decide-first': 'Decide the conflict before the next edit.',
   'error.outdated-preview': 'The grid changed. Look at the change again.',
   'error.wrong-value': '“{value}” is not possible for {property}.',
+  'error.only-one-value': '{property} can have only one value.',
+  'error.unsaved-change': 'Save or discard your unsaved change first. Then import the files.',
+  'error.reserved-authority': 'The header of the file contains the authority “{authority}”. This name is reserved.',
+  'error.wrong-request': 'A value is not correct: {field}',
   'error.unknown-property': 'The schema does not know {property}.',
   'error.no-schema': 'The study has no schema for {profile}. Import the RDFS file with the data.',
   'error.no-time': 'The header of the file contains no time.',
@@ -171,20 +179,30 @@ export function fill(sentence, values) {
   return sentence.replace(/\{([\w-]+)(, time)?\}/g, (all, name, isTime) => values[name] === undefined ? all : isTime ? moment(values[name]) : values[name])
 }
 
-export function text(key, values = {}) {
-  const found = en[key]
-  if (!found) return key
-  return fill(typeof found === 'string' ? found : found[plural.select(values.count)], values)
-}
+/** A sentence is one text, or one for each plural. */
+const sentence = (found, values) => fill(typeof found === 'string' ? found : found[plural.select(values.count)], values)
+
+export const text = (key, values = {}) => en[key] ? sentence(en[key], values) : key
+
+/** The values of one property as a text */
+export const valuesText = (values) => values.map((value) => valueName(value, text('value.yes'), text('value.no'))).join(', ') || text('object.nothing')
 
 /** The sentence for an error, with the name of the file if there is one. */
 export function errorText({ code, values = {} }) {
-  const sentence = en[`error.${code}`] ? text(`error.${code}`, values) : text('error.internal')
-  return values.file ? `${values.file}: ${sentence}` : sentence
+  const found = text(en[`error.${code}`] ? `error.${code}` : 'error.internal', values)
+  return values.file ? `${values.file}: ${found}` : found
 }
 
-/** The sentence for a finding. The component supplies it, and the catalogue contains the two codes of the core. */
-export function findingText(check, { code, values }, components) {
-  const own = components.find(({ name }) => name === check.split('/')[0])?.texts[LANGUAGE]?.[code]
-  return own ? fill(own, values) : en[code] ? text(code, { check, ...values }) : text('finding.unknown', { check, code })
+/** The sentences of a component. The result is undefined if it has none for this code. */
+export const textOf = (component) => (code, values = {}) => {
+  const found = component?.texts[LANGUAGE]?.[code]
+  return found && sentence(found, values)
 }
+/** "supply/connection" is the check "connection" of the component "supply". */
+const ownText = (check, components) => textOf(components.find(({ name }) => name === check.split('/')[0]))
+
+export const checkName = (check, components) => ownText(check, components)(check.split('/')[1]) ?? check
+
+/** The sentence for a finding. The component supplies it, and the catalogue contains the two codes of the core. */
+export const findingText = (check, { code, values }, components) => ownText(check, components)(code, values)
+  ?? (en[code] ? text(code, { check: checkName(check, components), ...values }) : text('finding.unknown', { check, code }))

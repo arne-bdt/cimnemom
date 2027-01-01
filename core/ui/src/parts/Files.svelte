@@ -1,8 +1,9 @@
 <script>
   import { Button, InlineLoading } from 'carbon-components-svelte'
   import { Importing } from '../lib/importing.svelte.js'
-  import { attempt, tell } from '../lib/session.svelte.js'
+  import { attempt, session, tell } from '../lib/session.svelte.js'
   import { text } from '../lib/texts.js'
+  import Profile from './Profile.svelte'
 
   /** A person can drop files anywhere on the page. This part shows the target, the progress, and a question if the system needs an answer. */
   let { hint, take, done } = $props()
@@ -31,19 +32,31 @@
   }
 
   export const choose = () => chooser.click()
-  export const start = async (files, target) => finish(await attempt(() => importing.start(files, target)))
-  const decide = async (applies) => finish(await attempt(() => importing.decide(applies)))
+  export async function start(files, target) {
+    session.message = null
+    finish(await attempt(() => importing.start(files, target)))
+  }
+  async function decide(event) {
+    event.preventDefault()
+    const answers = Object.fromEntries(new FormData(event.target))
+    finish(await attempt(() => importing.decide(answers)))
+  }
 </script>
 
 <svelte:window ondragover={over} ondrop={drop} ondragleave={(event) => { if (!event.relatedTarget) isOver = false }} />
 <input class="hidden" type="file" multiple accept=".xml,.rdf" tabindex="-1" aria-label={text('files.choose')} bind:this={chooser} onchange={() => { take([...chooser.files]); chooser.value = '' }}>
 
 {#if isOver}<div class="target"><p>{hint}</p></div>{/if}
-{#if importing.state}
-  <div class="card importing" role="status">
-    {#if importing.state === 'applies'}
-      <h2>{text('files.applies', { profile: importing.detail })}</h2>
-      <div class="choices">{#each APPLIES as applies (applies)}<Button kind="tertiary" size="small" on:click={() => decide(applies)}>{text(`applies.${applies}`)}</Button>{/each}</div>
-    {:else}<InlineLoading description={text(`files.${importing.state}`, { name: importing.detail })} />{/if}
-  </div>
+{#if importing.state === 'applies'}
+  <form class="card question" onsubmit={decide} aria-label={text('files.applies')}>
+    <h2>{text('files.applies')}</h2>
+    <p>{text('files.help')}</p>
+    {#each importing.profiles as profile (profile)}
+      <label><Profile name={profile} />
+        <select name={profile} required aria-label={profile}><option value="">{text('files.select')}</option>{#each APPLIES as applies (applies)}<option value={applies}>{text(`applies.${applies}`)}</option>{/each}</select></label>
+    {/each}
+    <div class="buttons"><Button kind="secondary" on:click={() => importing.cancel()}>{text('form.cancel')}</Button><Button type="submit">{text('form.import')}</Button></div>
+  </form>
+{:else if importing.state}
+  <div class="card importing" role="status"><InlineLoading description={text(`files.${importing.state}`, { name: importing.detail })} /></div>
 {/if}

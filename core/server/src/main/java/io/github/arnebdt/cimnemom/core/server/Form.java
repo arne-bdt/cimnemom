@@ -1,6 +1,6 @@
 package io.github.arnebdt.cimnemom.core.server;
 
-import io.github.arnebdt.cimnemom.core.api.Period;
+import io.github.arnebdt.cimnemom.core.grid.Period;
 import io.github.arnebdt.cimnemom.core.grid.Problem;
 import java.time.Instant;
 import java.util.Map;

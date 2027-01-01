@@ -1,7 +1,6 @@
 package io.github.arnebdt.cimnemom.core.grid;
 
 import io.github.arnebdt.cimnemom.core.api.GridRef;
-import io.github.arnebdt.cimnemom.core.api.Period;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;

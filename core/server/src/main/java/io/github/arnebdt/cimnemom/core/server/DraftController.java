@@ -1,18 +1,15 @@
 package io.github.arnebdt.cimnemom.core.server;
 
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.github.arnebdt.cimnemom.core.api.GridRef;
-import io.github.arnebdt.cimnemom.core.api.NewStudy;
-import io.github.arnebdt.cimnemom.core.api.NotSaved;
 import io.github.arnebdt.cimnemom.core.api.Part;
-import io.github.arnebdt.cimnemom.core.api.Period;
-import io.github.arnebdt.cimnemom.core.api.Preview;
 import io.github.arnebdt.cimnemom.core.grid.Answers.PreviewAnswer;
 import io.github.arnebdt.cimnemom.core.grid.CallerGrids;
 import io.github.arnebdt.cimnemom.core.grid.CallerGrids.Saved;
 import io.github.arnebdt.cimnemom.core.grid.GridDraft;
-import io.github.arnebdt.cimnemom.core.grid.GridSystem;
 import io.github.arnebdt.cimnemom.core.grid.GridView;
+import io.github.arnebdt.cimnemom.core.grid.NewStudy;
+import io.github.arnebdt.cimnemom.core.grid.NotSaved;
+import io.github.arnebdt.cimnemom.core.grid.Preview;
 import io.github.arnebdt.cimnemom.core.grid.PreviewView;
 import io.github.arnebdt.cimnemom.core.grid.Problem;
 import java.time.Instant;
@@ -21,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
-import java.util.WeakHashMap;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -42,7 +38,7 @@ class DraftController {
         NewStudy study() {
             Form.require("title", title);
             Form.require("zone", zone);
-            return new NewStudy(title, Form.period(from, until), zone, null);
+            return new NewStudy(title, Form.period(from, until), zone);
         }
     }
 
@@ -56,7 +52,8 @@ class DraftController {
         }
     }
 
-    record Edit(Part part, Instant from, Instant until, String object, String property, List<String> values) {
+    /** @param old the values that the person saw. If a different person changed them, there is a conflict. Null if this is not important */
+    record Edit(Part part, Instant from, Instant until, String object, String property, List<String> values, List<String> old) {
     }
 
     record Undo(UUID change) {
@@ -68,31 +65,22 @@ class DraftController {
     record Save(String text, int preview) {
     }
 
-    record NumberedPreview(int number, boolean canSave, @JsonUnwrapped PreviewAnswer preview) {
+    record NotSavedAnswer(String code, Map<String, String> values, PreviewAnswer preview) {
     }
 
-    record NotSavedAnswer(String code, Map<String, String> values, NumberedPreview preview) {
-    }
-
-    private record Shown(int number, Preview preview) {
-    }
-
-    private final GridSystem system;
     private final Options options;
-    /** The last preview that the person saw of each draft. */
-    private final Map<GridDraft, Shown> shown = new WeakHashMap<>();
 
-    DraftController(GridSystem system, Options options) {
-        this.system = system;
+    DraftController(Options options) {
         this.options = options;
     }
 
+    /** A person has a maximum of one unsaved change for each study. If it exists, it is the answer. */
     @PostMapping
     DraftLine start(CallerGrids grids, @RequestBody Start start) {
         if (start.grid() == null == (start.study() == null)) {
             throw new Problem("wrong-request", Map.of("field", "grid"));
         }
-        return DraftLine.of(start.grid() != null ? grids.change(start.grid()) : grids.change(start.study().study()));
+        return DraftLine.of(start.grid() != null ? grids.change(start.grid()) : grids.newChange(start.study().study(), UUID.randomUUID()));
     }
 
     @GetMapping
@@ -113,7 +101,7 @@ class DraftController {
         Form.require("values", edit.values());
         var period = Form.period(edit.from(), edit.until());
         var draft = grids.draft(id);
-        new GridView(draft.after(), period.from()).set(draft, edit.part(), period, NodeFactory.createURI(edit.object()), NodeFactory.createURI(edit.property()), edit.values());
+        new GridView(draft.after(), period.from()).set(draft, edit.part(), period, NodeFactory.createURI(edit.object()), NodeFactory.createURI(edit.property()), edit.values(), edit.old());
     }
 
     @PostMapping("/{id}/undo")
@@ -123,40 +111,17 @@ class DraftController {
     }
 
     @GetMapping("/{id}/preview")
-    NumberedPreview preview(CallerGrids grids, @PathVariable UUID id) {
-        var draft = grids.draft(id);
-        return show(draft, draft.preview());
+    PreviewAnswer preview(CallerGrids grids, @PathVariable UUID id) {
+        return answer(grids.draft(id).preview());
     }
 
-    private NumberedPreview show(GridDraft draft, Preview preview) {
-        Shown next;
-        synchronized (shown) {
-            var last = shown.get(draft);
-            next = new Shown(last == null ? 1 : last.preview() == preview ? last.number() : last.number() + 1, preview);
-            shown.put(draft, next);
-        }
-        var answer = new PreviewView(draft.before(), draft.after(), options.answer().objects()).answer(preview, system.checks().required());
-        return new NumberedPreview(next.number(), draft.canSave(preview), answer);
-    }
-
-    private Preview shown(GridDraft draft, int number) {
-        synchronized (shown) {
-            var last = shown.get(draft);
-            if (last == null || last.number() != number) {
-                throw new Problem("outdated-preview", Map.of());
-            }
-            return last.preview();
-        }
+    private PreviewAnswer answer(Preview preview) {
+        return new PreviewView(preview, options.answer().objects()).answer();
     }
 
     @PostMapping("/{id}/decisions")
     void decide(CallerGrids grids, @PathVariable UUID id, @RequestBody Decision decision) {
-        var draft = grids.draft(id);
-        var conflicts = shown(draft, decision.preview()).conflicts();
-        if (decision.conflict() < 0 || decision.conflict() >= conflicts.size()) {
-            throw new Problem("wrong-request", Map.of("field", "conflict"));
-        }
-        draft.decide(conflicts.get(decision.conflict()), decision.mine());
+        grids.draft(id).decide(decision.preview(), decision.conflict(), decision.mine());
     }
 
     @PostMapping("/{id}/save")
@@ -169,10 +134,10 @@ class DraftController {
         }
         var draft = grids.draft(id);
         try {
-            var change = draft.save(save.text(), shown(draft, save.preview()));
+            var change = draft.save(save.text(), save.preview());
             return ResponseEntity.ok(new Saved(draft.study().ref(), change));
         } catch (NotSaved e) {
-            return ResponseEntity.status(409).body(new NotSavedAnswer("not-saved", Map.of("reason", e.getMessage()), show(draft, e.preview())));
+            return ResponseEntity.status(409).body(new NotSavedAnswer("not-saved", Map.of("reason", e.getMessage()), answer(e.preview())));
         } catch (NoSuchElementException e) {
             // A second request with the same draft was faster.
             return ResponseEntity.ok(grids.saved(id).orElseThrow(() -> e));

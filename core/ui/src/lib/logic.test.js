@@ -1,64 +1,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
-import { changedValues, changesAt, countOf, proposal, timeOf } from './changes.js'
-import { isInterrupted, layout, readGrid } from './grid.js'
+import { changedValues, changesAt, countOf, marksAt, proposal, timeOf } from './changes.js'
 import { readable, unitName, valueName } from './names.js'
 import { sortTypes } from './symbols.js'
-import { en, errorText, fill, findingText, moment, period, text } from './texts.js'
+import { checkName, en, errorText, fill, findingText, moment, period, text } from './texts.js'
 import { dayOf, stepAt, steps, timesIn } from './times.js'
 
 process.env.TZ = 'Europe/Stockholm'
-
-/** Two substations with a line, and a breaker and a disconnector at each end: busbar – disconnector – breaker – line */
-function grid(open = [], more = {}) {
-  const values = { 'Terminal.ConductingEquipment': {}, 'Terminal.ConnectivityNode': {}, 'ConnectivityNode.ConnectivityNodeContainer': {}, 'VoltageLevel.Substation': { levelA: 'A', levelB: 'B' }, 'Switch.normalOpen': {}, 'Switch.open': {}, 'IdentifiedObject.name': { line: 'Line 1', breakerA: 'Breaker of A' }, ...more }
-  const connect = (equipment, ...nodes) => nodes.forEach((node, i) => {
-    values['Terminal.ConductingEquipment'][`${equipment}${i}`] = equipment
-    values['Terminal.ConnectivityNode'][`${equipment}${i}`] = node
-    values['ConnectivityNode.ConnectivityNodeContainer'][node] = `level${node[0]}`
-  })
-  for (const side of ['A', 'B']) {
-    connect(`busbar${side}`, `${side}1`)
-    connect(`disconnector${side}`, `${side}1`, `${side}2`)
-    connect(`breaker${side}`, `${side}2`, `${side}3`)
-    for (const type of ['disconnector', 'breaker']) values['Switch.normalOpen'][type + side] = 'false'
-  }
-  connect('line', 'A3', 'B3')
-  open.forEach((id) => { values['Switch.open'][id] = 'true' })
-  return readGrid([{ id: 'A', name: 'Substation A' }, { id: 'B', name: 'Substation B' }], values)
-}
-
-test('a line goes from substation to substation, with the first switch at each end', () => {
-  const { places, lines } = grid()
-  assert.deepEqual(places.map(({ id }) => id), ['A', 'B'])
-  assert.equal(lines.length, 1)
-  assert.deepEqual(lines[0], { id: 'line', name: 'Line 1', isOut: false, ends: [{ place: 'A', isOpen: false, switch: { id: 'breakerA', name: 'Breaker of A' } }, { place: 'B', isOpen: false, switch: { id: 'breakerB', name: '' } }] })
-  assert.equal(isInterrupted(lines[0]), false)
-})
-
-test('an open switch interrupts its end of the line', () => {
-  const [{ ends, ...line }] = grid(['disconnectorA']).lines
-  assert.deepEqual(ends.map(({ isOpen }) => isOpen), [true, false])
-  assert.equal(ends[0].switch.id, 'disconnectorA')
-  assert.equal(isInterrupted({ ends, ...line }), true)
-  assert.equal(isInterrupted(grid([], { 'Equipment.inService': { line: 'false' } }).lines[0]), true)
-  assert.equal(isInterrupted(grid([], { 'ACDCTerminal.connected': { line0: 'false' } }).lines[0]), true)
-  assert.equal(grid([], { 'Equipment.inService': { breakerB: 'false' } }).lines[0].ends[1].isOpen, true)
-})
-
-test('the drawing is stable, and close places are neighbours', () => {
-  const places = [...'ABCD'].map((id) => ({ id }))
-  const line = (from, to) => ({ ends: [{ place: from }, { place: to }] })
-  const chain = { places, lines: [line('A', 'B'), line('B', 'C'), line('C', 'D')] }
-  const found = layout(chain)
-  assert.deepEqual(found, layout(chain))
-  for (const { x, y } of found.values()) assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1)
-  const order = places.toSorted((a, b) => found.get(a.id).x - found.get(b.id).x).map(({ id }) => id).join('')
-  assert.ok(['ABCD', 'DCBA'].includes(order), order)
-  assert.deepEqual(layout({ places: [{ id: 'A' }], lines: [] }).get('A'), { x: 0.5, y: 0.5 })
-  assert.equal(layout({ places, lines: [] }).size, 4)
-})
 
 test('a name is readable', () => {
   assert.equal(readable('ACLineSegment'), 'AC line segment')
@@ -94,12 +43,12 @@ test('the files propose the day of a new study', () => {
 const PART = { authority: 'a', profile: 'SSH' }
 const PERIOD = { from: '2031-05-01T12:00:00Z', until: '2031-05-01T13:00:00Z' }
 const property = (name, before, after) => ({ property: { id: `#${name}`, name, unit: null }, before: [{ text: before, object: null }], after: [{ text: after, object: null }] })
-const preview = { changes: [{ part: PART, ...PERIOD, kind: 'changed', statements: 2, more: 0, objects: [{ object: { id: 'b', name: 'Breaker 1', type: 'Breaker' }, kind: 'changed', properties: [property('Switch.open', 'false', 'true')] }] }] }
+const preview = { conflicts: [], checks: [], changes: [{ part: PART, ...PERIOD, kind: 'changed', statements: 2, more: 0, objects: [{ object: { id: 'b', name: 'Breaker 1', type: 'Breaker' }, kind: 'changed', properties: [property('Switch.open', 'false', 'true')] }] }] }
 
 test('a preview gives the changed values and a text', () => {
   assert.equal(changedValues(preview).length, 1)
   assert.equal(countOf(preview), 1)
-  assert.equal(countOf({ changes: [{ part: PART, kind: 'new', objects: [], more: 0 }] }), 1)
+  assert.equal(countOf({ changes: [{ part: PART, kind: 'new', objects: [], more: 0 }], conflicts: [{}] }), 2)
   assert.equal(countOf(null), 0)
   assert.equal(timeOf({ changes: [{ from: '2031-05-01T00:00:00Z', until: '2031-05-02T00:00:00Z' }, PERIOD] }), PERIOD.from)
   assert.equal(timeOf(null), undefined)
@@ -110,6 +59,13 @@ test('a preview gives the changed values and a text', () => {
   assert.equal(changesAt(preview, PERIOD.until).objects.size, 0)
   const names = [...'12345'].map((name) => ({ object: { id: name, name }, kind: 'changed', properties: [property('Switch.open', 'false', 'true')] }))
   assert.equal(proposal({ changes: [{ ...preview.changes[0], objects: names }] }), '1, 2, 3 + 2')
+})
+
+test('a finding marks its objects only at its time', () => {
+  const found = { checks: [{ check: 'example/voltage', required: true, findings: [{ code: 'high', values: {}, ...PERIOD, objects: [{ id: 'b' }] }] }] }
+  assert.deepEqual(marksAt(found, PERIOD.from).map(({ object, finding }) => [object, finding.check, finding.required]), [['b', 'example/voltage', true]])
+  assert.deepEqual(marksAt(found, PERIOD.until), [])
+  assert.deepEqual(marksAt(null, PERIOD.from), [])
 })
 
 test('a time uses the time zone of the user', () => {
@@ -125,9 +81,11 @@ test('a sentence contains its values', () => {
   assert.equal(fill('{a} {b}', { a: 1 }), '1 {b}')
   assert.equal(errorText({ code: 'not-xml', values: { file: 'EQ.xml' } }), 'EQ.xml: The file is not correct XML.')
   assert.equal(errorText({ code: 'new-code' }), text('error.internal'))
-  const components = [{ name: 'example', texts: { en: { high: 'More than {limit} kV.' } } }]
+  const components = [{ name: 'example', texts: { en: { voltage: 'voltage', high: 'More than {limit} kV.' } } }]
   assert.equal(findingText('example/voltage', { code: 'high', values: { limit: 420 } }, components), 'More than 420 kV.')
   assert.equal(findingText('example/voltage', { code: 'low', values: {} }, components), 'example/voltage tells: low')
+  assert.equal(checkName('example/voltage', components), 'voltage')
+  assert.equal(findingText('example/voltage', { code: 'check-failed', values: {} }, components), 'The check voltage did not operate.')
   assert.equal(findingText('other/check', { code: 'check-failed', values: {} }, components), 'The check other/check did not operate.')
 })
 

@@ -3,7 +3,7 @@
 
   python tools/measure/measure.py [OPTIONS] FOLDER CASE [ARGUMENT..] [+ CASE [ARGUMENT..]]..
 
-FOLDER contains the files of large_data.py. The cases use one database, and each one is a new process of Java:
+FOLDER contains the files of large_data.py, and the folder "schemas" with the RDFS files of EQ, SSH and TP. The cases use one database, and each one is a new process of Java:
 
   import DATA GRIDS       import this number of grids from this folder in FOLDER, and save them with one save
   compare DATA            compare the first grid in the database with the complete files in this folder in FOLDER
@@ -21,7 +21,6 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMAS = ROOT / "backup/tests/nmm/resources/schemas/cgmes-3.0"
 
 
 def docker(*arguments, **options):
@@ -43,13 +42,12 @@ def run(options, name, case):
         docker("run", "--rm", "--user", "0", "-v", f"{name}:/graphs", "--entrypoint", "sh", options.image, "-c", SHELL[case[0]])
         return
     java = [f"-Xmx{options.heap}", *options.java, "-cp", "/measure/classes:/measure/lib/*", "io.github.arnebdt.cimnemom.measure.Measure",
-            f"jdbc:postgresql://{name}-db/test", "/graphs/files", options.threads, case[0], *(["/schemas"] if case[0] in ("import", "compare", "daily") else []),
+            f"jdbc:postgresql://{name}-db/test", "/graphs/files", options.threads, case[0], *(["/data/schemas"] if case[0] in ("import", "compare", "daily") else []),
             *(f"/data/{word}" if (Path(options.folder) / word).is_dir() else word for word in case[1:])]
     _, before = database(f"{name}-db")
     start = time.monotonic()
     subprocess.run(["docker", "run", "--rm", "--name", f"{name}-java", "--network", name, "--user", "0", "--cpuset-cpus", options.cpus, "-e", "JAVA_TOOL_OPTIONS=",
-                    "-v", f"{name}:/graphs", "-v", f"{ROOT}/tools/measure/target:/measure:ro", "-v", f"{SCHEMAS}:/schemas:ro",
-                    "-v", f"{Path(options.folder).resolve()}:/data:ro", "-v", f"{Path(options.folder).resolve()}:/out", "--entrypoint", "java", options.image, *map(str, java)],
+                    "-v", f"{name}:/graphs", "-v", f"{ROOT}/tools/measure/target:/measure:ro", "-v", f"{Path(options.folder).resolve()}:/data:ro", "-v", f"{Path(options.folder).resolve()}:/out", "--entrypoint", "java", options.image, *map(str, java)],
                    check=True)
     size, after = database(f"{name}-db")
     files = docker("run", "--rm", "-v", f"{name}:/graphs", "postgres:18-alpine", "du", "-sm", "/graphs").split()[0]

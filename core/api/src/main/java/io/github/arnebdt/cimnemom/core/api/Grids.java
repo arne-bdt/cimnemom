@@ -5,10 +5,4 @@ public interface Grids {
 
     /** @throws java.util.NoSuchElementException if the grid does not exist, or if the caller cannot read it */
     Grid open(GridRef ref);
-
-    Draft change(GridRef ref);
-
-    Draft change(NewProject project);
-
-    Draft change(NewStudy study);
 }

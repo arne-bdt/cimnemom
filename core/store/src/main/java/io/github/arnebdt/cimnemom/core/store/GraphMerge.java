@@ -42,6 +42,7 @@ final class GraphMerge {
         var merge = new GraphMerge(base, now, mine, decisions);
         var saved = changes(base, now);
         changes(base, mine).forEach((subject, predicates) -> merge.object(subject, predicates, saved.getOrDefault(subject, Set.of())));
+        merge.keepShared();
         var result = new Difference(Difference.newGraph(), Difference.newGraph());
         merge.added.stream().filter(triple -> !merge.removed.contains(triple)).forEach(result.added()::add);
         merge.removed.stream().filter(triple -> !merge.added.contains(triple)).forEach(result.removed()::add);
@@ -70,6 +71,13 @@ final class GraphMerge {
         if (!isConflict || decisions.isMine(subject, predicate, statements(base, subject, predicate), old, next)) {
             removed.addAll(old);
             added.addAll(next);
+        }
+    }
+
+    /** The content of a blank node stays if a statement in the result still refers to it. Then the nodes in this content stay too. */
+    private void keepShared() {
+        while (removed.removeIf(triple -> triple.getSubject().isBlank() && now.stream(Node.ANY, Node.ANY, triple.getSubject()).anyMatch(reference -> !removed.contains(reference)))) {
+            // Each round can find the next level.
         }
     }
 

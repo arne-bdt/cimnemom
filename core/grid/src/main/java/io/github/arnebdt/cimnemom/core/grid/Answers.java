@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.core.api.Part;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /** The forms in which the pages get grids and changes. The README of core/server shows an example of each one. */
 public final class Answers {
@@ -18,12 +19,18 @@ public final class Answers {
     public record ObjectName(String id, String name, String type) {
     }
 
-    /** @param unit can be null */
-    public record PropertyName(String id, String name, String unit) {
+    /**
+     * @param about the description in the schema. It can be null
+     * @param unit  can be null
+     */
+    public record PropertyName(String id, String name, String about, String unit) {
     }
 
     /** @param object the identifier if the value is a reference, or null */
     public record Value(String text, String object) {
+    }
+
+    public record EntryAnswer(Part part, Instant from, Instant until, UUID version) {
     }
 
     public record TypeCount(String type, int count) {
@@ -38,10 +45,11 @@ public final class Answers {
     public record PartAnswer(Part part, Instant from, Instant until, List<PropertyAnswer> properties) {
     }
 
-    public record PropertyAnswer(PropertyName property, String about, String kind, List<Value> choices, List<Value> values) {
+    public record PropertyAnswer(PropertyName property, String kind, List<Value> choices, List<Value> values) {
     }
 
-    public record PreviewAnswer(List<PartChange> changes, List<ConflictAnswer> conflicts, List<CheckAnswer> checks) {
+    /** @param checks all checks that examined the change, also without a finding */
+    public record PreviewAnswer(int number, List<PartChange> changes, List<ConflictAnswer> conflicts, List<CheckAnswer> checks) {
     }
 
     /** @param more the number of changed objects that the list does not contain */
@@ -64,7 +72,7 @@ public final class Answers {
     public record CheckAnswer(String check, boolean required, List<FindingAnswer> findings) {
     }
 
-    public record FindingAnswer(String code, Map<String, String> values, List<ObjectName> objects) {
+    public record FindingAnswer(String code, Map<String, String> values, Instant from, Instant until, List<ObjectName> objects) {
     }
 
     private Answers() {

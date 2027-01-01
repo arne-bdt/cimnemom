@@ -7,6 +7,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -24,8 +25,8 @@ public final class TestServer implements AutoCloseable {
     }
 
     /** @param folder the files of the server. A component is in the folder "components" of the repository */
-    public static TestServer start(Path folder, Path components) {
-        return new TestServer(Program.start(arguments(newDatabase(), folder, components)));
+    public static TestServer start(Path folder, Path components, String... settings) {
+        return new TestServer(Program.start(Stream.concat(Stream.of(arguments(newDatabase(), folder, components)), Stream.of(settings)).toArray(String[]::new)));
     }
 
     static String newDatabase() {

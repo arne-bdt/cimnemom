@@ -64,6 +64,22 @@ class MergeTest {
         assertThat(merge.versions()).isEmpty();
     }
 
+    /** A "float" in Java has only 7 digits. The result must not depend on the changes of other people. */
+    @Test
+    void aSmallDifferenceOfANumberIsAChange() {
+        var typed = GRID.replace("10.0", "\"-4.20678\"^^<http://www.w3.org/2001/XMLSchema#float>");
+        var mine = typed.replace("-4.20678", "-4.2067801");
+        assertResult(merge(typed, typed.replace("0.8", "0.7"), mine), mine.replace("0.8", "0.7"));
+        assertThat(merge(typed, typed.replace("-4.20678", "-4.206780"), typed.replace("-4.20678", "INF")).conflicts()).isEmpty();
+    }
+
+    @Test
+    void aBlankNodeWithTwoOwnersStays() {
+        var merge = merge(":a :p _:b . :c :q _:b . _:b :v [ :w 1 ] . :d :n 1 .", ":a :p _:b . :c :q _:b . _:b :v [ :w 1 ] . :d :n 2 .", ":c :q _:b . _:b :v [ :w 1 ] . :d :n 1 .");
+        assertThat(merge.conflicts()).isEmpty();
+        assertResult(merge, ":c :q _:b . _:b :v [ :w 1 ] . :d :n 2 .");
+    }
+
     @Test
     void differentValuesAreAConflict() {
         var base = always(GRID);

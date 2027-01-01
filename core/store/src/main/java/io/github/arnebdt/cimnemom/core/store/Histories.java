@@ -74,23 +74,23 @@ final class Histories {
         return Database.time(rows.getObject(column, OffsetDateTime.class));
     }
 
-    List<Change> changes(UUID history) {
+    List<SavedChange> changes(UUID history) {
         return database.transaction(connection -> changes(connection, null, history));
     }
 
-    Optional<Change> change(UUID id) {
+    Optional<SavedChange> change(UUID id) {
         return database.transaction(connection -> changes(connection, id, null)).stream().findFirst();
     }
 
     /** One change or all changes of a history. The other parameter is null. */
-    private static List<Change> changes(Connection connection, UUID change, UUID ofHistory) throws SQLException {
+    private static List<SavedChange> changes(Connection connection, UUID change, UUID ofHistory) throws SQLException {
         try (var statement = connection.prepareStatement("select id, history, number, at, who, text, parts from store.change where id = ? or history = ? order by number desc")) {
             statement.setObject(1, change);
             statement.setObject(2, ofHistory);
-            var found = new ArrayList<Change>();
+            var found = new ArrayList<SavedChange>();
             try (var rows = statement.executeQuery()) {
                 while (rows.next()) {
-                    found.add(new Change(rows.getObject(1, UUID.class), rows.getObject(2, UUID.class), rows.getInt(3), time(rows, 4), rows.getString(5), rows.getString(6),
+                    found.add(new SavedChange(rows.getObject(1, UUID.class), rows.getObject(2, UUID.class), rows.getInt(3), time(rows, 4), rows.getString(5), rows.getString(6),
                             Set.of((String[]) rows.getArray(7).getArray())));
                 }
             }
@@ -98,7 +98,7 @@ final class Histories {
         }
     }
 
-    Change save(State before, Entries after, UUID id, String who, String text, Store.Addition addition) throws OutdatedException {
+    SavedChange save(State before, Entries after, UUID id, String who, String text, Store.Addition addition) throws OutdatedException {
         var history = before.history();
         synchronized (locks.computeIfAbsent(history, key -> new Object())) {
             var known = change(id);
@@ -113,7 +113,7 @@ final class Histories {
             var added = without(after, present.entries());
             var parts = new TreeSet<String>();
             Stream.of(ended, added).flatMap(List::stream).map(Entry::part).forEach(parts::add);
-            var change = new Change(id, history, before.number() + 1, Instant.now().truncatedTo(ChronoUnit.MICROS), who, text, parts);
+            var change = new SavedChange(id, history, before.number() + 1, Instant.now().truncatedTo(ChronoUnit.MICROS), who, text, parts);
             try {
                 database.transaction(connection -> {
                     Database.lock(connection, history);
@@ -143,7 +143,7 @@ final class Histories {
         return entries.all().stream().filter(entry -> !known.contains(entry)).toList();
     }
 
-    private static void write(Connection connection, Change change, List<Entry> ended, List<Entry> added) throws SQLException {
+    private static void write(Connection connection, SavedChange change, List<Entry> ended, List<Entry> added) throws SQLException {
         try (var statement = connection.prepareStatement("insert into store.change (id, history, number, at, who, text, parts) values (?, ?, ?, ?, ?, ?, ?)")) {
             statement.setObject(1, change.id());
             statement.setObject(2, change.history());

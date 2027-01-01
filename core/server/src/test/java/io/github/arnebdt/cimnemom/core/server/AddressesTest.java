@@ -9,6 +9,7 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -87,8 +88,10 @@ class AddressesTest {
         assertError(ada.set(study, draft, BREAKER, "Switch.open", "maybe"), 400, "wrong-value", Map.of("property", "Switch.open", "value", "maybe"));
         assertError(ada.set(study, draft, "HAMMARVATTNET_G1", "RotatingMachine.p", "much"), 400, "wrong-value", Map.of());
         assertError(ada.set(study, draft, "HAMMARVATTNET_G1", "RotatingMachine.power", "1"), 400, "unknown-property", Map.of());
+        assertError(ada.set(study, draft, "HAMMARVATTNET_G1", "Switch.open", "true"), 400, "unknown-property", Map.of());
+        assertError(ada.set(study, draft, BREAKER, "Switch.open", "true", "false"), 400, "only-one-value", Map.of("property", "Switch.open"));
+        assertThat(ada.set(study, draft, BREAKER, "Switch.open", "0").status()).as("the same value in an other form").isEqualTo(200);
         assertThat(ada.get(draft + "/preview").get("changes")).isEmpty();
-        assertThat(ada.get(draft + "/preview").get("canSave").asBoolean()).isFalse();
         assertThat(ada.save(draft, "Nothing").json().get("values").get("reason").asString()).isEqualTo("no-changes");
     }
 
@@ -101,17 +104,26 @@ class AddressesTest {
         assertThat(ada.save(draft, "Nothing").json().get("values").get("reason").asString()).isEqualTo("no-changes");
     }
 
-    /** The drawing of the pages needs these two answers. */
     @Test
-    void aGridGivesSingleValuesAndReferences() {
-        var breaker = ada.object(study, BREAKER);
-        var at = "?at=" + Person.NOON;
-        var values = ada.get("/api/grids/" + study + "/values" + at + "&property=Switch.open&property=Equipment.EquipmentContainer&property=Other.property");
-        assertThat(values.get("Switch.open").get(breaker).asString()).isEqualTo("false");
-        assertThat(values.get("Other.property")).isEmpty();
-        var level = values.get("Equipment.EquipmentContainer").get(breaker).asString();
-        var users = ada.get("/api/grids/" + study + "/objects" + at + "&to=" + Person.encoded(level)).get("objects");
+    void aGridGivesTheObjectsThatReferToAnObject() {
+        var breaker = "/object?at=" + Person.NOON + "&id=" + Person.encoded(ada.object(study, BREAKER));
+        var level = ada.get("/api/grids/" + study + breaker).get("parts").valueStream().flatMap(part -> part.get("properties").valueStream())
+                .filter(line -> line.get("property").get("name").asString().equals("Equipment.EquipmentContainer")).findFirst().orElseThrow().get("values").get(0).get("object").asString();
+        var users = ada.get("/api/grids/" + study + "/objects?at=" + Person.NOON + "&to=" + Person.encoded(level)).get("objects");
         assertThat(users.valueStream().map(object -> object.get("name").asString(""))).contains(BREAKER, "FS50-ST3_L2-S", "ST3_A50_HAMMARVA").doesNotContain("RT133_A50");
+    }
+
+    /** What the database cannot keep must not become an error of the program. */
+    @Test
+    void eachFieldHasItsRules() {
+        assertError(ada.ask("PUT", "/api/admin/checks", "[null]"), 400, "wrong-request", Map.of());
+        assertError(ada.ask("PUT", "/api/admin/profiles", "[null]"), 400, "wrong-request", Map.of());
+        assertError(ada.ask("PUT", "/api/admin/checks", List.of("a\0b")), 400, "wrong-request", Map.of());
+        for (var time : List.of("2031-05-01T00:00:00.0000001Z", "+12031-05-01T00:00:00Z", "-0001-05-01T00:00:00Z")) {
+            var form = new HashMap<>(Person.newStudy("Times"));
+            form.put("from", time);
+            assertError(ada.ask("POST", "/api/drafts", Map.of("study", form)), 400, "wrong-request", Map.of("field", "study.from"));
+        }
     }
 
     @Test
@@ -170,6 +182,36 @@ class AddressesTest {
         assertThat(titles()).doesNotContain("Errors");
     }
 
+    /** The importer uses the authority "schema" for the schemas. */
+    @Test
+    void aFileCannotReplaceASchema() {
+        var file = new String(TestServer.resource("hammarvattnet/SSH.xml"), StandardCharsets.UTF_8).replace(">" + Person.SVEDALA + "<", ">schema<");
+        var ids = Stream.concat(Person.FILES.stream().limit(2).map(ada::upload), Stream.of(ada.upload("SSH.xml", file.getBytes(StandardCharsets.UTF_8)))).toList();
+        assertError(importAnswer("Errors", true, ids), 400, "reserved-authority", Map.of());
+    }
+
+    @Test
+    void anImportAsksForAllProfilesAtOnce(@TempDir Path folder) {
+        try (var server = TestServer.start(folder, folder)) {
+            var person = server.person("Ada");
+            var job = person.finished(person.startImport("Questions", "key"));
+            assertThat(job.get("error").get("code").asString()).isEqualTo("profile-not-decided");
+            assertThat(job.get("error").get("values").get("profiles").asString()).isEqualTo("EQ SSH");
+        }
+    }
+
+    /** After the end of an imported draft, the result of its job is useless. */
+    @Test
+    void theSameKeyImportsAgainAfterADiscard() {
+        var ids = Person.FILES.stream().map(ada::upload).toList();
+        var request = Map.of("kind", "import", "key", "again", "input", Map.of("study", Person.newStudy("Again"), "files", ids, "save", false));
+        for (int i = 0; i < 2; i++) {
+            var draft = "/api/drafts/" + ada.finished(ada.post("/api/jobs", request)).get("result").get("draft").asString();
+            assertThat(ada.get(draft + "/preview").get("changes")).hasSize(4);
+            assertThat(ada.ask("DELETE", draft, null).status()).isEqualTo(200);
+        }
+    }
+
     @Test
     void thePersonSavesTheImportAfterThePreview() {
         var answer = importAnswer("With a preview", false, Person.FILES.toArray(String[]::new)).json();
@@ -184,7 +226,7 @@ class AddressesTest {
     void theImportDividesAFileBetweenItsProfiles() {
         var file = new String(TestServer.resource("hammarvattnet/EQ.xml"), StandardCharsets.UTF_8)
                 .replaceFirst("<md:Model.profile>", "<md:Model.profile>http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0</md:Model.profile><md:Model.profile>")
-                .replaceFirst("(?s)(" + BREAKER + "</cim:IdentifiedObject.name>)", "$1<cim:Switch.open>true</cim:Switch.open><cim:Switch.color>red</cim:Switch.color>");
+                .replaceFirst("(?s)(" + BREAKER + "</cim:IdentifiedObject.name>)", "$1<cim:Switch.open>1</cim:Switch.open><cim:Switch.color>red</cim:Switch.color>");
         var ids = Stream.concat(Person.FILES.stream().limit(2).map(ada::upload), Stream.of(ada.upload("Both.xml", file.getBytes(StandardCharsets.UTF_8)))).toList();
         var result = importAnswer("Both", true, ids).json();
         assertThat(result.get("unknown").valueStream().map(JsonNode::asString)).containsExactly(Person.CIM + "Switch.color");

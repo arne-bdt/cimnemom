@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.core.store;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
@@ -47,7 +48,7 @@ final class EqualValues {
 
     private boolean isEqual(Node value, Node candidate) {
         if (!value.isBlank() || !candidate.isBlank()) {
-            return value.isLiteral() && candidate.isLiteral() && value.sameValueAs(candidate);
+            return value.isLiteral() && candidate.isLiteral() && isEqualLiteral(value, candidate);
         }
         var pair = new Pair(value, candidate);
         if (!known.add(pair)) {
@@ -59,6 +60,18 @@ final class EqualValues {
             known.remove(pair);
         }
         return isEqual;
+    }
+
+    /** Numbers are equal if all their digits are equal. Java compares a "float" only with approximately 7 digits, and a change would then disappear. */
+    private static boolean isEqualLiteral(Node value, Node candidate) {
+        if (value.getLiteralValue() instanceof Number && candidate.getLiteralValue() instanceof Number) {
+            try {
+                return new BigDecimal(value.getLiteralLexicalForm()).compareTo(new BigDecimal(candidate.getLiteralLexicalForm())) == 0;
+            } catch (NumberFormatException e) {
+                // For example INF. Java compares it correctly.
+            }
+        }
+        return value.sameValueAs(candidate);
     }
 
     private static Set<Node> values(Graph graph, Node subject, Node predicate) {

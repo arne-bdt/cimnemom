@@ -30,15 +30,17 @@ public final class Schema {
      * @param about    the description in the schema, or null
      * @param datatype null for a reference
      * @param unit     for example MW, or null
+     * @param isSingle an object has a maximum of one value
      * @param choices  all possible values of an enumeration
      */
-    record Property(Node id, Node domain, String about, Kind kind, RDFDatatype datatype, String unit, List<Node> choices) {
+    record Property(Node id, Node domain, String about, Kind kind, RDFDatatype datatype, String unit, boolean isSingle, List<Node> choices) {
     }
 
     private static final String CIMS = "http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#";
     private static final Node DATATYPE = NodeFactory.createURI(CIMS + "dataType");
     private static final Node STEREOTYPE = NodeFactory.createURI(CIMS + "stereotype");
     private static final Node FIXED = NodeFactory.createURI(CIMS + "isFixed");
+    private static final Node MULTIPLICITY = NodeFactory.createURI(CIMS + "multiplicity");
     private static final Node USED = NodeFactory.createURI(CIMS + "AssociationUsed");
     private static final Node ENUMERATION = NodeFactory.createURI("http://iec.ch/TC57/NonStandard/UML#enumeration");
     private static final Node TYPE = RDF.type.asNode();
@@ -80,7 +82,13 @@ public final class Schema {
         if (property == null || property.datatype() == null || !value.isLiteral() || property.datatype().equals(value.getLiteralDatatype())) {
             return triple;
         }
-        return Triple.create(triple.getSubject(), triple.getPredicate(), NodeFactory.createLiteralDT(value.getLiteralLexicalForm(), property.datatype()));
+        return Triple.create(triple.getSubject(), triple.getPredicate(), literal(value.getLiteralLexicalForm(), property.datatype()));
+    }
+
+    /** XML permits two forms of "true" and "false". The system contains only one. */
+    static Node literal(String text, RDFDatatype datatype) {
+        var usual = !datatype.equals(XSDDatatype.XSDboolean) ? text : text.equals("1") ? "true" : text.equals("0") ? "false" : text;
+        return NodeFactory.createLiteralDT(usual, datatype);
     }
 
     /** The properties with this name. */
@@ -113,19 +121,21 @@ public final class Schema {
             return Optional.empty();
         }
         var about = value(id, RDFS.comment.asNode()).map(Node::getLiteralLexicalForm).orElse(null);
+        // The values are "0..1", "1..1", "1", "0..n" and others.
+        boolean isSingle = value(id, MULTIPLICITY).filter(number -> number.toString().endsWith("1")).isPresent();
         var type = value(id, DATATYPE);
         if (type.isEmpty()) {
             var range = value(id, RDFS.range.asNode());
             boolean isChoice = range.isPresent() && graph.contains(range.get(), STEREOTYPE, ENUMERATION);
             var choices = isChoice ? graph.stream(Node.ANY, TYPE, range.get()).map(Triple::getSubject).sorted(Comparator.comparing(Node::getURI)).toList() : List.<Node>of();
-            return Optional.of(new Property(id, domain.get(), about, isChoice ? Kind.CHOICE : Kind.OBJECT, null, null, choices));
+            return Optional.of(new Property(id, domain.get(), about, isChoice ? Kind.CHOICE : Kind.OBJECT, null, null, isSingle, choices));
         }
         // A type such as ActivePower has a value with a primitive type, a unit and a multiplier.
         var primitive = value(member(type.get(), "value"), DATATYPE).orElse(type.get());
         var datatype = PRIMITIVES.getOrDefault(localName(primitive), XSDDatatype.XSDstring);
         var unit = Stream.of("multiplier", "unit").flatMap(part -> value(member(type.get(), part), FIXED).stream()).map(Node::getLiteralLexicalForm)
                 .filter(text -> !text.equals("none")).reduce("", String::concat);
-        return Optional.of(new Property(id, domain.get(), about, kind(datatype), datatype, unit.isEmpty() ? null : unit, List.of()));
+        return Optional.of(new Property(id, domain.get(), about, kind(datatype), datatype, unit.isEmpty() ? null : unit, isSingle, List.of()));
     }
 
     private static Kind kind(RDFDatatype datatype) {

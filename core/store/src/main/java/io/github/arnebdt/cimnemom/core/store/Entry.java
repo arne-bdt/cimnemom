@@ -25,6 +25,10 @@ public record Entry(String part, Instant from, Instant until, UUID version) {
         return time.getNano() % 1000 == 0 || time.equals(Instant.MAX);
     }
 
+    public boolean contains(Instant time) {
+        return !from.isAfter(time) && until.isAfter(time);
+    }
+
     Entry during(Instant start, Instant end) {
         return new Entry(part, start, end, version);
     }

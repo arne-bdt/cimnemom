@@ -4,27 +4,27 @@ import io.github.arnebdt.cimnemom.core.api.Check;
 import io.github.arnebdt.cimnemom.core.api.Component;
 import io.github.arnebdt.cimnemom.core.api.Grids;
 import io.github.arnebdt.cimnemom.core.api.Host;
-import io.github.arnebdt.cimnemom.core.api.Job;
 import io.github.arnebdt.cimnemom.core.api.Route;
 import io.github.arnebdt.cimnemom.core.grid.GridSystem;
 import io.github.arnebdt.cimnemom.core.grid.Problem;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Properties;
-import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
-import java.util.TreeMap;
-import javax.sql.DataSource;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
@@ -43,9 +43,24 @@ class Components implements AutoCloseable {
     private record Address<I extends Record>(Class<I> input, Route<I> route) {
     }
 
+    /** What a component registers during its start. The system gets it only after a successful start. */
+    private record Started(Line line, byte[] page, Map<String, Check> checks, Map<String, Address<?>> addresses) implements Host {
+
+        @Override
+        public <I extends Record> void route(String path, Class<I> input, Route<I> route) {
+            addresses.put(path, new Address<>(input, route));
+        }
+
+        @Override
+        public void check(String name, Check check) {
+            checks.put(name, check);
+        }
+    }
+
     private static final System.Logger LOG = System.getLogger(Components.class.getName());
     private final GridSystem system;
     private final JsonMapper json;
+    private final Duration limit;
     private final List<Line> lines = new ArrayList<>();
     private final Map<String, byte[]> pages = new HashMap<>();
     private final Map<String, Address<?>> addresses = new HashMap<>();
@@ -53,7 +68,8 @@ class Components implements AutoCloseable {
 
     Components(GridSystem system, JsonMapper json, Options options) throws IOException {
         this.system = system;
-        this.json = json;
+        this.json = json.rebuild().enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES, DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES).build();
+        this.limit = options.check().time();
         var all = Path.of(options.components());
         if (Files.isDirectory(all)) {
             try (var folders = Files.list(all)) {
@@ -88,31 +104,55 @@ class Components implements AutoCloseable {
     }
 
     private void start(Path folder) {
+        // The code of a component can be slow or wrong. It must not stop the server.
+        var thread = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("start-", 0).factory());
         try {
-            var files = new ArrayList<URL>();
-            try (var jars = Files.newDirectoryStream(folder, "*.jar")) {
-                for (var jar : jars) {
-                    files.add(jar.toUri().toURL());
-                }
-            }
-            if (Files.isDirectory(folder.resolve("target/classes"))) {
-                files.add(folder.resolve("target/classes").toUri().toURL());
-            }
-            var loader = new URLClassLoader(files.toArray(URL[]::new), new SharedClasses());
+            var loader = new URLClassLoader(files(folder), new SharedClasses());
             loaders.add(loader);
-            for (var component : ServiceLoader.load(Component.class, loader)) {
-                component.start(new ComponentHost(component.name(), folder));
-                var page = resource(loader, "ui.js");
-                if (page != null) {
-                    pages.put(component.name(), page);
-                }
-                var texts = resource(loader, "texts.json");
-                lines.add(new Line(component.name(), texts == null ? json.createObjectNode() : json.readTree(texts), page != null));
-                LOG.log(System.Logger.Level.INFO, "Component " + component.name());
+            var started = thread.submit(() -> start(loader)).get(limit.toMillis(), TimeUnit.MILLISECONDS);
+            if (started == null) {
+                return; // The folder contains no component.
             }
-        } catch (IOException | RuntimeException | LinkageError | ServiceConfigurationError e) {
+            var name = started.line().name();
+            lines.add(started.line());
+            if (started.page() != null) {
+                pages.put(name, started.page());
+            }
+            started.addresses().forEach((path, address) -> addresses.put(name + "/" + path, address));
+            started.checks().forEach((check, code) -> system.checks().add(name + "/" + check, code));
+            LOG.log(System.Logger.Level.INFO, "Component " + name);
+        } catch (IOException | ExecutionException | TimeoutException e) {
             LOG.log(System.Logger.Level.ERROR, "The component in " + folder + " does not start", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            thread.shutdownNow();
         }
+    }
+
+    private static URL[] files(Path folder) throws IOException {
+        var files = new ArrayList<URL>();
+        try (var jars = Files.newDirectoryStream(folder, "*.jar")) {
+            for (var jar : jars) {
+                files.add(jar.toUri().toURL());
+            }
+        }
+        if (Files.isDirectory(folder.resolve("target/classes"))) {
+            files.add(folder.resolve("target/classes").toUri().toURL());
+        }
+        return files.toArray(URL[]::new);
+    }
+
+    private Started start(ClassLoader loader) throws IOException {
+        var component = ServiceLoader.load(Component.class, loader).findFirst().orElse(null);
+        if (component == null) {
+            return null;
+        }
+        var page = resource(loader, "ui.js");
+        var texts = resource(loader, "texts.json");
+        var started = new Started(new Line(component.name(), texts == null ? json.createObjectNode() : json.readTree(texts), page != null), page, new HashMap<>(), new HashMap<>());
+        component.start(started);
+        return started;
     }
 
     private static byte[] resource(ClassLoader loader, String name) throws IOException {
@@ -143,64 +183,6 @@ class Components implements AutoCloseable {
                 return Components.class.getClassLoader().loadClass(name);
             }
             throw new ClassNotFoundException(name);
-        }
-    }
-
-    private final class ComponentHost implements Host {
-
-        private final String name;
-        private final Path folder;
-
-        private ComponentHost(String name, Path folder) {
-            this.name = name;
-            this.folder = folder;
-        }
-
-        private static UnsupportedOperationException later() {
-            return new UnsupportedOperationException("Part B of the trial adds this function");
-        }
-
-        @Override
-        public Grids grids(String role) {
-            return system.grids("component:" + name + "/" + role);
-        }
-
-        @Override
-        public <I extends Record> void job(String kind, Class<I> input, Job<I> job) {
-            throw later();
-        }
-
-        @Override
-        public <I extends Record> void route(String path, Class<I> input, Route<I> route) {
-            addresses.put(name + "/" + path, new Address<>(input, route));
-        }
-
-        @Override
-        public void check(String check, Check examination) {
-            system.checks().add(name + "/" + check, examination);
-        }
-
-        @Override
-        public io.github.arnebdt.cimnemom.core.api.Files files() {
-            return system.files("component:" + name);
-        }
-
-        @Override
-        public DataSource tables() {
-            throw later();
-        }
-
-        @Override
-        public Map<String, String> settings() {
-            var settings = new Properties();
-            try (var in = Files.newBufferedReader(folder.resolve("settings.properties"), StandardCharsets.UTF_8)) {
-                settings.load(in);
-            } catch (IOException e) {
-                throw new IllegalStateException("The component " + name + " has no file with settings", e);
-            }
-            var values = new TreeMap<String, String>();
-            settings.stringPropertyNames().forEach(key -> values.put(key, settings.getProperty(key)));
-            return values;
         }
     }
 }

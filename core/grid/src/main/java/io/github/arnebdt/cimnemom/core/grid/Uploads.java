@@ -1,9 +1,9 @@
 package io.github.arnebdt.cimnemom.core.grid;
 
-import io.github.arnebdt.cimnemom.core.api.Files;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
@@ -25,10 +25,10 @@ public final class Uploads {
         this.folder = folder;
         this.settings = settings;
         try {
-            java.nio.file.Files.createDirectories(folder);
-            try (var old = java.nio.file.Files.list(folder)) {
+            Files.createDirectories(folder);
+            try (var old = Files.list(folder)) {
                 for (var path : old.toList()) {
-                    java.nio.file.Files.delete(path);
+                    Files.delete(path);
                 }
             }
         } catch (IOException e) {
@@ -50,14 +50,14 @@ public final class Uploads {
 
     private static void delete(Path path) {
         try {
-            java.nio.file.Files.deleteIfExists(path);
+            Files.deleteIfExists(path);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     /** The files of one person. */
-    public final class Own implements Files {
+    public final class Own {
 
         private final String who;
 
@@ -65,7 +65,6 @@ public final class Uploads {
             this.who = who;
         }
 
-        @Override
         public UUID put(String name, InputStream content) {
             var id = UUID.randomUUID();
             var path = folder.resolve(id.toString());
@@ -83,7 +82,7 @@ public final class Uploads {
         }
 
         private void copy(InputStream content, Path path) throws IOException {
-            try (var out = java.nio.file.Files.newOutputStream(path)) {
+            try (var out = Files.newOutputStream(path)) {
                 var buffer = new byte[1 << 16];
                 long size = 0;
                 for (int length = content.read(buffer); length >= 0; length = content.read(buffer)) {
@@ -108,10 +107,9 @@ public final class Uploads {
             return upload(file).name();
         }
 
-        @Override
         public InputStream open(UUID file) {
             try {
-                return java.nio.file.Files.newInputStream(upload(file).path());
+                return Files.newInputStream(upload(file).path());
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }

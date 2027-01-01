@@ -146,7 +146,7 @@ public final class Person {
                 .filter(line -> line.get("property").get("name").asString().equals(property)).flatMap(line -> line.get("values").valueStream()).map(value -> value.get("text").asString()).toList();
     }
 
-    /** The result is the address of the draft. */
+    /** A person has one unsaved change for each study. The result is its address. */
     public String draft(String grid) {
         return "/api/drafts/" + post("/api/drafts", Map.of("grid", grid)).get("id").asString();
     }
@@ -155,6 +155,12 @@ public final class Person {
     public Answer set(String grid, String draft, String objectName, String property, String... values) {
         return ask("POST", draft + "/edits", Map.of("part", Map.of("authority", SVEDALA, "profile", "SSH"), "from", NOON, "until", "2031-05-01T13:00:00Z", "object", object(grid, objectName), "property",
                 CIM + property, "values", List.of(values)));
+    }
+
+    /** The same with the value that the page showed. */
+    Answer replace(String grid, String draft, String objectName, String property, String old, String value) {
+        return ask("POST", draft + "/edits", Map.of("part", Map.of("authority", SVEDALA, "profile", "SSH"), "from", NOON, "until", "2031-05-01T13:00:00Z", "object", object(grid, objectName), "property",
+                CIM + property, "values", List.of(value), "old", List.of(old)));
     }
 
     public Answer save(String draft, int preview, String text) {

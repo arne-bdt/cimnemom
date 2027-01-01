@@ -2,7 +2,7 @@ package io.github.arnebdt.cimnemom.core.server;
 
 import io.github.arnebdt.cimnemom.core.api.Change;
 import io.github.arnebdt.cimnemom.core.api.GridRef;
-import io.github.arnebdt.cimnemom.core.api.Part;
+import io.github.arnebdt.cimnemom.core.grid.Answers.EntryAnswer;
 import io.github.arnebdt.cimnemom.core.grid.Answers.ObjectAnswer;
 import io.github.arnebdt.cimnemom.core.grid.Answers.ObjectList;
 import io.github.arnebdt.cimnemom.core.grid.Answers.TypeCount;
@@ -11,8 +11,6 @@ import io.github.arnebdt.cimnemom.core.grid.GridView;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import org.apache.jena.graph.NodeFactory;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,10 +26,7 @@ class GridController {
     record Line(GridRef ref, String title, Instant from, Instant until, ZoneId zone, Change changed) {
     }
 
-    record EntryLine(Part part, Instant from, Instant until, UUID version) {
-    }
-
-    record GridAnswer(GridRef state, String title, Instant from, Instant until, ZoneId zone, List<EntryLine> entries) {
+    record GridAnswer(GridRef state, String title, Instant from, Instant until, ZoneId zone, List<EntryAnswer> entries) {
     }
 
     private final Options options;
@@ -50,8 +45,7 @@ class GridController {
     GridAnswer grid(CallerGrids grids, @PathVariable GridRef ref) {
         var grid = grids.open(ref);
         var study = grid.study();
-        return new GridAnswer(grid.ref(), study.title(), study.period().from(), study.period().until(), study.zone(),
-                grid.entries().stream().map(entry -> new EntryLine(entry.part(), entry.period().from(), entry.period().until(), entry.version())).toList());
+        return new GridAnswer(grid.ref(), study.title(), study.period().from(), study.period().until(), study.zone(), grid.entries());
     }
 
     @GetMapping("/{ref}/types")
@@ -63,11 +57,6 @@ class GridController {
     ObjectList objects(CallerGrids grids, @PathVariable GridRef ref, @RequestParam Instant at, @RequestParam(required = false) String type, @RequestParam(required = false) String text,
             @RequestParam(required = false) String to, @RequestParam(defaultValue = "0") int offset) {
         return new GridView(grids.open(ref), at).objects(type, text, to == null ? null : NodeFactory.createURI(to), Math.max(0, offset), options.answer().objects());
-    }
-
-    @GetMapping("/{ref}/values")
-    Map<String, Map<String, String>> values(CallerGrids grids, @PathVariable GridRef ref, @RequestParam Instant at, @RequestParam List<String> property) {
-        return new GridView(grids.open(ref), at).values(property);
     }
 
     @GetMapping("/{ref}/object")

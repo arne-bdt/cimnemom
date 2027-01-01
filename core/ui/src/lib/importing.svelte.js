@@ -15,6 +15,8 @@ export class Importing {
   /** Null, "send", "read" or "applies". The last one is a question to the person. */
   state = $state(null)
   detail = $state('')
+  /** The profiles of the question */
+  profiles = $state.raw([])
   #input = null
 
   /**
@@ -44,7 +46,7 @@ export class Importing {
       job = await get(`/api/jobs/${job.id}`)
     }
     if (job.error?.code === 'profile-not-decided') {
-      Object.assign(this, { state: 'applies', detail: job.error.values.profile })
+      Object.assign(this, { state: 'applies', profiles: job.error.values.profiles.split(' ') })
       return null
     }
     this.state = null
@@ -52,10 +54,14 @@ export class Importing {
     return job.result
   }
 
-  /** Save how long a file of this profile applies, and continue. */
-  async decide(applies) {
-    const profiles = await get('/api/admin/profiles')
-    await put('/api/admin/profiles', [...profiles, { profile: this.detail, applies }])
+  /** Save how long a file of each profile applies, and continue. */
+  async decide(answers) {
+    const present = await get('/api/admin/profiles')
+    await put('/api/admin/profiles', [...present, ...this.profiles.map((profile) => ({ profile, applies: answers[profile] }))])
     return this.#run()
+  }
+
+  cancel() {
+    this.state = null
   }
 }

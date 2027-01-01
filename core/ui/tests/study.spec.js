@@ -4,14 +4,20 @@ import { expect, problems, test } from './browser.js'
 
 const DAY = { from: '2031-04-30T22:00:00Z', until: '2031-05-01T22:00:00Z' }
 
+/** Search an object and open it. */
+async function select(page, object, type = '') {
+  await page.getByRole('searchbox').fill(object)
+  await page.getByRole('link', { name: new RegExp(`^${object}.*${type}`, 'i') }).first().click()
+  await expect(page.getByRole('heading', { name: object, level: 2 })).toBeVisible()
+}
+
 test('scenario 3: two values for one generator', async ({ ada, open }) => {
   const study = await ada.study('Two values')
   const ofAda = await open('Ada', study)
   const ofBen = await open('Ben', study)
   for (const [page, power, load] of [[ofAda, '-2.5', '0.9'], [ofBen, '-3.5', '0.90']]) {
     for (const [object, value] of [['HAMMARVATTNET_G1', power], ['ST3_T1_LAST', load]]) {
-      await page.getByRole('searchbox').fill(object)
-      await page.getByRole('link', { name: new RegExp(`^${object}.*(machine|load)`, 'i') }).click()
+      await select(page, object, '(machine|load)')
       const field = page.getByRole('textbox', { name: 'p', exact: true })
       await field.fill(value)
       await field.press('Enter')
@@ -24,6 +30,9 @@ test('scenario 3: two values for one generator', async ({ ada, open }) => {
 
   // Ben sees this without a click.
   await expect(ofBen.getByText('You and a different person changed the same value')).toBeVisible()
+  await expect(ofBen.getByText('1 unsaved change')).toBeVisible()
+  await select(ofBen, 'HAMMARVATTNET_G1', 'machine')
+  await expect(ofBen.locator('.panel .conflict')).toContainText('−2.5')
   await ofBen.getByRole('link', { name: 'Look and save' }).click()
   const conflict = ofBen.getByRole('article')
   await expect(conflict).toHaveCount(1)
@@ -52,8 +61,6 @@ test('a person finds, changes and restores a value only with the keyboard', asyn
   const open1 = page.getByRole('switch', { name: 'Open', exact: true })
   await open1.focus()
   await page.keyboard.press('Space')
-  await expect(page.getByRole('link', { name: 'FS50-ST3_L1-S, open, changed by you' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'L1_ST2-ST3, open' })).toBeVisible()
   await expect(page.getByText('1 unsaved change')).toBeVisible()
   await page.getByRole('button', { name: 'Take back: Open' }).press('Enter')
   await expect(page.getByText('1 unsaved change')).toHaveCount(0)
@@ -65,8 +72,7 @@ test('a person finds, changes and restores a value only with the keyboard', asyn
 test('an incorrect value gets a clear answer and changes nothing', async ({ ada, open }) => {
   const study = await ada.study('Incorrect')
   const page = await open('Ada', study)
-  await page.getByRole('searchbox').fill('NYSTAD_G1')
-  await page.getByRole('link', { name: 'NYSTAD_G1 Synchronous machine' }).click()
+  await select(page, 'NYSTAD_G1', 'machine')
   const field = page.getByRole('textbox', { name: 'p', exact: true })
   await field.fill('much')
   await field.press('Enter')
@@ -90,8 +96,7 @@ test('the history takes a change back', async ({ ada, open }) => {
 test('the save of a different person does not disturb', async ({ ada, open }) => {
   const study = await ada.study('Quiet')
   const page = await open('Ben', study)
-  await page.getByRole('searchbox').fill('NYSTAD_G1')
-  await page.getByRole('link', { name: 'NYSTAD_G1 Synchronous machine' }).click()
+  await select(page, 'NYSTAD_G1', 'machine')
   const q = page.getByRole('textbox', { name: 'q', exact: true })
   await q.fill('-5')
   await ada.change(study, 'Less power', ['NYSTAD_G1', 'RotatingMachine.p', '-30'])
@@ -105,6 +110,23 @@ test('the save of a different person does not disturb', async ({ ada, open }) =>
   await expect(page.getByText(/^Ada saved at \d\d:\d\d$/)).toBeVisible()
 })
 
+test('a person who types a value sees that it changed, and then decides', async ({ ada, open }) => {
+  const study = await ada.study('The same value')
+  const page = await open('Ben', study)
+  await select(page, 'HAMMARVATTNET_G1', 'machine')
+  const p = page.getByRole('textbox', { name: 'p', exact: true })
+  await p.fill('-3.5')
+  await ada.change(study, 'Less water', ['HAMMARVATTNET_G1', 'RotatingMachine.p', '-2.5'])
+  await expect(page.getByText('Ada saved −2.5')).toBeVisible()
+  await expect(p).toHaveValue('-3.5')
+  await p.press('Enter')
+  const conflict = page.locator('.panel .conflict')
+  await expect(conflict.getByRole('row', { name: /^p / })).toHaveText(/−4\.20678\s*−2\.5\s*−3\.5\s*MW/)
+  await conflict.getByRole('button', { name: 'Keep my value' }).click()
+  await expect(conflict).toHaveCount(0)
+  await expect(p).toHaveValue('-3.5')
+})
+
 test.describe('without a component', () => {
   // The import changes the profiles of the complete program.
   test.describe.configure({ mode: 'serial' })
@@ -114,10 +136,15 @@ test.describe('without a component', () => {
     const study = await ada.study('Only the core')
     await ada.change(study, 'Both lines', ['FS50-ST3_L1-S', 'Switch.open', 'true'], ['FS50-ST3_L2-S', 'Switch.open', 'true'])
     const page = await open('Ada', study)
-    await expect(page.getByText('2 open')).toBeVisible()
     await page.getByRole('link', { name: 'HAMMARVATTNET ST3', exact: true }).first().click()
     await expect(page.locator('.panel')).toContainText('HAMMARVATT_5_ST3')
-    await expect(page.locator('.finding, .marked')).toHaveCount(0)
+    await expect(page.locator('.finding, .picture svg')).toHaveCount(0)
+    await select(page, 'NYSTAD_G1', 'machine')
+    const q = page.getByRole('textbox', { name: 'q', exact: true })
+    await q.fill('-5')
+    await q.press('Enter')
+    await page.getByRole('link', { name: 'Look and save' }).click()
+    await expect(page.getByText('No check is installed.')).toBeVisible()
   })
 
   test('files from the computer become a study, and the page asks what it does not know', async ({ ada, open }) => {
@@ -131,23 +158,23 @@ test.describe('without a component', () => {
     await page.dispatchEvent('main', 'dragover', { dataTransfer: files })
     await expect(page.locator('.target')).toBeVisible()
     await page.dispatchEvent('main', 'drop', { dataTransfer: files })
-    await expect(page.getByLabel('From')).toHaveValue('2031-05-01T00:00')
-    await expect(page.getByLabel('Until')).toHaveValue('2031-05-02T00:00')
+    await expect(page.getByLabel('From', { exact: true })).toHaveValue('2031-05-01')
+    await expect(page.getByLabel('From, hour')).toHaveValue('00:00')
+    await expect(page.getByLabel('Until', { exact: true })).toHaveValue('2031-05-02')
     await page.getByLabel('Name').fill('From files')
     await page.getByRole('button', { name: 'Import' }).click()
-    for (const answer of ['The complete study', 'One hour']) {
-      const question = page.getByRole('heading', { name: /How long does one file of/ })
-      const profile = (await question.textContent()).includes('SSH') ? 'One hour' : 'The complete study'
-      await page.getByRole('button', { name: profile }).click()
-      if (answer === 'The complete study') await expect(question).toContainText(profile === 'One hour' ? 'EQ' : 'SSH')
-    }
+    // One question for all profiles. Without an answer, nothing continues.
+    await page.getByLabel('EQ').selectOption('The complete study')
+    await page.getByLabel('SSH').selectOption('One hour')
+    expect(await problems(page)).toEqual([])
+    await page.getByRole('button', { name: 'Import' }).click()
+    await page.getByText('2 schemas').click()
     await expect(page.getByText('Schema of EQ')).toBeVisible()
     await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByText('3 substations')).toBeVisible()
     // The page starts at the only hour with SSH, in the time zone of the user.
-    await expect(page.getByText('14:00–15:00', { exact: true })).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Time' }).getByText('1 May 2031, 14:00–15:00')).toBeVisible()
     await page.getByRole('radio', { name: /00:00–14:00/ }).check()
-    await expect(page.getByText('00:00–14:00 No SSH')).toBeVisible()
+    await expect(page.getByText('1 May 2031, 00:00–14:00 No SSH')).toBeVisible()
   })
 })
 
@@ -157,7 +184,7 @@ for (const colorScheme of ['light', 'dark']) {
       const study = await ada.study(`Read ${colorScheme} ${width}`, DAY)
       const settings = { colorScheme, viewport: { width, height: 844 }, reducedMotion: 'reduce' }
       const page = await open('Ben', study, settings)
-      await page.getByRole('link', { name: 'FS50-ST3_L2-S, closed' }).click()
+      await select(page, 'FS50-ST3_L2-S')
       await page.getByRole('switch', { name: 'Open', exact: true }).click()
       await expect(page.getByText('1 unsaved change')).toBeVisible()
       expect(await problems(page)).toEqual([])

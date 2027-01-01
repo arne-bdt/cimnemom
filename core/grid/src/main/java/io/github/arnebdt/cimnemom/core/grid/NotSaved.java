@@ -1,11 +1,11 @@
-package io.github.arnebdt.cimnemom.core.api;
+package io.github.arnebdt.cimnemom.core.grid;
 
-/** The save stopped, and the draft stays. The preview tells why. */
+/** The save stopped, and the draft stays. The message is the code of the reason, and the preview tells more. */
 public final class NotSaved extends Exception {
 
     private final transient Preview preview;
 
-    public NotSaved(String reason, Preview preview) {
+    NotSaved(String reason, Preview preview) {
         super(reason);
         this.preview = preview;
     }

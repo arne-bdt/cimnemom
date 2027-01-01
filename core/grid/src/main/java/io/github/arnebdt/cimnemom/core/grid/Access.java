@@ -4,12 +4,12 @@ import io.github.arnebdt.cimnemom.core.api.Change;
 import io.github.arnebdt.cimnemom.core.api.Part;
 import io.github.arnebdt.cimnemom.core.grid.Permissions.Right;
 import io.github.arnebdt.cimnemom.core.store.Entries;
+import io.github.arnebdt.cimnemom.core.store.SavedChange;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * The only place that hides data. All other code gets entries and changes only after this filter, so hidden data is the same as absent data.
@@ -29,25 +29,28 @@ record Access(String who, Permissions permissions) {
 
     Entries visible(Entries entries) {
         var visible = new TreeMap<>(entries.parts());
-        visible.keySet().removeIf(part -> !may(Right.READ, part));
+        visible.keySet().removeIf(part -> !canRead(part));
         return new Entries(Collections.unmodifiableSortedMap(visible));
     }
 
     /** A change is absent if this person can read none of its parts. If some are hidden, the text of the author is hidden too. */
-    Optional<Change> visible(io.github.arnebdt.cimnemom.core.store.Change change) {
-        var parts = change.parts().stream().filter(part -> may(Right.READ, part)).map(Access::part).collect(Collectors.toSet());
+    Optional<Change> visible(SavedChange change) {
+        var parts = change.parts().stream().filter(this::canRead).map(Access::part).collect(Collectors.toSet());
         if (parts.isEmpty() && !change.parts().isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(new Change(change.id(), change.at(), change.who(), parts.size() == change.parts().size() ? change.text() : "", parts));
     }
 
-    /** A person who can change a part sees it, thus the message tells nothing new. */
-    void requireChange(Entries before, Entries after) {
-        Stream.concat(before.parts().keySet().stream(), after.parts().keySet().stream())
-                .filter(part -> !before.of(part).equals(after.of(part)) && !may(Right.CHANGE, part)).findFirst().ifPresent(part -> {
+    boolean canRead(String part) {
+        return may(Right.READ, part);
+    }
+
+    /** The answer is the same for a hidden part and for an absent one. */
+    void requireChange(String part) {
+        if (!may(Right.CHANGE, part)) {
             throw new Problem("not-permitted", Map.of("authority", part(part).authority(), "profile", part(part).profile()));
-        });
+        }
     }
 
     private boolean may(Right right, String part) {

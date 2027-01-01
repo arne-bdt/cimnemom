@@ -6,7 +6,7 @@
   import { post, remove } from '../lib/api.js'
   import { proposal } from '../lib/changes.js'
   import { attempt, go, session, studyLink, tell } from '../lib/session.svelte.js'
-  import { findingText, text } from '../lib/texts.js'
+  import { checkName, findingText, period, text } from '../lib/texts.js'
   import ChangedValues from '../parts/ChangedValues.svelte'
   import Conflict from '../parts/Conflict.svelte'
   import GridPicture from '../parts/GridPicture.svelte'
@@ -19,7 +19,8 @@
   let reason = $state('')
   const preview = $derived(view.preview)
   const conflicts = $derived(preview.conflicts)
-  const findings = $derived(preview.checks.flatMap((check) => check.findings.map((finding) => ({ ...finding, check: check.check, required: check.required }))))
+  const findings = $derived(view.findings)
+  const examined = $derived(preview.checks.filter((check) => !check.findings.length).map(({ check }) => checkName(check, session.components)).join(', '))
   const proposed = $derived(proposal(preview))
   const stop = $derived(conflicts.length ? text('change.decide', { count: conflicts.length }) : findings.some(({ required }) => required) ? text('change.stopped') : !view.count ? text('change.none') : '')
 
@@ -66,6 +67,7 @@
           <WarningAltFilled size={20} />
           <div>
             <p>{findingText(finding.check, finding, session.components)}</p>
+            <button class="when" title={text('finding.show')} onclick={() => attempt(() => view.show(finding.from))}>{period(finding.from, finding.until)}</button>
             <ul class="list">{#each finding.objects as object (object.id)}<li><ObjectLink {object} {view} link={studyLink(view.study, object.id)} /></li>{/each}</ul>
           </div>
           <small>{text(finding.required ? 'finding.required' : 'finding.optional')}</small>
@@ -80,10 +82,10 @@
         {/each}
       </section>
     {/if}
-    {#if view.count || !conflicts.length}
+    {#if preview.changes.length || !conflicts.length}
       <section class="card">
         <header><h2>{text('change.what')}</h2></header>
-        {#if view.count}<ChangedValues {view} />{:else}<p class="empty">{text('change.none')}</p>{/if}
+        {#if preview.changes.length}<ChangedValues {view} />{:else}<p class="empty">{text('change.none')}</p>{/if}
       </section>
     {/if}
   </div>
@@ -91,7 +93,8 @@
     <GridPicture {view} title={text('change.after')} />
     <form class="card save" onsubmit={save}>
       <TextInput labelText={text('change.text')} placeholder={proposed} value={own ?? ''} on:input={({ detail }) => { own = detail }} />
-      {#if stop}<p class="reason">{stop}</p>{:else if !findings.length}<p class="reason"><CheckmarkOutline /> {text('change.fine')}</p>{/if}
+      {#if stop}<p class="reason">{stop}</p>{/if}
+      {#if examined}<p class="reason"><CheckmarkOutline /> {text('change.examined', { checks: examined })}</p>{:else if !preview.checks.length}<p class="reason">{text('change.unchecked')}</p>{/if}
       <div class="buttons">
         <Button kind="ghost" on:click={discard}>{text('change.discard')}</Button>
         <Button type="submit" disabled={Boolean(stop) || isBusy}>{text('change.save')}</Button>

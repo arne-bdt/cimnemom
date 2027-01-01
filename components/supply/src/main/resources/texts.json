@@ -1,12 +1,28 @@
 {
   "en": {
-    "separated": "No connection to the grid",
-    "lost": "{substations} would lose the connection to the grid.",
-    "lost-together": "{substations} would lose the connection to the grid. {who} already switched off {equipment} at {at, time}. Only both changes together have this effect."
+    "connection": "connection to the grid",
+    "lost": "{substations} would lose the connection to {rest}.",
+    "lost-together": "{substations} would lose the connection to {rest}. {who} already switched off {equipment} (saved at {at, time}). Only both changes together have this effect.",
+    "title": "The grid",
+    "substations": { "one": "1 substation", "other": "{count} substations" },
+    "lines": { "one": "1 line", "other": "{count} lines" },
+    "open-lines": { "one": "1 line open", "other": "{count} lines open" },
+    "open": "open",
+    "closed": "closed",
+    "changed": "changed by you",
+    "warning": "warning"
   },
   "de": {
-    "separated": "Keine Verbindung zum Netz",
-    "lost": "Ohne Verbindung zum Netz: {substations}.",
-    "lost-together": "Ohne Verbindung zum Netz: {substations}. {who} hat bereits {equipment} ausgeschaltet ({at, time}). Erst beide Änderungen zusammen haben diese Folge."
+    "connection": "Verbindung zum Netz",
+    "lost": "Ohne Verbindung zu {rest}: {substations}.",
+    "lost-together": "Ohne Verbindung zu {rest}: {substations}. {who} hat bereits {equipment} ausgeschaltet (gespeichert: {at, time}). Erst beide Änderungen zusammen haben diese Folge.",
+    "title": "Das Netz",
+    "substations": { "one": "1 Umspannwerk", "other": "{count} Umspannwerke" },
+    "lines": { "one": "1 Leitung", "other": "{count} Leitungen" },
+    "open-lines": { "one": "1 Leitung offen", "other": "{count} Leitungen offen" },
+    "open": "offen",
+    "closed": "geschlossen",
+    "changed": "von Ihnen geändert",
+    "warning": "Warnung"
   }
 }

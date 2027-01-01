@@ -107,11 +107,11 @@ public final class Store implements AutoCloseable {
     }
 
     /** All changes of a history. The newest one is the first one. */
-    public List<Change> changes(UUID history) {
+    public List<SavedChange> changes(UUID history) {
         return histories.changes(history);
     }
 
-    public Optional<Change> change(UUID id) {
+    public Optional<SavedChange> change(UUID id) {
         return histories.change(id);
     }
 
@@ -124,7 +124,7 @@ public final class Store implements AutoCloseable {
      * @param addition more rows for the same transaction. It must be fast, because others wait for this history
      * @throws OutdatedException if "before" is not the newest state
      */
-    public Change save(State before, Entries after, UUID id, String who, String text, Addition addition) throws OutdatedException {
+    public SavedChange save(State before, Entries after, UUID id, String who, String text, Addition addition) throws OutdatedException {
         database.requireOnlyProcess();
         return histories.save(before, after, id, who, text, addition);
     }

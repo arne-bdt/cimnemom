@@ -67,7 +67,7 @@
     </div>
   {/if}
   <p class="found" role="status">{#if filter.text}{list.total ? text('objects.found', { count: list.total }) : text('objects.none')}{/if}</p>
-  <ul class="list">
+  <ul class={['list', { wide: filter.text }]}>
     {#each shown as object (object.id)}
       <li><ObjectLink {object} {view} isSelected={object.id === selected} link={studyLink(view.study, object.id)} showType={Boolean(filter.text)} /></li>
     {/each}

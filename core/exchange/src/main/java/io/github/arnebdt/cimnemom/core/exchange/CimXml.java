@@ -1,11 +1,8 @@
 package io.github.arnebdt.cimnemom.core.exchange;
 
-import de.soptim.opencgmes.cimxml.CimXmlDocumentContext;
 import de.soptim.opencgmes.cimxml.graph.CimGraph;
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import de.soptim.opencgmes.cimxml.graph.CimProfile;
-import de.soptim.opencgmes.cimxml.parser.ReaderCIMXML_StAX_SR;
-import de.soptim.opencgmes.cimxml.parser.system.StreamCimXmlToDatasetGraph;
 import io.github.arnebdt.cimnemom.core.grid.Problem;
 import io.github.arnebdt.cimnemom.core.grid.Schema;
 import java.io.InputStream;
@@ -21,7 +18,6 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RiotException;
-import org.apache.jena.riot.system.ErrorHandler;
 import org.apache.jena.riot.system.ErrorHandlerFactory;
 import org.apache.jena.sparql.graph.GraphFactory;
 
@@ -31,9 +27,6 @@ final class CimXml {
     /** @param unknown the properties that no schema describes */
     record Model(Header header, Map<String, Graph> graphs, Set<String> unknown) {
     }
-
-    /** An error becomes an exception. A usual warning is that a file is not exactly as OpenCGMES expects it. */
-    private static final ErrorHandler ONLY_ERRORS = ErrorHandlerFactory.errorHandlerSimple();
 
     private CimXml() {
     }
@@ -60,7 +53,7 @@ final class CimXml {
     static Graph readSchema(InputStream in) {
         var graph = GraphFactory.createDefaultGraph();
         try {
-            RDFParser.source(in).lang(Lang.RDFXML).base("urn:uuid:").errorHandler(ONLY_ERRORS).parse(graph);
+            RDFParser.source(in).lang(Lang.RDFXML).base("urn:uuid:").errorHandler(ErrorHandlerFactory.errorHandlerSimple()).parse(graph);
         } catch (RiotException e) {
             throw new Problem("not-xml", Map.of("reason", String.valueOf(e.getMessage())));
         }
@@ -89,48 +82,28 @@ final class CimXml {
 
     /** @param schemas finds the schemas of the profiles in the header, in the sequence of the administrator */
     static Model readModel(InputStream in, Function<Header, Map<String, Schema>> schemas) {
-        var reader = new ModelStream(schemas);
         try {
-            // OpenCGMES gets no schemas. Thus each value gets its datatype only in one place.
-            new ReaderCIMXML_StAX_SR(ONLY_ERRORS).read(in, reader);
+            var target = CimXmlReader.read(in, null, model -> {
+                var header = Header.of(model);
+                return new ModelTarget(header, new ProfileSplit(schemas.apply(header)));
+            });
+            return new Model(target.header(), target.split().graphs(), target.split().unknown());
         } catch (RiotException e) {
             throw new Problem("not-cimxml", Map.of("reason", String.valueOf(e.getMessage())));
         }
-        return reader.model();
     }
 
-    /** Keeps only the header as a graph. The content goes directly into the form of the store. */
-    private static final class ModelStream extends StreamCimXmlToDatasetGraph {
+    /** The content goes directly into the form of the store. */
+    private record ModelTarget(Header header, ProfileSplit split) implements CimXmlReader.Target {
 
-        private final Function<Header, Map<String, Schema>> schemas;
-        private Header header;
-        private ProfileSplit split;
-
-        private ModelStream(Function<Header, Map<String, Schema>> schemas) {
-            this.schemas = schemas;
-        }
-
-        /** The header is complete before the first object. A file without an object also needs the split. */
-        private ProfileSplit split() {
-            if (split == null) {
-                header = Header.of(getModelHeader());
-                split = new ProfileSplit(schemas.apply(header));
-            }
-            return split;
+        @Override
+        public void add(Triple triple) {
+            split.add(triple);
         }
 
         @Override
-        public void triple(Triple triple) {
-            if (getCurrentContext() == CimXmlDocumentContext.body) {
-                split().add(triple);
-            } else {
-                super.triple(triple);
-            }
-        }
-
-        private Model model() {
-            var content = split();
-            return new Model(header, content.graphs(), content.unknown());
+        public void remove(Triple triple) {
+            throw new IllegalStateException("The header of a difference model stops the import.");
         }
     }
 }

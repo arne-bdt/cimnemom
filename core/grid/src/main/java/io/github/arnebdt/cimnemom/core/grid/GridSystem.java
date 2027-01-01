@@ -1,9 +1,9 @@
 package io.github.arnebdt.cimnemom.core.grid;
 
-import io.github.arnebdt.cimnemom.core.store.Change;
 import io.github.arnebdt.cimnemom.core.store.Conflict;
 import io.github.arnebdt.cimnemom.core.store.Entries;
 import io.github.arnebdt.cimnemom.core.store.Merge;
+import io.github.arnebdt.cimnemom.core.store.SavedChange;
 import io.github.arnebdt.cimnemom.core.store.Store;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -25,6 +25,7 @@ import javax.sql.DataSource;
 /** The start of this module. All access to data begins with {@link #grids}, which always belongs to one caller. */
 public final class GridSystem implements AutoCloseable {
 
+    private static final System.Logger LOG = System.getLogger(GridSystem.class.getName());
     private final Settings settings;
     private final Permissions permissions;
     private final ForkJoinPool threads;
@@ -53,7 +54,7 @@ public final class GridSystem implements AutoCloseable {
         tables.studies().forEach(study -> studies.put(study.id(), study));
         checks = new Checks(tables, settings);
         uploads = new Uploads(folder.resolve("uploads"), settings);
-        jobs = new Jobs(this, events);
+        jobs = new Jobs(events);
         long pause = Math.max(1, settings.life().toMillis() / 10);
         clock.scheduleWithFixedDelay(this::endOld, pause, pause, TimeUnit.MILLISECONDS);
     }
@@ -117,13 +118,17 @@ public final class GridSystem implements AutoCloseable {
         return Optional.ofNullable(studies.get(id)).orElseThrow(NoSuchElementException::new);
     }
 
-    GridDraft add(GridDraft draft) {
-        drafts.put(draft.id(), draft);
-        return draft;
+    /** A person has a maximum of one unsaved change for each study. If there is one, it is the result. */
+    synchronized GridDraft add(GridDraft draft) {
+        return drafts().filter(old -> old.who().equals(draft.who()) && old.study().id().equals(draft.study().id())).findFirst().orElseGet(() -> {
+            drafts.put(draft.id(), draft);
+            return draft;
+        });
     }
 
     void remove(GridDraft draft) {
         drafts.remove(draft.id(), draft);
+        jobs.forget(draft.id());
     }
 
     Optional<GridDraft> draft(UUID id) {
@@ -134,16 +139,25 @@ public final class GridSystem implements AutoCloseable {
         return drafts.values().stream().sorted((one, other) -> one.id().compareTo(other.id()));
     }
 
-    void isSaved(Study study, Change change) {
+    void isSaved(Study study, SavedChange change) {
         studies.put(study.id(), study);
         events.send(who -> Optional.ofNullable(grids(who).visible(change)));
     }
 
     private void endOld() {
         var end = Instant.now().minus(settings.life());
-        drafts.values().stream().filter(draft -> draft.used().isBefore(end)).forEach(GridDraft::close);
-        uploads.deleteOld(end);
-        jobs.deleteOld(end);
+        drafts.values().stream().filter(draft -> draft.used().isBefore(end)).forEach(draft -> attempt(draft::close));
+        attempt(() -> uploads.deleteOld(end));
+        attempt(() -> jobs.deleteOld(end));
+    }
+
+    /** An error, for example without the database, must not stop the clock. */
+    private static void attempt(Runnable end) {
+        try {
+            end.run();
+        } catch (RuntimeException e) {
+            LOG.log(System.Logger.Level.WARNING, "Something old does not end", e);
+        }
     }
 
     @Override

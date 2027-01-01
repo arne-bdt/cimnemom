@@ -7,10 +7,9 @@ import java.util.List;
 public interface Check {
 
     /**
-     * @param before    the saved grid at one time
-     * @param after     the same grid with the change
-     * @param authority the change is in the data of this authority
+     * @param before the saved grid at one time
+     * @param after  the same grid with the change
      * @return only what the change makes wrong. A problem that the saved grid already has is not a finding
      */
-    List<Finding> examine(Grid before, Grid after, String authority);
+    List<Finding> examine(Grid before, Grid after);
 }

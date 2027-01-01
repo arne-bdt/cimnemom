@@ -8,9 +8,12 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * A list of versions that never changes. At each time, it has a maximum of one version for each part.
@@ -18,6 +21,10 @@ import java.util.stream.IntStream;
  * @param parts the entries of each part in the sequence of their times
  */
 public record Entries(SortedMap<String, List<Entry>> parts) {
+
+    /** One period of a part with a different version in each list. */
+    public record Place(String part, Instant from, Instant until, List<UUID> versions) {
+    }
 
     public static final Entries NONE = new Entries(Collections.emptySortedMap());
 
@@ -51,9 +58,38 @@ public record Entries(SortedMap<String, List<Entry>> parts) {
 
     public Entries at(Instant time) {
         var result = new TreeMap<String, List<Entry>>();
-        parts.forEach((part, entries) -> entries.stream().filter(entry -> !entry.from().isAfter(time) && entry.until().isAfter(time))
+        parts.forEach((part, entries) -> entries.stream().filter(entry -> entry.contains(time))
                 .forEach(entry -> result.put(part, List.of(entry))));
         return new Entries(Collections.unmodifiableSortedMap(result));
+    }
+
+    /**
+     * The periods in which the lists have different versions of this part.
+     *
+     * @return the versions are in the sequence of the lists. A version is null if its list has none in this period
+     */
+    public static List<Place> differences(String part, Entries... lists) {
+        var all = Stream.of(lists).map(list -> list.of(part)).toList();
+        var places = new ArrayList<Place>();
+        if (all.stream().distinct().count() < 2) {
+            return places;
+        }
+        var times = new TreeSet<Instant>();
+        all.stream().flatMap(List::stream).forEach(entry -> times.addAll(List.of(entry.from(), entry.until())));
+        for (var from : times.headSet(times.last())) {
+            var versions = all.stream().map(entries -> version(entries, from)).toList();
+            if (versions.stream().distinct().count() > 1) {
+                var last = places.isEmpty() ? null : places.getLast();
+                boolean isSame = last != null && last.until().equals(from) && last.versions().equals(versions);
+                var start = isSame ? places.removeLast().from() : from;
+                places.add(new Place(part, start, times.higher(from), versions));
+            }
+        }
+        return places;
+    }
+
+    private static UUID version(List<Entry> entries, Instant time) {
+        return entries.stream().filter(entry -> entry.contains(time)).findFirst().map(Entry::version).orElse(null);
     }
 
     /** Add an entry. It cuts the older entries of its part, and it joins neighbours with the same version. */

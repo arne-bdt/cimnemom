@@ -3,7 +3,6 @@ package io.github.arnebdt.cimnemom.core.grid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.arnebdt.cimnemom.core.api.Period;
 import io.github.arnebdt.cimnemom.core.grid.Study.Applies;
 import java.time.Duration;
 import java.time.Instant;

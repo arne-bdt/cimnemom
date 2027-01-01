@@ -1,7 +1,5 @@
 package io.github.arnebdt.cimnemom.core.grid;
 
-import io.github.arnebdt.cimnemom.core.api.Files;
-import io.github.arnebdt.cimnemom.core.api.Work;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
@@ -31,19 +29,30 @@ public final class Jobs implements AutoCloseable {
     public record Status(UUID id, String kind, State state, double progress, Record result, Error error) {
     }
 
+    /** One run of a job. */
+    public interface Work {
+
+        /** The same for each repetition of this job. */
+        UUID id();
+
+        /** @param part from 0 to 1 */
+        void progress(double part);
+
+        /** A person stopped the job. It must end soon. */
+        boolean stopped();
+    }
+
     @FunctionalInterface
     public interface Task {
         Record run(Work work) throws Exception;
     }
 
     private static final System.Logger LOG = System.getLogger(Jobs.class.getName());
-    private final GridSystem system;
     private final Events events;
     private final Map<UUID, Run> runs = new ConcurrentHashMap<>();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
-    Jobs(GridSystem system, Events events) {
-        this.system = system;
+    Jobs(Events events) {
         this.events = events;
     }
 
@@ -68,6 +77,11 @@ public final class Jobs implements AutoCloseable {
 
     public void stop(String who, UUID id) {
         find(who, id).isStopped = true;
+    }
+
+    /** The result of a completed import is its draft, and both have the same identifier. After the end of the draft, the same key imports again. */
+    void forget(UUID id) {
+        runs.computeIfPresent(id, (key, run) -> run.status.state() == State.RUNNING ? run : null);
     }
 
     /** Forget the jobs that ended before this time. */
@@ -114,16 +128,6 @@ public final class Jobs implements AutoCloseable {
         }
 
         @Override
-        public CallerGrids grids() {
-            return system.grids(who);
-        }
-
-        @Override
-        public Files files() {
-            return system.files(who);
-        }
-
-        @Override
         public void progress(double part) {
             set(State.RUNNING, part, null, null);
         }
@@ -134,8 +138,8 @@ public final class Jobs implements AutoCloseable {
         }
 
         @Override
-        public String key() {
-            return status.id().toString();
+        public UUID id() {
+            return status.id();
         }
     }
 }

@@ -78,8 +78,7 @@ class CrashTest {
                     draft = ada.draft(study);
                     value = "-" + (answered.size() + 1);
                     ada.set(study, draft, GENERATOR, POWER, value);
-                    ada.get(draft + "/preview");
-                    assertThat(ada.save(draft, 1, value).status()).isEqualTo(200);
+                    assertThat(ada.save(draft, value).status()).isEqualTo(200);
                     answered.add(value);
                 }
             } catch (UncheckedIOException e) {

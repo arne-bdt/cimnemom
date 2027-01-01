@@ -1,11 +1,9 @@
 package io.github.arnebdt.cimnemom.core.grid;
 
 import io.github.arnebdt.cimnemom.core.api.Change;
-import io.github.arnebdt.cimnemom.core.api.Draft;
 import io.github.arnebdt.cimnemom.core.api.GridRef;
 import io.github.arnebdt.cimnemom.core.api.Grids;
-import io.github.arnebdt.cimnemom.core.api.NewProject;
-import io.github.arnebdt.cimnemom.core.api.NewStudy;
+import io.github.arnebdt.cimnemom.core.store.SavedChange;
 import io.github.arnebdt.cimnemom.core.store.State;
 import java.util.Comparator;
 import java.util.List;
@@ -14,7 +12,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Everything that one person or one component can see and change. */
+/** Everything that one person can see and change. */
 public final class CallerGrids implements Grids {
 
     static final String EARLIER = "earlier:";
@@ -74,33 +72,28 @@ public final class CallerGrids implements Grids {
         return new SavedGrid(system, access, study, state.number(), access.visible(state.entries()), null, null);
     }
 
-    @Override
+    /** The unsaved change of this person for this study. It starts now if there is none. */
     public GridDraft change(GridRef ref) {
-        return change(ref, UUID.randomUUID());
-    }
-
-    @Override
-    public Draft change(NewProject project) {
-        throw new UnsupportedOperationException("Projects come with step 2");
-    }
-
-    @Override
-    public GridDraft change(NewStudy study) {
-        return change(study, UUID.randomUUID());
+        return system.add(draft(ref, UUID.randomUUID()));
     }
 
     /** @param id the identifier of the draft and of its change. A repeated job uses the same one */
-    public GridDraft change(GridRef ref, UUID id) {
+    public GridDraft newChange(GridRef ref, UUID id) {
+        var draft = system.add(draft(ref, id));
+        if (!draft.id().equals(id)) {
+            throw new Problem("unsaved-change", Map.of());
+        }
+        return draft;
+    }
+
+    private GridDraft draft(GridRef ref, UUID id) {
         if (!ref.text().startsWith(Study.START)) {
             throw new Problem("only-the-newest-state", Map.of("grid", ref.text()));
         }
-        return system.add(new GridDraft(system, access, id, system.study(id(ref)), false));
+        return new GridDraft(system, access, id, system.study(id(ref)), false);
     }
 
-    public GridDraft change(NewStudy study, UUID id) {
-        if (study.origin() != null) {
-            throw new UnsupportedOperationException("The copy of a study comes with part B of the trial");
-        }
+    public GridDraft newChange(NewStudy study, UUID id) {
         return system.add(new GridDraft(system, access, id, new Study(UUID.randomUUID(), study.title(), study.period(), study.zone()), true));
     }
 
@@ -119,7 +112,7 @@ public final class CallerGrids implements Grids {
     }
 
     /** Null if this person cannot see the change. */
-    Saved visible(io.github.arnebdt.cimnemom.core.store.Change change) {
+    Saved visible(SavedChange change) {
         return access.visible(change).map(seen -> new Saved(system.study(change.history()).ref(), seen)).orElse(null);
     }
 }

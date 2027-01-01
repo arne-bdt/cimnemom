@@ -4,6 +4,6 @@ package io.github.arnebdt.cimnemom.core.api;
 @FunctionalInterface
 public interface Route<I extends Record> {
 
-    /** @param grids the data that both the component and the person can use */
+    /** @param grids the data that the person can read */
     Record answer(I input, Grids grids) throws Exception;
 }

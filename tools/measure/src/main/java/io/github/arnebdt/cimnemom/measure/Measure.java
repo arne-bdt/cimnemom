@@ -4,7 +4,7 @@ import com.sun.management.OperatingSystemMXBean;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
-import io.github.arnebdt.cimnemom.core.exchange.cimxml.CimXmlReader;
+import de.soptim.opencgmes.cimxml.rdfs.CimProfileRegistry;
 import io.github.arnebdt.cimnemom.core.store.Entries;
 import io.github.arnebdt.cimnemom.core.store.Entry;
 import io.github.arnebdt.cimnemom.core.store.State;
@@ -65,25 +65,25 @@ public final class Measure {
     private static Case select(String[] args) {
         var options = Arrays.copyOfRange(args, 4, args.length);
         return switch (args[3]) {
-            case "import" -> (store, threads) -> new Import(store, threads, reader(Path.of(options[0]))).run(Path.of(options[1]), Integer.parseInt(options[2]));
-            case "compare" -> (store, threads) -> new Import(store, threads, reader(Path.of(options[0]))).compare(Path.of(options[1]));
+            case "import" -> (store, threads) -> new Import(store, threads, schemas(Path.of(options[0]))).run(Path.of(options[1]), Integer.parseInt(options[2]));
+            case "compare" -> (store, threads) -> new Import(store, threads, schemas(Path.of(options[0]))).compare(Path.of(options[1]));
             case "read" -> (store, threads) -> read(store);
             case "study" -> (store, threads) -> study(store);
             case "small" -> (store, threads) -> Many.small(store, threads, Integer.parseInt(options[0]));
-            case "daily" -> (store, threads) -> Many.daily(store, new Import(store, threads, reader(Path.of(options[0]))).eq(Path.of(options[1])), Integer.parseInt(options[2]),
+            case "daily" -> (store, threads) -> Many.daily(store, new Import(store, threads, schemas(Path.of(options[0]))).eq(Path.of(options[1])), Integer.parseInt(options[2]),
                     options[3].equals("growing"));
             default -> throw new IllegalArgumentException(args[3]);
         };
     }
 
-    private static CimXmlReader reader(Path schemas) throws IOException {
+    private static CimProfileRegistry schemas(Path folder) throws IOException {
         var parser = new CimXmlParser();
-        try (var files = Files.newDirectoryStream(schemas, "*.rdf")) {
+        try (var files = Files.newDirectoryStream(folder, "*.rdf")) {
             for (var file : files) {
                 parser.parseAndRegisterCimProfile(file);
             }
         }
-        return new CimXmlReader(parser.getCimProfileRegistry());
+        return parser.getCimProfileRegistry();
     }
 
     /** The first answer after a restart, and then usual reading of the same hour. */
