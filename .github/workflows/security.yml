@@ -21,9 +21,8 @@ jobs:
           java-version: "25"
           cache: maven
           cache-dependency-path: |
-            pom.xml
-            book/jena/pom.xml
-            components/*/pom.xml
+            **/pom.xml
+            !backup/**
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"

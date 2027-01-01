@@ -23,7 +23,7 @@ The start page is `index.md`. Its title is the same as `site.title` in the file 
 5. Keep each `<cim-example src="..."></cim-example>` and each diagram, for example `<SvedalaMap />`, in the same sequence. Do not add a `lang` attribute. The build does this.
 6. Keep the blocks of code and the names in `code`. You can translate the comments of a block that starts with a language, for example `sparql`. In a drawing, which is a block without a language, translate the words.
 7. Translate the titles of the boxes, for example `::: tip Try it`. A box without a title gets an English one.
-8. Record the version of the original: `npm run book:languages -- stamp de/PAGE`. This writes the line `original` into the front matter. Do not write it yourself.
+8. Record the version of the original: `npm run languages -- stamp de/PAGE`. This writes the line `original` into the front matter. Do not write it yourself.
 
 ## Rules for the text
 
@@ -59,11 +59,11 @@ Do not change a sentence only because a different one is also possible. If a wor
 
 | Command | What it does |
 |---|---|
-| `npm run book:languages -- de` | List the missing and the outdated pages of one language, and all problems |
-| `npm run book:languages` | Show a summary of all languages |
+| `npm run languages -- de` | List the missing and the outdated pages of one language, and all problems |
+| `npm run languages` | Show a summary of all languages |
 | `npm test -- languages` | Run the same check as a test, and compare the files with the texts |
-| `npm run book:dev` | Show the book. Start it again after you add a page: the sidebar reads the folders only at the start. |
-| `npm run book:build` | Build the book and find links to pages that do not exist |
+| `npm run dev` | Show the book. Start it again after you add a page: the sidebar reads the folders only at the start. |
+| `npm run build` | Build the book and find links to pages that do not exist |
 
 ## After a change of an English page
 

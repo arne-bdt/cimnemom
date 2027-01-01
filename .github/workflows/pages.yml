@@ -45,9 +45,13 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+          cache-dependency-path: book/package-lock.json
       - run: npm ci
+        working-directory: book
       - run: npm test
-      - run: npm run book:build
+        working-directory: book
+      - run: npm run build
+        working-directory: book
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist/book

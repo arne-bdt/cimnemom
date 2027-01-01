@@ -3,7 +3,7 @@ import js from '@eslint/js'
 import globals from 'globals'
 
 export default [
-  { ignores: ['backup/**', 'dist/**', '**/target/**', '**/node_modules/**', 'resources/**', 'book/.vitepress/cache/**'] },
+  { ignores: ['**/target/**', '.vitepress/cache/**'] },
   js.configs.recommended,
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },

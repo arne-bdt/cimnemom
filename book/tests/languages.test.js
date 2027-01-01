@@ -36,7 +36,7 @@ describe('the fixed texts', () => {
     expect(fill('{a} {b}', { a: '{b}' })).toBe('{b} {b}')
   })
   it('replace the English texts that VitePress has no setting for', () => {
-    const folder = fileURLToPath(new URL('../../node_modules/vitepress/dist/client/theme-default/components/', import.meta.url))
+    const folder = fileURLToPath(new URL('../node_modules/vitepress/dist/client/theme-default/components/', import.meta.url))
     for (const [name, [, label]] of Object.entries(FIXED_TEXTS)) {
       expect(themeTexts.transform(readFileSync(folder + name, 'utf8'), `/theme-default/components/${name}`).code).toContain(label)
       expect(Object.keys(TEXTS.en.page)).toContain(/'(\w+)'/.exec(label)[1])
@@ -52,7 +52,7 @@ describe('each translated page', () => {
   it('has an English original and records its version', () => {
     expect(pages.filter(({ state }) => state === 'orphan' || state === 'unmarked').map(({ language, page }) => `${language}/${page}`)).toEqual([])
   })
-  // An outdated page is no error. "npm run book:languages" lists it, and the page itself tells it to the reader.
+  // An outdated page is no error. "npm run languages" lists it, and the page itself tells it to the reader.
   it('has the same examples, links, anchors, code and names as the English page', () => {
     expect(pages.flatMap(({ language, page, problems }) => problems.map((problem) => `${language}/${page}: ${problem}`))).toEqual([])
   })

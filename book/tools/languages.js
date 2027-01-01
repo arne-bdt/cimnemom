@@ -1,9 +1,9 @@
 /**
  * The translated pages of the book.
  *
- *   npm run book:languages                       a summary, all outdated pages and all problems
- *   npm run book:languages -- de                 the same for one language, with the pages that are missing
- *   npm run book:languages -- stamp de/objects   record that this page is a translation of the present English page
+ *   npm run languages                       a summary, all outdated pages and all problems
+ *   npm run languages -- de                 the same for one language, with the pages that are missing
+ *   npm run languages -- stamp de/objects   record that this page is a translation of the present English page
  *
  * The exit code is 1 if a page has a problem. An outdated or a missing page is no problem.
  */

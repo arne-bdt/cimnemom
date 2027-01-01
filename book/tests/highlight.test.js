@@ -5,7 +5,7 @@ import { element } from '../lib/element.js'
 import { highlighted, partsOf } from '../lib/highlight.js'
 
 const kinds = (text) => partsOf(text).filter(([kind]) => kind).map(([kind, part]) => `${kind} ${part}`)
-const EXAMPLES = 'book/public/examples/'
+const EXAMPLES = 'public/examples/'
 
 describe('the colors of an example', () => {
   it('finds the parts of a query', () => {

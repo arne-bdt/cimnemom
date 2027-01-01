@@ -1,1 +1,1 @@
-export default { test: { include: ['book/tests/jena/*.jena.js'] } }
+export default { test: { include: ['tests/jena/*.jena.js'] } }

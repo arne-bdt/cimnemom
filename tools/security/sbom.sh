@@ -11,5 +11,10 @@ for program in components/*/target/*-app.jar; do
   name="$(basename "$program" -app.jar)"
   unzip -p "$program" META-INF/sbom/application.cdx.json > "$out/$name.cdx.json" || { echo "$program contains no parts list." >&2; exit 1; }
 done
-npm sbom --sbom-format cyclonedx --package-lock-only > "$out/book.cdx.json"
+# The book and each web interface have their own libraries.
+for lock in book/package-lock.json core/ui/package-lock.json components/*/ui/package-lock.json; do
+  [ -e "$lock" ] || continue
+  folder="$(dirname "$lock")"
+  (cd "$folder" && npm sbom --sbom-format cyclonedx --package-lock-only) > "$out/$(echo "$folder" | tr / -).cdx.json"
+done
 ls -1 "$out"

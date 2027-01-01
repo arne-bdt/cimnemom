@@ -7,13 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "vitest run --config book/tests/vitest.config.js",
-    "test:browser": "playwright test --config book/tests/playwright.config.js",
-    "test:jena": "vitest run --config book/tests/jena/vitest.config.js",
-    "book:dev": "vitepress dev book",
-    "book:build": "vitepress build book",
-    "book:preview": "node book/tests/preview.js",
-    "book:languages": "node book/tools/languages.js",
+    "test": "vitest run --config tests/vitest.config.js",
+    "test:browser": "playwright test --config tests/playwright.config.js",
+    "test:jena": "vitest run --config tests/jena/vitest.config.js",
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "node tests/preview.js",
+    "languages": "node tools/languages.js",
     "lint": "eslint . --max-warnings 0"
   },
   "dependencies": {

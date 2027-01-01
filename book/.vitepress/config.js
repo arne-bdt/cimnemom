@@ -38,7 +38,7 @@ export default {
   base: '/cimnemom/',
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/cimnemom/icon.svg' }]],
   outDir: root('dist/book'),
-  cacheDir: root('node_modules/.cache/vitepress'),
+  cacheDir: root('book/node_modules/.cache/vitepress'),
   locales: {
     root: { label: TEXTS.en.label, lang: 'en' },
     ...Object.fromEntries(LANGUAGES.map((language) => [language, {
