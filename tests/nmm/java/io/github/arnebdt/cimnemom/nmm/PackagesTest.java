@@ -69,7 +69,7 @@ class PackagesTest {
                     users.add(file.getFileName().toString());
                 }
             }
-            assertThat(users).containsExactlyInAnyOrder("DatasetTypes.java", "StudyCopy.java", "ModelExport.java", "OperatingSource.java", "StepData.java", "Studies.java");
+            assertThat(users).containsExactlyInAnyOrder("DatasetTypes.java", "StudyCopy.java", "ModelExport.java", "ModelImport.java", "OperatingSource.java", "StepData.java", "Studies.java");
         }
     }
 

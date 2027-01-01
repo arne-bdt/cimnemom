@@ -254,9 +254,9 @@ test('two authorities with different times do not give a false safety', async ({
     await expect(page.locator('.drawing.small .load4').first()).toBeVisible()
     await expect(page.getByText('Not in this drawing')).toHaveCount(0)
     // The warning and the button tell the same number.
-    const number = (await page.locator('.gaps summary').textContent()).match(/(\d+) of 172 objects not compared/)[1]
+    const number = (await page.locator('.gaps > summary').textContent()).match(/(\d+) of 172 objects not compared/)[1]
     await expect(page.getByRole('button', { name: `${number} not compared`, exact: true })).toBeVisible()
-    await page.locator('.gaps summary').click()
+    await page.locator('.gaps > summary').click()
     await expect(page.getByText(/^No results of svedala\.sd\/CGMES: 01:15 to 02:00/)).toBeVisible()
   })
   await test.step('a user looks at other hours while the page reads', async () => {
