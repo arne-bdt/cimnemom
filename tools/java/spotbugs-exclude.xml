@@ -16,51 +16,7 @@
 
   <!-- Correct code that a rule does not understand. A new location is a new finding. -->
 
-  <!-- The list of all profiles cannot change. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile"/><Method name="all"/><Bug pattern="MS_EXPOSE_REP"/></Match>
-  <!-- Only one thread uses such an iterator. A stream makes a new object for each thread. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.version.PackedGraph$Found"/><Bug pattern="AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE,AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/></Match>
-  <!-- The value null means that the packed form does not support the node. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.version.PackedGraph"/><Method name="text"/><Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/></Match>
-  <!-- The operator &= with a comparison of two numbers. Its right side has no effect that a short circuit must prevent. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.version.GraphPacker"/><Method name="~accept|number"/><Bug pattern="NS_DANGEROUS_NON_SHORT_CIRCUIT"/></Match>
-  <!-- A file in a directory always has a name. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.version.GraphFiles"/><Method name="findFiles"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
   <!-- A file always has a name. The command rejects the output directory "/", because it is not empty. -->
   <Match><Class name="io.github.arnebdt.cimnemom.converter.Main"/><Method name="~add|convert"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
   <Match><Class name="io.github.arnebdt.cimnemom.converter.Source"/><Method name="of"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
-  <!-- The filter compares the origin with the permitted ones before it writes the header. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.web.AccessFilter"/><Method name="doFilterInternal"/><Bug pattern="HRS_REQUEST_PARAMETER_TO_HTTP_HEADER"/></Match>
-  <!-- All changes of lastEvent hold the lock of the store. SpotBugs does not follow the lock into other methods. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.store.VersionStore"/><Method name="~append|read"/><Bug pattern="VO_VOLATILE_INCREMENT,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/></Match>
-  <Match><Class name="io.github.arnebdt.cimnemom.store.VersionStore$1"/><Method name="saved"/><Bug pattern="VO_VOLATILE_INCREMENT,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/></Match>
-  <!-- The block "finally" opens the lock again. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.store.VersionStore"/><Method name="state"/><Bug pattern="CWO_CLOSED_WITHOUT_OPENED"/></Match>
-  <!-- The XML reader throws a checked exception that its caller does not declare. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.model.CimXml"/><Method name="read"/><Bug pattern="BC_IMPOSSIBLE_INSTANCEOF"/></Match>
-  <!-- No other class uses the object as a lock. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.model.Schemas"/><Method name="vocabulary"/><Bug pattern="USO_UNSAFE_METHOD_SYNCHRONIZATION"/></Match>
-  <!-- The store always sends an ETag with these answers. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.store.StoreClient$Answer"/><Method name="commit"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
-  <!-- The nested classes call this private method of the interface. -->
-  <Match><Class name="~io\.github\.arnebdt\.cimnemom\.nmm\.access\.(DatasetSources|OfficialDatasets)"/><Method name="key"/><Bug pattern="UPM_UNCALLED_PRIVATE_METHOD"/></Match>
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.validation.ValidationLog"/><Method name="scope"/><Bug pattern="UPM_UNCALLED_PRIVATE_METHOD"/></Match>
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.register.SavingLog"/><Method name="~result|row"/><Bug pattern="UPM_UNCALLED_PRIVATE_METHOD"/></Match>
-  <!-- No thread changes the bytes after the assignment. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.exchange.FileReading$Place$Entry"/><Field name="content"/><Bug pattern="VO_VOLATILE_REFERENCE_TO_ARRAY"/></Match>
-  <!-- The search assigns exactly this maximum. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.powsybl.Capacities$Search"/><Method name="run"/><Bug pattern="FE_FLOATING_POINT_EQUALITY"/></Match>
-  <!-- This method examines "old" before its use. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.powsybl.Capacities$Search"/><Method name="estimate"/><Bug pattern="UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR"/></Match>
-  <!-- All variable parts of these statements are constants of the program. Values are parameters of the statement. CodeQL follows the data and finds real cases. -->
-  <Match><Class name="~io\.github\.arnebdt\.cimnemom\.nmm\.(change\.ChangeSetLog|project\.ProjectLog|register\.(ExchangeLog|Register)|validation\.ValidationLog)\$Postgres"/><Method name="~(lambda\$)?(select|newest)(\$\d+)?"/><Bug pattern="SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"/></Match>
-  <Match><Class name="~io\.github\.arnebdt\.cimnemom\.nmm\.access\.(DatasetSources|OfficialDatasets)\$Postgres"/><Method name="~lambda\$(insert|set)\$\d+"/><Bug pattern="SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"/></Match>
-  <Match><Class name="io.github.arnebdt.cimnemom.store.log.PostgresEventLogs"/><Method name="~(lambda\$)?delete(\$\d+)?"/><Bug pattern="SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"/></Match>
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.workflow.Runs"/><Method name="~(lambda\$)?(change|delete|end|protect|lockRun)(\$\d+)?"/><Bug pattern="SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"/></Match>
-  <!-- The method only waits. The loop looks for new steps in the two cases. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.workflow.Worker"/><Method name="dispatch"/><Bug pattern="RV_RETURN_VALUE_IGNORED"/></Match>
-  <!-- The method object gives null if the JSON value is not an object. The pattern examines this and names the result. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.nmm.workflow.Definition$Reader"/><Method name="~inputs|names|read|step|steps"/><Bug pattern="BC_VACUOUS_INSTANCEOF"/></Match>
-  <!-- Before the store ends a query of a user, it must know the memory that is really in use. The next automatic collection can be too late. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.store.query.MemoryGuard"/><Method name="collect"/><Bug pattern="DM_GC"/></Match>
 </FindBugsFilter>

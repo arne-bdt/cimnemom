@@ -1,12 +1,13 @@
-tools/.cache/
-__pycache__/
-CLAUDE.local.md
-docs/architecture/workspace.json
-docs/architecture/.structurizr/
+# The folders resources, secrets, backups and config belong only to one computer.
 /resources/
-node_modules/
-dist/
-test-results/
-.env
 /secrets/
 /backups/
+/config/
+.env
+CLAUDE.local.md
+node_modules/
+dist/
+target/
+test-results/
+tools/.cache/
+__pycache__/
