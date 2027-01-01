@@ -9,18 +9,36 @@ This repository contains two projects about CIM (Common Information Model) and C
 
 ## State: a fresh start
 
-We build cimnemom again from the start, with a small core and optional components. The [new server](core/server/README.md) has its first part: import, edit, preview, conflicts, undo and restart. It also has the first [pages](core/ui/README.md). The component for the conversion between CGMES 2.4.15 and 3.0 already operates. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
+We build cimnemom again from the start, with a small core and optional components. The first part operates: import, edit, preview, conflicts, undo and restart. The component for the conversion between CGMES 2.4.15 and 3.0 already operates, too. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
 
 The first system is complete and stays in the folder [backup](backup/README.md). You can still start it, but nobody extends it.
 
 Agents write most of the code. The project owner sets the direction.
+
+## Try it
+
+You need Docker. This command makes and starts everything. It is the same in PowerShell, and the first time it needs some minutes:
+
+```text
+docker compose up --build --wait
+```
+
+1. Open <http://localhost:8080> and log in as Ada. Open the same address in a private window, and log in as Ben.
+2. Ada drops four files on the page: the two `.xml` files of the folder `core/server/src/test/resources/hammarvattnet` and the two `.rdf` files of `core/server/src/test/resources/schemas`. She enters a name, and selects "Import". EQ applies for the complete study, and SSH for one hour. Then she saves.
+3. Ada and Ben open the study. Ada selects the small square on the line `L1_ST2-ST3` near HAMMARVATTNET, and sets "Open" to yes. Ben does the same on the line `L2_ST3-ST6`.
+4. Ben selects "Look and save". The system finds no problem.
+5. Ada also selects "Look and save", and saves. Ben now sees that both changes together disconnect HAMMARVATTNET.
+
+For a conflict, both search `HAMMARVATTNET_G1` and give the synchronous machine a different value for `p`.
+
+`docker compose down` stops the system. With `-v`, it also deletes the data. If a different program uses the port, set a different one first: `$env:PORT = 8081`.
 
 ## What is here
 
 | Folder | Content |
 |---|---|
 | `book` | [The book](docs/book.md) in English, German, Dutch and French |
-| `core` | The new system. [core/server](core/server/README.md) tells how to start it |
+| `core` | The new system: the [server](core/server/README.md) and the [pages](core/ui/README.md) |
 | `components` | Optional parts, each with its own `README.md`. Each one operates without the others |
 | `docs` | The documents |
 | `lib` | [Libraries](lib/README.md) that the public Maven repository does not have |

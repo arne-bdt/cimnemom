@@ -6,7 +6,7 @@ cimnemom is a new start. The first system is in `backup`, and the [decisions](do
 
 - `python tools/docs.py check`: examine the language and the links of the documents. Run this command before each commit.
 - `python tools/budget.py`: compare the size of the core and of the documents with the budget.
-- `python tools/isolation.py -o`: build the repository without components and with each one. The options go to Maven.
+- `python tools/isolation.py -o`: build the repository without components and with each one. The options go to Maven. `--share=1/4` does only a part of the builds.
 - In the folder `book`, `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
 - In the folder `book`, `npm test`: run its unit tests. `npm run lint` examines its JavaScript code.
 - In the folder `book`, `npm run dev`: show the book in a browser while you write.
@@ -16,7 +16,7 @@ cimnemom is a new start. The first system is in `backup`, and the [decisions](do
 - In the folder `core/ui`, `npm run test:browser`: run the browser tests of the pages and of the components. They need `mvn package` and Docker.
 - `mvn package`: build all Java modules and run their tests. This needs Java 25. `-pl components/NAME -am` selects one component and the core.
 - `mvn test -pl book/jena`, then `npm run test:jena` in the folder `book`: compare the examples of the book with Apache Jena.
-- `docker compose up -d --wait`, then the command in the [page of the server](core/server/README.md#start): start the system.
+- `docker compose up --build --wait`: start the system on port 8080. The [page of the server](core/server/README.md#start) tells how to start it without an image.
 - `mvn test-compile spotbugs:check`: examine the Java code.
 - `python tools/measure/measure.py --help`: measure the core with large data. This needs Docker and private files.
 - `python -m unittest discover -s tools` and `python -m unittest discover -s book/tests`: run the tests of the Python programs.

@@ -1,6 +1,17 @@
-# The database for a server on the same computer. core/server/README.md tells how to start the server.
+# The complete trial: "docker compose up --build --wait", and then http://localhost:8080. Only the database: "docker compose up --wait database"
 name: cimnemom
 services:
+  server:
+    build: .
+    environment:
+      DATABASE_URL: jdbc:postgresql://database:5432/cimnemom
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-cimnemom}
+      # ONLY FOR TESTS: these people can log in without a password. Thus, only this computer can connect.
+      LOGIN_TEST: Ada,Ben,Ines
+    ports: ["127.0.0.1:${PORT:-8080}:8080"]
+    volumes: ["files:/app/data"]
+    depends_on:
+      database: {condition: service_healthy}
   database:
     image: postgres:18-alpine
     environment:
@@ -10,7 +21,9 @@ services:
     ports: ["127.0.0.1:${DATABASE_PORT:-5432}:5432"]
     volumes: ["database:/var/lib/postgresql"]
     healthcheck:
-      test: pg_isready -U cimnemom
+      # Without "-h", this also succeeds while the image still prepares the database.
+      test: pg_isready -U cimnemom -h localhost
       interval: 1s
 volumes:
   database:
+  files:
