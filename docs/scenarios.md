@@ -6,9 +6,9 @@ Ada and Ben are engineers, Rosa reviews, Ines is the administrator, and Carla ha
 
 ## 1. Two correct changes disconnect a substation
 
-- **Given** a study with EQ and SSH. Two lines supply the substation Hammarvattnet. Ada and Ben both started a change from the same state.
+- **Given** a study with EQ and SSH. Two lines connect the substation Hammarvattnet. Ada and Ben both started a change from the same state.
 - **When** Ada opens the breaker `FS50-ST3_L1-S` and saves. Then Ben opens the breaker `FS50-ST3_L2-S`.
-- **Then** Ben's preview shows no conflict. But it tells that Hammarvattnet loses its supply, and that Ada opened the other breaker, with the time. If Ines made this check a required one, Ben cannot save.
+- **Then** Ben's preview shows no conflict. But it tells that Hammarvattnet loses its connection to the other substations, and that Ada opened the other breaker, with the time. If Ines made this check a required one, Ben cannot save.
 - **Examines** `core` and the component `supply`.
 
 ## 2. Two people save at the same moment
@@ -20,7 +20,7 @@ Ada and Ben are engineers, Rosa reviews, Ines is the administrator, and Carla ha
 
 ## 3. Two values for one generator
 
-- **Given** Ada sets a generator to 2.5 MW and saves. Ben sets it to 3.5 MW. Both set a load to 0.9 MW, one of them as `0.90`.
+- **Given** Ada sets the injection of a generator to −2.5 MW and saves. Ben sets it to −3.5 MW from the same state. In CGMES, a negative value means generation. Both set a load to 0.9 MW, one of them as `0.90`.
 - **When** Ben opens the preview.
 - **Then** he sees one conflict with the old value, Ada's value and his value. The load is no conflict. He decides, and then he saves.
 - **Examines** `core/store`.

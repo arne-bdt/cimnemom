@@ -10,6 +10,8 @@ The trial has two parts, with a stop after each one.
 
 At the same time, we measure the large import only in `core/store`, without pages.
 
+Part A is complete. Its tests contain the scenarios 1, 2, 3 and 5. The [stop rule](#the-stop-rule) tells the result.
+
 **Part B: many people and much data.** It adds the large import from files, permissions with the secret profile, an overview, a list with search, the history and the broken test component. Scenarios 4, 7 to 12, and 6 with full models only. In scenario 4, a job of the test component makes the result.
 
 **Not in the trial.** Projects, the export of difference models, Keycloak, other components. The trial reads difference models, because the large measurement needs them. A test login supplies Ada, Ben and Carla.
@@ -73,6 +75,17 @@ After each part, we stop and examine the design again if one of these points is 
 5. The project owner does not understand a page without an explanation.
 6. The core needs more than its budget.
 
+**The result after part A:**
+
+| Point | Result |
+|---|---|
+| 1 | No measured value is in the column "Stop". Search, the list of 50 objects and 300 users have no measurement, because they belong to part B |
+| 2 | The four scenarios need no new basic concept and no exception |
+| 3 | The core contains no name of a component and of a profile. Two places know names of CIM: the symbols of the pages, and the name of an object |
+| 4 | Not examined. Part A has no permissions. Only the filter and its test exist |
+| 5 | Open. Only the project owner can answer this |
+| 6 | The Java core uses approximately 70 % of its budget, and the pages use 40 %. Part B has approximately 2,300 lines of Java. This is sufficient only if it stays small |
+
 If only the writing into the database is too slow, we change the storage of the bytes. We do not show data before it is saved.
 
 ### What we copy
@@ -103,6 +116,40 @@ We do not copy `StoreClient`, `SaveQueue`, `UnsavedContents`, the model register
 | 3. Exchange | Export of difference models, boundaries, common data, receivers | 6 | The rules of `Exporter` and `ModelExport`, `ExportTest` |
 | 4. Administration | Profiles, permissions, login with OpenID Connect, backup of the database, a shorter history of a study | 8, 16 without the migration | `LoginConfiguration`, `cimnemom-realm.json`, `backup-test.sh` |
 | 5. First demo | The new system replaces the first one in the demo. We write the page of the book about cimnemom again, short and with the same address. Then nothing needs the folder `backup`, and we can delete it | all before | The ReliCapGrid data |
+
+### Ideas for the later steps
+
+These ideas are not in the code. Each step examines its ideas again before it uses them.
+
+**Part B**
+
+- One permission tells who, where (master data, projects or studies), authority, profile, and what: read, create, change, delete, agree. All other rights include "read".
+- A component has own users, for example one for each workflow. Work for a person can do only what both can do.
+- The interface gets jobs, which the test component needs for a result. A version then tells its `inputs`, which are the versions that the calculation used. The master data refuses such a version. A component keeps its own data in its own schema.
+- A job can prepare an unsaved change for the person who started it. Thus no component needs an own state for proposals.
+- Derived data belongs to a version, for example the sums of the overview. The system adds it after the permission filter.
+- SPARQL is only for reading, with limits for the time and the size of the answer.
+- The preview of an import names the edits that the file replaces.
+
+**Step 2**
+
+- Each entry of a project also contains its base. If the version and the base are equal, the project does not change this part. An entry without a version means "the project deletes this part".
+- "Take" merges a different grid into the project, and this grid becomes the new base. "Complete" merges the difference between the base and the agreed version into the master data. The grid at a later date is the same as "complete" for each project in the sequence of the dates, but never saved.
+- If two projects change the same value, the later one takes the grid at its date. Its author sees the conflict and decides.
+- A study keeps its origin. A correction can thus go to the project that contains the object.
+- The merge refuses two grids with different versions of a schema, and names the project.
+- A review needs no own concept. A person with "agree" for all parts of a project puts it into the grid, and the checks then run again.
+
+**Step 3**
+
+- An export is a job. The identifier of a new model comes from its version, dependencies, time, kind and the model that it supersedes. If the newest sent model already has this content, the export sends it again.
+- A difference model replaces the data with "its named model plus the difference". If the named model is absent, the message asks for a full model.
+
+**Step 4**
+
+- Jobs and their files stay after a restart.
+- To shorten the history of a study, the present state becomes the first one. The master data and projects never lose their history.
+- Code that needs much memory, or that we do not trust, operates in its own process. A key for each job gives it the same grids through HTTP.
 
 ## Components
 
