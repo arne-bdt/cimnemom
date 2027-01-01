@@ -1,0 +1,8 @@
+The files EQ.xml and SSH.xml contain a part of the model Svedala of ReliCapGrid (Reliability Capacity Grid), (c) ENTSO-E.
+Source: https://github.com/entsoe/ReliCapGrid, commit e86443aa7964c30e088b88bd5395dfeaf070f704
+License: Creative Commons Attribution-ShareAlike 4.0 International, https://creativecommons.org/licenses/by-sa/4.0/
+The changed files have the same license.
+
+Portions of this work are based on the Svedala model of Svenska kraftnaet.
+We changed the files. README.md in this folder tells what we invented and what is absent.
+ENTSO-E supplies the models "as is", without any warranty. ENTSO-E did not check cimnemom and does not endorse it.

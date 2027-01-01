@@ -17,7 +17,7 @@ The file [settings.properties](settings.properties) contains all settings with t
 - A request and its answer are JSON. An unknown parameter or field is an error.
 - A time is in UTC, for example `2031-05-01T12:00:00Z`. A period does not include its end.
 - `ref` is the address of a grid: `study:ID` is the newest state, `earlier:CHANGE` is the state after this change, and `unsaved:DRAFT` is the state with your unsaved change.
-- An error has one of the statuses 400, 401, 404, 409, 413 and 500, and this form. The page makes the sentence:
+- An error has one of the statuses 400, 401, 403, 404, 405, 409, 413 and 500, and this form. The page makes the sentence:
 
 ```json
 {"code": "wrong-value", "values": {"property": "Switch.open", "value": "maybe"}}
@@ -28,7 +28,7 @@ These small forms are in many answers:
 ```json
 {
   "part": {"authority": "http://svedala.sd/CGMES", "profile": "SSH"},
-  "object": {"id": "urn:uuid:7b87dfc6-4aa5-474d-939c-f6769c447758", "name": "FS50-ST3_L1-S", "class": "Breaker"},
+  "object": {"id": "urn:uuid:7b87dfc6-4aa5-474d-939c-f6769c447758", "name": "FS50-ST3_L1-S", "type": "Breaker"},
   "property": {"id": "http://iec.ch/TC57/CIM100#Switch.open", "name": "Switch.open", "unit": null},
   "value": {"text": "true", "object": null},
   "change": {"id": "0b0c…", "at": "2031-05-01T12:05:00Z", "who": "Ada", "text": "Maintenance of line 1", "parts": []}
@@ -50,8 +50,8 @@ If a value is a reference, `object` contains the identifier of its object, and `
 |---|---|
 | `GET /api/grids` | The studies: `[{"ref": "study:…", "title": "Week 18", "from": "…", "until": "…", "zone": "Europe/Stockholm", "changed": change}]` |
 | `GET /api/grids/{ref}` | `{"state": "earlier:…", "title": "…", "from": "…", "until": "…", "zone": "…", "entries": [{"part": part, "from": "…", "until": "…", "version": "…"}]}`. `state` is the address of exactly this state |
-| `GET /api/grids/{ref}/classes?at=` | `[{"class": "Breaker", "count": 12}]` |
-| `GET /api/grids/{ref}/objects?at=&class=&text=&offset=` | `{"total": 12, "objects": [object]}`, in the sequence of the names. `text` is a part of the name. Only `at` is necessary |
+| `GET /api/grids/{ref}/types?at=` | `[{"type": "Breaker", "count": 12}]` |
+| `GET /api/grids/{ref}/objects?at=&type=&text=&offset=` | `{"total": 12, "objects": [object]}`, in the sequence of the names. `text` is a part of the name. Only `at` is necessary |
 | `GET /api/grids/{ref}/object?at=&id=` | One object, see below |
 | `GET /api/grids/{ref}/history` | `[change]`, with the newest one first |
 
@@ -59,7 +59,7 @@ One object has all properties that its schema permits. `values` is empty if the 
 
 ```json
 {
-  "object": {"id": "urn:uuid:7b87…", "name": "FS50-ST3_L1-S", "class": "Breaker"},
+  "object": {"id": "urn:uuid:7b87…", "name": "FS50-ST3_L1-S", "type": "Breaker"},
   "parts": [{
     "part": {"authority": "http://svedala.sd/CGMES", "profile": "SSH"},
     "from": "2031-05-01T12:00:00Z",
@@ -67,7 +67,7 @@ One object has all properties that its schema permits. `values` is empty if the 
     "properties": [{
       "property": {"id": "http://iec.ch/TC57/CIM100#Switch.open", "name": "Switch.open", "unit": null},
       "about": "The attribute tells if the switch is considered open …",
-      "type": "boolean",
+      "kind": "boolean",
       "choices": [],
       "values": [{"text": "false", "object": null}]
     }]
@@ -75,13 +75,13 @@ One object has all properties that its schema permits. `values` is empty if the 
 }
 ```
 
-`type` is `boolean`, `number`, `text`, `time`, `choice` or `object`. For `choice`, the list `choices` contains all possible values.
+`kind` is `boolean`, `number`, `text`, `time`, `choice` or `object`. For `choice`, the list `choices` contains all possible values.
 
 ## Change a grid
 
 | Request | Answer |
 |---|---|
-| `POST /api/drafts` with `{"grid": "study:…"}` or `{"study": {"title": "…", "from": "…", "until": "…", "zone": "Europe/Stockholm", "origin": null}}` | `{"id": "…", "of": "study:…", "grid": "unsaved:…"}`. `origin` is the grid that the study copies |
+| `POST /api/drafts` with `{"grid": "study:…"}` or `{"study": {"title": "…", "from": "…", "until": "…", "zone": "Europe/Stockholm"}}` | `{"id": "…", "of": "study:…", "grid": "unsaved:…"}` |
 | `GET /api/drafts` | Your unsaved changes, in the same form |
 | `DELETE /api/drafts/{id}` | Empty |
 | `POST /api/drafts/{id}/edits` with `{"part": part, "from": "…", "until": "…", "object": "urn:uuid:…", "property": "http://…", "values": ["true"]}` | Empty. The period comes from the object. An empty list deletes the property |
@@ -104,7 +104,7 @@ The preview tells what a save does at this moment:
     "statements": 2,
     "more": 0,
     "objects": [{
-      "object": {"id": "urn:uuid:d945…", "name": "FS50-ST3_L2-S", "class": "Breaker"},
+      "object": {"id": "urn:uuid:d945…", "name": "FS50-ST3_L2-S", "type": "Breaker"},
       "kind": "changed",
       "properties": [{
         "property": {"id": "http://iec.ch/TC57/CIM100#Switch.open", "name": "Switch.open", "unit": null},
@@ -117,7 +117,7 @@ The preview tells what a save does at this moment:
     "part": {"authority": "http://svedala.sd/CGMES", "profile": "SSH"},
     "from": "2031-05-01T12:00:00Z",
     "until": "2031-05-01T13:00:00Z",
-    "object": {"id": "urn:uuid:3a6b…", "name": "HAMMARVATTNET_G1", "class": "SynchronousMachine"},
+    "object": {"id": "urn:uuid:3a6b…", "name": "HAMMARVATTNET_G1", "type": "SynchronousMachine"},
     "savedBy": {"id": "0b0c…", "at": "2031-05-01T12:05:00Z", "who": "Ada", "text": "…", "parts": []},
     "properties": [{
       "property": {"id": "http://iec.ch/TC57/CIM100#RotatingMachine.p", "name": "RotatingMachine.p", "unit": "MW"},
@@ -129,7 +129,7 @@ The preview tells what a save does at this moment:
   "checks": [{
     "check": "example/voltage",
     "required": true,
-    "findings": [{"code": "too-high", "values": {"limit": "420"}, "objects": [{"id": "urn:uuid:090b…", "name": "HAMMARVATTNET ST3", "class": "Substation"}]}]
+    "findings": [{"code": "too-high", "values": {"limit": "420"}, "objects": [{"id": "urn:uuid:090b…", "name": "HAMMARVATTNET ST3", "type": "Substation"}]}]
   }]
 }
 ```
@@ -143,7 +143,7 @@ The preview tells what a save does at this moment:
 {"code": "not-saved", "values": {"reason": "conflicts"}, "preview": {"number": 4}}
 ```
 
-The reasons are `conflicts`, `required-check`, `new-preview` (the grid changed, and the preview tells something new) and `busy`.
+The reasons are `conflicts`, `required-check`, `new-preview` (the grid changed, and a check finds something new), `no-changes` and `busy`. If only the grid changed, the save continues. The change then contains only your part, and the history contains both.
 
 ## Import files
 
@@ -151,13 +151,13 @@ The reasons are `conflicts`, `required-check`, `new-preview` (the grid changed, 
 2. `POST /api/jobs` with this request. `grid` can replace `study`. The same `key` never imports two times:
 
 ```json
-{"kind": "import", "key": "any text", "input": {"study": {"title": "…", "from": "…", "until": "…", "zone": "…", "origin": null}, "files": ["…"], "save": false, "text": null}}
+{"kind": "import", "key": "any text", "input": {"study": {"title": "…", "from": "…", "until": "…", "zone": "…"}, "files": ["…"], "save": false, "text": null}}
 ```
 
-3. `GET /api/jobs/{id}` tells the state: `running`, `done`, `failed` or `stopped`. `DELETE` stops it. If `save` is false, the result names an unsaved change:
+3. `GET /api/jobs/{id}` tells the state: `running`, `done`, `failed` or `stopped`. `DELETE` stops it. If `save` is false, `draft` names an unsaved change. If it is true, `saved` has the same form as the answer of a save:
 
 ```json
-{"id": "…", "kind": "import", "state": "done", "progress": 1.0, "result": {"draft": "…", "change": null, "unknown": []}, "error": null}
+{"id": "…", "kind": "import", "state": "done", "progress": 1.0, "result": {"draft": "…", "saved": null, "unknown": []}, "error": null}
 ```
 
 `unknown` contains the properties that no schema describes. The import keeps them. `error` has the form of all errors.
@@ -166,7 +166,30 @@ The reasons are `conflicts`, `required-check`, `new-preview` (the grid changed, 
 
 | Request | Answer |
 |---|---|
-| `GET /api/events` | Server-sent events: `saved` with `{"grid": "study:…", "change": change}`, and `job` with your job |
+| `GET /api/events` | Server-sent events: `saved` with `{"grid": "study:…", "change": change}`, and `job` with your job. `ready` is the first one. After a new connection, read the data again, because events can get lost |
 | `GET` or `PUT /api/admin/profiles` | `[{"profile": "EQ", "applies": "study"}, {"profile": "SSH", "applies": "hour"}]`. Possible values are `study`, `day`, `hour`, `quarter` and `moment`. An import needs a line for each of its profiles |
 | `GET` or `PUT /api/admin/checks` | `[{"check": "example/voltage", "required": true, "available": true}]`. `PUT` needs only the names of the required checks: `["example/voltage"]` |
 | `GET /api/components` | `[{"name": "example", "texts": {"en": {"too-high": "The voltage is higher than {limit} kV."}}}]` |
+
+## All codes of errors
+
+| Code | Values | Meaning |
+|---|---|---|
+| `not-logged-in`, `unknown-person` | | Log in first. The test login does not know this name |
+| `not-permitted` | `authority`, `profile` | You have no permission to change this part |
+| `not-found` | | The address, the object or the draft does not exist, or you cannot see it |
+| `unknown-parameter` | `name` | The address does not have this parameter |
+| `wrong-request` | `field` | This field is absent or has an incorrect form |
+| `too-large` | `bytes` | The file is larger than the setting `upload.size` |
+| `decide-first` | | Decide the conflicts before the next edit |
+| `outdated-preview` | | The number is not the number of the last preview |
+| `not-saved` | `reason` | See the save of a draft |
+| `only-the-newest-state` | `grid` | A change starts from `study:…` |
+| `wrong-value`, `unknown-property`, `no-schema` | `property`, `value`, `profile` | The schema in the study does not permit this edit |
+| `no-time`, `wrong-time`, `outside-the-study` | `time` | The time of the file does not agree with the study |
+| `profile-not-decided` | `profile` | The administrator did not set how long a file of this profile applies |
+| `no-header`, `no-profile`, `no-authority` | | The header of the file is not complete |
+| `difference-model`, `not-xml`, `not-cimxml`, `not-a-schema` | `reason` | The import supports full models in CIMXML, and RDFS files |
+| `internal` | | An error of the program. The log of the server contains the details |
+
+An error of an import also has the value `file`.

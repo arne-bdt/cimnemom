@@ -1,0 +1,16 @@
+# The database for a server on the same computer. core/server/README.md tells how to start the server.
+name: cimnemom
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: cimnemom
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-cimnemom}
+    # Only this computer can connect.
+    ports: ["127.0.0.1:${DATABASE_PORT:-5432}:5432"]
+    volumes: ["database:/var/lib/postgresql"]
+    healthcheck:
+      test: pg_isready -U cimnemom
+      interval: 1s
+volumes:
+  database:

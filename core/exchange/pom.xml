@@ -20,5 +20,9 @@
       <groupId>io.github.arne-bdt</groupId>
       <artifactId>cimnemom-core-grid</artifactId>
     </dependency>
+    <dependency>
+      <groupId>de.soptim.opencgmes</groupId>
+      <artifactId>cimxml</artifactId>
+    </dependency>
   </dependencies>
 </project>

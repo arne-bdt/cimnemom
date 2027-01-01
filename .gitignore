@@ -11,3 +11,4 @@ target/
 test-results/
 tools/.cache/
 __pycache__/
+/data/

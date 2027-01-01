@@ -33,9 +33,10 @@ class DependenciesTest {
             "api", Set.of("org.apache.jena.", "javax.sql."),
             "store", Set.of("org.apache.jena.", "eu.neverblink.jelly.", "org.postgresql.", "java.sql.", "javax.sql."),
             "grid", Set.of(OWN + "core.api.", OWN + "core.store.", "org.apache.jena.", "java.sql.", "javax.sql."),
-            "exchange", Set.of(OWN + "core.api.", OWN + "core.grid.", "org.apache.jena.", "java.sql.", "de.soptim.opencgmes."),
+            // It reads large files directly into the form of the store, and has no other way to the store.
+            "exchange", Set.of(OWN + "core.api.", OWN + "core.grid.", OWN + "core.store.GraphPacker", "org.apache.jena.", "java.sql.", "de.soptim.opencgmes."),
             "server", Set.of(OWN + "core.api.", OWN + "core.grid.", OWN + "core.exchange.", "org.springframework.", "org.apache.jena.",
-                    "java.net.http.", "java.sql.", "javax.sql.", "jakarta.", "tools.jackson.", "org.slf4j."));
+                    "java.net.http.", "java.sql.", "javax.sql.", "jakarta.", "tools.jackson.", "com.fasterxml.jackson.annotation.", "com.zaxxer.hikari."));
 
     private static final List<String> RESTRICTED_JAVA = List.of("java.net.http.", "java.sql.", "javax.sql.");
 
@@ -61,7 +62,7 @@ class DependenciesTest {
     void aComponentUsesOnlyTheInterface() throws Exception {
         for (var component : modules("components/")) {
             assertThat(Set.of("cimnemom-core-api")).as(component).containsAll(ownArtifacts(pom("components/" + component), false));
-            assertThat(Set.of("cimnemom-core-api", "cimnemom-core-grid")).as("tests of " + component).containsAll(ownArtifacts(pom("components/" + component), true));
+            assertThat(Set.of("cimnemom-core-api", "cimnemom-core-grid", "cimnemom-core-server")).as("tests of " + component).containsAll(ownArtifacts(pom("components/" + component), true));
         }
     }
 

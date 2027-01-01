@@ -1,0 +1,676 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A part of the model Svedala of ReliCapGrid, (c) ENTSO-E, licence CC BY-SA 4.0, with changes. See README.md. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:eu="http://iec.ch/TC57/CIM100-European#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xmlns:cim="http://iec.ch/TC57/CIM100#">
+  <md:FullModel rdf:about="urn:uuid:b2386f61-58ed-57d7-9c9a-ce4c80a22c1c">
+    <md:Model.created>2031-04-30T09:00:00Z</md:Model.created>
+    <md:Model.modelingAuthoritySet>http://svedala.sd/CGMES</md:Model.modelingAuthoritySet>
+    <md:Model.profile>http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0</md:Model.profile>
+    <md:Model.scenarioTime>2031-05-01T12:30:00Z</md:Model.scenarioTime>
+    <md:Model.version>1</md:Model.version>
+  </md:FullModel>
+  <cim:ACLineSegment rdf:ID="_baa1e091-7c9f-469c-ab5b-33ebbe376600">
+    <cim:ACLineSegment.bch>0.000536</cim:ACLineSegment.bch>
+    <cim:ACLineSegment.gch>0</cim:ACLineSegment.gch>
+    <cim:ACLineSegment.r>0.3551</cim:ACLineSegment.r>
+    <cim:ACLineSegment.x>0.5373</cim:ACLineSegment.x>
+    <cim:ConductingEquipment.BaseVoltage rdf:resource="#_ea1227e9-1547-ed65-cd87-ed85a8674758"/>
+    <cim:Conductor.length>0.01</cim:Conductor.length>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_c463adbb-f278-464e-ab8e-fd74feff3c3f"/>
+    <cim:IdentifiedObject.mRID>baa1e091-7c9f-469c-ab5b-33ebbe376600</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L1_ST2-ST3</cim:IdentifiedObject.name>
+  </cim:ACLineSegment>
+  <cim:ACLineSegment rdf:ID="_be444d83-3dc9-5dc5-b80c-411e2fd13ba4">
+    <cim:ACLineSegment.bch>0.0001</cim:ACLineSegment.bch>
+    <cim:ACLineSegment.r>1.2</cim:ACLineSegment.r>
+    <cim:ACLineSegment.x>6.8</cim:ACLineSegment.x>
+    <cim:ConductingEquipment.BaseVoltage rdf:resource="#_ea1227e9-1547-ed65-cd87-ed85a8674758"/>
+    <cim:Conductor.length>12</cim:Conductor.length>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_5e83e6b6-4a7b-519a-a0b4-cbc1196bfcb1"/>
+    <cim:IdentifiedObject.mRID>be444d83-3dc9-5dc5-b80c-411e2fd13ba4</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L9_ST2-ST6</cim:IdentifiedObject.name>
+  </cim:ACLineSegment>
+  <cim:ACLineSegment rdf:ID="_ce123500-56ec-4101-b876-aff2e9abf5c3">
+    <cim:ACLineSegment.bch>0.000536</cim:ACLineSegment.bch>
+    <cim:ACLineSegment.gch>0</cim:ACLineSegment.gch>
+    <cim:ACLineSegment.r>0.3551</cim:ACLineSegment.r>
+    <cim:ACLineSegment.x>0.5373</cim:ACLineSegment.x>
+    <cim:ConductingEquipment.BaseVoltage rdf:resource="#_ea1227e9-1547-ed65-cd87-ed85a8674758"/>
+    <cim:Conductor.length>0.01</cim:Conductor.length>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_c1a75785-debe-400a-ba0a-3570facf8e48"/>
+    <cim:IdentifiedObject.mRID>ce123500-56ec-4101-b876-aff2e9abf5c3</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L2_ST3-ST6</cim:IdentifiedObject.name>
+  </cim:ACLineSegment>
+  <cim:BaseVoltage rdf:ID="_45b9413e-a116-4952-8cf8-aeb4b2e53348">
+    <cim:BaseVoltage.nominalVoltage>10</cim:BaseVoltage.nominalVoltage>
+    <cim:IdentifiedObject.mRID>45b9413e-a116-4952-8cf8-aeb4b2e53348</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>10 kV</cim:IdentifiedObject.name>
+  </cim:BaseVoltage>
+  <cim:BaseVoltage rdf:ID="_ea1227e9-1547-ed65-cd87-ed85a8674758">
+    <cim:BaseVoltage.nominalVoltage>50</cim:BaseVoltage.nominalVoltage>
+    <cim:IdentifiedObject.mRID>ea1227e9-1547-ed65-cd87-ed85a8674758</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>50 kV</cim:IdentifiedObject.name>
+  </cim:BaseVoltage>
+  <cim:Breaker rdf:ID="_0a4aae8d-ccba-4195-9dbe-2b70216b28e4">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>0a4aae8d-ccba-4195-9dbe-2b70216b28e4</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS10-ST3_G1-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_1392a973-552f-5fcf-8042-0d04af27c4b9">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9acaa150-6218-5f4d-973c-b3db1365c5ed"/>
+    <cim:Equipment.aggregate>false</cim:Equipment.aggregate>
+    <cim:IdentifiedObject.mRID>1392a973-552f-5fcf-8042-0d04af27c4b9</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-RT133_L9-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_166617d9-dcde-4d82-b66e-96b7ba097293">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>166617d9-dcde-4d82-b66e-96b7ba097293</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS10-ST3_T1-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_32e37b0d-78f4-531b-b358-41d0c44fd053">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9445c660-f685-5dc4-a5f6-484376888ea7"/>
+    <cim:Equipment.aggregate>false</cim:Equipment.aggregate>
+    <cim:IdentifiedObject.mRID>32e37b0d-78f4-531b-b358-41d0c44fd053</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST6_L2-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_4ca57d26-b208-4854-adb3-f08f7efb80d2">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>4ca57d26-b208-4854-adb3-f08f7efb80d2</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST3_T1-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_65d9b87a-5f1e-5d18-8e67-47bd9d742d3c">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9acaa150-6218-5f4d-973c-b3db1365c5ed"/>
+    <cim:Equipment.aggregate>false</cim:Equipment.aggregate>
+    <cim:IdentifiedObject.mRID>65d9b87a-5f1e-5d18-8e67-47bd9d742d3c</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-RT133_L1-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_7b87dfc6-4aa5-474d-939c-f6769c447758">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>7b87dfc6-4aa5-474d-939c-f6769c447758</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST3_L1-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_ba0e4b5c-93d8-479b-be81-e77b68c491d9">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>ba0e4b5c-93d8-479b-be81-e77b68c491d9</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS10-ST3_LAST-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_baf403a0-1b36-5814-89b7-2e05acc6a928">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9445c660-f685-5dc4-a5f6-484376888ea7"/>
+    <cim:Equipment.aggregate>false</cim:Equipment.aggregate>
+    <cim:IdentifiedObject.mRID>baf403a0-1b36-5814-89b7-2e05acc6a928</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST6_L9-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Breaker rdf:ID="_d945bd80-e784-4d03-b7d9-e7a61284d485">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>d945bd80-e784-4d03-b7d9-e7a61284d485</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST3_L2-S</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:BusbarSection rdf:ID="_5722e187-ddbb-3795-141d-f61f78e3fc22">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>5722e187-ddbb-3795-141d-f61f78e3fc22</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_A10_HAMMARVA</cim:IdentifiedObject.name>
+  </cim:BusbarSection>
+  <cim:BusbarSection rdf:ID="_ac07a112-5170-76a8-4aef-e8b05e899619">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>ac07a112-5170-76a8-4aef-e8b05e899619</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_A50_HAMMARVA</cim:IdentifiedObject.name>
+  </cim:BusbarSection>
+  <cim:BusbarSection rdf:ID="_ffbffe76-1046-5718-afce-ccd1a67902bb">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9445c660-f685-5dc4-a5f6-484376888ea7"/>
+    <cim:IdentifiedObject.mRID>ffbffe76-1046-5718-afce-ccd1a67902bb</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST6_A50</cim:IdentifiedObject.name>
+  </cim:BusbarSection>
+  <cim:BusbarSection rdf:ID="_ffee0ea5-e636-5da2-89e9-cc930f69d05e">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9acaa150-6218-5f4d-973c-b3db1365c5ed"/>
+    <cim:IdentifiedObject.mRID>ffee0ea5-e636-5da2-89e9-cc930f69d05e</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>RT133_A50</cim:IdentifiedObject.name>
+  </cim:BusbarSection>
+  <cim:ConformLoad rdf:ID="_33c37ce6-d684-5427-a34a-14db424edfff">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9445c660-f685-5dc4-a5f6-484376888ea7"/>
+    <cim:IdentifiedObject.mRID>33c37ce6-d684-5427-a34a-14db424edfff</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST6_T1_LAST</cim:IdentifiedObject.name>
+  </cim:ConformLoad>
+  <cim:ConformLoad rdf:ID="_e8694bef-baa0-4a0f-a80a-dc3947187534">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>e8694bef-baa0-4a0f-a80a-dc3947187534</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_T1_LAST</cim:IdentifiedObject.name>
+  </cim:ConformLoad>
+  <cim:ConnectivityNode rdf:ID="_03524ac7-2be4-5619-b8ae-073d1f5e4c58">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_9acaa150-6218-5f4d-973c-b3db1365c5ed"/>
+    <cim:IdentifiedObject.mRID>03524ac7-2be4-5619-b8ae-073d1f5e4c58</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L9</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_1564bc3c-5865-4f57-aa30-52fe5f082dc1">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>1564bc3c-5865-4f57-aa30-52fe5f082dc1</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1496</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_16600d86-eecf-5508-981e-64c3f177c2b4">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_9445c660-f685-5dc4-a5f6-484376888ea7"/>
+    <cim:IdentifiedObject.mRID>16600d86-eecf-5508-981e-64c3f177c2b4</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L9</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_1784e627-565e-48db-9630-4952e72f1177">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_9acaa150-6218-5f4d-973c-b3db1365c5ed"/>
+    <cim:IdentifiedObject.mRID>1784e627-565e-48db-9630-4952e72f1177</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1459</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_2b480f50-612d-4d08-a498-0c2e095eb406">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>2b480f50-612d-4d08-a498-0c2e095eb406</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1631</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_39176544-e25a-4f04-92cf-d7db58505056">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>39176544-e25a-4f04-92cf-d7db58505056</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1458</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_5c0c6fc9-ea1d-4294-bfd9-2848436c3ae0">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_9445c660-f685-5dc4-a5f6-484376888ea7"/>
+    <cim:IdentifiedObject.mRID>5c0c6fc9-ea1d-4294-bfd9-2848436c3ae0</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1497</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_78e8759b-5c02-43e1-a27c-109eec5fad6b">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>78e8759b-5c02-43e1-a27c-109eec5fad6b</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1630</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_86076d3a-b737-553b-85fd-f4e60dc41140">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_9445c660-f685-5dc4-a5f6-484376888ea7"/>
+    <cim:IdentifiedObject.mRID>86076d3a-b737-553b-85fd-f4e60dc41140</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST6_A50</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_899f771d-8c9c-4a3b-8592-b8d247035dd3">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>899f771d-8c9c-4a3b-8592-b8d247035dd3</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1632</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_8c97e93a-4be4-5264-abe5-26c79b9a7706">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_9acaa150-6218-5f4d-973c-b3db1365c5ed"/>
+    <cim:IdentifiedObject.mRID>8c97e93a-4be4-5264-abe5-26c79b9a7706</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>RT133_A50</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_a05ea2ae-b3bb-41ea-9494-0048a9530787">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>a05ea2ae-b3bb-41ea-9494-0048a9530787</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1531</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_b60275d4-d0b0-4d03-a684-3b95c3428225">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>b60275d4-d0b0-4d03-a684-3b95c3428225</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_A10_HAMMARVA</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_d0d59905-bb36-41fa-a4cf-d4b5300709f7">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>d0d59905-bb36-41fa-a4cf-d4b5300709f7</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_A50_HAMMARVA</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_d103ec09-e254-4bec-9e47-190c78e531ad">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>d103ec09-e254-4bec-9e47-190c78e531ad</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1530</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_d972baf4-c319-4a34-84f0-5982daf42ba7">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>d972baf4-c319-4a34-84f0-5982daf42ba7</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1532</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_f30321e6-25e2-4f88-ad35-fa1e2c46c3fc">
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>f30321e6-25e2-4f88-ad35-fa1e2c46c3fc</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>$BUS_1529</cim:IdentifiedObject.name>
+  </cim:ConnectivityNode>
+  <cim:Disconnector rdf:ID="_16a08dae-3505-4b15-9f3a-95e39c746596">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>16a08dae-3505-4b15-9f3a-95e39c746596</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST3_L1-AF</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Disconnector>
+  <cim:Disconnector rdf:ID="_1836e8f4-5505-4637-8e58-855e63acacfa">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>1836e8f4-5505-4637-8e58-855e63acacfa</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST3_T1-AF</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Disconnector>
+  <cim:Disconnector rdf:ID="_95bc129e-e54b-48db-813b-dff3d8aca63b">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_5c9c64e1-c22a-449e-9ef6-96a8324e78f4"/>
+    <cim:IdentifiedObject.mRID>95bc129e-e54b-48db-813b-dff3d8aca63b</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST3_L2-AF</cim:IdentifiedObject.name>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Disconnector>
+  <cim:HydroGeneratingUnit rdf:ID="_0bd5a40f-52c1-5186-b98d-dbd2984e7edf">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9acaa150-6218-5f4d-973c-b3db1365c5ed"/>
+    <cim:GeneratingUnit.maxOperatingP>80</cim:GeneratingUnit.maxOperatingP>
+    <cim:GeneratingUnit.minOperatingP>10</cim:GeneratingUnit.minOperatingP>
+    <cim:IdentifiedObject.mRID>0bd5a40f-52c1-5186-b98d-dbd2984e7edf</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>NYSTAD_H1</cim:IdentifiedObject.name>
+  </cim:HydroGeneratingUnit>
+  <cim:HydroGeneratingUnit rdf:ID="_f4f50e1b-f6ec-a582-b494-67321f5526ee">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_090b0ce5-64cc-4cd5-a0b6-e81bb3ba6ba5"/>
+    <cim:GeneratingUnit.maxOperatingP>5</cim:GeneratingUnit.maxOperatingP>
+    <cim:GeneratingUnit.minOperatingP>0</cim:GeneratingUnit.minOperatingP>
+    <cim:HydroGeneratingUnit.energyConversionCapability rdf:resource="http://iec.ch/TC57/CIM100#HydroEnergyConversionKind.generator"/>
+    <cim:IdentifiedObject.mRID>f4f50e1b-f6ec-a582-b494-67321f5526ee</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>HAMMARVATTNET_G1</cim:IdentifiedObject.name>
+  </cim:HydroGeneratingUnit>
+  <cim:Line rdf:ID="_5e83e6b6-4a7b-519a-a0b4-cbc1196bfcb1">
+    <cim:IdentifiedObject.mRID>5e83e6b6-4a7b-519a-a0b4-cbc1196bfcb1</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L9</cim:IdentifiedObject.name>
+  </cim:Line>
+  <cim:Line rdf:ID="_c1a75785-debe-400a-ba0a-3570facf8e48">
+    <cim:IdentifiedObject.mRID>c1a75785-debe-400a-ba0a-3570facf8e48</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L2_ST3-ST6 Line</cim:IdentifiedObject.name>
+  </cim:Line>
+  <cim:Line rdf:ID="_c463adbb-f278-464e-ab8e-fd74feff3c3f">
+    <cim:IdentifiedObject.mRID>c463adbb-f278-464e-ab8e-fd74feff3c3f</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L1_ST2-ST3 Line</cim:IdentifiedObject.name>
+  </cim:Line>
+  <cim:PowerTransformer rdf:ID="_a733fb91-753a-42e7-aeb9-9c1518315900">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_090b0ce5-64cc-4cd5-a0b6-e81bb3ba6ba5"/>
+    <cim:IdentifiedObject.mRID>a733fb91-753a-42e7-aeb9-9c1518315900</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_T1</cim:IdentifiedObject.name>
+  </cim:PowerTransformer>
+  <cim:PowerTransformerEnd rdf:ID="_44283d6f-c4c3-19a1-0567-b9202ed57837">
+    <cim:IdentifiedObject.mRID>44283d6f-c4c3-19a1-0567-b9202ed57837</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_T1</cim:IdentifiedObject.name>
+    <cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_a733fb91-753a-42e7-aeb9-9c1518315900"/>
+    <cim:PowerTransformerEnd.b>0</cim:PowerTransformerEnd.b>
+    <cim:PowerTransformerEnd.connectionKind rdf:resource="http://iec.ch/TC57/CIM100#WindingConnection.Y"/>
+    <cim:PowerTransformerEnd.g>0</cim:PowerTransformerEnd.g>
+    <cim:PowerTransformerEnd.r>0.075</cim:PowerTransformerEnd.r>
+    <cim:PowerTransformerEnd.ratedS>100</cim:PowerTransformerEnd.ratedS>
+    <cim:PowerTransformerEnd.ratedU>50</cim:PowerTransformerEnd.ratedU>
+    <cim:PowerTransformerEnd.x>6.25</cim:PowerTransformerEnd.x>
+    <cim:TransformerEnd.BaseVoltage rdf:resource="#_ea1227e9-1547-ed65-cd87-ed85a8674758"/>
+    <cim:TransformerEnd.Terminal rdf:resource="#_d6ceab59-8b92-45e0-950a-7110f08b6b4c"/>
+    <cim:TransformerEnd.endNumber>1</cim:TransformerEnd.endNumber>
+  </cim:PowerTransformerEnd>
+  <cim:PowerTransformerEnd rdf:ID="_8951d2fc-8117-a2b2-4548-a171fa7983c5">
+    <cim:IdentifiedObject.mRID>8951d2fc-8117-a2b2-4548-a171fa7983c5</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_T1</cim:IdentifiedObject.name>
+    <cim:PowerTransformerEnd.PowerTransformer rdf:resource="#_a733fb91-753a-42e7-aeb9-9c1518315900"/>
+    <cim:PowerTransformerEnd.b>0</cim:PowerTransformerEnd.b>
+    <cim:PowerTransformerEnd.connectionKind rdf:resource="http://iec.ch/TC57/CIM100#WindingConnection.Y"/>
+    <cim:PowerTransformerEnd.g>0</cim:PowerTransformerEnd.g>
+    <cim:PowerTransformerEnd.r>0</cim:PowerTransformerEnd.r>
+    <cim:PowerTransformerEnd.ratedS>100</cim:PowerTransformerEnd.ratedS>
+    <cim:PowerTransformerEnd.ratedU>10</cim:PowerTransformerEnd.ratedU>
+    <cim:PowerTransformerEnd.x>0</cim:PowerTransformerEnd.x>
+    <cim:TransformerEnd.BaseVoltage rdf:resource="#_45b9413e-a116-4952-8cf8-aeb4b2e53348"/>
+    <cim:TransformerEnd.Terminal rdf:resource="#_bcab6539-a446-44b4-b60c-27bafeeea8eb"/>
+    <cim:TransformerEnd.endNumber>2</cim:TransformerEnd.endNumber>
+  </cim:PowerTransformerEnd>
+  <cim:Substation rdf:ID="_090b0ce5-64cc-4cd5-a0b6-e81bb3ba6ba5">
+    <cim:IdentifiedObject.mRID>090b0ce5-64cc-4cd5-a0b6-e81bb3ba6ba5</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>HAMMARVATTNET ST3</cim:IdentifiedObject.name>
+  </cim:Substation>
+  <cim:Substation rdf:ID="_434653b6-d399-418b-aa9e-8869ae4c6a1c">
+    <cim:IdentifiedObject.mRID>434653b6-d399-418b-aa9e-8869ae4c6a1c</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>NYSTAD RT133</cim:IdentifiedObject.name>
+  </cim:Substation>
+  <cim:Substation rdf:ID="_9c18dfa4-7d26-45a0-acb7-1c62fc3be5b3">
+    <cim:IdentifiedObject.mRID>9c18dfa4-7d26-45a0-acb7-1c62fc3be5b3</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>MELLBRO ST6</cim:IdentifiedObject.name>
+  </cim:Substation>
+  <cim:SynchronousMachine rdf:ID="_3154c580-f9ad-507f-ba8c-cce64818ca82">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_9acaa150-6218-5f4d-973c-b3db1365c5ed"/>
+    <cim:IdentifiedObject.mRID>3154c580-f9ad-507f-ba8c-cce64818ca82</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>NYSTAD_G1</cim:IdentifiedObject.name>
+    <cim:RotatingMachine.GeneratingUnit rdf:resource="#_0bd5a40f-52c1-5186-b98d-dbd2984e7edf"/>
+    <cim:RotatingMachine.ratedS>90</cim:RotatingMachine.ratedS>
+    <cim:SynchronousMachine.type rdf:resource="http://iec.ch/TC57/CIM100#SynchronousMachineKind.generator"/>
+  </cim:SynchronousMachine>
+  <cim:SynchronousMachine rdf:ID="_3a6b9745-20db-466c-9a05-4c00f9891d90">
+    <cim:Equipment.EquipmentContainer rdf:resource="#_33fd5b67-4812-45a6-8fc6-59e694cc702a"/>
+    <cim:IdentifiedObject.mRID>3a6b9745-20db-466c-9a05-4c00f9891d90</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>HAMMARVATTNET_G1</cim:IdentifiedObject.name>
+    <cim:RotatingMachine.GeneratingUnit rdf:resource="#_f4f50e1b-f6ec-a582-b494-67321f5526ee"/>
+    <cim:RotatingMachine.ratedPowerFactor>0.833333</cim:RotatingMachine.ratedPowerFactor>
+    <cim:RotatingMachine.ratedS>6</cim:RotatingMachine.ratedS>
+    <cim:RotatingMachine.ratedU>10</cim:RotatingMachine.ratedU>
+    <cim:SynchronousMachine.maxQ>2</cim:SynchronousMachine.maxQ>
+    <cim:SynchronousMachine.minQ>-2</cim:SynchronousMachine.minQ>
+    <cim:SynchronousMachine.qPercent>0.1</cim:SynchronousMachine.qPercent>
+    <cim:SynchronousMachine.type rdf:resource="http://iec.ch/TC57/CIM100#SynchronousMachineKind.generatorOrCondenser"/>
+  </cim:SynchronousMachine>
+  <cim:Terminal rdf:ID="_028f8fc6-1613-4f12-8ed1-ce66396df10a">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>028f8fc6-1613-4f12-8ed1-ce66396df10a</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ce123500-56ec-4101-b876-aff2e9abf5c3"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_5c0c6fc9-ea1d-4294-bfd9-2848436c3ae0"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_02b8522d-1d66-555e-be33-9fa0141531af">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>02b8522d-1d66-555e-be33-9fa0141531af</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-RT133_L9-S</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_1392a973-552f-5fcf-8042-0d04af27c4b9"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_03524ac7-2be4-5619-b8ae-073d1f5e4c58"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_097625fa-6f59-53f4-b224-b95d1bd89088">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>097625fa-6f59-53f4-b224-b95d1bd89088</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L9_ST2-ST6</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_be444d83-3dc9-5dc5-b80c-411e2fd13ba4"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_03524ac7-2be4-5619-b8ae-073d1f5e4c58"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_0a4fe4a0-fec5-448e-89bf-dba1cc22065f">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>0a4fe4a0-fec5-448e-89bf-dba1cc22065f</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_d945bd80-e784-4d03-b7d9-e7a61284d485"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1564bc3c-5865-4f57-aa30-52fe5f082dc1"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_0b964b4c-5e3d-4c8b-a3b6-ca153ef7ee7d">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>0b964b4c-5e3d-4c8b-a3b6-ca153ef7ee7d</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_3a6b9745-20db-466c-9a05-4c00f9891d90"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_d972baf4-c319-4a34-84f0-5982daf42ba7"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_0bcc3923-4b4c-4fe7-b79f-2b66995bb242">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>0bcc3923-4b4c-4fe7-b79f-2b66995bb242</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_166617d9-dcde-4d82-b66e-96b7ba097293"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_f30321e6-25e2-4f88-ad35-fa1e2c46c3fc"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_0e1f208e-b77a-4d2e-b3ef-93ed14b6e204">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>0e1f208e-b77a-4d2e-b3ef-93ed14b6e204</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_7b87dfc6-4aa5-474d-939c-f6769c447758"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_39176544-e25a-4f04-92cf-d7db58505056"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_0eead6df-a718-4f23-b58b-1df4525aa865">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>0eead6df-a718-4f23-b58b-1df4525aa865</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_4ca57d26-b208-4854-adb3-f08f7efb80d2"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_d103ec09-e254-4bec-9e47-190c78e531ad"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_0eee5cc0-5d97-4f1b-9877-bedad54bb0ee">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>0eee5cc0-5d97-4f1b-9877-bedad54bb0ee</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_baa1e091-7c9f-469c-ab5b-33ebbe376600"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1784e627-565e-48db-9630-4952e72f1177"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_21cd5a50-86e5-41a1-9e90-f49c8f1b8156">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>21cd5a50-86e5-41a1-9e90-f49c8f1b8156</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_1836e8f4-5505-4637-8e58-855e63acacfa"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_899f771d-8c9c-4a3b-8592-b8d247035dd3"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_310191e2-ef1a-574d-9bb8-c98e29b0a4e1">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>310191e2-ef1a-574d-9bb8-c98e29b0a4e1</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-RT133_L1-S</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_65d9b87a-5f1e-5d18-8e67-47bd9d742d3c"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_8c97e93a-4be4-5264-abe5-26c79b9a7706"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_32d919dd-9088-5f73-938d-bf546ae722d5">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>32d919dd-9088-5f73-938d-bf546ae722d5</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST6_L9-S</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_baf403a0-1b36-5814-89b7-2e05acc6a928"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_86076d3a-b737-553b-85fd-f4e60dc41140"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_349e9e71-a79a-5308-81b5-8cd034d23c7f">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>349e9e71-a79a-5308-81b5-8cd034d23c7f</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-RT133_L1-S</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_65d9b87a-5f1e-5d18-8e67-47bd9d742d3c"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1784e627-565e-48db-9630-4952e72f1177"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_467d3f3d-8708-44c4-8514-b813ab91ad59">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>467d3f3d-8708-44c4-8514-b813ab91ad59</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_95bc129e-e54b-48db-813b-dff3d8aca63b"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_78e8759b-5c02-43e1-a27c-109eec5fad6b"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_5299a9e6-6b15-5ce0-bbb3-d5ef05036730">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>5299a9e6-6b15-5ce0-bbb3-d5ef05036730</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST6_A50</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ffbffe76-1046-5718-afce-ccd1a67902bb"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_86076d3a-b737-553b-85fd-f4e60dc41140"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_5df13cbc-bdd2-48d4-a7cf-77429538d527">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>5df13cbc-bdd2-48d4-a7cf-77429538d527</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_0a4aae8d-ccba-4195-9dbe-2b70216b28e4"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_b60275d4-d0b0-4d03-a684-3b95c3428225"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_5e9095a0-c790-5ae5-a19a-ceea90f9df27">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>5e9095a0-c790-5ae5-a19a-ceea90f9df27</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>RT133_A50</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ffee0ea5-e636-5da2-89e9-cc930f69d05e"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_8c97e93a-4be4-5264-abe5-26c79b9a7706"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_62359095-9843-5486-93bb-9cf372983d3c">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>62359095-9843-5486-93bb-9cf372983d3c</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-RT133_L9-S</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_1392a973-552f-5fcf-8042-0d04af27c4b9"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_8c97e93a-4be4-5264-abe5-26c79b9a7706"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_6c11af0c-c333-43c9-a55d-f93ffe5b2bcc">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>6c11af0c-c333-43c9-a55d-f93ffe5b2bcc</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ce123500-56ec-4101-b876-aff2e9abf5c3"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1564bc3c-5865-4f57-aa30-52fe5f082dc1"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_6f8f079d-f796-4f1a-b5b4-50bc83dba545">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>6f8f079d-f796-4f1a-b5b4-50bc83dba545</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_7b87dfc6-4aa5-474d-939c-f6769c447758"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_2b480f50-612d-4d08-a498-0c2e095eb406"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_729122d2-16f7-4390-8995-0e7de4cb6847">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>729122d2-16f7-4390-8995-0e7de4cb6847</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ba0e4b5c-93d8-479b-be81-e77b68c491d9"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_a05ea2ae-b3bb-41ea-9494-0048a9530787"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_87d2951b-21bc-452c-b0aa-b88203697cf5">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>87d2951b-21bc-452c-b0aa-b88203697cf5</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_4ca57d26-b208-4854-adb3-f08f7efb80d2"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_899f771d-8c9c-4a3b-8592-b8d247035dd3"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_89789665-0eb9-4c40-812d-842050286816">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>89789665-0eb9-4c40-812d-842050286816</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_1836e8f4-5505-4637-8e58-855e63acacfa"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_d0d59905-bb36-41fa-a4cf-d4b5300709f7"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_8e49b7e0-c91a-4351-b713-59df67cf4597">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>8e49b7e0-c91a-4351-b713-59df67cf4597</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_d945bd80-e784-4d03-b7d9-e7a61284d485"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_78e8759b-5c02-43e1-a27c-109eec5fad6b"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_94aec30b-ee2f-5e80-8cc2-a782b3b31648">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>94aec30b-ee2f-5e80-8cc2-a782b3b31648</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST6_L2-S</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_32e37b0d-78f4-531b-b358-41d0c44fd053"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_86076d3a-b737-553b-85fd-f4e60dc41140"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_9c315d78-7280-548a-b130-4bf9d4514f38">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>9c315d78-7280-548a-b130-4bf9d4514f38</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST6_L9-S</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_baf403a0-1b36-5814-89b7-2e05acc6a928"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_16600d86-eecf-5508-981e-64c3f177c2b4"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_a09f8114-2b54-473d-aaa5-08aaff3122f5">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>a09f8114-2b54-473d-aaa5-08aaff3122f5</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_16a08dae-3505-4b15-9f3a-95e39c746596"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_2b480f50-612d-4d08-a498-0c2e095eb406"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_b8cacbe8-fb81-34d2-90c2-907d2f5b64f4">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>b8cacbe8-fb81-34d2-90c2-907d2f5b64f4</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_A50_HAMMARVA</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ac07a112-5170-76a8-4aef-e8b05e899619"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_d0d59905-bb36-41fa-a4cf-d4b5300709f7"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_bcab6539-a446-44b4-b60c-27bafeeea8eb">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>bcab6539-a446-44b4-b60c-27bafeeea8eb</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_a733fb91-753a-42e7-aeb9-9c1518315900"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_f30321e6-25e2-4f88-ad35-fa1e2c46c3fc"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_c1c33f97-8031-5e28-956b-f1a96c8e3418">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>c1c33f97-8031-5e28-956b-f1a96c8e3418</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST6_T1_LAST</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_33c37ce6-d684-5427-a34a-14db424edfff"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_86076d3a-b737-553b-85fd-f4e60dc41140"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_cbe5113e-3dcf-4556-bedc-084d191e46f1">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>cbe5113e-3dcf-4556-bedc-084d191e46f1</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(3)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_166617d9-dcde-4d82-b66e-96b7ba097293"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_b60275d4-d0b0-4d03-a684-3b95c3428225"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_d1019111-d0e1-5e47-8176-4f37fd2e8f55">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>d1019111-d0e1-5e47-8176-4f37fd2e8f55</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>L9_ST2-ST6</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_be444d83-3dc9-5dc5-b80c-411e2fd13ba4"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_16600d86-eecf-5508-981e-64c3f177c2b4"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_d3c73f7f-dea6-42a3-a888-9e38f499f39d">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>d3c73f7f-dea6-42a3-a888-9e38f499f39d</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(3)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_95bc129e-e54b-48db-813b-dff3d8aca63b"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_d0d59905-bb36-41fa-a4cf-d4b5300709f7"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_d6ceab59-8b92-45e0-950a-7110f08b6b4c">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>d6ceab59-8b92-45e0-950a-7110f08b6b4c</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_a733fb91-753a-42e7-aeb9-9c1518315900"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_d103ec09-e254-4bec-9e47-190c78e531ad"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_d79c7ac3-24c6-4854-8994-2bf6a686b57b">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>d79c7ac3-24c6-4854-8994-2bf6a686b57b</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_e8694bef-baa0-4a0f-a80a-dc3947187534"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_a05ea2ae-b3bb-41ea-9494-0048a9530787"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_d99100f1-10c4-3f0c-94a9-88473bc3af76">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>d99100f1-10c4-3f0c-94a9-88473bc3af76</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>ST3_A10_HAMMARVA</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_5722e187-ddbb-3795-141d-f61f78e3fc22"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_b60275d4-d0b0-4d03-a684-3b95c3428225"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_dff36b40-27c5-4614-851a-fb533b72d583">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>dff36b40-27c5-4614-851a-fb533b72d583</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(4)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_16a08dae-3505-4b15-9f3a-95e39c746596"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_d0d59905-bb36-41fa-a4cf-d4b5300709f7"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_e14ddb2d-2f3d-40b3-a4f3-ffef269d7cef">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>e14ddb2d-2f3d-40b3-a4f3-ffef269d7cef</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_baa1e091-7c9f-469c-ab5b-33ebbe376600"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_39176544-e25a-4f04-92cf-d7db58505056"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_ec573505-c655-55c4-9ab2-5447c6ea8020">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>ec573505-c655-55c4-9ab2-5447c6ea8020</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>NYSTAD_G1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_3154c580-f9ad-507f-ba8c-cce64818ca82"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_8c97e93a-4be4-5264-abe5-26c79b9a7706"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_ef3d5416-8056-4e5a-8bc8-8b28630126a4">
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>ef3d5416-8056-4e5a-8bc8-8b28630126a4</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(4)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ba0e4b5c-93d8-479b-be81-e77b68c491d9"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_b60275d4-d0b0-4d03-a684-3b95c3428225"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_f5fb6c0a-6d7e-47ec-861e-302e22c65bbb">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>f5fb6c0a-6d7e-47ec-861e-302e22c65bbb</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>Terminal(1)</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_0a4aae8d-ccba-4195-9dbe-2b70216b28e4"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_d972baf4-c319-4a34-84f0-5982daf42ba7"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_f8c0a8bf-beae-55d5-9210-990b8811e411">
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+    <cim:IdentifiedObject.mRID>f8c0a8bf-beae-55d5-9210-990b8811e411</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>FS50-ST6_L2-S</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_32e37b0d-78f4-531b-b358-41d0c44fd053"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_5c0c6fc9-ea1d-4294-bfd9-2848436c3ae0"/>
+  </cim:Terminal>
+  <cim:VoltageLevel rdf:ID="_33fd5b67-4812-45a6-8fc6-59e694cc702a">
+    <cim:IdentifiedObject.mRID>33fd5b67-4812-45a6-8fc6-59e694cc702a</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>HAMMARVATT_G_ST3</cim:IdentifiedObject.name>
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_45b9413e-a116-4952-8cf8-aeb4b2e53348"/>
+    <cim:VoltageLevel.Substation rdf:resource="#_090b0ce5-64cc-4cd5-a0b6-e81bb3ba6ba5"/>
+  </cim:VoltageLevel>
+  <cim:VoltageLevel rdf:ID="_5c9c64e1-c22a-449e-9ef6-96a8324e78f4">
+    <cim:IdentifiedObject.mRID>5c9c64e1-c22a-449e-9ef6-96a8324e78f4</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>HAMMARVATT_5_ST3</cim:IdentifiedObject.name>
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_ea1227e9-1547-ed65-cd87-ed85a8674758"/>
+    <cim:VoltageLevel.Substation rdf:resource="#_090b0ce5-64cc-4cd5-a0b6-e81bb3ba6ba5"/>
+  </cim:VoltageLevel>
+  <cim:VoltageLevel rdf:ID="_9445c660-f685-5dc4-a5f6-484376888ea7">
+    <cim:IdentifiedObject.mRID>9445c660-f685-5dc4-a5f6-484376888ea7</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>MELLBRO_5_ST6</cim:IdentifiedObject.name>
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_ea1227e9-1547-ed65-cd87-ed85a8674758"/>
+    <cim:VoltageLevel.Substation rdf:resource="#_9c18dfa4-7d26-45a0-acb7-1c62fc3be5b3"/>
+  </cim:VoltageLevel>
+  <cim:VoltageLevel rdf:ID="_9acaa150-6218-5f4d-973c-b3db1365c5ed">
+    <cim:IdentifiedObject.mRID>9acaa150-6218-5f4d-973c-b3db1365c5ed</cim:IdentifiedObject.mRID>
+    <cim:IdentifiedObject.name>NYSTAD_5_RT133</cim:IdentifiedObject.name>
+    <cim:VoltageLevel.BaseVoltage rdf:resource="#_ea1227e9-1547-ed65-cd87-ed85a8674758"/>
+    <cim:VoltageLevel.Substation rdf:resource="#_434653b6-d399-418b-aa9e-8869ae4c6a1c"/>
+  </cim:VoltageLevel>
+</rdf:RDF>
