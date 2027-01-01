@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification. The [renaming](#renaming), the step TY1 and a part of TY2 are in the code. For them, the [design](../design/studies.md#type-of-a-dataset) applies.
+This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification. The [renaming](#renaming) and the steps TY1 and TY2 are in the code. For them, the [design](../design/studies.md#type-of-a-dataset) applies.
 
 **No old data.** The project owner decided on 2026-12-31 that nobody uses the service yet. Thus there is no dataset without a type, no migration and no code for old data. The step TY7 is cancelled.
 
@@ -261,14 +261,14 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 |---|---|---|:-:|---|
 | TY0 | Complete: [renaming](#renaming) from scenario to study | Read one clear word | L | – |
 | TY1 | [Complete](../design/studies.md#selection-of-a-type): type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No projects in a study | See if a dataset is a study | M | – |
-| TY2 | Master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
+| TY2 | [Complete](../design/master-data.md): master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
 | TY3 | Study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
 | TY4 | Pages without a time in master data, demo with two datasets, and new text in the book | Learn the two types with the demo | M | TY3 |
 | TY5 | "Propose for the master data" | Bring a correction back | M | TY3 |
 | TY6a | Gate with profiles that are necessary only for some grids | See that a bus-branch grid has no TP | S | – |
 | TY6b | Gates for each type, and coverage without operating data | Trust the status in the two types | S | TY1 |
 
-[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. The names, the rule for each change, the sequence of the versions and the reads are in the code. The export, the files with the wrong type and the projects are not in the code yet. Until TY3 is complete, a planner cannot calculate a project of the master data.
+[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. All parts of TY2 are in the code. Until TY3 is complete, a planner cannot calculate a project of the master data.
 
 ## Renaming
 

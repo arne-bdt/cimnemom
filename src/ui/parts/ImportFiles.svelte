@@ -26,7 +26,14 @@
           <td class="text wide">{file.state === 'ERROR' ? 'See the message below.' : detailOf(file)}</td></tr>
       {/each}
     </Table>
-    <!-- [impl->dsn~master-data-sequence~1] -->
+    <!-- [impl->dsn~master-data-wrong-files~2] -->
+    {#each files.filter(({ omitted }) => omitted?.length) as { id, name, omitted } (id)}
+      <h3>Not imported from {name}</h3>
+      <Table label={`Files that the import left out of ${name}`} columns={['File', 'Profile', 'Type']}>
+        {#each omitted as item, i (i)}<tr><th scope="row">{item.file ?? name}</th><td>{item.profile}</td><td>{item.type}</td></tr>{/each}
+      </Table>
+    {/each}
+    <!-- [impl->dsn~master-data-sequence~2] -->
     {#each files.filter(({ notNewest }) => notNewest?.length) as { id, name, notNewest, source } (id)}
       <h3>Not the newest version in {name}</h3>
       <Table label={`Files that are not the newest version in ${name}`} columns={['File', 'Scenario time', 'Action']}>

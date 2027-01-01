@@ -10,8 +10,13 @@ import io.github.arnebdt.cimnemom.nmm.project.Finding.Kind;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.Since;
 import io.github.arnebdt.cimnemom.nmm.store.ObjectReader;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
+import io.github.arnebdt.cimnemom.text.RequestTexts;
+import io.github.arnebdt.cimnemom.text.WorkTime;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.GraphChange;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
+import io.github.arnebdt.cimnemom.version.VersionException.Conflict;
+import io.github.arnebdt.cimnemom.version.VersionException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -23,7 +28,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.vocabulary.RDF;
@@ -32,9 +39,9 @@ import org.springframework.stereotype.Component;
 /**
  * Calculates the changes of a project for a different version of the grid. The two sides change the same graphs, because master data has no times.
  *
- * <p>The calculation reads only the objects that the project changes, and not the complete graphs.
+ * <p>The calculation reads only the objects that the project changes, and not the complete graphs. Values are equal as {@link EqualValues} tells.
  */
-// [impl->dsn~project-transfer~4]
+// [impl->dsn~project-transfer~5]
 @Component
 public class Transfer {
 
@@ -60,6 +67,15 @@ public class Transfer {
         List<Finding> conflicts() {
             return findings.stream().filter(finding -> finding.severity() == Finding.Severity.CONFLICT).toList();
         }
+
+        /** @throws VersionException if a person must decide about a conflict */
+        Content requireNoConflict() {
+            if (!conflicts().isEmpty()) {
+                throw new VersionException(Code.MERGE_CONFLICT, "The project and its parent changed the same data in different ways. Use the newest data of the parent in the project, and select a side for each conflict.",
+                        conflicts().stream().map(finding -> new Conflict(finding.graph(), finding.subject(), finding.predicate())).toList());
+            }
+            return content;
+        }
     }
 
     private final StoreClient store;
@@ -75,29 +91,65 @@ public class Transfer {
         this.roles = roles;
     }
 
-    /** @param target the version that gets the changes */
-    public Result calculate(String dataset, Since project, UUID target, Collection<Choice> choices) {
-        return calculate(dataset, project, target, workingData.of(dataset, target), choices);
+    /**
+     * The changes that the project gets on top of a newer version of its parent. Data that only the project changed stays exactly the same.
+     *
+     * @param target the version that gets the changes
+     */
+    public Result update(String dataset, Since project, UUID target, Collection<Choice> choices) {
+        return calculate(dataset, project, target, workingData.of(dataset, target), choices, false);
     }
 
-    /** @param now all working data of the target. A caller with many projects does not read it again for each of them. */
-    Result calculate(String dataset, Since project, UUID target, Map<Node, WorkingData> now, Collection<Choice> choices) {
-        return new Calculation(dataset, project, target, now, choices).result();
+    /**
+     * The changes that the parent gets from the project. The parent keeps its last exchanged model, because the scenario time of a planned model must not
+     * decide about later imports into the parent.
+     *
+     * @param now all working data of the target. A caller with many projects does not read it again for each of them.
+     */
+    // [impl->dsn~master-data-projects~2]
+    Result merge(String dataset, Since project, UUID target, Map<Node, WorkingData> now) {
+        return calculate(dataset, project, target, now, List.of(), true);
     }
 
-    /** The values of each property of each object. */
-    private static Map<Node, Map<Node, Set<Node>>> index(Iterable<Triple> triples) {
-        var objects = new HashMap<Node, Map<Node, Set<Node>>>();
-        triples.forEach(t -> objects.computeIfAbsent(t.getSubject(), s -> new HashMap<>()).computeIfAbsent(t.getPredicate(), p -> new HashSet<>()).add(t.getObject()));
-        return objects;
+    private Result calculate(String dataset, Since project, UUID target, Map<Node, WorkingData> now, Collection<Choice> choices, boolean isMerge) {
+        try (var request = new RequestTexts("The comparison of a project")) {
+            return new Calculation(dataset, project, target, now, choices, isMerge, new EqualValues(new WorkTime(request))).result();
+        }
     }
 
     private List<Triple> construct(String dataset, UUID commit, Collection<Node> objects, String query) {
         return new ObjectReader(store, dataset, commit).construct(objects, query);
     }
 
-    private Map<Node, Map<Node, Set<Node>>> objects(String dataset, UUID commit, Node graph, Collection<Node> subjects) {
-        return index(new ObjectReader(store, dataset, commit).objects(graph, subjects));
+    /** Some objects of one version, together with their blank nodes. */
+    private record Objects(Graph graph) {
+
+        static Objects of(Collection<Triple> triples) {
+            var graph = GraphMemFactory.createDefaultGraphSameTerm();
+            triples.forEach(graph::add);
+            return new Objects(graph);
+        }
+
+        Objects after(GraphChange change) {
+            var result = of(graph.stream().filter(triple -> !change.deletions().contains(triple)).toList());
+            change.additions().forEach(result.graph::add);
+            return result;
+        }
+
+        Set<Node> values(Node subject, Node predicate) {
+            return graph.find(subject, predicate, Node.ANY).mapWith(Triple::getObject).toSet();
+        }
+
+        Set<Node> predicates(Node subject) {
+            return graph.find(subject, Node.ANY, Node.ANY).mapWith(Triple::getPredicate).toSet();
+        }
+
+        /** The statements with these properties, and the content of their blank nodes. */
+        Set<Triple> statements(Node subject, Collection<Node> predicates) {
+            var result = new HashSet<Triple>();
+            predicates.forEach(predicate -> graph.find(subject, predicate, Node.ANY).forEach(triple -> EqualValues.add(result, triple, graph)));
+            return result;
+        }
     }
 
     /** One calculation. */
@@ -105,6 +157,10 @@ public class Transfer {
         private final String dataset;
         private final Since project;
         private final UUID target;
+        private final boolean isMerge;
+        private final EqualValues values;
+        /** The changes of the project without the values that only have a different form. */
+        private final Changes real;
         private final Map<List<String>, Side> choices = new HashMap<>();
         private final Map<Node, WorkingData> now;
         private final Changes changes = new Changes();
@@ -112,11 +168,14 @@ public class Transfer {
         private final List<Finding> findings = new ArrayList<>();
         private final Set<Node> deleted = new HashSet<>();
 
-        Calculation(String dataset, Since project, UUID target, Map<Node, WorkingData> now, Collection<Choice> choices) {
+        Calculation(String dataset, Since project, UUID target, Map<Node, WorkingData> now, Collection<Choice> choices, boolean isMerge, EqualValues values) {
             this.now = now;
             this.dataset = dataset;
             this.project = project;
             this.target = target;
+            this.isMerge = isMerge;
+            this.values = values;
+            this.real = EqualValues.withoutEqual(project.changes());
             choices.forEach(choice -> this.choices.put(key(choice.graph(), choice.subject(), choice.predicate()), choice.use()));
         }
 
@@ -144,13 +203,19 @@ public class Transfer {
                 if (!isInBoth(part)) {
                     return;
                 }
-                if (isSame(part)) {
-                    copy(part);
-                } else {
+                if (!isSame(part)) {
                     merge(part);
+                    mergeInfo(part);
+                } else if (isMerge) {
+                    copy(real, part.model());
+                    mergeInfo(part);
+                } else {
+                    copy(part);
                 }
             });
-            findReferences();
+            if (!isMerge) {
+                findReferences();
+            }
             changes.graphs().values().removeIf(GraphChange::isEmpty);
             return new Result(new Content(changes, unchanged), findings.stream().distinct()
                     .sorted(Comparator.comparing(Finding::kind).thenComparing(f -> f.graph() + " " + f.subject() + " " + f.predicate())).toList());
@@ -184,14 +249,17 @@ public class Transfer {
 
         /** Only the project changed this data. */
         private void copy(Part part) {
-            for (var graph : List.of(part.model(), part.info())) {
-                copy(graph);
+            copy(project.changes(), part.model());
+            copy(project.changes(), part.info());
+            if (isMerge) {
+                changes.in(part.info()).additions().removeIf(t -> WorkingData.IMPORTED.equals(t.getPredicate()) || WorkingData.IMPORTED_VERSION.equals(t.getPredicate()));
+            } else {
+                unchanged.add(part);
             }
-            unchanged.add(part);
         }
 
-        private void copy(Node graph) {
-            var change = project.changes().graphs().get(graph);
+        private void copy(Changes source, Node graph) {
+            var change = source.graphs().get(graph);
             if (change != null) {
                 change.additions().forEach(changes.in(graph)::add);
                 change.deletions().forEach(changes.in(graph)::delete);
@@ -209,7 +277,7 @@ public class Transfer {
         private void other(Node graph) {
             var last = store.lastChange(dataset, target, graph);
             if (last.equals(store.lastChange(dataset, project.base(), graph))) {
-                copy(graph);
+                copy(project.changes(), graph);
             } else if (!last.equals(store.lastChange(dataset, project.version(), graph))) {
                 graphConflict(graph, List.of(graph));
             }
@@ -232,127 +300,129 @@ public class Transfer {
         /** Merge the changes of one graph with the changes of the target. */
         private void merge(Part part) {
             var graph = part.model();
-            var change = project.changes().graphs().get(graph);
-            if (change != null) {
-                var added = index(change.additions());
-                var removed = index(change.deletions());
-                var subjects = new HashSet<>(added.keySet());
-                subjects.addAll(removed.keySet());
-                var old = objects(dataset, project.base(), graph, subjects);
-                var current = objects(dataset, target, graph, subjects);
-                for (var subject : subjects) {
-                    merge(graph, subject, old.getOrDefault(subject, Map.of()), current.getOrDefault(subject, Map.of()), added.getOrDefault(subject, Map.of()), removed.getOrDefault(subject, Map.of()));
-                }
+            var change = real.graphs().get(graph);
+            if (change == null || change.isEmpty()) {
+                return;
             }
-            mergeInfo(part);
+            var subjects = owners(graph, change);
+            var old = objects(project.base(), graph, subjects);
+            var mine = hasBlank(change) ? objects(project.version(), graph, subjects) : old.after(change);
+            var current = objects(target, graph, subjects);
+            subjects.forEach(subject -> merge(graph, subject, old, mine, current));
         }
 
-        private void merge(Node graph, Node subject, Map<Node, Set<Node>> old, Map<Node, Set<Node>> current, Map<Node, Set<Node>> added, Map<Node, Set<Node>> removed) {
-            boolean isDeleted = old.containsKey(TYPE) && !added.containsKey(TYPE) && removed.getOrDefault(TYPE, Set.of()).containsAll(old.get(TYPE));
-            if (isDeleted) {
-                if (current.isEmpty()) {
-                    return;
-                }
-                if (current.equals(old) || decide(Kind.DELETED_IN_PROJECT, graph, subject, TYPE, old, Map.of(), current)) {
-                    replace(graph, subject, current, Map.of());
+        private Objects objects(UUID commit, Node graph, Collection<Node> subjects) {
+            return Objects.of(new ObjectReader(store, dataset, commit).complete(graph, subjects));
+        }
+
+        private static boolean hasBlank(GraphChange change) {
+            return Stream.of(change.additions(), change.deletions()).flatMap(Set::stream).anyMatch(t -> t.getSubject().isBlank() || t.getObject().isBlank());
+        }
+
+        /** The changed objects. A blank node is a part of the object that refers to it. */
+        private Set<Node> owners(Node graph, GraphChange change) {
+            var subjects = Stream.of(change.additions(), change.deletions()).flatMap(Set::stream).map(Triple::getSubject).collect(Collectors.toSet());
+            if (subjects.stream().noneMatch(Node::isBlank)) {
+                return subjects;
+            }
+            var users = new HashMap<Node, Node>();
+            for (var commit : List.of(project.base(), project.version())) {
+                store.construct(dataset, commit, "CONSTRUCT { ?s ?p ?o } { GRAPH <" + graph.getURI() + "> { ?s ?p ?o FILTER(isBlank(?o)) } }").find()
+                        .forEach(t -> users.put(t.getObject(), t.getSubject()));
+            }
+            return subjects.stream().map(subject -> owner(subject, users)).collect(Collectors.toSet());
+        }
+
+        private static Node owner(Node subject, Map<Node, Node> users) {
+            var done = new HashSet<Node>();
+            var owner = subject;
+            while (owner.isBlank() && users.containsKey(owner) && done.add(owner)) {
+                owner = users.get(owner);
+            }
+            return owner;
+        }
+
+        private void merge(Node graph, Node subject, Objects old, Objects mine, Objects current) {
+            var changed = Stream.concat(old.predicates(subject).stream(), mine.predicates(subject).stream()).distinct().filter(predicate -> !isEqual(subject, predicate, old, mine)).toList();
+            if (changed.isEmpty()) {
+                return;
+            }
+            var theirs = current.predicates(subject);
+            boolean wasObject = !old.values(subject, TYPE).isEmpty();
+            if (wasObject && mine.values(subject, TYPE).isEmpty()) {
+                boolean isFree = Stream.concat(theirs.stream(), old.predicates(subject).stream()).distinct().allMatch(predicate -> isEqual(subject, predicate, old, current));
+                if (!theirs.isEmpty() && (isFree || decide(Kind.DELETED_IN_PROJECT, graph, subject, TYPE, old.values(subject, TYPE), Set.of(), current.values(subject, TYPE)))) {
+                    replace(graph, current.statements(subject, theirs), Set.of());
                     deleted.add(subject);
                 }
-                return;
-            }
-            if (old.containsKey(TYPE) && current.isEmpty()) {
-                var mine = new HashMap<Node, Set<Node>>();
-                old.forEach((predicate, values) -> mine.put(predicate, after(values, added.get(predicate), removed.get(predicate))));
-                added.forEach(mine::putIfAbsent);
-                if (decide(Kind.DELETED_IN_PARENT, graph, subject, TYPE, old, mine, current)) {
-                    replace(graph, subject, Map.of(), mine);
+            } else if (wasObject && theirs.isEmpty()) {
+                if (decide(Kind.DELETED_IN_PARENT, graph, subject, TYPE, old.values(subject, TYPE), mine.values(subject, TYPE), Set.of())) {
+                    replace(graph, Set.of(), mine.statements(subject, mine.predicates(subject)));
                 }
-                return;
-            }
-            var predicates = new HashSet<>(added.keySet());
-            predicates.addAll(removed.keySet());
-            for (var predicate : predicates) {
-                var values = old.getOrDefault(predicate, Set.of());
-                var mine = after(values, added.get(predicate), removed.get(predicate));
-                var theirs = current.getOrDefault(predicate, Set.of());
-                if (!isEqual(mine, theirs) && !isEqual(mine, values) && (theirs.equals(values) || decide(Kind.VALUE, graph, subject, predicate, old, Map.of(predicate, mine), current))) {
-                    replace(graph, subject, Map.of(predicate, theirs), Map.of(predicate, mine));
-                }
+            } else {
+                changed.forEach(predicate -> mergeValues(graph, subject, predicate, old, mine, current));
             }
         }
 
-        /** Many programs write a number in a different form, for example 10.0 and not 10. This is not a change. */
-        private static boolean isEqual(Set<Node> one, Set<Node> other) {
-            return one.equals(other) || one.size() == other.size() && one.stream().allMatch(value -> other.contains(value) || value.isLiteral() && other.stream().anyMatch(value::sameValueAs));
+        private boolean isEqual(Node subject, Node predicate, Objects one, Objects other) {
+            return values.isEqual(one.values(subject, predicate), one.graph(), other.values(subject, predicate), other.graph());
         }
 
-        private static Set<Node> after(Set<Node> values, Set<Node> added, Set<Node> removed) {
-            var result = new HashSet<>(values);
-            result.removeAll(removed == null ? Set.of() : removed);
-            result.addAll(added == null ? Set.of() : added);
-            return result;
+        private void mergeValues(Node graph, Node subject, Node predicate, Objects old, Objects mine, Objects current) {
+            if (!isEqual(subject, predicate, mine, current) && !isEqual(subject, predicate, mine, old) && (isEqual(subject, predicate, current, old)
+                    || decide(Kind.VALUE, graph, subject, predicate, old.values(subject, predicate), mine.values(subject, predicate), current.values(subject, predicate)))) {
+                replace(graph, current.statements(subject, Set.of(predicate)), mine.statements(subject, Set.of(predicate)));
+            }
         }
 
-        private void replace(Node graph, Node subject, Map<Node, Set<Node>> old, Map<Node, Set<Node>> next) {
+        private void replace(Node graph, Set<Triple> old, Set<Triple> next) {
             var change = changes.in(graph);
-            old.forEach((predicate, values) -> values.forEach(value -> change.delete(Triple.create(subject, predicate, value))));
-            next.forEach((predicate, values) -> values.forEach(value -> {
-                var triple = Triple.create(subject, predicate, value);
-                if (old.getOrDefault(predicate, Set.of()).contains(value)) {
-                    change.deletions().remove(triple);
-                } else {
-                    change.add(triple);
-                }
-            }));
+            old.stream().filter(triple -> !next.contains(triple)).forEach(change::delete);
+            next.stream().filter(triple -> !old.contains(triple)).forEach(change::add);
         }
 
         /** Test if the project wins. Without a decision, the conflict is a finding and the target does not change. */
-        private boolean decide(Kind kind, Node graph, Node subject, Node predicate, Map<Node, Set<Node>> old, Map<Node, Set<Node>> mine,
-                               Map<Node, Set<Node>> theirs) {
+        private boolean decide(Kind kind, Node graph, Node subject, Node predicate, Set<Node> old, Set<Node> mine, Set<Node> theirs) {
             var choice = choices.get(key(graph.toString(), subject.toString(), predicate.toString()));
             if (choice == null) {
-                findings.add(new Finding(kind, graph.toString(), subject.toString(), predicate.toString(),
-                        Finding.Value.of(old.getOrDefault(predicate, Set.of())), Finding.Value.of(mine.getOrDefault(predicate, Set.of())),
-                        Finding.Value.of(theirs.getOrDefault(predicate, Set.of())), null));
+                findings.add(new Finding(kind, graph.toString(), subject.toString(), predicate.toString(), Finding.Value.of(old), Finding.Value.of(mine), Finding.Value.of(theirs), null));
             }
             return choice == Side.PROJECT;
         }
 
-        /** The description of the data. The service calculates its own properties later. */
+        /** The description of the data. The service calculates its own properties later, and the target keeps its last exchanged model. */
         private void mergeInfo(Part part) {
-            var change = project.changes().graphs().get(part.info());
-            if (change == null) {
+            if (!project.changes().graphs().containsKey(part.info())) {
                 return;
             }
             var subject = part.model();
-            var predicates = new HashSet<Node>();
-            List.of(change.additions(), change.deletions()).forEach(triples -> triples.stream().filter(t -> t.getSubject().equals(subject))
-                    .map(Triple::getPredicate).filter(predicate -> !predicate.getURI().startsWith(WorkingData.NS)).forEach(predicates::add));
-            for (var predicate : predicates) {
-                var old = simpleValues(before(subject).info(), subject, predicate);
-                var mine = simpleValues(own(subject).info(), subject, predicate);
-                var theirs = simpleValues(now.get(subject).info(), subject, predicate);
-                if (old == null || mine == null || theirs == null || mine.equals(old) || mine.equals(theirs)) {
-                    continue;
-                }
-                var choice = choices.get(key(part.info().toString(), subject.toString(), predicate.toString()));
-                if (theirs.equals(old) || choice == Side.PROJECT) {
-                    replace(part.info(), subject, Map.of(predicate, theirs), Map.of(predicate, mine));
-                } else if (choice == null) {
-                    findings.add(new Finding(Kind.VALUE, part.info().toString(), subject.toString(), predicate.toString(), Finding.Value.of(old),
-                            Finding.Value.of(mine), Finding.Value.of(theirs), null));
-                }
+            var old = new Objects(before(subject).info());
+            var mine = new Objects(own(subject).info());
+            var current = new Objects(now.get(subject).info());
+            Stream.concat(old.predicates(subject).stream(), mine.predicates(subject).stream()).distinct().filter(predicate -> !predicate.getURI().startsWith(WorkingData.NS))
+                    .forEach(predicate -> mergeValues(part.info(), subject, predicate, old, mine, current));
+            // Only the import of a new version of the data changes the unknown models. Thus nobody can decide about them.
+            if (isEqual(subject, WorkingData.MISSING, old, current)) {
+                mergeValues(part.info(), subject, WorkingData.MISSING, old, mine, current);
             }
-            // A new link of the project to other data. The commit in the link comes later.
-            var links = now.get(subject).links().stream().map(WorkingData.Link::graph).collect(Collectors.toSet());
-            var old = before(subject).links().stream().map(WorkingData.Link::graph).collect(Collectors.toSet());
-            own(subject).links().stream().filter(link -> !links.contains(link.graph()) && !old.contains(link.graph()))
-                    .forEach(link -> changes.in(part.info()).add(Triple.create(subject, WorkingData.USES, link.node())));
+            // The commits in the links come later.
+            var links = links(now.get(subject));
+            var before = links(before(subject));
+            var own = links(own(subject));
+            own.forEach((graph, link) -> {
+                if (!links.containsKey(graph) && !before.containsKey(graph)) {
+                    changes.in(part.info()).add(Triple.create(subject, WorkingData.USES, link));
+                }
+            });
+            links.forEach((graph, link) -> {
+                if (before.containsKey(graph) && !own.containsKey(graph)) {
+                    changes.in(part.info()).delete(Triple.create(subject, WorkingData.USES, link));
+                }
+            });
         }
 
-        /** The values of a property, or null if it has a blank node. */
-        private static Set<Node> simpleValues(Graph graph, Node subject, Node predicate) {
-            var values = graph.find(subject, predicate, Node.ANY).mapWith(Triple::getObject).toSet();
-            return values.stream().anyMatch(Node::isBlank) ? null : values;
+        private static Map<Node, Node> links(WorkingData data) {
+            return data.links().stream().collect(Collectors.toMap(WorkingData.Link::graph, WorkingData.Link::node, (one, other) -> one));
         }
 
         /** The inputs. Results refer to very many objects, and a calculation makes them again. */

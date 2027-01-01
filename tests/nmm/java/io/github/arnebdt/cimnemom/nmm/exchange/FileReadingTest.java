@@ -108,7 +108,7 @@ class FileReadingTest {
         }
     }
 
-    // [utest->dsn~import-problems~2]
+    // [utest->dsn~import-problems~3]
     @Test
     void anIncorrectFileDoesNotStopTheOthers() {
         var texts = many(150);
@@ -125,7 +125,7 @@ class FileReadingTest {
         assertThat(reading.freePlaces()).isEqualTo(1);
     }
 
-    // [utest->dsn~import-problems~2]
+    // [utest->dsn~import-problems~3]
     @Test
     void oneFileKeepsItsError() {
         var error = catchThrowableOfType(VersionException.class, () -> read(reading(1, MUCH, 1), List.of("text")));
@@ -159,7 +159,7 @@ class FileReadingTest {
         assertThat(Header.of(received.models().get(30)).supersedes()).containsExactly("urn:uuid:" + CimXmlTest.M1);
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     @Test
     void anUnknownModelStopsTheReading() {
         var texts = many(200);
@@ -274,7 +274,7 @@ class FileReadingTest {
     }
 
     // [utest->dsn~file-limits~2]
-    // [utest->dsn~import-problems~2]
+    // [utest->dsn~import-problems~3]
     @Test
     void aFileAboveALimitIsAProblemOfThisFile() {
         var texts = many(20);

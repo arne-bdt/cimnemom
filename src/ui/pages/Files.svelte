@@ -53,18 +53,23 @@
   /** Files that apply only later. Master data has no times, thus the user decides. */
   // [impl->dsn~master-data-later-file~1]
   let late = $state.raw(null)
+  /** Files with operating data. Master data cannot contain it. */
+  // [impl->dsn~master-data-wrong-files~2]
+  let wrong = $state.raw(null)
   const isMasterData = $derived(data.session.type === 'MASTER_DATA')
   async function choose(files, content = kind, choices = { rejectsLater: isMasterData }) {
     older = null
     late = null
+    wrong = null
     steps.results = []
     const path = importPath(data.base, branch, content, true, choices)
     const place = { dataset: data.dataset, branch, kind: content }
     await imports.run(data.base, branch, files.map((file, i) => [file.name, (position) => importFile(inSequence(path, position), optionsOf(file)).catch((error) => {
       if (error.start) older = { ...place, file, start: error.start }
-      if (error.code === 'later_time') late = { ...place, files: files.slice(i) }
+      if (error.code === 'later_time') late = { ...place, choices, files: files.slice(i) }
+      if (error.profiles?.length) wrong = { ...place, choices, profiles: error.profiles, files: files.slice(i) }
       throw error
-    }), { file, kind: content }]), data.session.parallelImports)
+    }), { file, kind: content, omitsOperating: choices.omitsOperating }]), data.session.parallelImports)
     reload()
   }
   // After a failed save, the branch is again at an earlier commit.
@@ -132,14 +137,30 @@
 
 <h1>Import and export</h1>
 <StepResults {steps} />
-{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} {isBusy} onnewest={mayChange(branch) ? (source, id) => choose([source.file], source.kind, { newest: [id] }) : undefined} />{/if}
+{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} {isBusy} onnewest={mayChange(branch) ? (source, id) => choose([source.file], source.kind, { newest: [id], omitsOperating: source.omitsOperating }) : undefined} />{/if}
 {#if late && late.dataset === data.dataset && late.branch === branch}
   <section aria-label="Files for a later date">
     <p>Master data applies immediately. Use a project for a later date.</p>
     <div class="row">
       <Button size="small" disabled={isBusy} on:click={() => navigate({ ...model.NO_DETAILS, view: 'projects' })}>Import into a project</Button>
-      <Button size="small" kind="secondary" disabled={isBusy} on:click={() => choose(late.files, late.kind, {})}>Import now</Button>
+      <Button size="small" kind="secondary" disabled={isBusy} on:click={() => choose(late.files, late.kind, { ...late.choices, rejectsLater: false })}>Import now</Button>
       <Button size="small" kind="ghost" on:click={() => { late = null }}>Cancel</Button>
+    </div>
+  </section>
+{/if}
+{#if wrong && wrong.dataset === data.dataset && wrong.branch === branch}
+  {@const structural = wrong.profiles.filter(({ type }) => type === 'structural')}
+  {@const others = wrong.profiles.filter(({ type }) => type !== 'structural')}
+  {@const hasUnknown = others.some(({ type }) => !type)}
+  <section aria-label="Files with the wrong type">
+    <p>Master data contains only structural data.</p>
+    <p>Structural: {structural.map(({ profile }) => profile).join(', ') || 'none'}</p>
+    <p>Not structural: {others.map(({ profile, type }) => `${profile} (${type ?? 'no type'})`).join(', ')}</p>
+    {#if hasUnknown}<p><a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'datasets' })}>Add the schema</a> of a profile without a type.</p>{/if}
+    <div class="row">
+      {#if structural.length && !hasUnknown}<Button size="small" disabled={isBusy} on:click={() => choose(wrong.files, wrong.kind, { ...wrong.choices, omitsOperating: true })}>Import only the structural part</Button>{/if}
+      <Button size="small" kind="secondary" disabled={isBusy} on:click={() => navigate({ ...model.NO_DETAILS, view: 'studies' })}>Import into a study</Button>
+      <Button size="small" kind="ghost" on:click={() => { wrong = null }}>Cancel</Button>
     </div>
   </section>
 {/if}

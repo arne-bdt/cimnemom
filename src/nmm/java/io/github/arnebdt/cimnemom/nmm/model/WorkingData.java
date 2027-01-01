@@ -74,8 +74,8 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
     public static final Node MISSING = property("needsModel");
     /** The properties with a time of the data, in the two forms of a header. */
     public static final Set<Node> TIMES = Stream.of(CimHeaderForm.values()).flatMap(form -> Stream.of(form.start(), form.end())).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
-    static final Node IMPORTED = property("importedModel");
-    static final Node IMPORTED_VERSION = property("importedVersion");
+    public static final Node IMPORTED = property("importedModel");
+    public static final Node IMPORTED_VERSION = property("importedVersion");
 
     public static Node property(String name) {
         return NodeFactory.createURI(NS + name);
@@ -162,7 +162,7 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
     }
 
     /** The statements about a subject and about the blank nodes that it contains. */
-    static Graph describe(Graph graph, Node subject) {
+    public static Graph describe(Graph graph, Node subject) {
         var result = GraphMemFactory.createDefaultGraphSameTerm();
         var done = new HashSet<Node>();
         var next = new ArrayDeque<>(List.of(subject));

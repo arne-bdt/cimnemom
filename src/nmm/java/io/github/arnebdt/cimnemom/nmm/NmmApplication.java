@@ -83,7 +83,7 @@ public class NmmApplication {
         return storage.database().<Register>map(Register.Postgres::new).orElseGet(Register.Memory::new);
     }
 
-    // [impl->dsn~import-saving~2]
+    // [impl->dsn~import-saving~3]
     @Bean
     SavingLog savingLog(Storage storage, ExchangeLog log, Register register) {
         return storage.database().<SavingLog>map(SavingLog.Postgres::new).orElseGet(() -> new SavingLog.Memory((ExchangeLog.Memory) log, (Register.Memory) register));

@@ -933,7 +933,7 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~permission-enforcement~1]
-    // [utest->dsn~import-problems~2]
+    // [utest->dsn~import-problems~3]
     // [utest->dsn~created-graphs~1]
     @Test
     void anImportOfNewDataNeedsThePermissionForEachFile() throws Exception {
@@ -944,7 +944,7 @@ class PermissionTest extends PermissionTestBase {
         assertDenied(response);
         assertThat(JsonMapper.shared().readTree(response.body()).get("problems").get(0).get("file").asString()).isEqualTo("folder/1.xml");
         // For hidden data, the text is the same as for unknown data.
-        response = load(zip(permitted, CimXmlTest.difference(id('9'), EQ, "x", "y")), "application/zip", "branch=sam");
+        response = load(zip(permitted, CimXmlTest.difference(id('9'), EQ, "x", "y").replace("http://example.org/TestEquipment/1.0", "http://iec.ch/TC57/ns/CIM/CoreEquipment-EU/3.0")), "application/zip", "branch=sam");
         assertProblem(response, 409, "model_conflict");
         assertThat(JsonMapper.shared().readTree(response.body()).get("problems").get(0).get("message").asString())
                 .contains("The server does not know the model").doesNotContain("cgmes:");

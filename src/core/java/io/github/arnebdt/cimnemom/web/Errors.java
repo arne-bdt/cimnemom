@@ -59,10 +59,13 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
             problem.setProperty("start", e.start());
         }
         if (!e.fileProblems().isEmpty()) {
-            // [impl->dsn~import-problems~2]
+            // [impl->dsn~import-problems~3]
             problem.setProperty("problemCount", e.fileProblems().size());
             problem.setProperty("problems", e.fileProblems().stream().limit(MAX_PROBLEMS).map(item ->
                     new ProblemInFile(item.file(), item.model(), item.code() == VersionException.Code.FORBIDDEN ? denied(item.message()) : visible(item.message()), item.scenarioTime())).toList());
+            if (!e.profiles().isEmpty()) {
+                problem.setProperty("profiles", e.profiles());
+            }
         }
         return send(problem, response, e);
     }

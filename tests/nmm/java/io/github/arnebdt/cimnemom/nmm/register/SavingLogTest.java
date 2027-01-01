@@ -37,7 +37,7 @@ class SavingLogTest {
 
     private static Saving start(Logs logs, String dataset, String model) {
         var saving = new Saving(dataset, "main", UUID.randomUUID(), UUID.randomUUID(), "Zo\u00eb", "Number of models: 1.");
-        logs.saving().start(saving, List.of(model), List.of(entry(model, saving.commit())));
+        logs.saving().start(saving, List.of(model), List.of(entry(model, saving.commit())), "One file is not in it.");
         return saving;
     }
 
@@ -45,8 +45,8 @@ class SavingLogTest {
         return new Register.Entry(model, "cgmes:model:EQ:a", commit, "1", Instant.EPOCH, ExchangeLog.Type.IMPORT, "");
     }
 
-    // [utest->dsn~import-saving~2]
-    // [utest->dsn~exchange-log~4]
+    // [utest->dsn~import-saving~3]
+    // [utest->dsn~exchange-log~5]
     @Test
     void theRowAndTheEntriesChangeTogether() {
         inEach(logs -> {
@@ -64,7 +64,7 @@ class SavingLogTest {
             assertThat(logs.saving().open()).isEmpty();
             assertThat(logs.register().models("grid", List.of("m1", "m2", "m3"))).containsOnlyKeys("m1");
             assertThat(logs.log().entries("grid", 10)).extracting(ExchangeLog.Entry::result).containsExactly(Result.FAILED, Result.DONE);
-            assertThat(logs.saving().find("grid", done.commit()).orElseThrow().detail()).isNull();
+            assertThat(logs.saving().find("grid", done.commit()).orElseThrow().detail()).isEqualTo("One file is not in it.");
             assertThat(logs.saving().find("GRID", lost.commit()).orElseThrow().detail()).isEqualTo("It is lost.");
             assertThat(logs.saving().find("grid", cancelled.commit())).isEmpty();
             assertThat(logs.saving().find("other", done.commit())).isEmpty();
@@ -72,7 +72,7 @@ class SavingLogTest {
     }
 
     /** With the entry of the first import only, the second one would be unknown after the first one is lost. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aSecondImportOfAModelMustUseTheFirstOne() {
         inEach(logs -> {
@@ -87,14 +87,14 @@ class SavingLogTest {
         });
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aSavedCommitReplacesTheEntriesOfAnUnsavedOne() {
         inEach(logs -> {
             var saved = start(logs, "Three", "m1");
             assertThat(logs.saving().end(saved, null)).isTrue();
             var unsaved = new Saving("Three", "main", UUID.randomUUID(), UUID.randomUUID(), "Ada", "Number of models: 2.");
-            logs.saving().start(unsaved, List.of("m2", "m3"), List.of(entry("m2", unsaved.commit()), entry("m3", unsaved.commit())));
+            logs.saving().start(unsaved, List.of("m2", "m3"), List.of(entry("m2", unsaved.commit()), entry("m3", unsaved.commit())), null);
             var other = UUID.randomUUID();
             logs.saving().add("Three", List.of(entry("m1", other), entry("m2", other), entry("m4", other)));
             var models = logs.register().models("three", List.of("m1", "m2", "m3", "m4"));
@@ -106,7 +106,7 @@ class SavingLogTest {
     }
 
     /** The first answer of the database can be lost. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aRepetitionGivesTheSameAnswer() {
         inEach(logs -> {
@@ -120,7 +120,7 @@ class SavingLogTest {
         });
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aDeletedDatasetStaysEmpty() {
         inEach(logs -> {

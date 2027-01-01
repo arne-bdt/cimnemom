@@ -55,17 +55,17 @@ Covers:
 Needs: impl, utest
 
 ### Transfer of Changes
-`dsn~project-transfer~4`
+`dsn~project-transfer~5`
 
 Status: approved
 
-The usual [merge](versions.md#three-way-merge) compares single statements. The service must compare all values of a property, thus it calculates the transfer itself:
+The usual [merge](versions.md#three-way-merge) compares single statements. The service must compare all values of a property, thus it calculates the transfer itself. An update, a merge into the parent, the future grid and the comparisons use it:
 
 1. It reads the changes of the project since the common commit.
 2. For each changed property of an object, it compares three sets of values: from the common commit, from the project and from the parent. The graph has the same name in all of them, because [master data has no times](master-data.md#names-and-information-in-master-data).
 3. If only the project changed the values, the parent gets them. If the two sides changed them in different ways, it is a conflict.
 
-Two numbers with the same value are equal, also in a different form. For example, a change from `10` to `10.0` is no change.
+Two numbers with the same value are equal, also in a different form. For example, a change from `10` to `10.0` is no change. Two blank nodes with the same content are also [equal](master-data.md#projects-in-master-data).
 
 A user can also import a complete model into the project, because many planning tools can only export this. It replaces the graph, and its differences from the common commit are the changes of the project.
 
@@ -75,7 +75,7 @@ If a project deletes an object, the service searches for references to it in all
 
 This search needs many queries for a project with a complete new model. The setting `nmm.project-references` is the largest number of objects for one search. If the project refers to more objects, the service does not search for missing ones. If it deletes more objects, the service does not search for references to them. For each of the two cases, there is a finding with the severity `WARNING`, because without it, a planner thinks that there is no problem.
 
-The service reads only the changed objects and not the complete graphs. If one of these objects refers to a blank node or is a blank node, it reads the complete graph. The identifiers of the objects must stay the same in a newer model.
+The service reads only the changed objects and not the complete graphs. It reads them together with their blank nodes. The identifiers of the objects must stay the same in a newer model.
 
 Covers:
 - `req~project-update~2`
@@ -84,13 +84,15 @@ Covers:
 Needs: impl, utest
 
 ### Update of a Project
-`dsn~project-update~2`
+`dsn~project-update~3`
 
 Status: approved
 
 The service makes a commit after the newest commit of the parent. It contains the transferred changes and names the old commit of the project as merged. Then the branch of the project moves to this commit. Thus the store keeps only the changes of the project, also after many updates. After an update, the history of the branch starts with the history of the parent. If a user reverts the commit of an update, the branch loses the changes of the project.
 
 If a conflict has no decision, the answer has the status 409 with the list of the conflicts, and nothing changes. The member `choices` contains the decisions. Each one names the graph, the object, the property and the side `PROJECT` or `PARENT`.
+
+Data that the parent did not change stays exactly as in the project, also its revision and its last exchanged model. This is the difference from a [merge into the parent](master-data.md#projects-in-master-data).
 
 If the update needed no decision, an agreement also applies to the new commit. Otherwise a new agreement is necessary.
 
@@ -127,7 +129,7 @@ Covers:
 Needs: impl, utest
 
 ### Rules for the Future Grids
-`dsn~project-rules~4`
+`dsn~project-rules~5`
 
 Status: approved
 
@@ -135,7 +137,7 @@ A rule set has the member [`project`](validation.md#rule-sets) with the value `O
 
 For each stage, the service applies the rules only to the authorities whose grid changes. It compares the results with the stage before. A new result is a finding with the kind `RULE`. It belongs to the projects of this stage that change its object. If there are none, it belongs to all projects of this stage that change the grid of this authority.
 
-In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. New operating data, for example SSH, has no effect. The structure is all data whose profile has the [type](studies.md#types-of-the-profiles) `structural`, all boundaries and all common data.
+In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. [Master data](master-data.md) contains only the structure of the grid.
 
 The member `rules` tells the status and the date of the grid:
 
@@ -171,13 +173,13 @@ Covers:
 Needs: impl, utest
 
 ### Calculation of the Future Grid
-`dsn~future-grid~2`
+`dsn~future-grid~3`
 
 Status: approved
 
 The request contains `date` or a list of `projects`. The member `planned` includes projects without an agreement. The member `from` selects the branch at the start, and the default is `main`.
 
-The service sorts the projects by their relations and then by their target dates. On the same date, agreed projects are first. It [transfers](#transfer-of-changes) the changes of one project after the other. An agreed project supplies the version with the agreement. If a project has a conflict, or if a necessary project is not in the grid, the service leaves it out.
+The service sorts the projects by their relations and then by their target dates. On the same date, agreed projects are first. It [transfers](#transfer-of-changes) the changes of one project after the other, as a [merge into the parent](master-data.md#projects-in-master-data) does. An agreed project supplies the version with the agreement. If a project has a conflict, or if a necessary project is not in the grid, the service leaves it out.
 
 The result is a [temporary branch](versions.md#temporary-branches). Thus queries, tables, diagrams and rule sets operate on it. The answer also contains the included projects, and the reason for each project that is not in the grid.
 

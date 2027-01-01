@@ -26,6 +26,18 @@ public interface BranchGuard {
      */
     void beforeMerge(String dataset, String branch, UUID commit, String into);
 
+    /** Tell if a commit belongs to a project with this branch as its parent. Then {@link #changesOfProject} calculates the merge. */
+    boolean isProject(String dataset, String from, UUID commit, String into);
+
+    /**
+     * The changes that the parent of a project gets from it.
+     *
+     * @param head the newest commit of the parent
+     * @throws io.github.arnebdt.cimnemom.version.VersionException if the two sides changed the same data in different ways
+     */
+    // [impl->dsn~master-data-projects~2]
+    ModelChanges.Content changesOfProject(String dataset, UUID commit, UUID head);
+
     void merged(String dataset, String branch, String into, UUID commit, String author);
 
     void branchDeleted(String dataset, String branch, String author);

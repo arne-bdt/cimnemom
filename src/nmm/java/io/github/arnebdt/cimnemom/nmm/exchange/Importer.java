@@ -230,7 +230,7 @@ public final class Importer {
         // One request finds all models. With one request for each model of the branch, an import would become slower as the dataset grows.
         var unchanged = newest.values().stream().filter(data -> !data.isChanged()).toList();
         // In master data, the time of the last imported model is important, and after a change only the register contains it.
-        // [impl->dsn~master-data-sequence~1]
+        // [impl->dsn~master-data-sequence~2]
         var last = target.hasNoTimes() ? newest.values().stream().filter(data -> data.imported() != null).toList() : unchanged;
         register.models(Stream.concat(identifiers(documents).stream(), last.stream().map(WorkingData::imported)).toList());
         // The commit contains the received header. It is sufficient if the register does not have the entry.
@@ -292,7 +292,7 @@ public final class Importer {
     }
 
     /** Make the full models, and then the difference models from the links in their headers. */
-    // [impl->dsn~import-links~1]
+    // [impl->dsn~import-links~2]
     private void readAll(FileProblems problems) {
         var links = new ModelLinks(documents.stream().map(CimXml.Header::of).toList(), id -> readable(id).isPresent());
         links.report(problems);
@@ -465,7 +465,7 @@ public final class Importer {
         }
     }
 
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     private boolean isNewerThanLast(Model model, WorkingData current) {
         var last = lastExchanged(current);
         if (last == null) {
@@ -480,26 +480,19 @@ public final class Importer {
     }
 
     /** Compare two models without a link between them. The result is 0 if the times and the versions give no answer. */
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     private static int compare(Exchanged one, Exchanged other) {
         int times = one.time() == null || other.time() == null ? 0 : one.time().compareTo(other.time());
         return times != 0 ? times : ModelHeaders.compareVersions(one.version(), other.version());
     }
 
     /** The last imported model of the branch, or a newer model that this server exported from the branch. It is null if nobody exchanged the data. */
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     private Exchanged lastExchanged(WorkingData current) {
         var imported = current.imported() == null ? null : register.model(current.imported());
-        // The identifiers of the commits contain their time. If a commit has more than one export, the first one tells how the content was new.
-        var exports = exchanged.getOrDefault(current.part().model().getURI(), List.of()).reversed().stream()
-                .filter(entry -> entry.type() == ExchangeLog.Type.EXPORT && (imported == null || entry.revision().toString().compareTo(imported.revision().toString()) >= 0))
-                .sorted(Comparator.comparing((Register.Entry entry) -> entry.revision().toString()).reversed()).toList();
-        for (var entry : exports) {
-            if (entry.revision().equals(current.revision()) || reader.contains(entry.revision())) {
-                return exchanged(entry);
-            }
-        }
-        return imported != null ? exchanged(imported) : current.imported() == null ? null : new Exchanged(current.imported(), null, current.importedVersion());
+        var last = LastExchanged.of(current.revision(), imported, exchanged.getOrDefault(current.part().model().getURI(), List.of()), since -> reader.changesOf(current.part().info(), since));
+        // If a content has more than one header, the first one tells how it was new.
+        return !last.isEmpty() ? exchanged(last.getFirst()) : current.imported() == null ? null : new Exchanged(current.imported(), null, current.importedVersion());
     }
 
     private static Exchanged exchanged(Register.Entry entry) {
@@ -525,7 +518,7 @@ public final class Importer {
     }
 
     /** Read the exchanged models of all graphs with one request. A long history then needs no request for each version. */
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     private void readExchanged(Map<Part, List<Candidate>> groups) {
         var graphs = groups.entrySet().stream().filter(item -> item.getValue().size() > 1 || newest.containsKey(item.getKey().model())).map(item -> item.getKey().model()).toList();
         if (graphs.isEmpty()) {
@@ -536,7 +529,7 @@ public final class Importer {
         entries.forEach(entry -> exchanged.computeIfAbsent(entry.graph(), graph -> new ArrayList<>()).add(entry));
     }
 
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     private void requireOneSelection() {
         var graphs = new HashMap<Part, String>();
         for (var id : selected) {
@@ -578,7 +571,8 @@ public final class Importer {
 
     /** Compare two models without a link between them. If all values are equal, the first one is newer. */
     private boolean isNewer(Model model, Model other) {
-        int versions = target.hasNoTimes() ? compare(Exchanged.of(model), Exchanged.of(other)) : ModelHeaders.compareVersions(model.version(), other.version());
+        // In a study, all models of the same data have the same time.
+        int versions = compare(Exchanged.of(model), Exchanged.of(other));
         return versions != 0 ? versions > 0 : Objects.toString(created(model), "").compareTo(Objects.toString(created(other), "")) >= 0;
     }
 

@@ -20,7 +20,7 @@ class ExchangeLogTest {
     @Container
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
 
-    // [utest->dsn~exchange-log~4]
+    // [utest->dsn~exchange-log~5]
     @Test
     void theDatabaseKeepsTheEntries() {
         var one = new Entry(1, Instant.EPOCH, Type.IMPORT, Result.FAILED, "Zo\u00eb", null, List.of("urn:uuid:1", "\"{,}"), "line 1\nline 2", null);

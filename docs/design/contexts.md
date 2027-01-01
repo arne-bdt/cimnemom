@@ -68,9 +68,11 @@ Covers:
 Needs: impl, utest
 
 ### Merge of the Information
-`dsn~info-merge~1`
+`dsn~info-merge~2`
 
 Status: approved
+
+This applies to branches without a project. For a project, the [transfer](master-data.md#projects-in-master-data) applies.
 
 The store merges the objects, and the NMM service merges the information. The service reads only the information that the two sides changed. It ignores the revision, the commits in the links and the imported model. There is a conflict in these cases:
 

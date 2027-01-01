@@ -51,7 +51,44 @@ describe('a file for a later date', () => {
   })
 })
 
-// [utest->dsn~master-data-sequence~1]
+// [utest->dsn~master-data-wrong-files~2]
+describe('a file with operating data', () => {
+  const profiles = [{ profile: 'EQ', type: 'structural', files: 1 }, { profile: 'SSH', type: 'market-time-unit', files: 2 }]
+  const refuse = (list) => json({ detail: 'wrong', code: 'wrong_type', problems: [{ file: 'ssh.xml', message: 'wrong' }], problemCount: 1, profiles: list }, { status: 400 })
+  it('can stay out of the import', async () => {
+    const requests = service((line) => !parametersOf(line).has('omit') ? refuse(profiles)
+      : json({ id: 'c1', message: 'done', omitted: [{ file: 'ssh.xml', model: 'urn:uuid:2', profile: 'SSH', type: 'market-time-unit' }] }, { status: 201 }))
+    const page = show(Files, { search: '?view=files&at=branch%3Dmain', data })
+    await choose('grid.zip')
+    await vi.waitFor(() => expect(text()).toContain('Not structural: SSH (market-time-unit)'))
+    expect(text()).toContain('Structural: EQ')
+    await press('Import into a study')
+    expect(page.props.navigate).toHaveBeenCalledWith(expect.objectContaining({ view: 'studies' }))
+    await press('Import only the structural part')
+    await vi.waitFor(() => expect(text()).toContain('Not imported from grid.zip'))
+    expect(parametersOf(importsOf(requests)[1]).get('omit')).toBe('operating')
+    expect(parametersOf(importsOf(requests)[1]).get('later')).toBe('reject')
+    expect(button('Import only the structural part')).toBeUndefined()
+  })
+  it('is an error without a structural file or without a schema', async () => {
+    let list = profiles.slice(1)
+    service(() => refuse(list))
+    show(Files, { search: '?view=files&at=branch%3Dmain', data })
+    await choose('ssh.xml')
+    await vi.waitFor(() => expect(button('Import into a study')).toBeTruthy())
+    expect(text()).toContain('Structural: none')
+    expect(button('Import only the structural part')).toBeUndefined()
+    await press('Cancel')
+    expect(button('Import into a study')).toBeUndefined()
+    list = [profiles[0], { profile: 'XX', files: 1 }]
+    await choose('ssh.xml')
+    await vi.waitFor(() => expect(text()).toContain('XX (no type)'))
+    expect(text()).toContain('Add the schema')
+    expect(button('Import only the structural part')).toBeUndefined()
+  })
+})
+
+// [utest->dsn~master-data-sequence~2]
 describe('a file that is not the newest version', () => {
   it('can become the newest one', async () => {
     const requests = service((line) => parametersOf(line).has('newest') ? json({ id: 'c1', message: 'done' }, { status: 201 }) : json({ notNewest: [old] }))

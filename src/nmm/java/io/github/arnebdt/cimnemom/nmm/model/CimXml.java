@@ -296,7 +296,7 @@ public final class CimXml {
     }
 
     /** The scenario time or the start of the period in a header, or null. */
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     public static Instant time(Graph header, Node model, CimHeaderForm form) {
         var time = WorkingData.value(header, model, form.start());
         return time == null ? null : Part.parseTime(time);
@@ -319,6 +319,34 @@ public final class CimXml {
 
     public static Node model(CimDatasetGraph document) {
         return correctIri(document.getModelHeader().getModel());
+    }
+
+    /** What the data of a document is for. */
+    public record Purpose(String profile, Part.Kind kind) {
+    }
+
+    /**
+     * The purpose of a document, as its header tells it. Without a schema, the profile is the text from the header.
+     *
+     * @param kind the kind of data that the client gives, or null
+     * @return empty if the header contains no profile. This is possible for a difference model.
+     */
+    // [impl->dsn~master-data-wrong-files~2]
+    public Optional<Purpose> purpose(CimDatasetGraph document, Part.Kind kind) {
+        var header = document.getModelHeader();
+        var profiles = WorkingData.values(header, header.getModel(), ModelHeaders.PROFILE);
+        var conformsTo = WorkingData.values(header, header.getModel(), CimHeaderVocabulary.PREDICATE_CONFORMS_TO);
+        var keywords = WorkingData.values(header, header.getModel(), CimHeaderForm.PREDICATE_KEYWORD);
+        var all = Stream.of(profiles, conformsTo, keywords).flatMap(List::stream).toList();
+        if (all.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            var part = profiles.isEmpty() ? Part.ofDataset(schemas, conformsTo, keywords, "any", null, kind) : Part.of(schemas, profiles, "any", null, kind);
+            return Optional.of(new Purpose(part.profile(), part.kind()));
+        } catch (VersionException e) {
+            return Optional.of(new Purpose(all.getFirst(), kind == null ? Part.Kind.GRID : kind));
+        }
     }
 
     /**

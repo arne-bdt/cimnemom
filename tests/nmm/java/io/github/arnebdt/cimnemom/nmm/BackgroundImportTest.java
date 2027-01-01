@@ -116,9 +116,9 @@ class BackgroundImportTest extends GridTestBase {
         return future;
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     // [utest->dsn~saving-state~1]
-    // [utest->dsn~exchange-log~4]
+    // [utest->dsn~exchange-log~5]
     @Test
     void theDataIsReadableBeforeTheSave() throws Exception {
         HeldStore.hold(dataset);
@@ -144,8 +144,8 @@ class BackgroundImportTest extends GridTestBase {
         assertProblem(send("GET", "/" + dataset + "/version/commits/" + commit + "/saving?wait=61", null), 400, "invalid");
     }
 
-    // [utest->dsn~import-saving~2]
-    // [utest->dsn~cimxml-interface~16]
+    // [utest->dsn~import-saving~3]
+    // [utest->dsn~cimxml-interface~17]
     @Test
     void someImportsAlwaysWaitForTheDatabase() throws Exception {
         var eq = zip(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -171,7 +171,7 @@ class BackgroundImportTest extends GridTestBase {
     }
 
     /** The validation needs a request to the store, also if the files change nothing. Then there is no commit to wait for. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aValidationOfTheSameFilesMakesNoCommit() throws Exception {
         assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), SHAPES, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
@@ -184,7 +184,7 @@ class BackgroundImportTest extends GridTestBase {
         assertThat(imports.of(dataset)).isEmpty();
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aFailedSaveLeavesNothing() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -210,7 +210,7 @@ class BackgroundImportTest extends GridTestBase {
     }
 
     /** The save would discard the correct import of the other user together with the incorrect one. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     // [utest->dsn~background-saving~2]
     @Test
     void anIncorrectValueIsAnErrorBeforeTheSave() throws Exception {
@@ -233,7 +233,7 @@ class BackgroundImportTest extends GridTestBase {
         assertState(other, "SAVED");
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aDeletedBranchDoesNotLoseItsImports() throws Exception {
         createBranch("work");
@@ -254,7 +254,7 @@ class BackgroundImportTest extends GridTestBase {
     }
 
     /** Both imports can read the register before one of them writes into it. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void theSameFileAtTheSameTimeInTwoBranchesStaysKnown() throws Exception {
         for (int i = 0; i < 6; i++) {
@@ -275,7 +275,7 @@ class BackgroundImportTest extends GridTestBase {
     }
 
     /** Without the wait, the saved data of the other branch would have a link to a commit that does not exist. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void anImportIntoADifferentBranchWaits() throws Exception {
         createBranch("same");
@@ -302,7 +302,7 @@ class BackgroundImportTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void anImportIntoADifferentBranchUsesTheSavedCommit() throws Exception {
         createBranch("same");
@@ -316,7 +316,7 @@ class BackgroundImportTest extends GridTestBase {
     }
 
     /** A receiver must not get a header that supersedes a model that nobody can find later. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void anExportOfADifferentBranchIgnoresTheUnsavedModel() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
@@ -332,7 +332,7 @@ class BackgroundImportTest extends GridTestBase {
         assertState(unsaved, "SAVING");
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     // [utest->dsn~background-saving~2]
     @Test
     void functionsThatWriteTheCommitWaitForTheSave() throws Exception {
@@ -382,7 +382,7 @@ class BackgroundImportTest extends GridTestBase {
         json(agreement.get(30, TimeUnit.SECONDS));
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     // [utest->dsn~background-saving~2]
     @Test
     void afterAFailedSaveTheWaitingFunctionsFail() throws Exception {
@@ -400,7 +400,7 @@ class BackgroundImportTest extends GridTestBase {
         assertState(lost, "FAILED");
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void theDeletionOfTheDatasetEndsTheSave() throws Exception {
         HeldStore.hold(dataset);
@@ -416,7 +416,7 @@ class BackgroundImportTest extends GridTestBase {
         assertThat(imports.of(dataset)).isEmpty();
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void theAutomaticValidationComesAfterTheSave() throws Exception {
         assertThat(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names"), SHAPES, "Content-Type", TURTLE).statusCode()).isEqualTo(201);
@@ -433,7 +433,7 @@ class BackgroundImportTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void importsAtTheSameTimeAreAllSaved() throws Exception {
         var all = java.util.stream.IntStream.range(0, 6).mapToObj(i -> clients.submit(() -> load(zip(model(id((char) ('1' + i)), "CoreEquipment", "http://example.org/grid" + i, T1, 1, "good " + i)),

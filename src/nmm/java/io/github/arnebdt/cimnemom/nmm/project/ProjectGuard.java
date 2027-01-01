@@ -1,6 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.project;
 
+import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.BranchGuard;
+import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Content;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Entry;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Status;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -19,8 +21,12 @@ class ProjectGuard implements BranchGuard {
 
     private final ProjectLog log;
     private final StoreClient store;
+    private final Transfer transfer;
+    private final WorkingDataCache workingData;
 
-    ProjectGuard(ProjectLog log, StoreClient store) {
+    ProjectGuard(ProjectLog log, StoreClient store, Transfer transfer, WorkingDataCache workingData) {
+        this.transfer = transfer;
+        this.workingData = workingData;
         this.log = log;
         this.store = store;
     }
@@ -63,6 +69,22 @@ class ProjectGuard implements BranchGuard {
                 throw new VersionException(Code.PRECONDITION_FAILED, "The project \"" + project.title() + "\" is cancelled. Set its status to PLANNED before the merge.");
             }
         });
+    }
+
+    @Override
+    public boolean isProject(String dataset, String from, UUID commit, String into) {
+        var branches = log.list(dataset).stream().filter(project -> !project.closed() && project.parent().equals(into)).map(Project::branch).toList();
+        if (branches.isEmpty() || branches.contains(from)) {
+            return !branches.isEmpty();
+        }
+        var heads = store.branches(dataset);
+        return branches.stream().anyMatch(branch -> heads.containsKey(branch) && heads.get(branch).commit().equals(commit)) || !branchesOf(dataset, commit, into).isEmpty();
+    }
+
+    // [impl->dsn~master-data-projects~2]
+    @Override
+    public Content changesOfProject(String dataset, UUID commit, UUID head) {
+        return transfer.merge(dataset, store.changesSince(dataset, commit, head), head, workingData.of(dataset, head)).requireNoConflict();
     }
 
     @Override

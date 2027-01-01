@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
  * Finds the model that each difference model of a request changes. Only the headers decide. It needs no dataset, thus it can also prepare
  * models that belong to no dataset. All numbers are positions in the request.
  */
-// [impl->dsn~import-links~1]
+// [impl->dsn~import-links~2]
 final class ModelLinks {
 
     /**

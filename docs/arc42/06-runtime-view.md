@@ -26,7 +26,7 @@ sequenceDiagram
 
 ## An import in the background
 
-This sequence applies to an import with `save=background`. The design is in `dsn~import-saving~2` and `dsn~background-saving~2`.
+This sequence applies to an import with `save=background`. The design is in `dsn~import-saving~3` and `dsn~background-saving~2`.
 
 ```mermaid
 sequenceDiagram

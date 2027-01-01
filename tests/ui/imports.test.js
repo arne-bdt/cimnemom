@@ -29,7 +29,7 @@ describe('the answer to an import', () => {
       { commit: { id: 'c1' }, isSaved: false }, { commit: { id: 'c2' }, isSaved: true }, { commit: null, isSaved: true }])
     expect(await change('/g')).toEqual({ id: 'c3' })
   })
-  // [utest->dsn~master-data-sequence~1]
+  // [utest->dsn~master-data-sequence~2]
   // [utest->dsn~master-data-later-file~1]
   it('tells which files of master data are not the newest version', async () => {
     const notNewest = [{ file: 'a.xml', model: 'urn:uuid:1', scenarioTime: '2026-01-01T00:00:00Z' }]

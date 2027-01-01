@@ -54,7 +54,7 @@ import org.springframework.stereotype.Component;
  * <p>A validation of a large grid needs much time. Thus the service does only one at a time for each dataset, and it keeps each result until a project,
  * the structure of the grid or a rule changes. New operating data, for example SSH, starts no validation.
  */
-// [impl->dsn~project-rules~4]
+// [impl->dsn~project-rules~5]
 @Component
 class ProjectRules {
 
@@ -247,7 +247,6 @@ class ProjectRules {
         private final UUID start;
         /** For each authority, the revisions of the data that describes its grid. */
         private final Map<String, Map<String, UUID>> data = new HashMap<>();
-        private final Map<String, Instant> newest = new HashMap<>();
 
         Run(String dataset, List<Project> all, Map<String, StoreClient.Ref> heads, String root, Set<Input> used) {
             this.dataset = dataset;
@@ -330,17 +329,13 @@ class ProjectRules {
         }
 
         private void readData() {
-            var slots = workingData.slots(dataset, start);
             var everything = workingData.of(dataset, start).values();
             var grid = everything.stream().filter(item -> item.part().kind() == Part.Kind.GRID && item.authority() != null).toList();
             for (var item : grid) {
                 data.computeIfAbsent(item.authority(), mas -> new HashMap<>());
-                if (item.start() != null) {
-                    newest.merge(item.authority(), item.start(), (a, b) -> a.isAfter(b) ? a : b);
-                }
             }
             for (var item : everything) {
-                if (slots.isStructure(item) && !roles.isResult(dataset, start, item)) {
+                if (!roles.isResult(dataset, start, item)) {
                     (item.part().kind() == Part.Kind.GRID ? Set.of(Objects.requireNonNullElse(item.authority(), "")) : data.keySet())
                             .forEach(mas -> data.computeIfPresent(mas, (key, revisions) -> with(revisions, item)));
                 }
@@ -376,9 +371,7 @@ class ProjectRules {
         /** @param before the results without the projects of this date, or null for the start */
         private Outcome outcome(RuleSet rule, Object version, Scope scope, List<UUID> commits, UUID commit, Outcome before) throws InterruptedException {
             var mas = scope.mas().getFirst();
-            // Each new SSH has a later time. This is no reason for a new validation.
-            var time = Objects.equals(scope.time(), newest.get(mas)) ? null : scope.time();
-            var input = new Input(rule, version, new Scope(scope.mas(), time), data.getOrDefault(mas, Map.of()), commits);
+            var input = new Input(rule, version, scope, data.getOrDefault(mas, Map.of()), commits);
             used.add(input);
             var old = outcomes.get(input);
             if (old != null) {

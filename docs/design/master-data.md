@@ -88,11 +88,11 @@ Covers:
 Needs: impl, utest
 
 ### Sequence of the Versions in Master Data
-`dsn~master-data-sequence~1`
+`dsn~master-data-sequence~2`
 
 Status: approved
 
-The service compares each file with the other files for the same graph, and the newest one with the **last exchanged model** of the branch. This is the model in `importedModel`, or a newer model that this service exported from a commit in the history of the branch. The first row that gives an answer decides:
+The service compares each file with the other files for the same graph, and the newest one with the **last exchanged model** of the branch. This is the model in `importedModel`, or a newer model that this service exported from a commit of the branch. A commit that came with a merge does not count, because it belongs to a project or a different branch. The [export](#export-from-master-data) uses the same definition for the previous version. The first row that gives an answer decides:
 
 | Step | Fact | Newer is |
 |---|---|---|
@@ -155,11 +155,11 @@ Covers:
 Needs: impl, utest
 
 ### Export from Master Data
-`dsn~master-data-export~1`
+`dsn~master-data-export~2`
 
-Status: proposed
+Status: approved
 
-The parameter `scenarioTime` of `GET /{dataset}/cimxml` is the time from the user. In master data, it selects no data. It only goes into the headers.
+The parameter `scenarioTime` of `GET /{dataset}/cimxml` is the time from the user. The export of a study as an archive does not change. In master data, it selects no data. It only goes into the headers.
 
 | Case | Header |
 |---|---|
@@ -168,15 +168,17 @@ The parameter `scenarioTime` of `GET /{dataset}/cimxml` is the time from the use
 | A time from the user, and no such model | A new header with this time |
 | All others | A new header with the time of the content |
 
-**Time of the content.** This is the time in the identifier of the commit in `revision`, without the part below one second. If the previous version in the register has a later time, this later time applies. Thus the service needs no request to the store.
+**Time of the content.** This is the time in the identifier of the commit in `revision`, without the part below one second. If the previous version in the register has a later time, this later time applies. Thus the service needs no request to the store for this time.
 
 The oldest entry is necessary. Otherwise, an export with a time from a user would change the result of all later exports without a time.
 
-The time from the user applies only to grids. Boundaries and common data keep their registered header, because a different organization is responsible for them.
+The time from the user applies only to grids. Boundaries and common data keep their registered header, because a different organization is responsible for them. Data of an [independent profile](studies.md) gets no scenario time. With a time, a study would reject it.
 
 A new header of a `dcat:Dataset` contains the time as the start, and no end. The other rules for [identifiers](model-exchange.md#identifiers-of-an-export) do not change. The time of creation is the time of the export.
 
-**Difference models** use the previous version of the same graph. The new header contains the time as each full model does. The parameters `base` and `exchange` do not change.
+**Previous version.** This is the [last exchanged model](#sequence-of-the-versions-in-master-data) of the branch, and not the highest version in the register. The highest version can be a planned model of a project. The receiver would then get a difference from data that it does not have. The number of the new version is still one higher than the highest one in the register. If one content has more than one header, the newest header is the previous version.
+
+**Difference models** start from this previous version. The new header contains the time as each full model does. The parameters `base` and `exchange` do not change.
 
 **File names.** The first part of the [name](model-exchange.md#names-of-exported-files) is the time in the exported header.
 
@@ -187,19 +189,20 @@ Tests:
 - Export without a time, then with a time, then without a time. The first and the last header are equal.
 - Import an EQ for tomorrow, change it, and export it. The time is not before the time of the import.
 - Export a difference model and import it into a different master data dataset.
-- Examine the header with the shapes of ENTSO-E, if they are available.
+- Import the complete model of a project for 2031, merge it, and export. The previous version is the last delivery, and the time is the time of the merge.
+- A boundary keeps its header, also with a time from the user.
 
 Covers:
-- `req~master-data-export-time~1`
+- `req~master-data-export-time~2`
 
 Needs: impl, utest
 
 ### Files with Operating Data
-`dsn~master-data-wrong-files~1`
+`dsn~master-data-wrong-files~2`
 
-Status: proposed
+Status: approved
 
-The service finds the type of each file after it read all headers, and before it calculates changes. A difference model without a profile has the type of the model that it changes. The [rule for each change](#rule-for-each-change) examines the result again.
+The service finds the type of each file after it read all files, and before it examines the links between them. Thus an SSH difference with an unknown base is a file with the wrong type, and not an unknown model. A difference model without a profile has the type of the model that it changes. If nobody knows this model, the error for an unknown model applies. Boundaries and common data are always structural. The [rule for each change](#rule-for-each-change) examines the result again.
 
 | Content of the request | Without the parameter | With `omit=operating` |
 |---|---|---|
@@ -208,16 +211,18 @@ The service finds the type of each file after it read all headers, and before it
 | Only operating data | Error `wrong_type` | Error `wrong_type` |
 | A profile without a type | Error `wrong_type` | Error `wrong_type` |
 
-The error has the status 400 and the list [`problems`](model-exchange.md#problems-in-the-files). The member `profiles` contains one entry for each profile of the request, with its type and the number of its files. The page makes its two lists from it. All names come from the files of the user.
+In a study, the parameter has no effect.
+
+The error has the status 400 and the list [`problems`](model-exchange.md#problems-in-the-files). The member `profiles` contains one entry for each profile of the request, with its type and the number of its files. The page makes its two lists from it. All names come from the files of the user. In the list `problems` are all files that are not structural. With the parameter, a file without a type is the only problem, if there is one.
 
 A header can name an omitted model. The service reports it as a missing model, as for each unknown model.
 
-**Exchange log.** The member `detail` of the entry contains the names of all omitted files with their profiles. An omitted model is not in the member `models`, because the register does not know it. An import in the background must keep this text when its result changes from `SAVING` to `DONE`. The deliveries and the workflows use the same import. They do not set the parameter, thus they get the error.
+**Exchange log.** The member `detail` of the entry contains the names of all omitted files with their profiles. An omitted model is not in the member `models`, because the register does not know it. An import in the background keeps this text when its result changes from `SAVING` to `DONE`. Only the author and users who can read all data get the text, because it names data that is possibly secret. The deliveries and the workflows use the same import. They do not set the parameter, thus they get the error.
 
 **Page "Files".** After the error, the page shows the profiles in two lists. The user selects one of these:
 
 - "Import only the structural part". The page sends the files again with the parameter. It is absent if there is no structural file.
-- "Import into a study". The user selects an existing study or makes a new one. The page then sends all files there.
+- "Import into a study". This opens the page "Studies". There, the user selects a study or makes a new one, and then sends the files.
 - "Cancel"
 
 For a profile without a type, the page shows a link to the schemas.
@@ -230,9 +235,9 @@ Covers:
 Needs: impl, utest
 
 ### Projects in Master Data
-`dsn~master-data-projects~1`
+`dsn~master-data-projects~2`
 
-Status: proposed
+Status: approved
 
 A new model has the same name in the project and in its parent. Thus the [transfer](projects.md#transfer-of-changes) compares three versions of one graph: the common commit, the project and the parent. It never searches for a newer graph. There is no special code for newer and complete models.
 
@@ -241,16 +246,18 @@ A new model has the same name in the project and in its parent. Thus the [transf
 | Newer model in the parent | A usual change of the parent. Only a property with different changes on the two sides is a conflict. |
 | Complete model in a project | Its differences from the common commit are the changes of the project. |
 | Update of a project | As in the [design](projects.md#update-of-a-project). The project then has the last exchanged model of the parent. |
-| Merge into the parent | The service uses the transfer, and not the merge of the store. The result is always a new commit with two parents. |
+| Merge into the parent | The service uses the transfer, and not the merge of the store. The result is always a new commit with two parents. After a conflict, the status is 409 with the code `merge_conflict`, and the text names the update of the project as the solution. |
 | Comparison in the background, and future grid | The same transfer |
 
 **Last exchanged model.** The parent keeps its values of `importedModel` and `importedVersion`. The merged data has no received header, because it is not the content of an exchanged model. The next export makes a new header. This is necessary: a planned model for 2031 would otherwise be newer than each delivery before 2031.
 
-**Equal values.** Two numbers with the same value are equal in this comparison, also in a different form. This is in the code. Two blank nodes with the same content must also be equal, and this is not in the code yet. If only the form is different, the parent keeps its value. The comparison reads only the changed objects. The import itself does not change a value. If it did, the same file would later be different from the registered content.
+**Equal values.** Two numbers with the same value are equal in this comparison, also in a different form. Two blank nodes with the same content are also equal. If only the form is different, the parent keeps its value. The comparison reads only the changed objects. If a blank node changed, it also reads the links to all blank nodes of the graph. The change does not tell which object contains the node. The import itself does not change a value. If it did, the same file would later be different from the registered content.
 
 **A complete model from an old grid.** After an update, a planning program can send a complete model that does not contain the new data of the parent. The import overrides, thus the project then deletes this data. The comparison with the parent shows it. The service does not hide it.
 
-All merges of a branch use `ModelChanges`, also the merges of a review. The package `change` cannot use the package `project`. Thus the interface of `ProjectGuard` gets a function that supplies the result of the transfer.
+An update of a project is different: data that only the project changed stays exactly as it is, thus an agreement stays valid.
+
+All merges of a branch use `ModelChanges`, also the merges of a review. The package `change` cannot use the package `project`. Thus the interface `BranchGuard` has a function that supplies the result of the transfer. A branch without a project still uses the merge of the store.
 
 Tests:
 - The parent gets a new EQ, and a project changes a different object. The merge contains the two changes.
@@ -281,15 +288,3 @@ Covers:
 - `req~master-data-reads~1`
 
 Needs: impl, utest
-
-## Items that change with the code
-
-The sections for the names, the rule, the sequence, the files for a later time and the reads are in the code. For the other sections, the present items describe the present code. The commit with the code of a section also changes these items, and increases their revisions:
-
-| Section | Items | Change |
-|---|---|---|
-| Export | `dsn~model-export~6`, `dsn~export-file-names~1`, `dsn~period-export~1` | A link to the new section |
-| Files | `dsn~exchange-log~4`, `dsn~import-saving~2` | The text of a successful import |
-| Projects | `req~project-update~2`, `dsn~project-transfer~4`, `dsn~project-update~2`, `dsn~info-merge~1` | Merge with the transfer |
-
-The [client guide](../client-guide.md) gets the new parameters, members and codes.

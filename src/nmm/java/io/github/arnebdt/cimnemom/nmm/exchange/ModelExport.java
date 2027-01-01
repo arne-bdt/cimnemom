@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.exchange;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
@@ -8,7 +9,6 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.exchange.Exchanges.Exchange;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
-import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
@@ -45,7 +45,7 @@ import org.apache.jena.graph.NodeFactory;
 import org.springframework.stereotype.Component;
 
 /** Writes the models of a context as CIMXML for other systems. */
-// [impl->dsn~cimxml-interface~16]
+// [impl->dsn~cimxml-interface~17]
 @Component
 public class ModelExport {
 
@@ -63,9 +63,11 @@ public class ModelExport {
     private final Exporter exporter;
     private final ExchangeLog log;
     private final InternalData internal;
+    private final DatasetTypes types;
 
     public ModelExport(StoreClient store, SchemaCache schemas, WorkingDataCache workingData, Contexts contexts, Exporter exporter, ExchangeLog log, Users users, InternalData internal,
-                       SavingImports imports) {
+                       SavingImports imports, DatasetTypes types) {
+        this.types = types;
         this.imports = imports;
         this.internal = internal;
         this.log = log;
@@ -85,11 +87,11 @@ public class ModelExport {
     public record File(Exporter.Exported model, Register.Entry previous, UUID source) {
 
         /** A person must see the content of a file in its name, for example 20260101T003000Z_north.example_SSH_001.xml. */
-        // [impl->dsn~export-file-names~1]
+        // [impl->dsn~export-file-names~2]
         public String name() {
             var part = Part.of(NodeFactory.createURI(model.entry().graph())).orElseThrow();
             var version = model.entry().version();
-            var words = Stream.of(part.time(), part.owner(), part.profile(), part.kind() == Part.Kind.GRID ? "" : part.kind().name().toLowerCase(Locale.ROOT),
+            var words = Stream.of(Part.time(model.entry().scenarioTime()), part.owner(), part.profile(), part.kind() == Part.Kind.GRID ? "" : part.kind().name().toLowerCase(Locale.ROOT),
                     // Without a version, only the identifier makes the name unique.
                     version == null ? model.entry().model().replaceFirst("^urn:uuid:", "") : version.matches("\\d{1,2}") ? "0".repeat(3 - version.length()) + version : version);
             return words.filter(word -> !word.isEmpty()).map(word -> word.replaceAll("[^A-Za-z0-9._-]", "-")).collect(Collectors.joining("_")) + ".xml";
@@ -134,7 +136,7 @@ public class ModelExport {
             record.detail = "The archive does not contain " + others + " models of the dataset. They are outside the period, or they do not agree with the other data.";
         }
         var cimXml = schemas.of(new RemoteState(store, dataset, commit));
-        var files = exporter.export(dataset, context, cimXml.schemas(), null, differences, models -> check(dataset, context, models.stream().map(model -> new File(model, null, null)).toList())).stream()
+        var files = exporter.export(dataset, context, cimXml.schemas(), null, null, differences, models -> check(dataset, context, models.stream().map(model -> new File(model, null, null)).toList())).stream()
                 .map(model -> new File(model, model.before() == null ? null : model.before().entry(),
                         model.before() == null ? null : model.before().item().source(commit))).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
@@ -147,10 +149,13 @@ public class ModelExport {
      * @param until      the last scenario time
      * @param content which models are complete, and which ones are differences
      */
-    // [impl->dsn~period-export~1]
+    // [impl->dsn~period-export~2]
     public Prepared period(String dataset, ContextRequest request, Instant until, Content content, Exchange record) {
         if (request.scenarioTime() == null || request.start() != null || request.version() != null || request.scenarioTime().isAfter(until)) {
             throw new VersionException(Code.INVALID, "The parameter until needs an earlier scenarioTime, and it does not operate with start, version or model.");
+        }
+        if (types.hasNoTimes(dataset)) {
+            throw new VersionException(Code.INVALID, "Master data has no times, thus the parameter until is not possible. Export it without this parameter, or export a period from a study.");
         }
         var commit = store.resolve(dataset, request.selector());
         imports.requireSaved(commit);
@@ -166,7 +171,7 @@ public class ModelExport {
         if (others > 0) {
             record.detail = "The archive does not contain " + others + " models of the period, because they do not agree with the other data.";
         }
-        return prepare(dataset, exported, null, content, record, others);
+        return prepare(dataset, exported, null, null, content, record, others);
     }
 
     /**
@@ -200,7 +205,7 @@ public class ModelExport {
         if (others > 0) {
             record.detail = "The archive does not contain " + others + " models of the context, because they do not agree with the other data.";
         }
-        return prepare(dataset, graphs == null ? exported : new InternalData.Exported(context, List.of()), graphs, content, record, others);
+        return prepare(dataset, graphs == null ? exported : new InternalData.Exported(context, List.of()), request.scenarioTime(), graphs, content, record, others);
     }
 
     /** The models of the receiver, with the names of their graphs. The user must be able to read them. */
@@ -232,14 +237,14 @@ public class ModelExport {
         if (receiver == null) {
             // An archive can contain more than one version of the same data.
             exchange.models().stream().map(versions::get).filter(Objects::nonNull)
-                    .forEach(entry -> last.merge(entry.graph(), entry, (one, other) -> ModelHeaders.compareVersions(one.version(), other.version()) >= 0 ? one : other));
+                    .forEach(entry -> last.merge(entry.graph(), entry, (one, other) -> LastExchanged.compare(one, other) >= 0 ? one : other));
         } else {
             log.sent(dataset, receiver, versions.keySet(), exchange == null ? Long.MAX_VALUE : exchange.id()).forEach(model -> last.putIfAbsent(versions.get(model).graph(), versions.get(model)));
         }
         return exporter.models(dataset, last.values().stream().map(Register.Entry::model).toList()).values().stream().collect(Collectors.toMap(Register.Entry::graph, Function.identity()));
     }
 
-    private Prepared prepare(String dataset, InternalData.Exported exported, List<String> graphs, Content content, Exchange record, long others) {
+    private Prepared prepare(String dataset, InternalData.Exported exported, Instant time, List<String> graphs, Content content, Exchange record, long others) {
         var context = exported.context();
         var bases = bases(dataset, content.bases());
         boolean isFromLog = content.isDifference() && bases.isEmpty() && (content.receiver() != null || content.exchange() != null);
@@ -247,7 +252,7 @@ public class ModelExport {
         // The last examination is the one of the models that the register contains afterwards.
         var checked = new AtomicReference<List<File>>();
         // Find a problem before the register changes and before the client gets the first model.
-        exporter.export(dataset, context, cimXml.schemas(), graphs == null ? null : new HashSet<>(graphs), Differences.NONE, models -> {
+        exporter.export(dataset, context, cimXml.schemas(), time, graphs == null ? null : new HashSet<>(graphs), Differences.NONE, models -> {
             var starts = isFromLog ? received(dataset, content, models.stream().map(model -> model.entry().graph()).toList()) : bases;
             checked.set(check(dataset, context, models.stream().map(model -> {
                 var previous = !content.isDifference() ? null : bases.isEmpty() && !isFromLog ? exporter.previous(dataset, model.entry()) : starts.get(model.entry().graph());

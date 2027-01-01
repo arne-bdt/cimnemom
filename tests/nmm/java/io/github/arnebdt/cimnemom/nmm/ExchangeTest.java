@@ -288,7 +288,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** The register knows the model of a temporary branch, but its commit exists only in the memory of the store. */
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     @Test
     void anExportDoesNotSupersedeAModelThatDisappeared() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "v1"));
@@ -386,7 +386,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("EQ", "&start=TP").body()).contains("new eq");
     }
 
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     @Test
     void anExportContainsEachNewModelThatItNeeds() throws Exception {
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
@@ -401,7 +401,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(export("SSH")).isEqualTo(ssh);
     }
 
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     @Test
     void anExportNeverUsesAVersionTwoTimes() throws Exception {
         var version = "<md:Model.version>1</md:Model.version>";
@@ -509,7 +509,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/models", null).body()).doesNotContain("cgmes:model:DL");
     }
 
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     @Test
     void exportsAtTheSameTimeUseTheSameIdentifier() throws Exception {
         loadNorth();
@@ -540,8 +540,8 @@ class ExchangeTest extends GridTestBase {
         load(one, one);
     }
 
-    // [utest->dsn~period-export~1]
-    // [utest->dsn~exchange-log~4]
+    // [utest->dsn~period-export~2]
+    // [utest->dsn~exchange-log~5]
     @Test
     void theLogTellsThatAnArchiveIsNotComplete() throws Exception {
         loadNorth();
@@ -560,7 +560,7 @@ class ExchangeTest extends GridTestBase {
                         + time + "</md:Model.scenarioTime><md:Model.Supersedes");
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     // [utest->dsn~import-differences~1]
     // [utest->dsn~created-graphs~1]
     @Test
@@ -586,7 +586,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(select("SSH:example.org_north:20260101T030000Z", "").body()).contains("v3");
     }
 
-    // [utest->dsn~import-problems~2]
+    // [utest->dsn~import-problems~3]
     @Test
     void theAnswerNamesEachIncorrectFile() throws Exception {
         var before = head();
@@ -617,7 +617,7 @@ class ExchangeTest extends GridTestBase {
     }
 
     /** One file in the format Jelly can contain many models. The numbers in the text must agree. */
-    // [utest->dsn~import-problems~2]
+    // [utest->dsn~import-problems~3]
     @Test
     void theAnswerCountsTheModelsOfAJellyFile() throws Exception {
         var text = new StringBuilder("PREFIX md: <http://iec.ch/TC57/61970-552/ModelDescription/1#> ");
@@ -636,7 +636,7 @@ class ExchangeTest extends GridTestBase {
         assertThat(problem.get("detail").asString()).startsWith("3 of 3 models have a problem. The first one is urn:uuid:");
     }
 
-    // [utest->dsn~import-problems~2]
+    // [utest->dsn~import-problems~3]
     @Test
     void theAnswerContainsAMaximumOf100Problems() throws Exception {
         var documents = new String[120];

@@ -26,4 +26,46 @@ class MasterDataPermissionTest extends PermissionTestBase {
         assertProblem(visible, 400, "wrong_type");
         assertThat(visible.body()).contains("cgmes:model:SSH:example.org_north");
     }
+
+    // [utest->dsn~master-data-wrong-files~2]
+    // [utest->dsn~exchange-log~5]
+    @Test
+    void theLogNamesOmittedFilesOnlyForTheirAuthor() throws Exception {
+        var types = as(ADMIN, "PUT", "/" + dataset + "/profile-types", "{\"profiles\":{\"SSH\":\"market-time-unit\"}}", "Content-Type", JSON);
+        assertThat(types.statusCode()).as(types.body()).isEqualTo(201);
+        var files = zip(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "top secret", EQ));
+        // A user who cannot read this profile in the dataset still gets the names from the own files.
+        token = ANNA;
+        assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
+        var refused = load(files, "application/zip", "branch=work");
+        assertProblem(refused, 400, "wrong_type");
+        assertThat(refused.body()).contains("folder/1.xml", "SSH");
+        token = BOSS;
+        var loaded = load(files, "application/zip", "omit=operating");
+        assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);
+        var log = "/" + dataset + "/cimxml/log";
+        assertThat(json(as(BOSS, "GET", log, null)).get(0).get("detail").asString()).contains("folder/1.xml (SSH)");
+        var visible = json(as(READER, "GET", log, null));
+        assertThat(visible).hasSize(1);
+        assertThat(visible.get(0).get("models").toString()).contains(EQ);
+        assertThat(visible.toString()).doesNotContain("SSH", "folder");
+    }
+
+    /** A review merges a commit, and not a branch. Also then, the changes of the two sides come together. */
+    // [utest->dsn~master-data-projects~2]
+    @Test
+    void theApprovalOfAProjectKeepsTheNewDataOfTheParent() throws Exception {
+        token = BOSS;
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        json(as(ANNA, "POST", "/" + dataset + "/projects", "{\"title\":\"wind\",\"branch\":\"wind\",\"target\":\"2031-01-01\"}", "Content-Type", JSON));
+        json(update(ANNA, "wind", insert(OPEN, id('8'))));
+        var set = json(as(ANNA, "POST", "/" + dataset + "/change-sets", "{\"branch\":\"wind\",\"title\":\"Wind\",\"status\":\"IN_REVIEW\"}", "Content-Type", JSON));
+        json(update(BOSS, "main", insert(OPEN, id('9'))));
+        assertDenied(merge(ANNA, "wind", "main"));
+        var commit = json(as(ANNA, "GET", "/" + dataset + "/version/branches/wind", null)).get("commit").asString();
+        json(as(MANAGER, "POST", "/" + dataset + "/change-sets/" + set.get("id").asString(), "{\"status\":\"APPROVED\",\"commit\":\"" + commit + "\"}", "Content-Type", JSON));
+        var data = as(READER, "GET", "/" + dataset + "/data?graph=" + encode(OPEN), null).body();
+        assertThat(data).contains(id('8'), id('9'));
+        assertThat(as(READER, "GET", "/" + dataset + "/projects", null).body()).contains("IN_OPERATION");
+    }
 }

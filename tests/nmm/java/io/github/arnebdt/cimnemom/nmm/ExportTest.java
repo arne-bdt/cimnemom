@@ -414,7 +414,7 @@ class ExportTest extends GridTestBase {
         assertThat(hour(T2)).contains("a different source");
     }
 
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     @ParameterizedTest
     @ValueSource(strings = {CHAIN, FIRST})
     void aUsualDifferenceDoesNotStartFromAModelOfASeries(String form) throws Exception {
@@ -497,8 +497,8 @@ class ExportTest extends GridTestBase {
                 "SSH:example.org_north:20260101T033000Z");
     }
 
-    // [utest->dsn~period-export~1]
-    // [utest->dsn~export-file-names~1]
+    // [utest->dsn~period-export~2]
+    // [utest->dsn~export-file-names~2]
     @Test
     void anExportContainsAllTimesOfAPeriod() throws Exception {
         loadNorth();
@@ -574,7 +574,7 @@ class ExportTest extends GridTestBase {
     }
 
     // [utest->dsn~time-copy~3]
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     // [utest->dsn~view-export~2]
     @Test
     void aContextWithoutGridDataGivesNoFileAndNoCopy() throws Exception {

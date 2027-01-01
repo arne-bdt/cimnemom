@@ -50,7 +50,7 @@ import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Reads CIMXML models of other systems into a branch. */
-// [impl->dsn~cimxml-interface~16]
+// [impl->dsn~cimxml-interface~17]
 @Component
 public class ModelImport {
 
@@ -59,10 +59,12 @@ public class ModelImport {
      *
      * @param newest       the identifiers of the models that the user selected as the newest version
      * @param rejectsLater true if the server must reject a file with a time in the future
+     * @param omitsOperating true if the server can leave out the files with operating data
      */
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     // [impl->dsn~master-data-later-file~1]
-    public record Choices(Set<String> newest, boolean rejectsLater) {
+    // [impl->dsn~master-data-wrong-files~2]
+    public record Choices(Set<String> newest, boolean rejectsLater, boolean omitsOperating) {
     }
 
     /**
@@ -79,8 +81,9 @@ public class ModelImport {
      *
      * @param notNewest the files that did not go to the branch of master data
      * @param later     the files with a time in the future, for a branch of master data without a project
+     * @param omitted   the files with operating data that master data must not contain
      */
-    public record Imported(ModelChanges.Result result, List<Told> notNewest, List<Told> later) {
+    public record Imported(ModelChanges.Result result, List<Told> notNewest, List<Told> later, List<FileTypes.Omitted> omitted) {
     }
 
     /** The files of a request. */
@@ -164,16 +167,25 @@ public class ModelImport {
             var schemasKey = schemas.key(known);
             var cimXml = schemas.of(known);
             files.read(place.files(cimXml));
-            var received = place.finish(headers -> {
+            var all = place.finish(headers -> {
                 var links = links(dataset, version.branch(), known, headers);
-                if (links.problems().isEmpty() || turn.isFirst()) {
-                    return links;
+                if (!links.problems().isEmpty() && !turn.isFirst()) {
+                    // The import before this one can contain the missing model. In the meantime, the threads read the files.
+                    turn.awaitBefore();
+                    links = links(dataset, version.branch(), version.start(store, dataset), headers);
                 }
-                // The import before this one can contain the missing model. In the meantime, the threads read the files.
-                turn.awaitBefore();
-                return links(dataset, version.branch(), version.start(store, dataset), headers);
+                // A file with the wrong type is the more important problem, and the import can omit it. The importer examines the links again.
+                return target.hasNoTimes() ? new ModelLinks(List.of(), id -> false) : links;
             });
-            received.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
+            all.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
+            var selected = target.hasNoTimes() ? FileTypes.select(all, cimXml, target.kind(), workingData.slots(dataset, known.commit()).types(), choices.omitsOperating(),
+                    ids -> readable(dataset, version.branch(), ids)) : new FileTypes.Selected(all, List.of());
+            var received = selected.received();
+            if (!selected.omitted().isEmpty()) {
+                selected.omitted().forEach(file -> record.models.remove(file.model()));
+                record.detail = "The import omitted these files, because master data contains only structural data: " + selected.omitted().stream()
+                        .map(file -> (file.file() == null ? file.model() : file.file()) + " (" + file.profile() + ")").collect(Collectors.joining(", ")) + ".";
+            }
             var later = target.hasNoTimes() && !changes.hasProject(dataset, version.branch()) ? later(received) : List.<Told>of();
             if (choices.rejectsLater() && !later.isEmpty()) {
                 throw laterError(later, received.models().size());
@@ -195,7 +207,7 @@ public class ModelImport {
             }
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
-            return new Imported(result, imported.notNewest(), later);
+            return new Imported(result, imported.notNewest(), later, selected.omitted());
         });
     }
 
@@ -217,10 +229,21 @@ public class ModelImport {
         return new VersionException(Code.LATER_TIME, "").withProblems(number, "model", problems);
     }
 
+    /** The exchanged models that the user can read. */
+    private Map<String, Register.Entry> readable(String dataset, String branch, Collection<String> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        var access = users.forChange(dataset, branch);
+        var entries = new HashMap<>(register.models(dataset, ids));
+        entries.values().removeIf(entry -> !access.canRead(entry.graph()));
+        return entries;
+    }
+
     /**
      * Find the difference models whose base nobody knows. This only saves time: the {@link Importer} tests the complete headers again.
      */
-    // [impl->dsn~import-links~1]
+    // [impl->dsn~import-links~2]
     private ModelLinks links(String dataset, String branch, RemoteState head, List<CimXml.Header> headers) {
         if (headers.stream().noneMatch(CimXml.Header::isDifference)) {
             return new ModelLinks(headers, id -> false);
@@ -241,7 +264,7 @@ public class ModelImport {
      * Read the register, and wait for the unsaved imports of other branches. The commit of such an import can disappear, but the data of this branch
      * would keep a link to it. If this branch contains the commit, the store discards the two imports together.
      */
-    // [impl->dsn~import-saving~2]
+    // [impl->dsn~import-saving~3]
     private <T> T permanent(String dataset, UUID head, Supplier<T> read, Function<T, Collection<Register.Entry>> entries) {
         return permanent(dataset, imports, register, revision -> store.contains(dataset, head, revision), read, entries);
     }
@@ -382,16 +405,16 @@ public class ModelImport {
             result = new ModelChanges.Result(head, null);
         } else if (isLater && !plan.main().changes().isEmpty() && plan.beside().isEmpty() && !version.selector().isTemporary()) {
             var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), users.ownerOf(info.author()), ImportText.of(plan.sent(), target.authority(), received.names()));
-            return new Imported(commitLater(saving, info, plan, options, record), notNewest, List.of());
+            return new Imported(commitLater(saving, info, plan, options, record), notNewest, List.of(), List.of());
         } else {
             result = changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
         }
         imports.add(dataset, plan.entries());
-        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, notNewest, List.of());
+        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, notNewest, List.of(), List.of());
     }
 
     /** One archive can contain the same model two times. Then the answer names the two files. */
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     private static List<Told> notNewest(Importer.Plan plan, FileReading.Received received) {
         var times = new HashMap<String, Instant>();
         plan.notNewest().forEach(model -> times.put(model.model().toString(), model.time()));
@@ -400,13 +423,13 @@ public class ModelImport {
     }
 
     /** The row and the entries of the register come before the commit. Thus a restart of this service does not lose the import. */
-    // [impl->dsn~import-saving~2]
+    // [impl->dsn~import-saving~3]
     ModelChanges.Result commitLater(Saving saving, Commit.Info info, Importer.Plan plan, CommitOptions options, Exchanges.Exchange record) {
         var dataset = saving.dataset();
         var isStarted = new AtomicBoolean();
         try {
             var result = changes.commitLater(dataset, saving.branch(), saving.before(), info, plan.main().changes(), options, () -> {
-                imports.start(saving, record.models, plan.entries());
+                imports.start(saving, record.models, plan.entries(), record.detail);
                 isStarted.set(true);
             });
             if (isStarted.get()) {

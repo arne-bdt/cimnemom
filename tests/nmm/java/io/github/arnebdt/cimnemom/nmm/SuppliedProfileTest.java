@@ -134,6 +134,22 @@ class SuppliedProfileTest extends GridTestBase {
         assertThat(versions(context("scenarioTime=" + T1 + mas(NORTH)).get("models"))).contains("TSM 1");
     }
 
+    /** With a time, a study would reject the exported mapping. */
+    // [utest->dsn~master-data-export~2]
+    @Test
+    void anExportedMappingHasNoTime() throws Exception {
+        make("MASTER_DATA");
+        assertThat(supply("").statusCode()).isEqualTo(201);
+        load(mapping("", target(LOAD, "1")));
+        assertThat(change("INSERT DATA { GRAPH <cgmes:model:TSM:example.org_north> { <urn:uuid:" + SERIES + "> cim:IdentifiedObject.description 'new' } }").statusCode()).isEqualTo(201);
+        var export = send("GET", "/" + dataset + "/cimxml?scenarioTime=" + encode(T1) + "&graph=" + encode("cgmes:model:TSM"), null);
+        assertThat(export.statusCode()).as(export.body()).isEqualTo(200);
+        assertThat(export.body()).contains("Model.Supersedes", id('6')).doesNotContain("scenarioTime");
+        make("STUDY");
+        assertThat(supply("").statusCode()).isEqualTo(201);
+        load(export.body());
+    }
+
     // [utest->dsn~supplied-profiles~1]
     // [utest->dsn~independent-profiles~1]
     @Test

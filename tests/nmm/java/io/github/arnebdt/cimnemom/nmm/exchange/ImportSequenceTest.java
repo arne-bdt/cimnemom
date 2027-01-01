@@ -243,7 +243,7 @@ class ImportSequenceTest {
         return times;
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     // [utest->dsn~import-differences~1]
     @Test
     void eachStructureAndSequenceGivesTheSameResult() {
@@ -298,7 +298,7 @@ class ImportSequenceTest {
         assertThat(form(changes).keySet()).filteredOn(name -> changes.created(name).orElseThrow().base() == null).hasSize(1);
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     @Test
     void aDifferenceCanStartFromAModelOfTheServer() {
         var random = new Random(3);
@@ -327,7 +327,7 @@ class ImportSequenceTest {
         assertThat(form(changes).values()).singleElement().satisfies(form -> assertThat(form.getFirst()).isNull());
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     @Test
     void twoDifferencesForTheSameWorkingDataAreAnError() {
         var random = new Random(5);

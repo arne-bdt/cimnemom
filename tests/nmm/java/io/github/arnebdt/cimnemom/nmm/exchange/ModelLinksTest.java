@@ -43,7 +43,7 @@ class ModelLinksTest {
         return catchThrowableOfType(VersionException.class, () -> problems.check(files, "file", NAMES));
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     @Test
     void theHeadersGiveTheSequence() {
         var links = links(difference("c", "b"), difference("b", "a"), full("a"), difference("d", "a"), difference("e", "server"), full("f"));
@@ -54,15 +54,15 @@ class ModelLinksTest {
         assertThat(links.base(2)).isNull();
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     @Test
     void theRequestComesBeforeTheServer() {
         assertThat(links(difference("b", "server", "a"), full("a")).base(0)).isEqualTo(new ModelLinks.Base(1, "a"));
         assertThat(links(difference("b", "server"), full("server")).base(0)).isEqualTo(new ModelLinks.Base(1, "server"));
     }
 
-    // [utest->dsn~import-links~1]
-    // [utest->dsn~import-problems~2]
+    // [utest->dsn~import-links~2]
+    // [utest->dsn~import-problems~3]
     @Test
     void anUnknownModelIsOneProblemWithTheNumberOfTheOthers() {
         var error = problem(links(difference("c", "b"), difference("b", "x"), difference("d", "c"), full("a")), 4);
@@ -73,7 +73,7 @@ class ModelLinksTest {
         assertThat(error).hasMessageStartingWith("1 of 4 files has a problem. 1.xml: ");
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     @Test
     void aCircleNamesAllItsFiles() {
         var error = problem(links(difference("a", "c"), difference("b", "a"), difference("c", "b"), difference("d", "c"), difference("e", "e")), 5);
@@ -82,7 +82,7 @@ class ModelLinksTest {
         assertThat(error.fileProblems()).filteredOn(item -> item.message().contains("Because of")).hasSize(1);
     }
 
-    // [utest->dsn~import-links~1]
+    // [utest->dsn~import-links~2]
     @Test
     void aLongChainInAnySequenceIsPossible() {
         var headers = new ArrayList<Header>();

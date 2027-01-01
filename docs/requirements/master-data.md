@@ -2,7 +2,7 @@
 
 The terms are in the [glossary](../glossary.md). The decision is in [ADR 35](../adr/0035-keep-no-times-in-master-data.md). The reasons are in the [concept](../studies/master-data-and-scenarios.md).
 
-These requirements apply to a dataset with the [type](studies.md) master data. An item has the status "proposed" until its code exists. The decision R1460 in the [log](../review.md) permits an agent to approve each one together with its code and tests.
+These requirements apply to a dataset with the [type](studies.md) master data.
 
 ### Names without Times
 `req~master-data-names~1`
@@ -67,11 +67,13 @@ Covers:
 Needs: dsn
 
 ### Scenario Time of an Export
-`req~master-data-export-time~1`
+`req~master-data-export-time~2`
 
-Status: proposed
+Status: approved
 
-Each header that the server exports from master data must contain a scenario time. A user must be able to give this time. Without it, the same content must give the same time, the same identifier and the same header in each export.
+Each header that the server makes for master data must contain a scenario time. Data of an independent profile is the exception, because it applies to all times. A user must be able to give the time for grids. Without it, the same content must give the same time, the same identifier and the same header in each export.
+
+An export must name the last exchanged version of the same branch as the previous one. A planned version of a project must not be in this place.
 
 The time of creation must be the time of the export that made the header.
 
@@ -85,7 +87,7 @@ Needs: dsn
 ### Files with the Wrong Type
 `req~master-data-wrong-files~1`
 
-Status: proposed
+Status: approved
 
 If a request contains operating data, the server must reject it, save nothing, and tell which models are the cause. A program must be able to permit that the server leaves out these models. The answer and the exchange log must then name each omitted file.
 
@@ -102,7 +104,7 @@ Needs: dsn
 ### Projects without Times
 `req~master-data-projects~1`
 
-Status: proposed
+Status: approved
 
 In master data, a project must keep its changes when its parent gets a new version of a model. A merge must combine the changes of the two sides without an update before it. The same applies to a complete model that a user imports into the project, and to the grid for a later date.
 

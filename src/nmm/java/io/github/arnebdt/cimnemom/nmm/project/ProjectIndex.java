@@ -18,7 +18,7 @@ import org.apache.jena.vocabulary.RDF;
 /**
  * What a project changes. Two projects need a comparison only if their indexes have an entry in common.
  *
- * @param objects the changed objects. The key does not contain the scenario time, because the projects can start from different models.
+ * @param objects the changed objects. The key contains the authority and the profile.
  * @param uses    the new references of the project, for each object that they refer to
  * @param graphs  the graphs that the project makes or deletes as a unit
  */
@@ -121,8 +121,9 @@ record ProjectIndex(Map<Key, ObjectChange> objects, Map<Node, List<Use>> uses, S
         for (var predicate : mine.values().keySet()) {
             var own = mine.values().get(predicate);
             var other = theirs.values().get(predicate);
-            isEqual &= own.equals(other);
-            if (other != null && !own.equals(other)) {
+            boolean isSame = other != null && isSame(own, other);
+            isEqual &= isSame;
+            if (other != null && !isSame) {
                 isConflict = true;
                 findings.add(Finding.ofObject(Kind.OTHER_VALUE, mine.graph(), object, predicate, own, other, project));
             }
@@ -130,6 +131,11 @@ record ProjectIndex(Map<Key, ObjectChange> objects, Map<Node, List<Use>> uses, S
         if (!isConflict && !(isEqual && mine.values().size() == theirs.values().size())) {
             findings.add(Finding.ofObject(Kind.SAME_OBJECT, mine.graph(), object, null, null, null, project));
         }
+    }
+
+    /** The planning tools of two projects can write a number in different forms. */
+    private static boolean isSame(Set<Node> one, Set<Node> other) {
+        return one.equals(other) || one.size() == other.size() && one.stream().allMatch(value -> other.contains(value) || value.isLiteral() && other.stream().anyMatch(value::sameValueAs));
     }
 
     private static void findUses(ProjectIndex deleting, ProjectIndex using, boolean isMine, UUID project, List<Finding> findings) {

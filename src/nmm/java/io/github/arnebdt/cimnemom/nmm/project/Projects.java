@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
+import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Content;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Details;
@@ -15,7 +16,6 @@ import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
-import io.github.arnebdt.cimnemom.version.VersionException.Conflict;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.VersionHeaders;
 import java.text.Normalizer;
@@ -320,7 +320,7 @@ public class Projects {
      *
      * @param choices the decisions about conflicts. If a conflict has no decision, nothing changes.
      */
-    // [impl->dsn~project-update~2]
+    // [impl->dsn~project-update~3]
     public Updated update(String dataset, UUID id, List<Transfer.Choice> choices, HttpHeaders headers) {
         var project = find(dataset, id);
         requireStep(project, null);
@@ -338,12 +338,13 @@ public class Projects {
             if (store.contains(dataset, parent, head)) {
                 changes.follow(dataset, project.branch(), head, parent, headers);
             } else {
-                var result = transfer.calculate(dataset, store.changesSince(dataset, head, parent), parent, choices);
-                if (!result.conflicts().isEmpty()) {
-                    throw users.forReading(dataset).visible(new VersionException(Code.MERGE_CONFLICT, "The project and its parent changed the same data in different ways.",
-                            result.conflicts().stream().map(finding -> new Conflict(finding.graph(), finding.subject(), finding.predicate())).toList()));
+                Content content;
+                try {
+                    content = transfer.update(dataset, store.changesSince(dataset, head, parent), parent, choices).requireNoConflict();
+                } catch (VersionException e) {
+                    throw users.forReading(dataset).visible(e);
                 }
-                next = changes.putOnTop(dataset, project.branch(), head, project.parent(), parent, result.content(), choices.isEmpty(), headers);
+                next = changes.putOnTop(dataset, project.branch(), head, project.parent(), parent, content, choices.isEmpty(), headers);
             }
             var commit = next;
             if (choices.isEmpty()) {

@@ -29,7 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /** Imports in the background at the moments that a test with a server cannot reach. */
-// [utest->dsn~import-saving~2]
+// [utest->dsn~import-saving~3]
 class ModelImportTest {
 
     private final ExchangeLog.Memory exchanges = new ExchangeLog.Memory();
@@ -50,7 +50,7 @@ class ModelImportTest {
     /** The import of the entry fails after the reading of the register, and before the test of the entry. */
     @Test
     void anEntryThatDisappearsDuringTheReadingIsNotUsed() {
-        imports.start(saving, List.of("m1"), List.of(entry(saving.commit())));
+        imports.start(saving, List.of("m1"), List.of(entry(saving.commit())), null);
         var reads = new AtomicInteger();
         var result = ModelImport.permanent("grid", imports, register, commit -> false, () -> {
             var found = register.models("grid", List.of("m1"));
@@ -66,7 +66,7 @@ class ModelImportTest {
     /** A late transaction can leave the entry of a lost commit. The reading must still have an end. */
     @Test
     void theReadingDeletesTheEntriesOfLostCommits() {
-        imports.start(saving, List.of("m1"), List.of());
+        imports.start(saving, List.of("m1"), List.of(), null);
         imports.cancel(saving);
         register.add("grid", List.of(entry(saving.commit())));
         assertThat(ModelImport.permanent("grid", imports, register, commit -> false, () -> register.models("grid", List.of("m1")), Map::values)).isEmpty();
@@ -75,7 +75,7 @@ class ModelImportTest {
     /** The branch contains the commit. Then the two imports disappear together. */
     @Test
     void anEntryOfTheSameBranchNeedsNoWait() {
-        imports.start(saving, List.of("m1"), List.of(entry(saving.commit())));
+        imports.start(saving, List.of("m1"), List.of(entry(saving.commit())), null);
         assertThat(ModelImport.permanent("grid", imports, register, saving.commit()::equals, () -> register.models("grid", List.of("m1")), Map::values)).hasSize(1);
     }
 

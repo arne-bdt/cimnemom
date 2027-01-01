@@ -48,7 +48,7 @@ class ArchivesTest {
         assertThatThrownBy(() -> read(archive, limit)).isInstanceOfSatisfying(VersionException.class, e -> assertThat(e.code()).isEqualTo(code)).hasMessageContaining(message);
     }
 
-    // [utest->dsn~cimxml-interface~16]
+    // [utest->dsn~cimxml-interface~17]
     @Test
     void anArchiveCanContainArchivesButNotMoreLevels() throws Exception {
         var one = zip("Model.XML", "one".getBytes(StandardCharsets.UTF_8));
@@ -57,7 +57,7 @@ class ArchivesTest {
         assertError(zip("models.zip", two), 10_000, Code.INVALID, "too many levels");
     }
 
-    // [utest->dsn~cimxml-interface~16]
+    // [utest->dsn~cimxml-interface~17]
     @Test
     void aDamagedArchiveIsAnErrorOfTheClient() throws Exception {
         var archive = zip("model.xml", "a text that is long enough for some bytes".getBytes(StandardCharsets.UTF_8));
@@ -147,7 +147,7 @@ class ArchivesTest {
     }
 
     // [utest->dsn~archive-upload~1]
-    // [utest->dsn~cimxml-interface~16]
+    // [utest->dsn~cimxml-interface~17]
     @Test
     void aDamagedEntryDoesNotHideTheOnesAfterIt() throws Exception {
         var damaged = withDamagedEntry();
@@ -161,7 +161,7 @@ class ArchivesTest {
     }
 
     // [utest->dsn~archive-upload~1]
-    // [utest->dsn~cimxml-interface~16]
+    // [utest->dsn~cimxml-interface~17]
     @Test
     void someProgramsFillTheEndOfAnArchive() throws Exception {
         var archive = zip("a.xml", "A");

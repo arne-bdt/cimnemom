@@ -171,8 +171,8 @@ class ProjectTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/projects/" + a, null).statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~project-transfer~4]
-    // [utest->dsn~project-update~2]
+    // [utest->dsn~project-transfer~5]
+    // [utest->dsn~project-update~3]
     // [utest->dsn~project-checks~5]
     @Test
     void theProjectGetsTheNewestDataOfTheParent() throws Exception {
@@ -199,8 +199,8 @@ class ProjectTest extends GridTestBase {
         assertThat(context("mas=" + encode(NORTH)).toString()).contains(head("main"));
     }
 
-    // [utest->dsn~project-transfer~4]
-    // [utest->dsn~project-update~2]
+    // [utest->dsn~project-transfer~5]
+    // [utest->dsn~project-update~3]
     @Test
     void aPersonDecidesAboutConflicts() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -232,7 +232,7 @@ class ProjectTest extends GridTestBase {
         assertThat(merge("wind").statusCode()).isEqualTo(200);
     }
 
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     @Test
     void theParentDeletesWhatTheProjectUses() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -246,7 +246,7 @@ class ProjectTest extends GridTestBase {
     }
 
     /** Without these findings, a planner thinks that the check found no problem. */
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     // [utest->dsn~project-checks~5]
     @Test
     void theServiceTellsThatItDidNotExamineTheReferences() throws Exception {
@@ -329,7 +329,7 @@ class ProjectTest extends GridTestBase {
         assertThat(checks.get("counts").get("PARENT").get("CONFLICT").asInt()).as(id).isEqualTo(1);
     }
 
-    // [utest->dsn~future-grid~2]
+    // [utest->dsn~future-grid~3]
     @Test
     void theGridOfADateContainsTheAgreedProjects() throws Exception {
         var wind = project("wind", "2030-01-01", "");
@@ -367,7 +367,7 @@ class ProjectTest extends GridTestBase {
     }
 
     /** A planner can change the grid in a different program, and import the complete model into the project. Many programs write numbers in a different form. */
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     @Test
     void aCompleteModelIsAListOfChanges() throws Exception {
         update("main", set(GRID, STATION, "Test.length", "10").replace("'10'", "10.0"));
@@ -416,7 +416,7 @@ class ProjectTest extends GridTestBase {
         }
     }
 
-    // [utest->dsn~project-rules~4]
+    // [utest->dsn~project-rules~5]
     @Test
     void theRulesApplyToTheGridOfTheFuture() throws Exception {
         update("main", set(GRID, OTHER_STATION, "IdentifiedObject.name", "old problem!"));
@@ -453,7 +453,7 @@ class ProjectTest extends GridTestBase {
     /** An address is a blank node, because it has no identifier in the file. */
     private static final String POSTAL_CODES = "SELECT ?c { GRAPH <" + GRID + "> { <" + STATION + "> <" + CIM + "Test.address> ?a . ?a <" + CIM + "Test.code> ?c } } ORDER BY ?c";
 
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     @Test
     void theUpdateReplacesAValueOfABlankNode() throws Exception {
         update("main", insert(GRID, "<" + STATION + "> cim:Test.address [ a cim:StreetAddress ; cim:Test.code 'old' ] ."));
@@ -467,7 +467,7 @@ class ProjectTest extends GridTestBase {
         assertThat(query(POSTAL_CODES, "&branch=address")).isEqualTo("c\nnew\n");
     }
 
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     @Test
     void theUpdateDeletesABlankNode() throws Exception {
         update("main", insert(GRID, "<" + STATION + "> cim:Test.address [ a cim:StreetAddress ; cim:Test.code 'old' ] ."));
@@ -479,7 +479,7 @@ class ProjectTest extends GridTestBase {
         assertThat(query(POSTAL_CODES, "&branch=address")).isEqualTo("c\n");
     }
 
-    // [utest->dsn~project-rules~4]
+    // [utest->dsn~project-rules~5]
     @Test
     void incorrectRulesOfOneDatasetDoNotStopTheOthers() throws Exception {
         var good = new ArrayList<String>();
@@ -517,8 +517,8 @@ class ProjectTest extends GridTestBase {
         return query("SELECT ?o { GRAPH <" + graph + "> { ?s ?p ?o } } ORDER BY ?o", "&branch=" + branch).replace("\n", " ").strip();
     }
 
-    // [utest->dsn~project-transfer~4]
-    // [utest->dsn~project-update~2]
+    // [utest->dsn~project-transfer~5]
+    // [utest->dsn~project-update~3]
     @Test
     void aGraphThatIsNotAModelIsOneConflict() throws Exception {
         update("main", insert("urn:x:notes", "<urn:a> cim:n 'old'") + ";" + insert("urn:x:same", "<urn:a> cim:n 'old'"));
@@ -556,7 +556,7 @@ class ProjectTest extends GridTestBase {
         assertThat(send("DELETE", "/" + dataset + "/data?branch=" + branch + "&graph=" + encode(GRID), null).statusCode()).isBetween(200, 204);
     }
 
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     @Test
     void theDeletionOfAChangedModelIsAConflict() throws Exception {
         var keep = project("keep", "2030-01-01", "");
@@ -582,7 +582,7 @@ class ProjectTest extends GridTestBase {
         assertThat(names(GRID, "main")).isEqualTo("n");
     }
 
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     @Test
     void aProjectCanRestoreAModelThatTheParentDeleted() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -596,7 +596,7 @@ class ProjectTest extends GridTestBase {
         assertThat(names(GRID, "main")).isEqualTo("n Station A Station B Wind eq");
     }
 
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     @Test
     void theTwoSidesCanMakeTheSameData() throws Exception {
         var graph = GRID.replace(":EQ:", ":DL:");
@@ -615,7 +615,7 @@ class ProjectTest extends GridTestBase {
         return model(id(id), "CoreEquipment", NORTH, T1, version, "eq").replace("</md:FullModel>", "<md:Model.description>" + description + "</md:Model.description></md:FullModel>");
     }
 
-    // [utest->dsn~project-transfer~4]
+    // [utest->dsn~project-transfer~5]
     @Test
     void theDescriptionOfAModelCanHaveAConflict() throws Exception {
         var info = GRID.replace("model:", "model-info:");
@@ -696,7 +696,7 @@ class ProjectTest extends GridTestBase {
         assertThat(kinds(get(a))).containsExactly("OTHER_VALUE");
     }
 
-    // [utest->dsn~future-grid~2]
+    // [utest->dsn~future-grid~3]
     @Test
     void theServiceKeepsOnlyTheNewestGrids() throws Exception {
         var id = project("wind", "2030-01-01", "");
@@ -721,7 +721,7 @@ class ProjectTest extends GridTestBase {
         assertThat(names(GRID, last)).contains("wind 21");
     }
 
-    // [utest->dsn~project-rules~4]
+    // [utest->dsn~project-rules~5]
     @Test
     void aRuleSetWithoutItsShapesIsNotComplete() throws Exception {
         var more = "/" + dataset + "/data?graph=" + encode("cgmes:shapes:more");

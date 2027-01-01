@@ -292,7 +292,7 @@ public class ModelChanges {
      *
      * @param before the last step before the request to the store. It does not occur if a rule set is mandatory. After it, the caller must follow the save.
      */
-    // [impl->dsn~import-saving~2]
+    // [impl->dsn~import-saving~3]
     public Result commitLater(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Runnable before) {
         return commit(dataset, branch, head, info, changes, options, users.forChange(dataset, branch), before);
     }
@@ -302,7 +302,7 @@ public class ModelChanges {
     }
 
     /** An import in the background is permanent now. */
-    // [impl->dsn~import-saving~2]
+    // [impl->dsn~import-saving~3]
     @EventListener
     void saved(SavingImports.Changed event) {
         if (event.state() == SavingState.SAVED && !event.isDeleted()) {
@@ -408,6 +408,10 @@ public class ModelChanges {
         var path = StoreClient.path(dataset, "/version/merge");
         var body = JSON.writeValueAsBytes(new MergeRequest(request.into(), commit == null ? request.from() : commit.toString(), Part.INFOS));
         return repeat(dataset, request.into(), headers, () -> {
+            var from = commit == null ? store.find(dataset, request.from()) : commit;
+            if (guard.isProject(dataset, request.from(), from, request.into())) {
+                return mergeProject(dataset, request, from, headers, operation, access);
+            }
             try (var trial = store.tryMerge(trial(path), headers, body)) {
                 var result = trial.header(VersionHeaders.RESULT);
                 if (result.equals("NOTHING_TO_DO")) {
@@ -416,8 +420,8 @@ public class ModelChanges {
                 users.requireApproval(dataset, request.into(), trial.commit(), UUID.fromString(trial.header(VersionHeaders.FROM)));
                 if (!result.equals("NEW_COMMIT")) {
                     // The branch only moves. Use the exact commit, because its branch can have a new commit now.
-                    var from = UUID.fromString(trial.header(VersionHeaders.FROM));
-                    var moved = advance(dataset, request.into(), trial.commit(), from, headers, access, operation);
+                    var to = UUID.fromString(trial.header(VersionHeaders.FROM));
+                    var moved = advance(dataset, request.into(), trial.commit(), to, headers, access, operation);
                     return new Merged(moved.result(), users.forReading(dataset).visible(moved.commit()));
                 }
                 var changes = store.mergeChanges(dataset, trial);
@@ -427,6 +431,34 @@ public class ModelChanges {
                 return new Merged(result, users.forReading(dataset).visible(merged.commit()));
             }
         });
+    }
+
+    /** The parent of a project keeps its last exchanged model. Thus it always gets a new commit, and it does not only move. */
+    // [impl->dsn~master-data-projects~2]
+    private Merged mergeProject(String dataset, MergeRequest request, UUID from, HttpHeaders headers, Operation operation, Access access) {
+        var reader = users.forReading(dataset);
+        var head = store.head(dataset, request.into());
+        var expected = headers.getFirst(HttpHeaders.IF_MATCH);
+        if (expected != null && !expected.strip().equals("*") && !head.equals(Selector.parseId(expected.replace("\"", "").strip()))) {
+            throw new VersionException(Code.PRECONDITION_FAILED, "The newest commit of the branch is " + head + ", and not " + expected);
+        }
+        if (store.contains(dataset, head, from)) {
+            return new Merged("NOTHING_TO_DO", reader.visible(store.commit(dataset, head)));
+        }
+        users.requireApproval(dataset, request.into(), head, from);
+        Content content;
+        try {
+            content = guard.changesOfProject(dataset, from, head);
+        } catch (VersionException e) {
+            throw reader.visible(e);
+        }
+        var id = Uuid7.create(Instant.now());
+        ModelHeaders.update(new RemoteState(store, dataset, head), content.changes(), id, content.unchanged());
+        var message = VersionHeaders.decode(headers.getFirst(VersionHeaders.MESSAGE));
+        var info = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)), message == null || message.isBlank() ? "Merge " + request.from() + " into " + request.into() : message);
+        var merged = commit(dataset, request.into(), head, info, content.changes(), CommitOptions.NONE.withMerged(from.toString()).withOperation(operation).withId(id), access);
+        merges.add(merged.commit().id());
+        return new Merged("NEW_COMMIT", reader.visible(merged.commit()));
     }
 
     /** Move a branch to a later commit after the validations that this branch needs. */
@@ -478,7 +510,7 @@ public class ModelChanges {
      * @param baseHead    the newest commit of the other branch
      * @param isAutomatic true if no person decided about a conflict
      */
-    // [impl->dsn~project-update~2]
+    // [impl->dsn~project-update~3]
     public UUID putOnTop(String dataset, String branch, UUID head, String base, UUID baseHead, Content content, boolean isAutomatic, HttpHeaders headers) {
         var id = Uuid7.create(Instant.now());
         ModelHeaders.update(new RemoteState(store, dataset, baseHead), content.changes(), id, content.unchanged());
@@ -498,7 +530,7 @@ public class ModelChanges {
     }
 
     /** Add the changes of a different commit to a temporary branch that this service calculates. The permissions apply when a user reads it. */
-    // [impl->dsn~future-grid~2]
+    // [impl->dsn~future-grid~3]
     public UUID addCalculated(String dataset, String branch, UUID head, UUID from, Content content, String message) {
         var id = Uuid7.create(Instant.now());
         ModelHeaders.update(new RemoteState(store, dataset, head), content.changes(), id, content.unchanged());

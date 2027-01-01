@@ -13,6 +13,8 @@ export class ServiceError extends Error {
     /** The incorrect files of an import. The list can be shorter than their number. */
     this.problems = []
     this.problemCount = 0
+    /** The profiles of the files, if their types are the problem. */
+    this.profiles = []
   }
 }
 
@@ -41,7 +43,7 @@ function errorOf(status, problem) {
     return new ServiceError('Your session ended. The page opens the login.', 'login')
   }
   const error = new ServiceError(problem.detail ?? `The service returned the status ${status}.`, problem.code, problem.conflicts, problem.validations, problem.start, status)
-  return Object.assign(error, { problems: problem.problems ?? [], problemCount: problem.problemCount ?? 0 })
+  return Object.assign(error, { problems: problem.problems ?? [], problemCount: problem.problemCount ?? 0, profiles: problem.profiles ?? [] })
 }
 
 /** Read JSON from the service. */
@@ -99,8 +101,8 @@ export const change = async (path, options) => (await sendChange(path, options))
 /** Send a file. If it is not saved in the answer, all users can read the data, but the database does not contain it now. */
 export async function importFile(path, options) {
   const { commit: answer, isSaved } = await sendChange(path, options)
-  // Master data tells which files are not the newest version. If no file was new, the answer contains no commit.
-  return { commit: answer?.id ? answer : null, isSaved, notNewest: answer?.notNewest }
+  // Master data tells which files are not the newest version, and which ones it left out. If no file was new, the answer contains no commit.
+  return { commit: answer?.id ? answer : null, isSaved, notNewest: answer?.notNewest, omitted: answer?.omitted }
 }
 
 // [impl->dsn~ui-uploads~1]

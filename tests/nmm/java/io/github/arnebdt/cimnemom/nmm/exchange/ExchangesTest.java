@@ -17,7 +17,7 @@ class ExchangesTest {
 
     private static final Users USERS = new Users(new LoginSettings("", "", "cimnemom", "", List.of("main")), new GrantLog.Memory(), null, null, null, null);
 
-    // [utest->dsn~exchange-log~4]
+    // [utest->dsn~exchange-log~5]
     @Test
     void aCompleteImportStaysASuccessWithoutTheLog() throws Exception {
         var broken = (ExchangeLog) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {ExchangeLog.class}, (proxy, method, arguments) -> {
@@ -31,7 +31,7 @@ class ExchangesTest {
         })).isInstanceOf(IOException.class).hasMessage("The file is not complete.");
     }
 
-    // [utest->dsn~exchange-log~4]
+    // [utest->dsn~exchange-log~5]
     @Test
     void theLogTellsTheReasonOfAFailure() {
         var log = new ExchangeLog.Memory();

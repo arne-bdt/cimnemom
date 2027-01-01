@@ -101,13 +101,13 @@ class SavingImportsTest {
         return log.find("grid", saving.commit()).map(ExchangeLog.Entry::result).orElse(null);
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aRestartFindsTheResultOfEachImport() throws Exception {
         var saved = saving();
         var open = saving();
         var lost = saving();
-        List.of(saved, open, lost).forEach(saving -> log.start(saving, List.of("m" + saving.commit()), List.of()));
+        List.of(saved, open, lost).forEach(saving -> log.start(saving, List.of("m" + saving.commit()), List.of(), null));
         answers.put(saved.commit(), "SAVED");
         answers.put(open.commit(), "SAVING");
         var service = service(log);
@@ -132,12 +132,12 @@ class SavingImportsTest {
     }
 
     /** The web server accepts requests before the start is complete. The store gets the commit of such an import only later. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void anImportDuringTheStartIsNotLost() throws Exception {
         var service = service(log);
         var saving = saving();
-        service.start(saving, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of(), null);
         service.continueAfterStart();
         assertThat(events.poll(500, TimeUnit.MILLISECONDS)).isNull();
         assertThat(result(saving)).isEqualTo(Result.SAVING);
@@ -148,13 +148,13 @@ class SavingImportsTest {
     }
 
     /** Without an answer, nobody knows if the import is lost. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aStoreWithoutAnAnswerIsNoFailure() throws Exception {
         var saving = saving();
         answers.put(saving.commit(), "NONE");
         var service = service(log);
-        service.start(saving, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of(), null);
         service.follow(saving);
         assertThat(next().state()).isEqualTo(SavingState.SAVING);
         assertThat(events.poll(800, TimeUnit.MILLISECONDS)).isNull();
@@ -187,9 +187,9 @@ class SavingImportsTest {
         }
 
         @Override
-        public void start(Saving saving, List<String> models, List<Register.Entry> entries) {
+        public void start(Saving saving, List<String> models, List<Register.Entry> entries, String detail) {
             // The transaction is complete, but its answer is lost.
-            log.start(saving, models, entries);
+            log.start(saving, models, entries, detail);
             fail();
         }
 
@@ -221,14 +221,14 @@ class SavingImportsTest {
         }
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void theResultWaitsForTheDatabase() throws Exception {
         var failures = new AtomicInteger();
         var service = service(new Broken(log, failures));
         var saving = saving();
         answers.put(saving.commit(), "SAVED");
-        service.start(saving, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of(), null);
         failures.set(2);
         service.follow(saving);
         assertThat(next().state()).isEqualTo(SavingState.SAVING);
@@ -239,14 +239,14 @@ class SavingImportsTest {
     }
 
     /** Without this rule, the import would never end, and later imports of the same model would always wait. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aLackOfMemoryDoesNotLeaveAnImportOpen() throws Exception {
         var failures = new AtomicInteger();
         var service = service(new Broken(log, failures));
         var saving = saving();
         answers.put(saving.commit(), "SAVED");
-        service.start(saving, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of(), null);
         failures.set(1003);
         service.follow(saving);
         assertThat(next().state()).isEqualTo(SavingState.SAVING);
@@ -255,20 +255,20 @@ class SavingImportsTest {
         assertThat(service.isUnsaved(saving.commit())).isFalse();
         var second = saving();
         failures.set(1001);
-        assertThatThrownBy(() -> service.start(second, List.of("m2"), List.of())).isInstanceOf(OutOfMemoryError.class);
+        assertThatThrownBy(() -> service.start(second, List.of("m2"), List.of(), null)).isInstanceOf(OutOfMemoryError.class);
         assertThat(service.isUnsaved(second.commit())).isFalse();
         assertThat(result(second)).isNull();
     }
 
     /** The store knows the commit until the deletion, and the answer of the deletion comes later. */
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aDeletedCommitIsNotLost() throws Exception {
         var service = service(log);
         var deleted = saving();
         var lost = saving();
         for (var saving : List.of(deleted, lost)) {
-            service.start(saving, List.of("m" + saving.commit()), List.of());
+            service.start(saving, List.of("m" + saving.commit()), List.of(), null);
         }
         assertThat(service.duringDeletion("GRID", () -> {
             service.follow(deleted);
@@ -289,32 +289,32 @@ class SavingImportsTest {
         assertThat(service.duringDeletion("grid", () -> null)).isNull();
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void anImportWithoutARowDoesNotStart() throws Exception {
         var failures = new AtomicInteger(3);
         var service = service(new Broken(log, failures));
         var saving = saving();
-        assertThatThrownBy(() -> service.start(saving, List.of("m1"), List.of())).isInstanceOf(Database.DatabaseException.class);
+        assertThatThrownBy(() -> service.start(saving, List.of("m1"), List.of(), null)).isInstanceOf(Database.DatabaseException.class);
         // The database also did not delete the row. Later, the store tells that it does not know the commit.
         assertThat(next().state()).isEqualTo(SavingState.SAVING);
         assertThatThrownBy(() -> service.requireSaved(saving.commit())).isInstanceOf(VersionException.class).hasMessageContaining("could not save");
         assertThat(next().state()).isEqualTo(SavingState.FAILED);
         assertThat(result(saving)).isEqualTo(Result.FAILED);
         var cancelled = saving();
-        service.start(cancelled, List.of("m2"), List.of());
+        service.start(cancelled, List.of("m2"), List.of(), null);
         service.cancel(cancelled);
         assertThat(service.isUnsaved(cancelled.commit())).isFalse();
         assertThat(result(cancelled)).isNull();
     }
 
-    // [utest->dsn~import-saving~2]
+    // [utest->dsn~import-saving~3]
     @Test
     void aWaitHasALimit() {
         var saving = saving();
         var service = new SavingImports(log, null, event -> { }, Duration.ofMillis(50));
         services.add(service);
-        service.start(saving, List.of("m1"), List.of());
+        service.start(saving, List.of("m1"), List.of(), null);
         assertThatThrownBy(() -> service.requireSaved(saving.commit())).isInstanceOf(StoreException.class).hasMessageContaining("busy");
         assertThatThrownBy(() -> service.await(saving.commit())).isInstanceOf(StoreException.class);
         assertThat(service.state("grid", saving.commit(), null, Duration.ofMillis(10)).state()).isEqualTo(SavingState.SAVING);

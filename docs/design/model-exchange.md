@@ -181,7 +181,7 @@ Covers:
 Needs: impl, utest
 
 ### Identifiers of an Export
-`dsn~model-export~6`
+`dsn~model-export~7`
 
 Status: approved
 
@@ -189,8 +189,10 @@ If the register contains a model with the same commit and the same dependencies,
 
 - The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
 - The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier version, it is 1 or 1.0.0. If the version exists, the number increases again.
-- The previous version is the model with the highest version. A model does not count if its commit was in a temporary branch that disappeared. A difference model of a [series](studies.md#archive-of-a-study) also does not count, because a receiver of usual exports does not know it. But its version number counts. A receiver that got only the series names what it has, with the parameter `base` or `exchange`.
+- The previous version is the model with the highest version. In master data, it is the [last exchanged model of the branch](master-data.md#export-from-master-data).
+- A model does not count if its commit was in a temporary branch that disappeared. A difference model of a [series](studies.md#archive-of-a-study) also does not count, because a receiver of usual exports does not know it. But its version number counts. A receiver that got only the series names what it has, with the parameter `base` or `exchange`.
 - The dependencies are the models of the used data in this context. For a boundary and common data, these are the versions in the context, and not the version that the received header names. An export of a period can contain more than one version. Then the start of the data selects it, also if the archive contains the version that the received header names. The same rule applies to a valid boundary that takes the place of an unknown model. Thus an export of a period and an export of one time find the same model. A model never names an internal model, unless it is internal itself.
+- In master data, the scenario time is [the time of the content, or the time from the user](master-data.md#export-from-master-data).
 - All other properties come from the information about the working data.
 
 If the client selects only one graph and its new model depends on other new models, the export also contains them. The receiver does not know them.
@@ -250,9 +252,11 @@ Covers:
 Needs: impl, utest
 
 ### Export of a Period
-`dsn~period-export~1`
+`dsn~period-export~2`
 
 Status: approved
+
+This export is only for a study. In master data, the parameter `until` is an [error](master-data.md#export-from-master-data).
 
 With the parameter `until`, the export contains the models of all [contexts](contexts.md#resolution-of-a-context) from `scenarioTime` until this time, including both. A model for more than one time is in the archive one time. The parameter `mas` selects the authorities. The parameters `graph`, `start`, `version` and `model` do not operate together with `until`.
 
@@ -280,11 +284,11 @@ Covers:
 Needs: impl, utest
 
 ### Names of Exported Files
-`dsn~export-file-names~1`
+`dsn~export-file-names~2`
 
 Status: approved
 
-A name contains the scenario time, the short form of the authority, the profile and the version. The name of a boundary or common data also contains this word. An example is `20260101T003000Z_north.example_SSH_001.xml`. A model without a version has its identifier in the name.
+A name contains the scenario time in the exported header, the short form of the authority, the profile and the version. The name of a boundary or common data also contains this word. An example is `20260101T003000Z_north.example_SSH_001.xml`. A model without a version has its identifier in the name.
 
 The [study export](studies.md) uses the same names. Some processes need names with more parts, for example the business process. The service does not know them.
 
@@ -294,11 +298,11 @@ Covers:
 Needs: impl, utest
 
 ### CIMXML Interface
-`dsn~cimxml-interface~16`
+`dsn~cimxml-interface~17`
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). The parameters `request` and `after` give the [sequence of several imports](#sequence-of-several-imports). If only the import of older models succeeds, the response contains the last commit beside the branch. For master data, there are the parameters [`newest`](master-data.md#sequence-of-the-versions-in-master-data) and [`later`](master-data.md#files-for-a-later-time-in-master-data), and the answer can contain the lists `notNewest` and `later`.
+`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). The parameters `request` and `after` give the [sequence of several imports](#sequence-of-several-imports). If only the import of older models succeeds, the response contains the last commit beside the branch. For master data, there are the parameters [`newest`](master-data.md#sequence-of-the-versions-in-master-data), [`later`](master-data.md#files-for-a-later-time-in-master-data) and [`omit`](master-data.md#files-with-operating-data), and the answer can contain the lists `notNewest`, `later` and `omitted`.
 
 `GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models. A client can repeat the parameter `base` to select the [versions](#export-of-a-difference-model) from which they start.
 
@@ -349,7 +353,7 @@ Covers:
 Needs: impl, utest
 
 ### Links between the Files
-`dsn~import-links~1`
+`dsn~import-links~2`
 
 Status: approved
 
@@ -365,7 +369,7 @@ The superseded models in the headers connect the files. The names of the files, 
 | Nobody has the superseded model | An error names the file and the missing model. For the files that start from this file, it only tells their number |
 | Files that supersede each other in a circle | An error names all files of the circle |
 
-After the last header, the service tests the links. If a link is incorrect, it does not start to read more files. It still reports the problems of the files that it knows.
+After the last header, the service tests the links. If a link is incorrect, it does not start to read more files. In master data, it reads all files first, because the [type of a file](master-data.md#files-with-operating-data) is the more important problem. It still reports the problems of the files that it knows.
 
 Covers:
 - `req~import-any-sequence~1`
@@ -401,11 +405,11 @@ Covers:
 Needs: impl, utest
 
 ### Problems in the Files
-`dsn~import-problems~2`
+`dsn~import-problems~3`
 
 Status: approved
 
-An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. In master data, the codes [`wrong_type`](master-data.md#rule-for-each-change) and [`later_time`](master-data.md#files-for-a-later-time-in-master-data) are also possible. The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive. For a file in an inner archive, the name contains both names, for example `delivery.zip/north_SSH_05.xml`.
+An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. In master data, the codes [`wrong_type`](master-data.md#rule-for-each-change) and [`later_time`](master-data.md#files-for-a-later-time-in-master-data) are also possible. For `wrong_type`, the member `profiles` contains the [types of the profiles](master-data.md#files-with-operating-data). The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive. For a file in an inner archive, the name contains both names, for example `delivery.zip/north_SSH_05.xml`.
 
 ```json
 {"code": "model_conflict", "detail": "2 of 49 files have a problem. The first one is …", "problemCount": 2,
@@ -456,7 +460,7 @@ Covers:
 Needs: impl, utest
 
 ### Save an Import in the Background
-`dsn~import-saving~2`
+`dsn~import-saving~3`
 
 Status: approved
 
@@ -475,7 +479,7 @@ The sequence of the steps is:
 1. One transaction writes a row with the result `SAVING` into the [exchange log](#exchange-log), and the new entries into the [register](#register-of-the-exchanged-models). They contain the identifier of the future commit. If this fails, there is no import.
 2. The service sends the commit to the store. If the store rejects it, step 5 follows. If the service gets no answer, the store can still have the commit. Then the row stays, and the [state](versions.md#state-of-a-save) decides.
 3. The client gets the status 202.
-4. When the store tells that the commit is saved, the row gets the result `DONE`. Then the automatic validations start.
+4. When the store tells that the commit is saved, the row gets the result `DONE`, and its text about [omitted files](master-data.md#files-with-operating-data) stays. Then the automatic validations start.
 5. If the store lost the commit or could not save it, one transaction deletes the entries and changes the result to `FAILED`. The row gets a text for the author. The text names the authorities, the profiles, the period, the number of the models and the first names of files.
 
 If the database does not accept step 4 or step 5, the service tries again. If the row does not exist any more, somebody deleted the dataset. Then the service does nothing.
@@ -504,7 +508,7 @@ Covers:
 Needs: impl, utest
 
 ### Exchange Log
-`dsn~exchange-log~4`
+`dsn~exchange-log~5`
 
 Status: approved
 
@@ -518,6 +522,8 @@ The table `exchange` of the NMM service contains one row for each import and exp
 | `SAVING` | The database does not contain the import now. The result changes later |
 
 If the service cannot write the row, it writes an error to its own log, but the import or export stays successful. An import [in the background](#save-an-import-in-the-background) needs its row before the commit. Thus it fails without the row. An entry with the result `SAVING` cannot be the base of an export.
+
+For a successful import, the member `detail` names the files that the import [omitted](master-data.md#files-with-operating-data).
 
 Covers:
 - `req~exchange-log~1`

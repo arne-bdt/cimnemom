@@ -46,17 +46,27 @@ public class VersionException extends RuntimeException {
      * @param model the identifier of its model, or null
      * @param scenarioTime the time in its header, if it is the cause, or null
      */
-    // [impl->dsn~import-problems~2]
+    // [impl->dsn~import-problems~3]
     public record FileProblem(String file, String model, Code code, String message, Instant scenarioTime) {
         public FileProblem(String file, String model, Code code, String message) {
             this(file, model, code, message, null);
         }
     }
 
+    /**
+     * The number of files with the same profile in a request.
+     *
+     * @param type the type of the profile, or null if nobody knows it
+     */
+    // [impl->dsn~master-data-wrong-files~2]
+    public record ProfileFiles(String profile, String type, int files) {
+    }
+
     private final Code code;
     private final transient List<Conflict> conflicts;
     private final UUID start;
     private final transient List<FileProblem> problems;
+    private final transient List<ProfileFiles> profiles;
 
     public VersionException(Code code, String message) {
         this(code, message, List.of());
@@ -67,15 +77,16 @@ public class VersionException extends RuntimeException {
     }
 
     private VersionException(Code code, String message, List<Conflict> conflicts, UUID start) {
-        this(code, message, conflicts, start, List.of());
+        this(code, message, conflicts, start, List.of(), List.of());
     }
 
-    private VersionException(Code code, String message, List<Conflict> conflicts, UUID start, List<FileProblem> problems) {
+    private VersionException(Code code, String message, List<Conflict> conflicts, UUID start, List<FileProblem> problems, List<ProfileFiles> profiles) {
         super(message);
         this.code = code;
         this.conflicts = conflicts;
         this.start = start;
         this.problems = problems;
+        this.profiles = profiles;
     }
 
     /**
@@ -84,17 +95,27 @@ public class VersionException extends RuntimeException {
      * @param number the number of files or models in the request
      * @param type   what the number counts: "file" or "model"
      */
-    // [impl->dsn~import-problems~2]
+    // [impl->dsn~import-problems~3]
     public VersionException withProblems(int number, String type, List<FileProblem> all) {
+        return withProblems(number, type, all, List.of());
+    }
+
+    /** @param profiles all profiles of the request, if they are the cause */
+    public VersionException withProblems(int number, String type, List<FileProblem> all, List<ProfileFiles> profiles) {
         var first = all.getFirst();
         var name = first.file() != null ? first.file() : first.model();
         return new VersionException(code, all.size() + " of " + number + " " + type + (all.size() == 1 ? "s has a problem. " : "s have a problem. The first one is ")
-                + (name == null ? "" : name + ": ") + first.message(), conflicts, start, all);
+                + (name == null ? "" : name + ": ") + first.message(), conflicts, start, all, profiles);
     }
 
     /** The problems of all files, or an empty list if this is not an error of files. */
     public List<FileProblem> fileProblems() {
         return problems;
+    }
+
+    /** The profiles of the request, or an empty list if they are not the cause. */
+    public List<ProfileFiles> profiles() {
+        return profiles;
     }
 
     /** @param start the commit at which a client can make a branch to combine the changes, or null */

@@ -290,8 +290,8 @@ class ContextTest extends GridTestBase {
         assertProblem(send("POST", "/" + dataset + "/update?start=SV&scenarioTime=" + T1 + mas(NORTH), insert.replace("'new'", "'x'"), type), 400, "invalid");
     }
 
-    // [utest->dsn~model-export~6]
-    // [utest->dsn~cimxml-interface~16]
+    // [utest->dsn~model-export~7]
+    // [utest->dsn~cimxml-interface~17]
     @Test
     void anExportRegistersNewModelsOneTime() throws Exception {
         loadNorth();

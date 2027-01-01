@@ -31,7 +31,7 @@ We will use option 3 for master data. A dataset is always master data or a study
 3. **Only structural profiles.** Data of a grid needs a profile with the type "structural". The proposal of the service applies as soon as the dataset has the schema.
 4. **Sequence.** `Supersedes` decides first, then the scenario time, then the version number. The service compares a file with the last exchanged model of the branch. An identifier from the user is stronger than these rules.
 5. **Two differences from one version stay an error**, also with different scenario times. Otherwise, the changes of one source would disappear without a message.
-6. **Export.** Without a time from the user, the scenario time is the time of the commit that made the content. The identifier of the commit contains this time. It is never before the time of the version that the model replaces.
+6. **Export.** Without a time from the user, the scenario time is the time of the commit that made the content. The identifier of the commit contains this time. It is never before the time of the version that the model replaces. This version is the last exchanged model of the same branch.
 7. **Merge of a project.** The service always calculates it with the [transfer](../design/projects.md#transfer-of-changes). The parent keeps its own last exchanged model. The time of a planned model thus never decides about a later delivery.
 8. **Equal values.** The transfer finds that `10` and `10.0` are equal, and that blank nodes with the same content are equal. The import does not change the values of a file.
 9. **One place decides.** `DatasetTypes` tells if a dataset has no times.

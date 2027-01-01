@@ -2,6 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.exchange;
 
 import de.soptim.opencgmes.cimxml.graph.CimHeaderForm;
 import io.github.arnebdt.cimnemom.data.Database.DatabaseException;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -41,7 +43,7 @@ import org.apache.jena.graph.Triple;
 import org.springframework.stereotype.Component;
 
 /** Gives identifiers and headers to the working data of a context. */
-// [impl->dsn~model-export~6]
+// [impl->dsn~model-export~7]
 @Component
 class Exporter {
 
@@ -61,8 +63,10 @@ class Exporter {
     private final StoreClient store;
     private final SavingImports imports;
     private final InternalProfiles internal;
+    private final DatasetTypes types;
 
-    Exporter(Register register, StoreClient store, InternalProfiles internal, SavingImports imports) {
+    Exporter(Register register, StoreClient store, InternalProfiles internal, SavingImports imports, DatasetTypes types) {
+        this.types = types;
         this.imports = imports;
         this.internal = internal;
         this.register = register;
@@ -73,13 +77,14 @@ class Exporter {
      * Select the models of an export, and register new models.
      *
      * @param schemas the schemas of the dataset. They supply the datatype of the version.
+     * @param time    the scenario time that the user gives for the headers of master data, or null. It has no effect in a study.
      * @param graphs  the names of the graphs in the context that the client wants, or null for all
      * @param differences which model for an earlier time each model supersedes
      * @param check   examines the models. If it fails, the register does not change.
      */
-    List<Exported> export(String dataset, Context context, Schemas schemas, Set<String> graphs, Differences differences, Consumer<List<Exported>> check) {
+    List<Exported> export(String dataset, Context context, Schemas schemas, Instant time, Set<String> graphs, Differences differences, Consumer<List<Exported>> check) {
         for (int attempt = 1; ; attempt++) {
-            var models = prepare(dataset, context, schemas, differences);
+            var models = prepare(dataset, context, schemas, time, differences);
             var selected = select(models, graphs);
             check.accept(selected);
             var entries = selected.stream().filter(Exported::isNew).map(Exported::entry).toList();
@@ -98,12 +103,13 @@ class Exporter {
     }
 
     /** The context contains the data that others use first. Thus the identifiers of the dependencies are always known. */
-    private Map<Node, Exported> prepare(String dataset, Context context, Schemas schemas, Differences differences) {
+    private Map<Node, Exported> prepare(String dataset, Context context, Schemas schemas, Instant time, Differences differences) {
         var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         var history = new HashMap<String, List<Register.Entry>>();
         register.graphs(dataset, context.chosen().stream().map(item -> item.data().part().model().getURI()).toList())
                 .forEach(entry -> history.computeIfAbsent(entry.graph(), graph -> new ArrayList<>()).add(entry));
         var inSeries = inSeries(dataset, history);
+        boolean hasNoTimes = types.hasNoTimes(dataset);
         var starts = new HashMap<String, Exported>();
         var models = new LinkedHashMap<Node, Exported>();
         var register = new Dependencies(ids -> this.register.models(dataset, ids), internal::contains);
@@ -130,19 +136,42 @@ class Exporter {
             var series = isFromFirst ? data.part().series() + " " + data.form() : data.part().series();
             var before = differences == Differences.NONE ? null : starts.get(series);
             var base = before == null || before.item().data().form() != data.form() ? null : before;
-            var same = old.stream().filter(entry -> entry.revision().equals(data.revision()))
+            // A different organization is responsible for the time of a boundary and of common data. An independent profile has no time.
+            boolean hasTime = hasNoTimes && !schemas.isIndependent(data.part().profile());
+            var wanted = hasTime && data.part().kind() == Part.Kind.GRID ? time : null;
+            // The first header of a content stays the usual one, also after an export with a time of a user.
+            var same = old.reversed().stream().filter(entry -> entry.revision().equals(data.revision())).filter(entry -> wanted == null || wanted.equals(entry.scenarioTime()))
                     .filter(entry -> base == null ? !inSeries.contains(entry.model())
                             : entry.values(form -> form.previous()).equals(List.of(base.entry().model())))
                     .filter(entry -> exact(entry.values(form -> form.dependency()), register, replaced.keySet()).equals(exact)).findFirst();
             // The receiver gets a new boundary only if the header names it.
             same.map(entry -> entry.values(form -> form.dependency())).ifPresent(named -> uses.removeIf(other -> !isGrid(other) && !named.contains(models.get(other).entry().model())));
             models.put(graph, same.map(entry -> new Exported(item, entry, uses, false, base))
-                    .orElseGet(() -> new Exported(item, create(data, schemas, dependencies, old, inSeries, base, entry -> exists(dataset, entry), now), uses, true, base)));
+                    .orElseGet(() -> {
+                        var line = hasNoTimes ? last(dataset, context.commit(), data, old) : null;
+                        var validity = !hasTime ? null : wanted != null ? wanted : timeOf(data, line);
+                        return new Exported(item, create(data, schemas, dependencies, old, inSeries, base, line, validity, entry -> exists(dataset, entry), now), uses, true, base);
+                    }));
             if (!isFromFirst || before == null) {
                 starts.put(series, models.get(graph));
             }
         }
         return models;
+    }
+
+    /** The last exchanged version of this branch. A project or a different branch can have a newer one, but the receiver must not get it as the previous version. */
+    // [impl->dsn~master-data-export~2]
+    private List<Register.Entry> last(String dataset, UUID commit, WorkingData data, List<Register.Entry> old) {
+        var imported = old.stream().filter(entry -> entry.model().equals(data.imported())).findFirst().orElse(null);
+        return LastExchanged.of(data.revision(), imported, old, since -> store.changesOf(dataset, commit, data.part().info(), since));
+    }
+
+    /** The time of the content. It is not before the time of the previous version, because each receiver must see a newer version. */
+    // [impl->dsn~master-data-export~2]
+    private static Instant timeOf(WorkingData data, List<Register.Entry> line) {
+        var time = Uuid7.time(data.revision()).truncatedTo(ChronoUnit.SECONDS);
+        var before = line.isEmpty() ? null : line.getLast().scenarioTime();
+        return before != null && before.isAfter(time) ? before : time;
     }
 
     private static boolean isGrid(Node graph) {
@@ -185,9 +214,13 @@ class Exporter {
                 .anyMatch(other -> other != null && !other.graph().equals(item.getKey().graph()))).map(item -> item.getKey().model()).collect(Collectors.toSet());
     }
 
+    /**
+     * @param line the last exchanged version of the branch, or null in a study. There, all exports of the same time are one sequence.
+     * @param time the scenario time for the header of master data, or null. The header of a study has its time already.
+     */
     // [impl->dsn~header-forms~1]
     private static Register.Entry create(WorkingData data, Schemas schemas, Collection<String> dependencies, List<Register.Entry> old, Set<String> inSeries,
-                                         Exported base, Predicate<Register.Entry> exists, Instant now) {
+                                         Exported base, List<Register.Entry> line, Instant time, Predicate<Register.Entry> exists, Instant now) {
         var form = data.form();
         var identifier = Uuid7.create(now).toString();
         var model = NodeFactory.createURI("urn:uuid:" + identifier);
@@ -199,7 +232,7 @@ class Exporter {
                 old.stream().filter(entry -> entry.version() != null), old.stream()).flatMap(Function.identity()).distinct().toList();
         var newest = ordered.stream().filter(exists).findFirst().orElse(null);
         // Only a receiver of an archive with differences between times knows a model of a series.
-        var previous = newest == null || !inSeries.contains(newest.model()) ? newest
+        var previous = line != null ? line.isEmpty() ? null : line.getLast() : newest == null || !inSeries.contains(newest.model()) ? newest
                 : ordered.stream().filter(entry -> !inSeries.contains(entry.model())).filter(exists).findFirst().orElse(null);
         boolean isDataset = form == CimHeaderForm.DATASET;
         var version = newest == null || newest.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(newest.version());
@@ -208,6 +241,9 @@ class Exporter {
         }
         header.add(CimHeaderForm.withDatatype(Triple.create(model, form.version(), NodeFactory.createLiteralString(version)), schemas.datatype(form.version())));
         header.add(model, form.created(), form.createdAt(now.truncatedTo(ChronoUnit.SECONDS).toString()));
+        if (time != null) {
+            header.add(model, form.start(), form.createdAt(time.toString()));
+        }
         if (isDataset) {
             header.add(model, CimHeaderForm.PREDICATE_IDENTIFIER, NodeFactory.createLiteralString(identifier));
         }
@@ -247,7 +283,7 @@ class Exporter {
      * A temporary branch can disappear with its commits, for example when the store stops. The register then still contains its models. An unsaved
      * import can also disappear.
      */
-    // [impl->dsn~import-saving~2]
+    // [impl->dsn~import-saving~3]
     private boolean exists(String dataset, Register.Entry entry) {
         return !imports.isUnsaved(entry.revision()) && store.contains(dataset, entry.revision(), entry.revision());
     }

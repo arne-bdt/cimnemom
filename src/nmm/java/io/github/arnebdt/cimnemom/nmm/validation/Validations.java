@@ -577,7 +577,7 @@ public class Validations implements DisposableBean {
     }
 
     /** Validate a commit now, and do not keep a report. */
-    // [impl->dsn~project-rules~4]
+    // [impl->dsn~project-rules~5]
     public Examined examine(String dataset, UUID commit, Scope scope, RuleSet rules) throws InterruptedException {
         var report = create(commit, null, scope, rules, null, Trigger.PROJECT, "cimnemom");
         try {

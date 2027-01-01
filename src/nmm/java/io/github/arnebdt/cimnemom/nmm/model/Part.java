@@ -225,7 +225,8 @@ public record Part(Kind kind, String profile, String owner, String time) {
         return name;
     }
 
-    static String time(Instant time) {
+    /** A time in the form for names, or an empty text. */
+    public static String time(Instant time) {
         return time == null ? "" : (time.equals(time.truncatedTo(ChronoUnit.SECONDS)) ? TIME : EXACT_TIME).format(time);
     }
 

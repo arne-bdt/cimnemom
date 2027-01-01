@@ -13,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** The permanent list of all imports and exports. */
-// [impl->dsn~exchange-log~4]
+// [impl->dsn~exchange-log~5]
 public interface ExchangeLog {
 
     /**

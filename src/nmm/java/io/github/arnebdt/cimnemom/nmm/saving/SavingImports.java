@@ -42,7 +42,7 @@ import org.springframework.stereotype.Component;
  * The imports in the background. The exchange log contains them, and this class asks the store for the end of each save. Its memory contains only the
  * identifiers of the unsaved commits.
  */
-// [impl->dsn~import-saving~2]
+// [impl->dsn~import-saving~3]
 @Component
 public class SavingImports implements DisposableBean {
 
@@ -117,7 +117,7 @@ public class SavingImports implements DisposableBean {
     }
 
     /** The service stopped before the end of these imports. A new import can start before this event, and the store possibly does not have its commit now. */
-    // [impl->dsn~import-saving~2]
+    // [impl->dsn~import-saving~3]
     @EventListener(ApplicationReadyEvent.class)
     void continueAfterStart() {
         unfinished.forEach(this::follow);
@@ -128,12 +128,16 @@ public class SavingImports implements DisposableBean {
         workers.shutdownNow();
     }
 
-    /** Write the import into the database, before the store gets the commit. */
-    public void start(Saving saving, List<String> models, List<Register.Entry> entries) {
+    /**
+     * Write the import into the database, before the store gets the commit.
+     *
+     * @param detail what the exchange log tells also after a successful save, or null
+     */
+    public void start(Saving saving, List<String> models, List<Register.Entry> entries, String detail) {
         // Other requests must not see an entry of the register before this.
         imports.put(saving.commit(), new Import(saving));
         try {
-            log.start(saving, models, entries);
+            log.start(saving, models, entries, detail);
         } catch (RuntimeException | Error e) {
             cancel(saving);
             throw e;

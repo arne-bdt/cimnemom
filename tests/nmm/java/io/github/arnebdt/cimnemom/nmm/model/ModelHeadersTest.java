@@ -232,7 +232,7 @@ class ModelHeadersTest {
         assertThat(store.state(Selector.DEFAULT).graphNames()).isEmpty();
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     @Test
     void aMergeOfTwoChangesGetsItsOwnRevision() {
         importModel(MAIN);
@@ -244,7 +244,7 @@ class ModelHeadersTest {
         assertThat(graph(":a :p 1 . :b :p 1 . :c :p 1").isIsomorphicWith(store.state(Selector.DEFAULT).graph(PART.model()))).isTrue();
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     @Test
     void dataOfTheOtherSideKeepsItsRevision() {
         commit(MAIN, state -> Changes.replace(state, H, graph(":h :p 1")));
@@ -256,7 +256,7 @@ class ModelHeadersTest {
         assertThat(data(MAIN, PART).revision()).isEqualTo(theirs.id());
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     @Test
     void aMergeTakesAPropertyOfTheOtherSide() {
         putModel(MAIN, "d", ":a :p 1");
@@ -267,7 +267,7 @@ class ModelHeadersTest {
         assertThat(description(MAIN)).isEqualTo("e");
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     @Test
     void aDeletedGraphAndAChangeOfThisGraphAreAConflict() {
         putModel(MAIN, "d", ":a :p 1");
@@ -278,7 +278,7 @@ class ModelHeadersTest {
         assertCode(() -> merge("work", branch(MAIN)), Code.MERGE_CONFLICT);
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     @Test
     void twoSidesThatAddTheSameDataGiveOneDescription() {
         store.createBranch("work", Selector.DEFAULT, "Ada");
@@ -289,7 +289,7 @@ class ModelHeadersTest {
         assertThat(WorkingData.values(data(MAIN, PART).info(), PART.model(), WorkingData.REVISION)).hasSize(1);
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     @Test
     void differentChangesOfAPropertyAreAConflict() {
         putModel(MAIN, "d", ":a :p 1");
@@ -299,7 +299,7 @@ class ModelHeadersTest {
         assertCode(() -> merge(MAIN, branch("work")), Code.MERGE_CONFLICT);
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     @Test
     void aRevertOfAChangeRestoresTheOldContent() {
         var first = putModel(MAIN, "d", ":a :p 1");
@@ -394,7 +394,7 @@ class ModelHeadersTest {
         assertThat(trial.changes().isEmpty()).isTrue();
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     @Test
     void aSecondBaseGivesNoConflict() {
         putModel(MAIN, "d", ":a :p 1");
@@ -410,7 +410,7 @@ class ModelHeadersTest {
         assertThat(description(MAIN)).isEqualTo("d");
     }
 
-    // [utest->dsn~info-merge~1]
+    // [utest->dsn~info-merge~2]
     // [utest->dsn~header-forms~1]
     @Test
     void aMergeKeepsTheNewFormOfAHeader() {
@@ -433,7 +433,7 @@ class ModelHeadersTest {
         assertThat(data("other", PART).form()).isEqualTo(CimHeaderForm.DATASET);
     }
 
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     @Test
     void countsAndComparesVersions() {
         assertThat(List.of("1", "007", "1.0.9", "x")).extracting(ModelHeaders::nextVersion).containsExactly("2", "008", "1.0.10", "x.1");

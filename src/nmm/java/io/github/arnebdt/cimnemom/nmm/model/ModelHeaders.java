@@ -190,7 +190,7 @@ public final class ModelHeaders {
      *                method does not read the others.
      * @return the working data that comes from the other side without a change
      */
-    // [impl->dsn~info-merge~1]
+    // [impl->dsn~info-merge~2]
     public static Set<Part> merge(List<? extends State> bases, State ours, State theirs, Changes changes, Set<Node> kept) {
         var unchanged = new HashSet<Part>();
         var conflicts = new ArrayList<Conflict>();

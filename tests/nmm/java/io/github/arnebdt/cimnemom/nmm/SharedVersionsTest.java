@@ -249,7 +249,7 @@ class SharedVersionsTest extends ValidationTestBase {
         assertThat(versions(context(mas(NORTH)).get("leftOut"))).containsExactly("SV 1", "TP 1");
     }
 
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     @Test
     void anExportKeepsUnchangedModelsAndNamesTheValidBoundaryInNewOnes() throws Exception {
         loadBoth();
@@ -453,7 +453,7 @@ class SharedVersionsTest extends ValidationTestBase {
         assertThat(times(NORTH)).contains(T1).doesNotContain(noon);
     }
 
-    // [utest->dsn~model-export~6]
+    // [utest->dsn~model-export~7]
     @Test
     void anExportOfAPeriodNamesTheSameBoundaryAsAnExportOfOneTime() throws Exception {
         loadBoth();

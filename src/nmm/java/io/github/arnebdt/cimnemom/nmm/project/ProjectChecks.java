@@ -174,8 +174,8 @@ public class ProjectChecks {
     private Own calculate(String dataset, UUID head, UUID parent) {
         try {
             var changes = store.changesSince(dataset, head, parent);
-            var index = ProjectIndex.of(changes.changes(), part -> workingData.of(dataset, changes.base(), part.model()) == null || workingData.of(dataset, head, part.model()) == null);
-            return new Own(head, parent, Instant.now(), transfer.calculate(dataset, changes, parent, workingData.of(dataset, parent), List.of()).findings(), index, null);
+            var index = ProjectIndex.of(EqualValues.withoutEqual(changes.changes()), part -> workingData.of(dataset, changes.base(), part.model()) == null || workingData.of(dataset, head, part.model()) == null);
+            return new Own(head, parent, Instant.now(), transfer.update(dataset, changes, parent, List.of()).findings(), index, null);
         } catch (StoreException | VersionException e) {
             // For example, nobody loaded the branch.
             return new Own(head, parent, Instant.now(), List.of(), ProjectIndex.EMPTY, e instanceof StoreException error ? error.detail() : e.getMessage());

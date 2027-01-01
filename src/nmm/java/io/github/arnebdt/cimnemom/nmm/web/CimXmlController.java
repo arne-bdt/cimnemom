@@ -44,7 +44,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Import and export of CIMXML files and of ZIP archives with CIMXML files. */
-// [impl->dsn~cimxml-interface~16]
+// [impl->dsn~cimxml-interface~17]
 @RestController
 class CimXmlController {
 
@@ -87,6 +87,7 @@ class CimXmlController {
      * @param after   the identifier of the import that must come before this one, or null
      * @param newest  the identifiers of the models that the user selected as the newest version of master data, or null
      * @param later   "reject" if a file with a time in the future is an error for master data, or null
+     * @param omit    "operating" if the import into master data can leave out the files with operating data, or null
      */
     @Needs(Right.EDIT)
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP, CimXml.JELLY})
@@ -95,12 +96,15 @@ class CimXmlController {
                                 @RequestParam(required = false) String shapes, @RequestParam(required = false) List<String> disable,
                                 @RequestParam(required = false) String save, @RequestParam(name = "request", required = false) String id,
                                 @RequestParam(required = false) String after, @RequestParam(required = false) List<String> newest,
-                           @RequestParam(required = false) String later, HttpServletRequest request) throws IOException {
+                           @RequestParam(required = false) String later, @RequestParam(required = false) String omit, HttpServletRequest request) throws IOException {
         if (save != null && !save.equals("background")) {
             throw new VersionException(Code.INVALID, "The parameter save can only have the value background.");
         }
         if (later != null && !later.equals("reject")) {
             throw new VersionException(Code.INVALID, "The parameter later can only have the value reject.");
+        }
+        if (omit != null && !omit.equals("operating")) {
+            throw new VersionException(Code.INVALID, "The parameter omit can only have the value operating.");
         }
         var version = Version.of(request);
         var position = ImportSequence.Position.of(id, after);
@@ -114,23 +118,23 @@ class CimXmlController {
             } else {
                 files.xml(null, in);
             }
-        }, mas, kind, shapes, disable, save != null, position, new ModelImport.Choices(newest == null ? Set.of() : Set.copyOf(newest), later != null)));
+        }, mas, kind, shapes, disable, save != null, position, new ModelImport.Choices(newest == null ? Set.of() : Set.copyOf(newest), later != null, omit != null)));
     }
 
     /** The commit, and what the user must know about single files. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    private record Answer(@JsonUnwrapped Commit commit, List<ModelImport.Told> notNewest, List<ModelImport.Told> later) {
+    private record Answer(@JsonUnwrapped Commit commit, List<ModelImport.Told> notNewest, List<ModelImport.Told> later, List<?> omitted) {
     }
 
-    // [impl->dsn~master-data-sequence~1]
+    // [impl->dsn~master-data-sequence~2]
     private static ResponseEntity<?> answer(String dataset, ModelImport.Imported imported) {
         var response = Requests.response(dataset, imported.result());
-        if (imported.notNewest().isEmpty() && imported.later().isEmpty()) {
+        if (imported.notNewest().isEmpty() && imported.later().isEmpty() && imported.omitted().isEmpty()) {
             return response;
         }
         // An answer with a body cannot have the status 204.
         return ResponseEntity.status(response.getBody() == null ? HttpStatus.OK : response.getStatusCode()).headers(response.getHeaders()).contentType(MediaType.APPLICATION_JSON)
-                .body(new Answer(response.getBody(), imported.notNewest(), imported.later()));
+                .body(new Answer(response.getBody(), imported.notNewest(), imported.later(), imported.omitted()));
     }
 
     private void readArchive(InputStream in, FileReading.Target files) throws IOException {
@@ -171,7 +175,13 @@ class CimXmlController {
         var graphs = register.models(dataset, entries.stream().flatMap(entry -> entry.models().stream()).distinct().toList());
         var user = users.current().name();
         return entries.stream().filter(entry -> entry.author().equals(user) || !entry.models().isEmpty() && entry.models().stream()
-                .allMatch(model -> graphs.containsKey(model) && access.canRead(graphs.get(model).graph()))).toList();
+                .allMatch(model -> graphs.containsKey(model) && access.canRead(graphs.get(model).graph()))).map(entry -> entry.author().equals(user) ? entry : withoutNames(entry)).toList();
+    }
+
+    /** The text of an import can name files with data that this user cannot read. */
+    // [impl->dsn~master-data-wrong-files~2]
+    private static ExchangeLog.Entry withoutNames(ExchangeLog.Entry entry) {
+        return entry.type() != Type.IMPORT ? entry : new ExchangeLog.Entry(entry.id(), entry.time(), entry.type(), entry.result(), entry.author(), entry.commit(), entry.models(), null, entry.receiver());
     }
 
     private ExchangeLog.Entry exchange(String dataset, long id) {

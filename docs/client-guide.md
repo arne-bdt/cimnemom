@@ -52,7 +52,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/sparql` | SPARQL queries. With `view=files`, each model is [one graph with its header](design/power-flow.md#one-graph-for-each-model) |
 | `/{dataset}/update` | SPARQL updates |
 | `/{dataset}/data` | Read and write graphs (Graph Store Protocol) |
-| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. New data [overrides](design/model-exchange.md#commits-of-an-import) the changes of users. The parameter `shapes` validates an import. The parameters `scenarioTime` and `until` together export all times of a period. An import can also have the format [Jelly](design/power-flow.md#models-in-jelly) |
+| `/{dataset}/cimxml` | Import and export CIMXML files and ZIP archives. New data [overrides](design/model-exchange.md#commits-of-an-import) the changes of users. The parameter `shapes` validates an import. The parameters `scenarioTime` and `until` together export all times of a period from a study. An import can also have the format [Jelly](design/power-flow.md#models-in-jelly) |
 | `/{dataset}/context` | The report about a context |
 | `/{dataset}/context/data` | All graphs of a context as a file for [other RDF databases](#use-the-data-in-a-different-database) |
 | `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
@@ -142,7 +142,7 @@ The server protects itself against requests that need too much. Each answer has 
 | 429 `too_many` | You have too many [open validations](design/validation.md#open-validations-of-a-user), calculations or imports | Wait for the end of one |
 | 413 `too_large` | The request is larger than a limit, for example of the [examination of a query](design/validation.md#vocabulary-of-a-query) | Divide the request |
 | 413 `too_large` for an import | The archive has [too many files](design/operation.md#files-of-an-archive) or the content of a file is above a [limit](design/operation.md#limits-for-the-content-of-a-file). The time for all files together also has a limit | Read the text. It names the setting. Examine the program that made the file |
-| 400 `wrong_type` | The change brings operating data into [master data](design/master-data.md#rule-for-each-change), or the profile has no type | Use a study, or ask an administrator to set the type |
+| 400 `wrong_type` | The change brings operating data into [master data](design/master-data.md#rule-for-each-change), or the profile has no type. For an import, `profiles` contains the type of each profile | Use a study, send the files again with `omit=operating`, or ask an administrator to set the type |
 | 400 `invalid` | For example, a function makes a [very long text](design/sparql-access.md#limits-for-the-functions-of-a-query) or reads a very long number, or a prefix makes [very long names](design/operation.md#growth-of-names) | Read the text. It names the setting |
 
 If an update gets one of these answers, it changed nothing. The server sends the first part of a large result before the end of the calculation. If it then ends the query, it breaks the connection.
@@ -155,7 +155,17 @@ A dataset with the type master data keeps no times. The newest file for each aut
 curl -X POST -H "Content-Type: application/zip" --data-binary @models.zip "http://localhost:8080/grid/cimxml?newest=urn:uuid:MODEL"
 ```
 
-Master data applies immediately. If the scenario time of a file is in the future, the answer names the file in the list `later`. With `later=reject`, the server changes nothing and answers with the status 409 and the code `later_time`. You can then import the file into the branch of a project. The [design](design/master-data.md#sequence-of-the-versions-in-master-data) contains the rules.
+Master data applies immediately. If the scenario time of a file is in the future, the answer names the file in the list `later`. With `later=reject`, the server changes nothing and answers with the status 409 and the code `later_time`. You can then import the file into the branch of a project.
+
+Master data contains only structural data, for example EQ. If an import also contains operating data, for example SSH, the server changes nothing and answers with the status 400 and the code `wrong_type`. With `omit=operating`, it imports the structural files. The answer and the exchange log name the other files in `omitted` and `detail`.
+
+An export has the time of the last change as its scenario time. The same data gives the same file each time. For a grid, you can give a different time with `scenarioTime`. It selects no data:
+
+```bash
+curl -OJ "http://localhost:8080/grid/cimxml?scenarioTime=2027-01-01T00:00:00Z"
+```
+
+A merge of a project into its parent combines the changes of the two sides. After the code `merge_conflict`, get the newest data of the parent into the project with `POST /grid/projects/ID/update`, and decide there. The [design](design/master-data.md#sequence-of-the-versions-in-master-data) contains the rules.
 
 ## Import in the background
 
