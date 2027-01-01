@@ -26,6 +26,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.vocabulary.RDF;
 
@@ -103,7 +104,7 @@ public final class PreviewView {
                         .filter(property -> !property.equals(RDF.type.asNode())).distinct().sorted(Comparator.comparing(Node::toString));
         var all = properties.map(property -> new PropertyConflict(view.after().property(property), values(view, conflict, conflict.before(), property),
                 values(view, conflict, conflict.saved(), property), values(view, conflict, conflict.mine(), property))).toList();
-        var savedBy = all.stream().map(one -> before.at(period.from()).lastChange(conflict.object(), org.apache.jena.graph.NodeFactory.createURI(one.property().id())).orElse(null))
+        var savedBy = all.stream().map(one -> before.at(period.from()).lastChange(conflict.object(), NodeFactory.createURI(one.property().id())).orElse(null))
                 .filter(Objects::nonNull).max(Comparator.comparing(change -> change.at())).orElse(null);
         return new ConflictAnswer(conflict.part(), period.from(), period.until(), view.name(conflict.object()), savedBy, all);
     }

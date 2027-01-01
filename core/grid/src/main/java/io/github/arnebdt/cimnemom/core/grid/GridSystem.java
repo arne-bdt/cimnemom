@@ -55,7 +55,7 @@ public final class GridSystem implements AutoCloseable {
         uploads = new Uploads(folder.resolve("uploads"), settings);
         jobs = new Jobs(this, events);
         long pause = Math.max(1, settings.life().toMillis() / 10);
-        clock.scheduleWithFixedDelay(this::endOldDrafts, pause, pause, TimeUnit.MILLISECONDS);
+        clock.scheduleWithFixedDelay(this::endOld, pause, pause, TimeUnit.MILLISECONDS);
     }
 
     public CallerGrids grids(String who) {
@@ -139,10 +139,11 @@ public final class GridSystem implements AutoCloseable {
         events.send(who -> Optional.ofNullable(grids(who).visible(change)));
     }
 
-    private void endOldDrafts() {
+    private void endOld() {
         var end = Instant.now().minus(settings.life());
         drafts.values().stream().filter(draft -> draft.used().isBefore(end)).forEach(GridDraft::close);
         uploads.deleteOld(end);
+        jobs.deleteOld(end);
     }
 
     @Override

@@ -9,6 +9,7 @@ import java.util.Map;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
@@ -39,7 +40,7 @@ class Program {
         start(args);
     }
 
-    static org.springframework.context.ConfigurableApplicationContext start(String... args) {
+    static ConfigurableApplicationContext start(String... args) {
         var program = new SpringApplication(Program.class);
         program.setDefaultProperties(FIXED);
         return program.run(args);

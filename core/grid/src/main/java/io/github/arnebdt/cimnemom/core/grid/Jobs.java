@@ -3,6 +3,7 @@ package io.github.arnebdt.cimnemom.core.grid;
 import io.github.arnebdt.cimnemom.core.api.Files;
 import io.github.arnebdt.cimnemom.core.api.Work;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -69,6 +70,11 @@ public final class Jobs implements AutoCloseable {
         find(who, id).isStopped = true;
     }
 
+    /** Forget the jobs that ended before this time. */
+    void deleteOld(Instant end) {
+        runs.values().removeIf(run -> run.status.state() != State.RUNNING && run.changed.isBefore(end));
+    }
+
     @Override
     public void close() {
         threads.shutdownNow();
@@ -78,6 +84,7 @@ public final class Jobs implements AutoCloseable {
 
         private final String who;
         private volatile Status status;
+        private volatile Instant changed = Instant.now();
         private volatile boolean isStopped;
 
         private Run(String who, Status status) {
@@ -101,6 +108,7 @@ public final class Jobs implements AutoCloseable {
         }
 
         private void set(State state, double progress, Record result, Error error) {
+            changed = Instant.now();
             status = new Status(status.id(), status.kind(), state, progress, result, error);
             events.send(listener -> listener.equals(who) ? Optional.of(status) : Optional.empty());
         }
