@@ -137,7 +137,7 @@ public class Contexts {
      *
      * @param end the first time after the period
      */
-    // [impl->dsn~study-copy~7]
+    // [impl->dsn~study-copy~8]
     public Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         return between(dataset, selector, commit, authorities, start, end, context -> { });
     }
@@ -173,6 +173,14 @@ public class Contexts {
             throw new VersionException(Code.NOT_FOUND, "The dataset has no grid data from " + start + " to " + end + ".");
         }
         return selection;
+    }
+
+    /** The number of scenario times with operating data that the user can read. */
+    public long operatingTimes(String dataset, UUID commit) {
+        var access = internal.hide(users.forReading(dataset), List.of());
+        var slots = sources.cache().slots(dataset, commit);
+        return sources.cache().of(dataset, commit).values().stream().filter(data -> data.part().kind() == Kind.GRID && data.start() != null && !slots.isStructure(data)
+                && access.canRead(data.part().model())).map(WorkingData::start).distinct().count();
     }
 
     /**

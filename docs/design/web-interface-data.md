@@ -3,7 +3,7 @@
 The requirements are in [web-interface-data.md](../requirements/web-interface-data.md). The general design is in [web-interface.md](web-interface.md).
 
 ### Start Page
-`dsn~ui-start~5`
+`dsn~ui-start~6`
 
 Status: approved
 
@@ -12,7 +12,8 @@ The page has these parts:
 - The [usual types](#usual-equipment) at the [scenario time of the page](web-interface.md#scenario-time-of-a-page).
 - The changes that the user did not save, and the reviews that wait for this user.
 - The [quality gates](web-interface-validation.md#overview-of-the-quality-gates) at this time.
-- The models that are outdated or that need unknown models, and the result of each rule set that is not a quality gate. Each result has the name of its rule set. If there is more than one authority, the worst result is visible.
+- The models that are outdated or that need unknown models. A [future grid](web-interface.md#date-of-the-grid-in-master-data) does not show outdated or edited models, because nobody can correct them there.
+- The the result of each rule set that is not a quality gate. Each result has the name of its rule set. If there is more than one authority, the worst result is visible.
 - The open [projects](projects.md) with a conflict, with an older model than their parent, or with a problem of their dates.
 - The authorities and the scenario time. The link of an authority without data at this time leads to its nearest time.
 - The five newest commits.
@@ -346,13 +347,13 @@ Covers:
 Needs: impl, utest
 
 ### Page for the Comparison
-`dsn~ui-differences~2`
+`dsn~ui-differences~3`
 
 Status: approved
 
 The page "Compare" has two parts: one for versions and times, and one for [studies](studies.md). The first part shows the [differences](contexts.md#differences-between-two-contexts) between the selected data and a second state. The user selects the version, the scenario time and the authority of the second state. The versions also contain the results of the user's calculations.
 
-Without a selection, the second state is the scenario time before the selected one. For a different version, it is the same time.
+Without a selection, the second state is the scenario time before the selected one. For a different version, it is the same time. For a [later date](web-interface.md#date-of-the-grid-in-master-data), it is the grid of today.
 
 The first table contains one line for each property. It shows a sum only for powers, because a sum of voltages has no meaning. The user selects a line, and the second table shows the objects with the two values.
 
@@ -366,7 +367,7 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~13`
+`dsn~ui-calculation~14`
 
 Status: approved
 
@@ -382,7 +383,9 @@ The page waits for each new status, and it shows the values of the result before
 - Adopt the result into the selected branch, or into the changes that nobody saved. If the user cannot change the branch, the page offers a new branch.
 - Discard the result.
 
-The heading of the result tells the function. The line below it always shows the data, the authorities, the scenario times and the start of the calculation. The bar of the page belongs to the next calculation. If the bar shows a different version, selection of authorities or scenario time, this line tells it. The form for the next calculation is closed above it, with the name "New calculation". It is open if there is no result. After the start, it closes and the focus moves to the result. At first, the form shows the function of the result. The user can then select a different function.
+The heading of the result tells the function. The line below it always shows the data, the authorities, the scenario times and the start of the calculation. The bar of the page belongs to the next calculation. If the bar shows a different version, selection of authorities or scenario time, this line tells it. The form for the next calculation is closed above it, with the name "New calculation". It is open if there is no result. A link "Calculate" from a different page always opens it. After the start, it closes and the focus moves to the result. At first, the form shows the function of the result. The user can then select a different function.
+
+If the branch got newer data after the calculation, the page tells this, and a button opens the form. A newer result alone is not a reason. Such a result, or a result with [missing data](web-interface-editing.md#missing-data-on-the-pages-of-a-study), has no green sign. If the branch already contains the result, the page tells this in place of "Only for you".
 
 The key figures are large and come first:
 

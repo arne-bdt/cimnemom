@@ -210,7 +210,7 @@ describe('the drafts', () => {
   })
 })
 
-// [utest->dsn~ui-start~5]
+// [utest->dsn~ui-start~6]
 describe('the results on the page "Start"', () => {
   it('name each rule set that is not a gate, with its worst result', () => {
     const scope = (status, report = '1') => ({ status, report })

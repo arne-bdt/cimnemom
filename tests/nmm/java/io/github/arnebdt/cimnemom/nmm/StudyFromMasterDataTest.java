@@ -89,9 +89,9 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
     }
 
     /** From a project until its power flow. */
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     // [utest->dsn~study-known-versions~2]
-    // [utest->dsn~missing-inputs~1]
+    // [utest->dsn~missing-inputs~2]
     // [utest->dsn~study-export~5]
     @Test
     void aPlannerCalculatesAProject() throws Exception {
@@ -107,7 +107,8 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         assertThat(missing.get("isComplete").asBoolean()).isFalse();
         assertThat(missing.get("scenarioTime").asString()).isEqualTo(START);
         assertThat(missing.get("profiles").toString()).isEqualTo("[{\"mas\":\"" + NORTH + "\",\"profile\":\"SSH\"}]");
-        assertThat(withoutValues(missing)).containsExactly("Breaker 1", "EnergyConsumer 1");
+        // The missing profile tells enough. The list does not repeat it for each object.
+        assertThat(withoutValues(missing)).isEmpty();
 
         // The file names the equipment before the project.
         load(ssh('5', id('1')));
@@ -147,13 +148,19 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         assertThat(equipment()).isEqualTo(file);
     }
 
-    // [utest->dsn~missing-inputs~1]
+    // [utest->dsn~missing-inputs~2]
     @Test
     void theListOfTheObjectsHasALimit() throws Exception {
         load(eq('1', T1, 1, "one"));
         insert(GRAPH, LOAD.formatted(1) + " a cim:EnergyConsumer . " + LOAD.formatted(2) + " a cim:EnergyConsumer . " + LOAD.formatted(3) + " a cim:EnergyConsumer", "");
+        load(model(EQ, "CoreEquipment", SOUTH, T1, 1, "south"));
         dataset = study("", "");
-        var loads = get("/study/missing?mas=" + encode(NORTH)).get("withoutValues").get(1);
+        load(ssh('5', id('1')));
+        // The south has no SSH, thus only the objects of the north are in the list.
+        var both = get("/study/missing");
+        assertThat(both.get("profiles").toString()).isEqualTo("[{\"mas\":\"" + SOUTH + "\",\"profile\":\"SSH\"}]");
+        assertThat(withoutValues(both)).containsExactly("EnergyConsumer 3");
+        var loads = get("/study/missing?mas=" + encode(NORTH)).get("withoutValues").get(0);
         assertThat(loads.get("count").asInt()).isEqualTo(3);
         assertThat(loads.get("objects")).hasSize(2);
         assertProblem(send("GET", "/" + dataset + "/study/missing?start=SSH", null), "invalid", "mas and scenarioTime");
@@ -217,6 +224,7 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         var study = get("/study");
         assertThat(study.get("projects").toString()).isEqualTo("[\"" + wind + "\"]");
         assertThat(study.has("operating")).isFalse();
+        assertThat(study.has("grid")).isFalse();
         // The origin stays after the temporary branch with the calculated grid.
         dataset = source;
         var branch = made("/projects/grid", grid.replaceFirst(",\"grid\":", "")).get("branch").asString();
@@ -231,6 +239,49 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
             assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
         }
         assertProblem(create("x", ",\"grid\":{\"date\":\"2031-06-01\",\"planned\":true}", ""), 409, "model_conflict");
+
+        // The client leaves out the project with the conflict. The study tells its title, and the date of the grid.
+        var projects = made("/projects/grid", "{\"date\":\"2031-06-01\",\"planned\":true}").get("projects");
+        assertThat(projects).hasSize(3);
+        dataset = study(",\"grid\":{\"date\":\"2031-06-01\",\"planned\":true,\"projects\":" + projects + "}", "");
+        var selected = get("/study").get("grid");
+        assertThat(selected.get("date").asString()).isEqualTo("2031-06-01");
+        assertThat(selected.get("leftOut")).hasSize(1);
+        assertThat(selected.get("leftOut").get(0).asString()).isIn("a", "b");
+        // Before all projects, the grid of a date is the grid of today. The study keeps the date.
+        dataset = source;
+        dataset = study(",\"grid\":{\"date\":\"2030-01-01\",\"planned\":true,\"projects\":[]}", "");
+        assertThat(get("/study").get("grid").toString()).isEqualTo("{\"date\":\"2030-01-01\"}");
+    }
+
+    // [utest->dsn~study-origin-grid~1]
+    @Test
+    void theOriginNamesTheSelectedGrid() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        project("wind");
+        made("/version/branches", "{\"name\":\"other\",\"from\":\"main\"}");
+        made("/version/tags", "{\"name\":\"v1\"}");
+        var source = dataset;
+        for (var expected : List.of(List.of("", "null"), List.of("?branch=wind", "{\"branch\":\"wind\",\"project\":\"wind\"}"), List.of("?branch=other", "{\"branch\":\"other\"}"), List.of("?tag=v1", "{\"tag\":\"v1\"}"))) {
+            dataset = source;
+            dataset = study("", expected.getFirst());
+            assertThat(String.valueOf(get("/study").get("grid"))).as(expected.getFirst()).isEqualTo(expected.getLast());
+        }
+    }
+
+    // [utest->dsn~study-outside-files~1]
+    @Test
+    void anImportTellsTheFilesOutsideOfThePeriod() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        dataset = study("", "");
+        assertThat(get("/study").get("operatingTimes").asInt()).isZero();
+        assertThat(answer("", ssh('5', id('1'))).has("outside")).isFalse();
+        // The end is not a part of the period. Structural data has no time in this study.
+        var later = model(id('6'), "SteadyStateHypothesis", NORTH, "2026-01-02T00:00:00Z", 1, "ssh", id('1'));
+        var answer = answer("", later, eq('2', "2026-01-03T00:30:00Z", 2, "two"));
+        assertThat(models(answer, "outside")).containsExactly("6");
+        assertThat(answer.get("outside").get(0).get("scenarioTime").asString()).isEqualTo("2026-01-02T00:00:00Z");
+        assertThat(get("/study").get("operatingTimes").asInt()).isEqualTo(2);
     }
 
     // [utest->dsn~study-operating-data~1]

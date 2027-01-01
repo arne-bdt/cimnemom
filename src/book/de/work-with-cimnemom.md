@@ -1,5 +1,5 @@
 ---
-original: "e9666e856c0e"
+original: "39f066ded561"
 ---
 
 # Arbeiten mit cimnemom
@@ -63,7 +63,7 @@ In der Demo ist dieser Schritt schon erledigt. Verwenden Sie für Ihr eigenes Ne
 4. **Netze.** EQ und alles andere, was den Aufbau des Netzes beschreibt.
 5. **Eine Studie.** SSH, TP und SV sagen, wie das Netz zu einem bestimmten Zeitpunkt betrieben wird. Sie gehören deshalb in eine Studie.
 
-Bei Ihnen steckt alles in einem einzigen ZIP-Archiv? Nehmen Sie es, wie es ist. Die Seite erkennt die Dateien mit Zeitpunkten, importiert erst einmal nichts und fragt nach. Klicken Sie auf „Import only the structural part“ (nur den Aufbau des Netzes importieren). Danach nehmen Sie dasselbe Archiv noch einmal und klicken auf „Import into a study“. Das Formular für die neue Studie öffnet sich, und Ihre Dateien und die richtigen Tage sind schon eingetragen.
+Bei Ihnen steckt alles in einem einzigen ZIP-Archiv? Nehmen Sie es, wie es ist. Die Seite erkennt die Dateien mit Zeitpunkten, importiert erst einmal nichts und fragt nach. Klicken Sie auf „Import only the structural part“ (nur den Aufbau des Netzes importieren). Den Rest holen Sie anschließend mit „Import this file into a study“ in eine Studie. Das Formular dafür öffnet sich, und Ihr Archiv und die richtigen Tage sind schon eingetragen.
 
 Für die Schritte 3 und 4 verwenden Sie „Import models“. Achten Sie zuerst auf das Feld „Content“ (Inhalt). Normalerweise steht dort „as the header tells“, der Server richtet sich also nach dem Header. Vorsicht beim älteren Header `md:FullModel`: Damit kann eine Boundary für CGMES 3.0 wie ein Netz aussehen. Wählen Sie für eine solche Datei „boundary“ und für gemeinsame Daten mit diesem Header „common data“.
 
@@ -223,7 +223,7 @@ Ein **Projekt** ist ein Plan mit einem Zieldatum und einem eigenen Branch. Gehen
 - „Parent“: Hat jemand dieselben Daten in `main` geändert?
 - „Other projects“: Ändern zwei Pläne dieselben Objekte? In der Demo geben zwei Projekte dem Umspannwerk Alfavik verschiedene Namen. Öffnen Sie eines davon: Die Seite sagt, wer sich einigen muss und wie Sie den Konflikt lösen können.
 
-Für einen eigenen Plan klicken Sie auf „New project“. Er bekommt einen neuen Branch, oder Sie wählen einen, der Ihre Änderungen schon enthält. „Data of the project“ führt Sie dorthin, und Sie bearbeiten die Daten wie gewohnt. Sobald es in `main` ein neueres Modell gibt, holen Sie es mit „Update from main“ in Ihr Projekt. Ein Model manager stimmt mit „Agree“ zu und übernimmt den Plan später in den übergeordneten Branch, wenn er Wirklichkeit wird.
+Für einen eigenen Plan klicken Sie auf „New project“. Er bekommt einen neuen Branch, oder Sie wählen einen, der Ihre Änderungen schon enthält. Auf der Seite des Projekts bringt „Edit the grid“ Sie dorthin, und Sie bearbeiten die Daten wie gewohnt. Sobald es in `main` ein neueres Modell gibt, holen Sie es mit „Update from main“ in Ihr Projekt. Ein Model manager stimmt mit „Agree“ zu und übernimmt den Plan später in den übergeordneten Branch, wenn er Wirklichkeit wird.
 
 Und wie sieht das Netz an einem bestimmten Tag aus? Klicken Sie in der Leiste oben auf „Today“ und wählen Sie ein späteres Datum. Die Termine der Projekte stehen schon in der Liste. Der Server geht von `main` aus und baut alle Projekte bis zu diesem Datum ein, auch solche, die erst geplant sind. Mit den gewohnten Seiten gehen Sie dann durch das Netz der Zukunft. Ändern können Sie es nicht, und auch `main` bleibt, wie es ist. In der Leiste steht, wie viele Projekte enthalten sind, welche sich nicht einbauen ließen und warum. Sie möchten sich nur auf Pläne verlassen, denen schon jemand zugestimmt hat? Dann klicken Sie auf „Show only agreed projects“.
 

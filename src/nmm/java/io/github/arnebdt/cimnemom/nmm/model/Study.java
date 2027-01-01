@@ -5,6 +5,7 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -20,12 +21,27 @@ import org.apache.jena.sparql.graph.GraphFactory;
  *
  * @param projects  the projects of a future grid that the study contains, in their sequence
  * @param operating the study that the operating data comes from, or null
+ * @param grid      the grid that the user selected, or null for the newest data of the source or for a commit
  */
+// [impl->dsn~study-origin-grid~1]
 public record Study(String name, String source, UUID sourceCommit, Instant start, Instant end, List<String> mas, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> projects,
-                    @JsonInclude(JsonInclude.Include.NON_NULL) Operating operating) {
+                    @JsonInclude(JsonInclude.Include.NON_NULL) Operating operating, @JsonInclude(JsonInclude.Include.NON_NULL) Grid grid) {
 
     /** One version of a different study. */
     public record Operating(String study, UUID commit) {
+    }
+
+    /**
+     * The selected grid in the words of the user. The titles stay, also if somebody deletes a project later.
+     *
+     * @param date    the date of a future grid, or null
+     * @param branch  the branch of the source, or null for main
+     * @param tag     the tag of the source, or null
+     * @param project the title of the project with this branch, or null
+     * @param leftOut the titles of the projects up to the date that the grid does not contain
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record Grid(LocalDate date, String branch, String tag, String project, List<String> leftOut) {
     }
 
     public static final Node GRAPH = NodeFactory.createURI("cgmes:study");
@@ -38,6 +54,11 @@ public record Study(String name, String source, UUID sourceCommit, Instant start
     private static final Node PROJECTS = WorkingData.property("projects");
     private static final Node OPERATING_SOURCE = WorkingData.property("operatingSource");
     private static final Node OPERATING_COMMIT = WorkingData.property("operatingSourceCommit");
+    private static final Node GRID_DATE = WorkingData.property("gridDate");
+    private static final Node GRID_BRANCH = WorkingData.property("gridBranch");
+    private static final Node GRID_TAG = WorkingData.property("gridTag");
+    private static final Node GRID_PROJECT = WorkingData.property("gridProject");
+    private static final Node LEFT_OUT = WorkingData.property("leftOutProject");
 
     /** @param creator the name of the user who makes the study */
     public Graph graph(String creator) {
@@ -55,7 +76,29 @@ public record Study(String name, String source, UUID sourceCommit, Instant start
             graph.add(GRAPH, OPERATING_SOURCE, NodeFactory.createLiteralString(operating.study()));
             graph.add(GRAPH, OPERATING_COMMIT, WorkingData.commit(operating.commit()));
         }
+        if (grid != null) {
+            add(graph, GRID_DATE, grid.date() == null ? null : grid.date().toString());
+            add(graph, GRID_BRANCH, grid.branch());
+            add(graph, GRID_TAG, grid.tag());
+            add(graph, GRID_PROJECT, grid.project());
+            grid.leftOut().forEach(title -> add(graph, LEFT_OUT, title));
+        }
         return graph;
+    }
+
+    private static void add(Graph graph, Node property, String text) {
+        if (text != null) {
+            graph.add(GRAPH, property, NodeFactory.createLiteralString(text));
+        }
+    }
+
+    private static Grid grid(Graph graph) {
+        if (Stream.of(GRID_DATE, GRID_BRANCH, GRID_TAG).allMatch(property -> WorkingData.value(graph, GRAPH, property) == null)) {
+            return null;
+        }
+        var date = WorkingData.value(graph, GRAPH, GRID_DATE);
+        return new Grid(date == null ? null : LocalDate.parse(date), WorkingData.value(graph, GRAPH, GRID_BRANCH), WorkingData.value(graph, GRAPH, GRID_TAG),
+                WorkingData.value(graph, GRAPH, GRID_PROJECT), WorkingData.values(graph, GRAPH, LEFT_OUT));
     }
 
     private static UUID commit(Graph graph, Node property) {
@@ -71,7 +114,7 @@ public record Study(String name, String source, UUID sourceCommit, Instant start
         return new Study(name, WorkingData.value(graph, GRAPH, SOURCE), commit(graph, SOURCE_COMMIT),
                 Part.parseTime(WorkingData.value(graph, GRAPH, START)), Part.parseTime(WorkingData.value(graph, GRAPH, END)),
                 WorkingData.values(graph, GRAPH, AUTHORITY), projects == null ? List.of() : Stream.of(projects.split(" ")).map(UUID::fromString).toList(),
-                operating == null ? null : new Operating(operating, commit(graph, OPERATING_COMMIT)));
+                operating == null ? null : new Operating(operating, commit(graph, OPERATING_COMMIT)), grid(graph));
     }
 
     /** The dataset that a study comes from, or null if the graph describes no study. */

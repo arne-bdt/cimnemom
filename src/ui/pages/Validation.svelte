@@ -43,7 +43,9 @@
     const [now, current] = [data, { ...selection }]
     return async (signal) => {
       const [opened, { rules: list }, sets] = await Promise.all([openContext(now, current, signal), rules.readRules(now.base, current.at, signal), query(now.base, new URLSearchParams(model.versionParameters(current.at)), shapes.SHAPES, signal)])
-      return { opened, list, hasShapes: shapes.readShapes(sets).length > 0 }
+      // A rule set for the other type of dataset would only give incorrect findings. The quality gate is the usual choice.
+      const own = list.filter((rule) => rules.appliesIn(rule, now.session.type)).sort((a, b) => Boolean(b.gate) - Boolean(a.gate))
+      return { opened, list: own, hasShapes: shapes.readShapes(sets).length > 0 }
     }
   })
   const start = async (list) => {

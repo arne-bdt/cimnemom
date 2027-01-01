@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Result;
@@ -65,8 +66,8 @@ public class ModelImport {
      * @param omitsOperating true if the server can leave out the files with operating data
      */
     // [impl->dsn~master-data-sequence~3]
-    // [impl->dsn~master-data-later-file~1]
-    // [impl->dsn~master-data-wrong-files~4]
+    // [impl->dsn~master-data-later-file~2]
+    // [impl->dsn~master-data-wrong-files~5]
     public record Choices(Set<String> newest, boolean rejectsLater, boolean omitsOperating) {
     }
 
@@ -85,8 +86,9 @@ public class ModelImport {
      * @param notNewest the files that did not go to the branch of master data
      * @param later     the files with a time in the future, for a branch of master data without a project
      * @param omitted   the files with operating data that master data must not contain
+     * @param outside   the files with operating data that are not in the period of the study
      */
-    public record Imported(ModelChanges.Result result, List<Told> notNewest, List<Told> later, List<FileTypes.Omitted> omitted) {
+    public record Imported(ModelChanges.Result result, List<Told> notNewest, List<Told> later, List<FileTypes.Omitted> omitted, List<Told> outside) {
     }
 
     /** The files of a request. */
@@ -191,7 +193,13 @@ public class ModelImport {
             if (choices.rejectsLater() && !later.isEmpty()) {
                 throw laterError(later, received.models().size());
             }
+            var outside = isMasterData ? List.<Told>of() : outside(dataset, known.commit(), received, cimXml, target.kind());
             var before = turn.awaitBefore();
+            if (received.models().isEmpty() && !selected.omitted().isEmpty()) {
+                var head = version.start(store, dataset).commit();
+                record.result = Result.NO_CHANGE;
+                return new Imported(new ModelChanges.Result(head, null), List.of(), later, selected.omitted(), List.of());
+            }
             var imported = ModelChanges.oneAtATime(dataset, version.branch(), version.expected() != null, () -> {
                 while (true) {
                     try {
@@ -208,12 +216,18 @@ public class ModelImport {
             }
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
-            return new Imported(result, imported.notNewest(), later, selected.omitted());
+            return new Imported(result, imported.notNewest(), later, selected.omitted(), outside);
         });
     }
 
+    // [impl->dsn~study-outside-files~1]
+    private List<Told> outside(String dataset, UUID commit, FileReading.Received received, CimXml cimXml, Part.Kind kind) {
+        var origin = store.graphOrEmpty(dataset, commit, Study.GRAPH);
+        return Study.source(origin) == null ? List.of() : FileTypes.outside(received, cimXml, kind, workingData.slots(dataset, commit).types(), Study.of(dataset, origin));
+    }
+
     /** The files that apply only later. Master data has no times, thus their data would apply immediately. */
-    // [impl->dsn~master-data-later-file~1]
+    // [impl->dsn~master-data-later-file~2]
     private static List<Told> later(FileReading.Received received) {
         var now = Instant.now();
         return told(received, IntStream.range(0, received.models().size()), i -> CimXml.time(received.models().get(i)).orElse(null)).filter(file -> file.scenarioTime() != null && file.scenarioTime().isAfter(now)).toList();
@@ -223,7 +237,7 @@ public class ModelImport {
         return positions.mapToObj(i -> new Told(received.names().get(i), CimXml.model(received.models().get(i)).toString(), time.apply(i)));
     }
 
-    // [impl->dsn~master-data-later-file~1]
+    // [impl->dsn~master-data-later-file~2]
     private static VersionException laterError(List<Told> later, int number) {
         var problems = later.stream().map(file -> new FileProblem(file.file(), file.model(), Code.LATER_TIME, "The scenario time " + file.scenarioTime()
                 + " is in the future, but master data applies immediately. Import the file into a project, or import it now.", file.scenarioTime())).toList();
@@ -427,12 +441,12 @@ public class ModelImport {
             result = new ModelChanges.Result(head, null);
         } else if (isLater && !plan.main().changes().isEmpty() && plan.beside().isEmpty() && !version.selector().isTemporary()) {
             var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), users.ownerOf(info.author()), ImportText.of(plan.sent(), target.authority(), received.names()));
-            return new Imported(commitLater(saving, info, plan, options, record), notNewest, List.of(), List.of());
+            return new Imported(commitLater(saving, info, plan, options, record), notNewest, List.of(), List.of(), List.of());
         } else {
             result = changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
         }
         imports.add(dataset, plan.entries());
-        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, notNewest, List.of(), List.of());
+        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, notNewest, List.of(), List.of(), List.of());
     }
 
     /** One archive can contain the same model two times. Then the answer names the two files. */

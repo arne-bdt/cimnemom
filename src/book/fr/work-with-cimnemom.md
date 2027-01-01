@@ -1,5 +1,5 @@
 ---
-original: "e9666e856c0e"
+original: "39f066ded561"
 ---
 
 # Travailler avec cimnemom
@@ -61,7 +61,7 @@ Dans la démo, cette étape est déjà faite. Pour votre propre réseau, utilise
 4. **Les réseaux.** EQ, et tout ce qui décrit la construction du réseau.
 5. **Une étude.** SSH, TP et SV disent comment le réseau est exploité à un instant donné. Leur place est dans une étude.
 
-Vous avez tout dans une seule archive ZIP ? Prenez-la telle quelle. La page repère les fichiers rattachés à un instant, n’importe rien pour le moment et vous demande quoi faire. Cliquez sur « Import only the structural part » (n’importer que la structure). Reprenez ensuite la même archive et cliquez sur « Import into a study ». Le formulaire de la nouvelle étude s’ouvre : vos fichiers et les bonnes dates y sont déjà.
+Vous avez tout dans une seule archive ZIP ? Prenez-la telle quelle. La page repère les fichiers rattachés à un instant, n’importe rien pour le moment et vous demande quoi faire. Cliquez sur « Import only the structural part » (n’importer que la structure). Pour le reste, cliquez ensuite sur « Import this file into a study ». Le formulaire de la nouvelle étude s’ouvre : votre archive et les bonnes dates y sont déjà.
 
 Pour les étapes 3 et 4, utilisez « Import models ». Regardez d’abord le champ « Content ». La valeur habituelle est « as the header tells » (comme l’indique l’en-tête). Mais un modèle de frontière CGMES 3.0 qui a encore l’ancien en-tête `md:FullModel` peut ressembler à un réseau. Pour un tel fichier, choisissez « boundary ». Pour des données communes avec cet en-tête, choisissez « common data ».
 
@@ -221,7 +221,7 @@ Un **projet** est un plan avec une date cible et sa propre branche. Allez sur «
 - « Parent » : quelqu’un a-t-il modifié les mêmes données dans `main` ?
 - « Other projects » : deux plans modifient-ils les mêmes objets ? Dans la démo, deux projets donnent des noms différents au poste Alfavik. Ouvrez l’un des deux : la page dit qui doit se mettre d’accord, et comment vous pouvez résoudre le conflit.
 
-Pour créer votre propre plan, cliquez sur « New project ». Il reçoit une nouvelle branche, ou vous lui donnez une branche qui contient déjà vos modifications. « Data of the project » mène à sa branche, où vous modifiez les données comme d’habitude. Si `main` reçoit un modèle plus récent, utilisez « Update from main ». Un « model manager » donne son accord avec « Agree », et fusionne le projet plus tard, quand le plan devient réalité.
+Pour créer votre propre plan, cliquez sur « New project ». Il reçoit une nouvelle branche, ou vous lui donnez une branche qui contient déjà vos modifications. Sur la page du projet, « Edit the grid » mène à cette branche, où vous modifiez les données comme d’habitude. Si `main` reçoit un modèle plus récent, utilisez « Update from main ». Un « model manager » donne son accord avec « Agree », et fusionne le projet plus tard, quand le plan devient réalité.
 
 Et à quoi ressemblera le réseau à une date donnée ? Dans la barre en haut de la page, cliquez sur « Today » et choisissez une date ultérieure. Celles des projets sont déjà dans la liste. Le serveur part de `main` et y ajoute tous les projets prévus jusque-là, même ceux que personne n’a encore approuvés. Vous parcourez alors le réseau du futur avec les pages habituelles. Vous ne pouvez pas le modifier, et rien ne change dans `main`. La barre indique combien de projets il contient, lesquels n’ont pas pu être intégrés, et pourquoi. Vous ne faites confiance qu’aux plans approuvés ? Cliquez sur « Show only agreed projects ».
 

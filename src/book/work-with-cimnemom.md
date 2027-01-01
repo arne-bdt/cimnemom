@@ -57,7 +57,7 @@ In the demo, this step is complete. For your own grid, use an installation witho
 4. **Grids.** EQ, and everything else that describes how the grid is built.
 5. **A study.** SSH, TP and SV tell how the grid operates at one time. They go into a study.
 
-Is everything in one ZIP archive? Take it as it is. The page finds the files with times, imports nothing, and asks you. Select "Import only the structural part". Then take the same archive again and select "Import into a study". The page for the new study opens, with your files and the correct days already filled in.
+Is everything in one ZIP archive? Take it as it is. The page finds the files with times, imports nothing, and asks you. Select "Import only the structural part". Then select "Import this file into a study". The page for the new study opens, with your archive and the correct days already filled in.
 
 For steps 3 and 4, use "Import models". Look at the field "Content" first. The usual value is "as the header tells". A CGMES 3.0 boundary with the older header `md:FullModel` can look like a grid. For such a file, select "boundary". For common data with this header, select "common data".
 
@@ -217,7 +217,7 @@ A **project** is a plan with a target date and a branch of its own. Go to "Proje
 - "Parent": did somebody change the same data in `main`?
 - "Other projects": do two plans change the same objects? In the demo, two projects give the substation Alfavik different names. Open one of them: the page tells who must agree, and how you can solve the conflict.
 
-Select "New project" for a plan of your own. It gets a new branch, or you select a branch that already contains your changes. "Data of the project" leads to its branch, and there you edit as usual. If `main` gets a newer model, use "Update from main". A model manager selects "Agree", and merges it later, when the plan becomes real.
+Select "New project" for a plan of your own. It gets a new branch, or you select a branch that already contains your changes. On its page, "Edit the grid" leads to this branch, and there you edit as usual. If `main` gets a newer model, use "Update from main". A model manager selects "Agree", and merges it later, when the plan becomes real.
 
 And what does the grid look like on a certain day? In the bar above each page, select "Today", and then a later date. The list already contains the dates of the projects. The server takes `main` and adds all projects up to this date, also those that are only planned. You then walk through the grid of the future with the usual pages, but you cannot change it. Nothing in `main` changes either. The bar tells how many projects are in it, and which ones did not fit, with the reason. Do you trust only plans that somebody agreed to? Select "Show only agreed projects".
 

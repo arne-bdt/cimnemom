@@ -4,7 +4,7 @@ import { isOpen } from './reviews.js'
 
 /** Functions for the first page. */
 
-// [impl->dsn~ui-start~5]
+// [impl->dsn~ui-start~6]
 /**
  * The change sets that are important for the user.
  * @param mayMerge tells if the user can change a branch
@@ -22,8 +22,13 @@ export const projectsOf = (views) => views.filter(({ project, checks }) => isOpe
   .toSorted((a, b) => a.project.target.localeCompare(b.project.target))
 
 const TEXTS = { missing: 'need other models that nobody imported', outdated: 'were made for an older version of other data', edited: 'changed after the last exchange' }
-/** The number of models with each mark. The most important mark is first. */
-export function problemsOf(entries) {
+const SINGLE_TEXTS = { missing: 'needs other models that nobody imported', outdated: 'was made for an older version of other data', edited: 'changed after the last exchange' }
+/**
+ * The number of models with each mark. The most important mark is first.
+ * @param isCalculated nobody exchanges a calculated grid. Thus only the models that nobody imported are a problem in it.
+ */
+export function problemsOf(entries, isCalculated = false) {
   const found = entries.flatMap((entry) => marks(entry).map(({ type }) => type))
-  return Object.entries(TEXTS).map(([type, text]) => ({ type, text, count: found.filter((item) => item === type).length })).filter(({ count }) => count)
+  return Object.entries(TEXTS).map(([type, text]) => ({ type, text, count: found.filter((item) => item === type).length }))
+    .filter(({ type, count }) => count && (!isCalculated || type === 'missing')).map((item) => item.count === 1 ? { ...item, text: SINGLE_TEXTS[item.type] } : item)
 }

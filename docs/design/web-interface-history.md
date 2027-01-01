@@ -121,7 +121,7 @@ Covers:
 Needs: impl, utest
 
 ### Undo of a Saved Commit
-`dsn~ui-undo~1`
+`dsn~ui-undo~2`
 
 Status: approved
 
@@ -139,6 +139,7 @@ Each commit in the history and the page of a commit have the button "Undo". It o
 **No undo is possible** in these cases. The page of the commit tells the reason:
 
 - The selected version is a tag or a commit, or its history does not contain the commit.
+- The page shows a [later date](web-interface.md#date-of-the-grid-in-master-data) or a result. Nobody can change a calculated grid, and all users of a date share it.
 - The commit has no parent.
 - The commit contains data that the user cannot read. For data that the user cannot change, the trial returns the reason.
 - An undo of this commit applies already. The page links to it, and there the user can undo the undo.

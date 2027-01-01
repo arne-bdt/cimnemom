@@ -3,7 +3,7 @@
   import { Checkbox, InlineLoading, Modal, Select, SelectItem, SelectItemGroup, TextInput } from 'carbon-components-svelte'
   import { LATER, showAuthority, showTime } from '../lib/model.js'
   import { counted } from '../lib/names.js'
-  import { TODAY, contentOf, datesOf, isOpen, readLater } from '../lib/projects.js'
+  import { TODAY, contentOf, datesOf, dayAfter, isOpen, lateText, readLater } from '../lib/projects.js'
   import { SOURCES, daysOf, defaultPeriod, problemOf, proposeName, requestOf, toLocal, toUtc } from '../lib/studies.js'
   import { dayOf } from '../lib/deliveries.js'
   import { versionName } from '../lib/versions.js'
@@ -32,6 +32,8 @@
   let otherDate = $derived(selection.date)
   const date = $derived(grid === OTHER ? otherDate : grid.startsWith('date:') ? grid.slice(5) : '')
   const isLater = $derived(grid === OTHER || Boolean(date))
+  let isContentOpen = $state(false)
+  let isPartOpen = $state(false)
   let onlyAgreed = $derived(Boolean(selection.agreed))
   /** The name of a project is better than the name of its branch. */
   const branches = $derived(data.refs.filter(({ type, name, loaded }) => type === 'branch' && loaded !== false && name !== 'main' && !name.startsWith('temporary-')).map(({ name }) => name))
@@ -72,7 +74,7 @@
   const period = $derived(edited ?? (other ? { start: other.start, end: other.end } : proposal))
   let typed = $state(null)
   const branch = $derived(grid.startsWith('branch=') ? grid.slice(7) : '')
-  const name = $derived(typed ?? proposeName(branch, period.start, data.datasets))
+  const name = $derived(typed ?? proposeName(branch, period.start, data.datasets, date))
 
   // More
   let mas = $state.raw([])
@@ -102,13 +104,13 @@
   const owners = $derived(mas.length ? mas : authorities)
   const values = $derived(workflow && (inputs[workflow.name] ?? workflows.firstValues(workflow, owners)))
 
-  const input = $derived({ name: name.trim(), ...period, mas, omit, projects: isLater ? future?.projects ?? [] : null, study: source === 'study' ? study : '' })
+  const input = $derived({ name: name.trim(), ...period, mas, omit, grid: isLater && future ? { date, planned: !onlyAgreed, projects: future.projects } : null, study: source === 'study' ? study : '' })
   const problem = $derived(isLater && !(date > today) ? 'Select a date after today.' : futureProblem ? 'The grid of this date did not load.' : isLater && !future || !offered ? 'Loading …'
     : source === 'study' && !study ? 'Select the study with the operating data.' : source === 'files' && !files.length ? 'Select the files.'
     : problemOf(input, data.datasets) || (workflow ? workflows.reasonAgainstStudy(workflow) || workflows.missingInputs(workflow, values) : ''))
   function make() {
     if (problem) return
-    const body = { ...requestOf(input), ...!input.projects?.length && { at: isLater ? '' : grid }, ...workflow && { workflow: workflow.name, inputs: workflows.inputValues(workflow, values) } }
+    const body = { ...requestOf(input), ...!input.grid && { at: grid }, ...workflow && { workflow: workflow.name, inputs: workflows.inputValues(workflow, values) } }
     onmake({ name: input.name, body, files, kind: files === given?.files ? given.kind : '', source, day: dayOf(period.start), workflow }, keys)
   }
 </script>
@@ -120,17 +122,19 @@
         <SelectItem value="branch=main" text="Today" />
         {#if isSpecial}<SelectItem value={selection.at} text={versionName(selection.at, titles)} />{/if}
         <SelectItemGroup label="Later date">
-          {#each dates as item (item.date)}<SelectItem value={`date:${item.date}`} text={`${item.date} – ${item.titles.join(', ')}`} />{/each}
+          {#each dates as item (item.date)}<SelectItem value={`date:${item.date}`} text={`${item.date} – ${item.titles.join(', ')}${item.late ? ` (${lateText(item.late)})` : ''}`} />{/each}
           <SelectItem value={OTHER} text="Other date …" />
         </SelectItemGroup>
         {#if projects.length}<SelectItemGroup label="One project">{#each projects as project (project.id)}<SelectItem value={`branch=${project.branch}`} text={project.title} />{/each}</SelectItemGroup>{/if}
         {#if others.length}<SelectItemGroup label="Branch">{#each others as item (item)}<SelectItem value={`branch=${item}`} text={item} />{/each}</SelectItemGroup>{/if}
         {#if tags.length}<SelectItemGroup label="Tag">{#each tags as item (item)}<SelectItem value={`tag=${item}`} text={item} />{/each}</SelectItemGroup>{/if}
       </Select>
-      {#if grid === OTHER}<label class="bx--label" for="study-date">Date of the grid</label><input class="bx--text-input bx--text-input--sm" id="study-date" type="date" min={today} bind:value={otherDate} />{/if}
+      {#if grid === OTHER}<label class="bx--label" for="study-date">Date of the grid</label><input class="bx--text-input bx--text-input--sm" id="study-date" type="date" min={dayAfter(today)} bind:value={otherDate} />{/if}
       {#if futureProblem}<Problem error={futureProblem} title="The grid of this date did not load" retry={() => tries++} />
       {:else if content}
-        <details class="grid-projects"><summary>{content.projects.length ? counted(content.projects.length, 'project') : content.leftOut.length ? 'No project in it' : 'No project until this date'}{#if content.planned}<span class="quiet">, {content.planned} only planned</span>{/if}{#if content.leftOut.length}{' '}<strong class="missing"><span aria-hidden="true">✖</span> {counted(content.leftOut.length, 'project')} not in it</strong>{/if}</summary><GridProjects {content} {selection} /></details>
+        <!-- The dialogue does not know the element "details" for the key Tab. -->
+        <button type="button" class="opens" aria-expanded={isContentOpen} aria-controls="study-projects" onclick={() => { isContentOpen = !isContentOpen }}>{content.projects.length ? counted(content.projects.length, 'project') : content.leftOut.length ? 'No project in it' : 'No project until this date'}{#if content.planned}<span class="quiet">, {content.planned} only planned</span>{/if}{#if content.leftOut.length}{' '}<strong class="missing"><span aria-hidden="true">✖</span> {counted(content.leftOut.length, 'project')} not in it</strong>{/if}{#if content.open.length}{' '}<strong class="outdated"><span aria-hidden="true">▲</span> Without {counted(content.open.length, 'planned project')}</strong>{/if}</button>
+        {#if isContentOpen}<div id="study-projects"><GridProjects {content} {selection} /></div>{/if}
       {:else if isLater && date > today}<InlineLoading description="Calculating the grid …" />{/if}
       {#if isLater}<Checkbox labelText="Only agreed projects" bind:checked={onlyAgreed} />{/if}</div>
 
@@ -161,12 +165,13 @@
       {#if workflow}<WorkflowInputs item={workflow} {values} authorities={owners} onchange={(next) => { inputs = { ...inputs, [workflow.name]: next } }} />{/if}
     {/if}
 
-    <details><summary>Only a part of the data{#if mas.length || omit.length}<span class="quiet">: {[mas.length && counted(mas.length, 'authority', 'authorities'), omit.length && `without ${omit.join(', ')}`].filter(Boolean).join(', ')}</span>{/if}</summary>
+    <div><button type="button" class="opens" aria-expanded={isPartOpen} aria-controls="study-part" onclick={() => { isPartOpen = !isPartOpen }}>Only a part of the data{#if mas.length || omit.length}<span class="quiet">: {[mas.length && counted(mas.length, 'authority', 'authorities'), omit.length && `without ${omit.join(', ')}`].filter(Boolean).join(', ')}</span>{/if}</button>
+      {#if isPartOpen}<div id="study-part">
       <fieldset><legend class="bx--label">Authorities: {mas.length ? 'only the selected ones' : 'all'}</legend>
         <div class="choices">{#each authorities as item (item)}<Checkbox labelText={showAuthority(item)} checked={mas.includes(item)} on:check={(event) => { if (event.detail !== mas.includes(item)) mas = toggle(mas, item, event.detail) }} />{/each}</div></fieldset>
       <fieldset><legend class="bx--label">Without these profiles</legend>
-        <div class="choices">{#each profiles as item (item)}<Checkbox labelText={item} checked={omit.includes(item)} on:check={(event) => { if (event.detail !== omit.includes(item)) omit = toggle(omit, item, event.detail) }} />{/each}</div></fieldset>
-    </details>
+        <div class="choices">{#each profiles as item (item)}<Checkbox labelText={item} checked={omit.includes(item)} on:check={(event) => { if (event.detail !== omit.includes(item)) omit = toggle(omit, item, event.detail) }} />{/each}</div></fieldset></div>{/if}
+    </div>
     <p class="reason" role="status">{problem}</p>
   </div>
 </Modal>

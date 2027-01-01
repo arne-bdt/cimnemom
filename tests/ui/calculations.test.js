@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~13]
+// [utest->dsn~ui-calculation~14]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -21,7 +21,7 @@ describe('the calculations', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([both, check, absent]))))
     expect(await calculations.readModules()).toEqual([{ name: 'a', functions: ['POWER_FLOW'] }, absent])
   })
-  // [utest->dsn~ui-calculation~13]
+  // [utest->dsn~ui-calculation~14]
   it('tell what the bar shows differently from a result', () => {
     const item = { from: 'main', commit: 'c1', request: { authorities: ['b', 'a'], scenarioTimes: ['2030-01-01T00:00:00Z', '2030-01-01T01:00:00Z'] } }
     const bar = { at: '', mas: ['a', 'b'], scenarioTime: '2030-01-01T01:00:00.000Z' }

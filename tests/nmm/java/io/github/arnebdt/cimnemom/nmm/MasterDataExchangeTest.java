@@ -200,7 +200,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertThat(files.stream().filter(file -> file != border).findFirst().orElseThrow().value("scenarioTime")).isEqualTo(T2);
     }
 
-    // [utest->dsn~master-data-wrong-files~4]
+    // [utest->dsn~master-data-wrong-files~5]
     // [utest->dsn~import-problems~3]
     @Test
     void operatingDataIsAnErrorOrItIsOmitted() throws Exception {
@@ -216,13 +216,17 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         var hours = deliver("", model(SSH1, "SteadyStateHypothesis", NORTH, T2, 1, "b", EQ), model(id('8'), "SteadyStateHypothesis", NORTH, T1, 1, "a", EQ));
         assertThat(JsonMapper.shared().readTree(hours.body()).get("profiles").toString()).isEqualTo("[" + profile("SSH", "market-time-unit", 2, T1, T2) + "]");
         assertThat(head("main")).isEqualTo(before);
-        // Without a structural file, there is nothing to import.
-        assertProblem(deliver("omit=operating", ssh, tp), "wrong_type", "Use a study");
+        // A client can send each file in its own request. Then a request without a structural file changes nothing, and the next file can follow.
+        var only = deliver("omit=operating", ssh, tp);
+        assertThat(only.statusCode()).as(only.body()).isEqualTo(200);
+        assertThat(models(JsonMapper.shared().readTree(only.body()), "omitted")).hasSize(2);
+        assertThat(head("main")).isEqualTo(before);
+        assertThat(get("/cimxml/log").get(0).get("result").asString()).isEqualTo("NO_CHANGE");
         assertProblem(deliver("omit=all", ssh), "invalid", "operating");
 
         var answer = answer("omit=operating", eq('e', T1, 1, "eq"), ssh, tp);
-        assertThat(answer.get("omitted").toString()).isEqualTo("[{\"file\":\"folder/1.xml\",\"model\":\"urn:uuid:" + SSH1 + "\",\"profile\":\"SSH\",\"type\":\"market-time-unit\"},"
-                + "{\"file\":\"folder/2.xml\",\"model\":\"urn:uuid:" + TP + "\",\"profile\":\"TP\",\"type\":\"market-time-unit\"}]");
+        assertThat(answer.get("omitted").toString()).isEqualTo("[{\"file\":\"folder/1.xml\",\"model\":\"urn:uuid:" + SSH1 + "\",\"profile\":\"SSH\",\"type\":\"market-time-unit\",\"scenarioTime\":\"" + T1 + "\"},"
+                + "{\"file\":\"folder/2.xml\",\"model\":\"urn:uuid:" + TP + "\",\"profile\":\"TP\",\"type\":\"market-time-unit\",\"scenarioTime\":\"" + T1 + "\"}]");
         assertThat(names("")).isEqualTo("eq");
         var entry = get("/cimxml/log").get(0);
         assertThat(entry.get("detail").asString()).contains("folder/1.xml (SSH), folder/2.xml (TP)");
@@ -239,7 +243,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         return "{\"profile\":\"%s\",\"type\":\"%s\",\"files\":%d,\"firstTime\":\"%s\",\"lastTime\":\"%s\"}".formatted(name, type, files, first, last);
     }
 
-    // [utest->dsn~master-data-wrong-files~4]
+    // [utest->dsn~master-data-wrong-files~5]
     @Test
     void aDifferenceModelHasTheTypeOfItsBase() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -257,7 +261,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertProblem(unknown, 409, "model_conflict");
     }
 
-    // [utest->dsn~master-data-wrong-files~4]
+    // [utest->dsn~master-data-wrong-files~5]
     // [utest->dsn~import-saving~3]
     @Test
     void anImportInTheBackgroundKeepsTheNamesOfTheOmittedFiles() throws Exception {

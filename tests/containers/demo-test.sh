@@ -1,7 +1,7 @@
 #!/bin/sh
 # Test the demo: the users, their roles, the master data, the study, and a second start. It must operate at the usual ports.
 # The test makes a study and deletes a project. Thus it needs a demo that nobody used before.
-# [utest->dsn~demo~5]
+# [utest->dsn~demo~6]
 set -eu
 app="http://localhost:${CIMNEMOM_PORT:-8080}"
 work=$(mktemp -d)
@@ -41,7 +41,7 @@ gate() {
     gates=$(get "/$1/gates")
     case $gates in *'"RUNNING"'* | *'"NOT_EXAMINED"'*) sleep 1 ;; *) break ;; esac
   done
-  case $gates in *"\"name\":\"$2\""*'"status":"PASSED"'*) ;; *) fail "The gate $2 of $1 is not passed: $gates" ;; esac
+  case $gates in *"\"name\":\"$2\""*"\"status\":\"${4:-PASSED}\""*) ;; *) fail "The gate $2 of $1 is not ${4:-PASSED}: $gates" ;; esac
   case $gates in *"\"name\":\"$3\""*) fail "The gate $3 applies to $1." ;; esac
 }
 gate demo structure power-flow
@@ -64,6 +64,9 @@ power_flow demo-study 1
 # The project with the second transformer solves the problem. The new objects have no operating data yet.
 send -o /dev/null -H "Content-Type: application/json" --data '{"name":"demo-project","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z","operating":{"study":"demo-study"}}' "$app/demo/studies?branch=second-transformer" || fail "There is no study of the project."
 get /demo-project/study/missing | grep -q '"isComplete":false' || fail "The study of the project does not name the objects without values."
+# The gate finds these objects too, although no file with operating data names them.
+for mas in http://svedala.sd/CGMES http://belgovia.bo/CGMES; do send -o /dev/null -X POST "$app/demo-project/validations?rules=power-flow&mas=$mas&scenarioTime=2022-06-16T23:30:00Z" || fail "The validation of $mas does not start."; done
+gate demo-project power-flow structure NOT_PASSED
 power_flow demo-project 0
 # A power flow is possible only in a study.
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -b "$work/mona" -H "Origin: $app" -H "Content-Type: application/json" --data "$parameters" "$app/demo/calculations")" = 400 ] || fail "The master data permits a power flow."

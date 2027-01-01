@@ -175,7 +175,7 @@ class DatasetTypeTest extends GridTestBase {
     }
 
     // [utest->dsn~profile-types~5]
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void aStudyGetsTheTypesOfItsSource() throws Exception {
         make("MASTER_DATA");

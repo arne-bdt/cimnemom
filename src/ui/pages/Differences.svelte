@@ -22,7 +22,8 @@
   import Values from '../parts/Values.svelte'
   let { selection, data, navigate, titles } = $props()
   const terms = useTerms()
-  const other = $derived(differences.readOther(selection.with))
+  /** The question about a grid at a later date is: what is different from today? */
+  const other = $derived(selection.date && !selection.with ? { at: 'branch=main', scenarioTime: '', mas: [] } : differences.readOther(selection.with))
   const page = $derived(Number(selection.page) || 0)
   const authorities = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid').map((entry) => entry.data.mas).filter(Boolean))].sort())
   /** A different state has different groups. Thus the selected group is not valid any more. */
@@ -48,7 +49,7 @@
       return { ...facts, report, names: new Map(names.flatMap((map) => [...map])), known: names[1] }
     }
   })
-  const nameOfVersion = (at, results) => results.find((item) => item.at === at)?.text ?? versionName(at || 'branch=main', titles)
+  const nameOfVersion = (at, results) => selection.date && at === selection.at ? `Future grid ${selection.date}` : results.find((item) => item.at === at)?.text ?? versionName(at || 'branch=main', titles)
   const isCim = $derived(terms.mode === 'cim')
   const nameOf = (iri) => isCim ? localName(iri) : readable(iri)
   /** The class that defines a property, or the class of the new objects. */
@@ -67,7 +68,7 @@
     {const [hereName, thereName] = $derived(differences.namesOfStates(here, there, (at) => nameOfVersion(at, results), model.showAuthority))}
     <div class="row">
       <Select size="sm" labelText="With the version" selected={other.at} on:update={(event) => event.detail !== other.at && change({ at: event.detail, scenarioTime: '' })}>
-        <SelectItem value="" text={`the same (${nameOfVersion(selection.at, results)})`} />
+        {#if !selection.date}<SelectItem value="" text={`the same (${nameOfVersion(selection.at, results)})`} />{/if}
         {#each data.refs as ref (ref.type + ref.name)}{#if `${ref.type}=${ref.name}` !== (selection.at || 'branch=main')}<SelectItem value={`${ref.type}=${ref.name}`} text={versionName(`${ref.type}=${ref.name}`, titles)} />{/if}{/each}
         {#each results as item (item.at)}{#if item.at !== selection.at}<SelectItem value={item.at} text={item.text} />{/if}{/each}
         {#if other.at && !data.refs.some((ref) => `${ref.type}=${ref.name}` === other.at) && !results.some((item) => item.at === other.at)}<SelectItem value={other.at} text={nameOfVersion(other.at, results)} />{/if}

@@ -1,10 +1,12 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
+import io.github.arnebdt.cimnemom.nmm.context.Contexts;
 import io.github.arnebdt.cimnemom.nmm.context.MissingInputs;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.project.FutureGrids;
@@ -31,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /** Makes studies. A study is a new dataset with a copy of the data for a period. */
-// [impl->dsn~study-copy~7]
+// [impl->dsn~study-copy~8]
 @RestController
 class Studies {
 
@@ -42,6 +44,7 @@ class Studies {
     private final Users users;
     private final DatasetTypes types;
     private final MissingInputs missingInputs;
+    private final Contexts contexts;
 
     /**
      * @param grid      a future grid as the source, in place of a version in the parameters, or null
@@ -53,7 +56,8 @@ class Studies {
     record Body(String name, String start, String end, List<String> mas, List<String> omit, FutureGrids.Request grid, StudyCopy.Operating operating, String workflow, Map<String, JsonNode> inputs, String key) {
     }
 
-    Studies(StoreClient store, StudyCopy copy, Workflows workflows, FutureGrids grids, Users users, DatasetTypes types, MissingInputs missingInputs) {
+    Studies(StoreClient store, StudyCopy copy, Workflows workflows, FutureGrids grids, Users users, DatasetTypes types, MissingInputs missingInputs, Contexts contexts) {
+        this.contexts = contexts;
         this.grids = grids;
         this.users = users;
         this.types = types;
@@ -63,11 +67,18 @@ class Studies {
         this.copy = copy;
     }
 
+    /**
+     * @param operatingTimes the number of scenario times with operating data that the user can read
+     */
+    record Origin(@JsonUnwrapped Study study, long operatingTimes) {
+    }
+
     @Needs(Right.READ)
     @GetMapping("/{dataset}/study")
-    ResponseEntity<Study> get(@PathVariable String dataset, HttpServletRequest request) {
+    ResponseEntity<Origin> get(@PathVariable String dataset, HttpServletRequest request) {
         var commit = store.resolve(dataset, Version.of(request).selector());
-        return ResponseEntity.ok().eTag("\"" + commit + "\"").body(Study.of(dataset, store.graphOrEmpty(dataset, commit, Study.GRAPH)));
+        return ResponseEntity.ok().eTag("\"" + commit + "\"")
+                .body(new Origin(Study.of(dataset, store.graphOrEmpty(dataset, commit, Study.GRAPH)), contexts.operatingTimes(dataset, commit)));
     }
 
     /** Make a study from the data of the selected version. With a workflow, the answer comes before the copy. */
@@ -77,6 +88,8 @@ class Studies {
         var version = Version.of(request).checkSaved();
         var selector = version.selector();
         List<UUID> projects = null;
+        // [impl->dsn~study-origin-grid~1]
+        Study.Grid origin;
         if (body.grid() != null) {
             if (Stream.of("branch", "commit", "tag", "asOf").anyMatch(name -> request.getParameter(name) != null)) {
                 throw new VersionException(Code.INVALID, "The member grid selects the version. Use its member from, and no parameter for a version.");
@@ -84,8 +97,11 @@ class Studies {
             var grid = grid(dataset, body.grid());
             selector = new Selector(null, grid.commit(), null, null);
             projects = grid.projects();
+            origin = body.grid().date() == null ? null : new Study.Grid(body.grid().date(), body.grid().from(), null, null, grids.absent(dataset, body.grid(), projects));
+        } else {
+            origin = selected(dataset, selector);
         }
-        var values = new StudyCopy.Request(body.name(), body.start(), body.end(), body.mas(), body.omit(), body.operating(), projects);
+        var values = new StudyCopy.Request(body.name(), body.start(), body.end(), body.mas(), body.omit(), body.operating(), projects, origin);
         if (body.workflow() != null) {
             return WorkflowController.accepted(workflows.startWithStudy(dataset, new Workflows.Start(body.workflow(), null, body.inputs(), body.key()), values, selector, version.info()));
         }
@@ -96,6 +112,14 @@ class Studies {
         var prepared = copy.prepare(dataset, selector, commit, copy.resolved(dataset, values), version.info().author());
         copy.make(prepared, version.info(StudyCopy.message(dataset, commit)), null, Runnable::run);
         return ResponseEntity.created(URI.create(StoreClient.path(prepared.study().name(), "/study"))).body(prepared.study());
+    }
+
+    /** The branch or the tag of the request. The result is null for the newest data, a commit and a time. */
+    private Study.Grid selected(String dataset, Selector selector) {
+        if (selector.tag() == null && (selector.branch() == null || selector.branch().equals(Selector.MAIN))) {
+            return null;
+        }
+        return new Study.Grid(null, selector.branch(), selector.tag(), selector.branch() == null ? null : grids.titleOf(dataset, selector.branch()), List.of());
     }
 
     /** A calculated grid is only in a temporary branch. The study names its commit as the origin, thus this commit must stay. */
@@ -112,7 +136,7 @@ class Studies {
     }
 
     /** Tell what is missing for a calculation in a study. */
-    // [impl->dsn~missing-inputs~1]
+    // [impl->dsn~missing-inputs~2]
     @Needs(Right.READ)
     @GetMapping("/{dataset}/study/missing")
     ResponseEntity<MissingInputs.Report> missing(@PathVariable String dataset, HttpServletRequest request) {

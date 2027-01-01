@@ -125,7 +125,7 @@ it('knows which fields of a form the user changed', () => {
   expect([isDifferent(field, '1.5'), isDifferent(field, '2'), isDifferent(field, ''), isDifferent({ kind: 'link', before: [uri('urn:a')] }, ['urn:a']), isDifferent({ kind: 'fixed', before: [] }, 'x')]).toEqual([false, true, true, false, false])
 })
 
-// [utest->dsn~ui-start~5]
+// [utest->dsn~ui-start~6]
 describe('the first page', () => {
   const set = (author, status, more = {}) => ({ author, status, into: 'main', closed: false, ...more })
   const sets = [set('anna', 'DRAFT'), set('anna', 'IN_REVIEW'), set('max', 'IN_REVIEW'), set('anna', 'APPROVED'), set('anna', 'REJECTED', { closed: true })]
@@ -139,6 +139,9 @@ describe('the first page', () => {
   it('counts the problems of the models', () => {
     const entry = (data, missing = []) => ({ missing, data: { uses: [], ...data } })
     expect(problemsOf([entry({ edited: true }), entry({ edited: true }, ['urn:x']), entry({})]).map(({ type, count }) => [type, count])).toEqual([['missing', 1], ['edited', 2]])
+    expect(problemsOf([entry({}, ['urn:x'])])[0].text).toBe('needs other models that nobody imported')
+    // Nobody exchanges a calculated grid.
+    expect(problemsOf([entry({ edited: true, outdated: true }, ['urn:x'])], true).map(({ type }) => type)).toEqual(['missing'])
   })
 })
 

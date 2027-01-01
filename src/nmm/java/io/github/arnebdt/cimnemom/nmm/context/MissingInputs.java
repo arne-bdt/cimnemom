@@ -25,7 +25,7 @@ import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Tells what a calculation in a study needs and does not find: profiles, models, and values for objects of the structural data. */
-// [impl->dsn~missing-inputs~1]
+// [impl->dsn~missing-inputs~2]
 @Component
 public class MissingInputs {
 
@@ -101,9 +101,11 @@ public class MissingInputs {
         if (!structure.isEmpty()) {
             var all = schemas.of(new RemoteState(store, dataset, commit)).schemas();
             inputs.stream().filter(profile -> structure.stream().noneMatch(item -> item.data().part().profile().equals(profile))).forEach(profile -> {
-                var types = DescribedClasses.withValues(all, profile);
+                // Without the complete data of an authority, all of its objects have no values. Then the profile is the answer, and not thousands of objects.
+                var own = structure.stream().filter(item -> !profiles.contains(new MissingProfile(item.data().authority(), profile))).toList();
+                var types = own.isEmpty() ? List.<Node>of() : DescribedClasses.withValues(all, profile);
                 if (!types.isEmpty()) {
-                    withoutValues.addAll(withoutValues(dataset, context, structure, grids.stream().filter(item -> item.data().part().profile().equals(profile)).toList(), profile, types));
+                    withoutValues.addAll(withoutValues(dataset, context, own, grids.stream().filter(item -> item.data().part().profile().equals(profile)).toList(), profile, types));
                 }
             });
         }

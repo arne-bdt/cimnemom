@@ -75,7 +75,7 @@ describe('the rule sets', () => {
   })
 })
 
-// [utest->dsn~ui-validation~4]
+// [utest->dsn~ui-validation~5]
 describe('a validation of the service', () => {
   it('waits for the end', async () => {
     const answers = ['QUEUED', 'RUNNING', 'CONFORMS']
@@ -105,7 +105,7 @@ describe('a validation of the service', () => {
     expect(rules.splitSteps([used, failed, skipped])).toEqual({ used: [used], failed: [failed], skipped: [skipped], gaps: [used] })
     expect(rules.countText({ violations: 1200, warnings: 0, infos: 2 })).toBe('1,200 violations, 2 infos')
     expect(rules.statusText({ status: 'NOTHING' })).toBe('no shapes apply')
-    // [utest->dsn~ui-validation~4]
+    // [utest->dsn~ui-validation~5]
     // The service does not tell that a gate is passed if no set of shapes examined a necessary profile. The report does not look better.
     const report = { status: 'CONFORMS', steps: [{ results: 0, profiles: ['EQ'] }, { results: null, profiles: ['SSH', 'TP'] }] }
     const gate = { gate: true, profiles: true, needs: ['EQ', 'SSH', 'TP'] }
@@ -132,7 +132,7 @@ describe('the requests about rules', () => {
     for (const name of ['all.ZIP', 'EQ.ttl', 'EQ.rdf']) await rules.addDescriptions('/g', 'main', name, 'x', '')
     expect(requests().map(({ headers }) => headers['Content-Type'])).toEqual(['application/zip', 'text/turtle', 'application/rdf+xml'])
   })
-  // [utest->dsn~ui-validation~4]
+  // [utest->dsn~ui-validation~5]
   it('start a validation for the data that the page shows', async () => {
     const [T1, T2] = ['2030-01-01T01:30:00Z', '2030-01-01T02:30:00Z']
     const entries = [T1, T2].map((scenarioTime) => ({ kind: 'grid', period: false, data: { scenarioTime, mas: 'a' } }))

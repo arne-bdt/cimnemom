@@ -10,7 +10,7 @@
   import { Steps } from '../lib/steps.svelte.js'
   import { contextOfPeriod } from '../lib/times.js'
   import { openContext } from '../lib/view.js'
-  import { takeFiles, toUtc } from '../lib/studies.js'
+  import { forBranch, forNewStudy, handOver, newStudyLink, takeFiles, timesOf, toUtc } from '../lib/studies.js'
   import { readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Author from '../parts/Author.svelte'
@@ -23,6 +23,7 @@
   import InternalChoice from '../parts/InternalChoice.svelte'
   import Loader from '../parts/Loader.svelte'
   import AbsentAuthorities from '../parts/AbsentAuthorities.svelte'
+  import LateFiles from '../parts/LateFiles.svelte'
   import StepResults from '../parts/StepResults.svelte'
   import WrongFiles from '../parts/WrongFiles.svelte'
   let { selection, data, navigate, reload } = $props()
@@ -54,7 +55,7 @@
     return 'The changes are ready.'
   }]])
   /** Files that apply only later. Master data has no times, thus the user decides. */
-  // [impl->dsn~master-data-later-file~1]
+  // [impl->dsn~master-data-later-file~2]
   let late = $state.raw(null)
   /** Files with operating data. Master data cannot contain it. */
   let wrong = $state.raw(null)
@@ -67,20 +68,42 @@
     steps.results = []
     const path = importPath(data.base, branch, content, true, choices)
     const place = { dataset: data.dataset, branch, kind: content }
-    await imports.run(data.base, branch, files.map((file, i) => [file.name, (position) => importFile(inSequence(path, position), optionsOf(file)).catch((error) => {
+    /** Some files go to the server at the same time, and their answers have no fixed sequence. Thus the page decides after the last answer. */
+    const errors = []
+    const errorOf = (file) => errors.find((item) => item.file === file)?.error
+    await imports.run(data.base, branch, files.map((file) => [file.name, (position) => importFile(inSequence(path, position), optionsOf(file)).catch((error) => {
       if (error.start) older = { ...place, file, start: error.start }
-      if (error.code === 'later_time') late = { ...place, choices, files: files.slice(i) }
-      if (error.profiles?.length) wrong = { ...place, choices, profiles: error.profiles, problems: error.problems, problemCount: error.problemCount, files: files.slice(i) }
+      errors.push({ file, error })
       throw error
     }), { file, kind: content, omitsOperating: choices.omitsOperating }]), data.session.parallelImports)
+    const sent = imports.of(data.base, branch)
+    const isIn = (file) => ['SAVED', 'READABLE', 'UNCHANGED'].includes(sent.find(({ source }) => source?.file === file)?.state)
+    const facts = { ...place, choices, files, open: files.filter((file) => !isIn(file)) }
+    const refused = files.filter((file) => errorOf(file)?.profiles?.length)
+    const early = files.filter((file) => errorOf(file)?.code === 'later_time')
+    const laterTime = early.flatMap((file) => errorOf(file).problems.map(({ scenarioTime }) => scenarioTime)).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? ''
+    // The server did not examine a file after a different one with a problem.
+    const isUnknown = (file) => !isIn(file) && (!errorOf(file) || errorOf(file).code === 'import_before')
+    if (refused.length) {
+      const found = refused.map((file) => errorOf(file))
+      wrong = { ...facts, refused, saved: files.filter(isIn).map(({ name }) => name), skipped: files.filter(isUnknown).length, early: early.length, laterTime, profiles: joinProfiles(found.flatMap(({ profiles }) => profiles)),
+        problems: found.flatMap(({ problems }, i) => problems.map((item) => ({ ...item, file: item.file ?? refused[i].name }))), problemCount: found.reduce((sum, { problemCount }) => sum + problemCount, 0) }
+    } else if (early.length) late = { ...facts, refused: early, time: laterTime }
     reload()
   }
-  // [impl->dsn~ui-studies~3]
-  /** A new study with files: their import starts when the page of the study opens. */
+  /** Each file of a selection tells only its own profiles. */
+  const joinProfiles = (list) => [...Map.groupBy(list, ({ profile, type }) => `${profile} ${type}`).values()].map((items) => ({ ...items[0], files: items.reduce((sum, { files }) => sum + files, 0), ...timesOf(items.map((item) => ({ ...item, type: '' }))) }))
+  /** Master data left out these files. Nobody selects them again. */
+  function toStudy(sources, omitted) {
+    handOver(forNewStudy(data.dataset), sources.map(({ file }) => file), { kind: sources[0].kind, ...timesOf(omitted.map(({ scenarioTime }) => ({ firstTime: scenarioTime, lastTime: scenarioTime }))) })
+    navigate(model.readSelection(newStudyLink(selection)))
+  }
+  // [impl->dsn~ui-studies~4]
+  /** A new study or a project with files: their import starts when its page opens. */
   $effect(() => {
     if (!data.dataset || data.problem) return
-    const given = takeFiles(data.dataset)
-    if (given) untrack(() => { kind = given.kind; choose(given.files) })
+    const given = takeFiles(data.dataset) ?? takeFiles(forBranch(data.dataset, branch))
+    if (given) untrack(() => { kind = given.kind; choose(given.files, given.kind, { rejectsLater: isMasterData, omitsOperating: given.omitsOperating }) })
   })
   // After a failed save, the branch is again at an earlier commit.
   let lost = imports.lost
@@ -150,18 +173,14 @@
 
 <h1>Import and export</h1>
 <StepResults {steps} />
-{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} {isBusy} decided={wrong?.files[0]} onnewest={mayChange(branch) ? (source, id) => choose([source.file], source.kind, { newest: [id], omitsOperating: source.omitsOperating }) : undefined} />{/if}
+{#if data.dataset}<ImportFiles files={imports.of(data.base, branch)} {isBusy} decided={(wrong ?? late)?.refused} period={data.session.type === 'STUDY' ? data.study : null} models={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'overview' })}
+  onstudy={isMasterData && may('EDIT') ? toStudy : undefined} onnewest={mayChange(branch) ? (source, id) => choose([source.file], source.kind, { newest: [id], omitsOperating: source.omitsOperating }) : undefined} />{/if}
 {#if late && isHere(late)}
-  <section aria-label="Files for a later date">
-    <p>Master data applies immediately. Use a project for a later date.</p>
-    <div class="row">
-      <Button size="small" disabled={isBusy} on:click={() => navigate({ ...model.NO_DETAILS, view: 'projects' })}>Import into a project</Button>
-      <Button size="small" kind="secondary" disabled={isBusy} on:click={() => choose(late.files, late.kind, { ...late.choices, rejectsLater: false })}>Import now</Button>
-      <Button size="small" kind="ghost" on:click={() => { late = null }}>Cancel</Button>
-    </div>
+  <section class="tile wrong" aria-label="Files for a later date">
+    <LateFiles late={{ files: late.open, kind: late.kind, omitsOperating: late.choices.omitsOperating, time: late.time }} {data} {isBusy} {navigate} onnow={() => choose(late.open, late.kind, { ...late.choices, rejectsLater: false })} oncancel={() => { late = null }} />
   </section>
 {/if}
-{#if wrong && isHere(wrong)}<WrongFiles {wrong} {selection} {data} {isBusy} {navigate} onstructural={() => choose(wrong.files, wrong.kind, { ...wrong.choices, omitsOperating: true })} oncancel={() => { wrong = null }} />{/if}
+{#if wrong && isHere(wrong)}<WrongFiles {wrong} {selection} {data} {isBusy} {navigate} onstructural={(isLate) => choose(wrong.open, wrong.kind, { ...wrong.choices, omitsOperating: true, ...isLate && { rejectsLater: false } })} oncancel={() => { wrong = null }} />{/if}
 {#if older && isHere(older)}
   <section aria-label="Combine the changes">
     <p>{older.file.name} contains changes to an earlier version. You can combine them with the newer data. You then see all changes of the file, and select the correct value if both sides changed it. Nothing changes in the branch {branch} before you save.</p>

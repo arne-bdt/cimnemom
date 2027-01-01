@@ -297,16 +297,20 @@ describe('the text in the history', () => {
 })
 
 const answer = (body, status = 200, headers = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers })
-// [utest->dsn~ui-undo~1]
+// [utest->dsn~ui-undo~2]
 describe('the undo of a saved commit', () => {
   const saved = commit([], { graphs: [EQ], message: 'New values' })
   it('is not possible for each commit', () => {
-    expect(undo.reasonAgainst(saved, '')).toBe('')
-    expect(undo.reasonAgainst(saved, 'branch=temporary-1')).toBe('')
-    const reasons = [undo.reasonAgainst({ ...saved, parents: [] }, ''), undo.reasonAgainst({ ...saved, graphs: ['cgmes:study'] }, ''), undo.reasonAgainst({ ...saved, additions: undefined }, ''), undo.reasonAgainst(saved, 'tag=v1'), undo.reasonAgainst(saved, 'branch=work', false)]
+    const at = (at, more) => ({ at, into: '', date: '', ...more })
+    expect(undo.reasonAgainst(saved, at(''))).toBe('')
+    expect(undo.reasonAgainst(saved, at('branch=temporary-1', { into: 'main' }))).toBe('')
+    const reasons = [undo.reasonAgainst({ ...saved, parents: [] }, at('')), undo.reasonAgainst({ ...saved, graphs: ['cgmes:study'] }, at('')), undo.reasonAgainst({ ...saved, additions: undefined }, at('')), undo.reasonAgainst(saved, at('tag=v1')), undo.reasonAgainst(saved, at('branch=work'), false)]
     expect(reasons.map((reason) => reason.split('.')[0])).toEqual(['This is the first commit', 'This commit contains the start of the study', 'The commit contains data that you cannot see', 'You see a fixed version', 'The branch work does not contain this commit'])
+    // Nobody can change a calculated grid or a result.
+    expect(undo.reasonAgainst(saved, at('branch=temporary-1', { date: '2031-01-01' }))).toContain('Open the project to change it.')
+    expect(undo.reasonAgainst(saved, at('branch=temporary-1'))).toContain('calculated version')
     setSession({ rights: ['READ'], protectedBranches: [], grants: [] })
-    expect(undo.reasonAgainst(saved, '')).toContain('right')
+    expect(undo.reasonAgainst(saved, at(''))).toContain('right')
   })
   it('proposes a message that the service accepts', () => {
     expect(undo.messageFor(saved)).toBe('Undo: New values')

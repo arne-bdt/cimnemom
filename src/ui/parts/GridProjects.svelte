@@ -1,6 +1,6 @@
 <script>
   import { NO_DETAILS, writeSelection } from '../lib/model.js'
-  import { STATUSES } from '../lib/projects.js'
+  import { STATUSES, TODAY } from '../lib/projects.js'
   /** The projects in the grid at a later date, and the ones that are not in it, with the reason. */
   let { content, selection } = $props()
   const link = (project) => writeSelection({ ...selection, ...NO_DETAILS, view: 'project', project: project.id })
@@ -12,5 +12,5 @@
 {/if}
 {#if content.projects.length}
   <h3>In this grid</h3>
-  <ol class="numbered">{#each content.projects as project (project.id)}<li><a href={link(project)}>{project.title}</a> <span class="quiet">{[project.target, STATUSES[project.status]].filter(Boolean).join(', ')}</span></li>{/each}</ol>
+  <ol class="numbered">{#each content.projects as project (project.id)}<li><a href={link(project)}>{project.title}</a> <span class="quiet">{[project.target, STATUSES[project.status]].filter(Boolean).join(', ')}</span>{#if project.target && project.target <= TODAY()}{' '}<span class="outdated"><span aria-hidden="true">▲</span> late</span>{/if}</li>{/each}</ol>
 {/if}

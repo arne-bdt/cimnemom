@@ -123,7 +123,7 @@ Covers:
 Needs: impl, utest
 
 ### Limits of the Pages
-`dsn~page-limits~4`
+`dsn~page-limits~5`
 
 Status: approved
 
@@ -142,6 +142,8 @@ A page reads its data into the memory of the browser. `GET /limits` supplies the
 | `maxColumns` | `nmm.ui.max-columns` | The times in the table of this page |
 | `maxValues` | `nmm.ui.max-values` | The values that this page keeps in memory |
 | `maxSubstations` | `nmm.ui.max-substations` | The substations in its calculated drawing |
+| `nearDays` | `nmm.ui.near-days` | The days in which the time of a file is [near](master-data.md#files-for-a-later-time-in-master-data) |
+| `gridCheckSeconds` | `nmm.ui.grid-check-seconds` | The time between two questions about a [future grid](web-interface.md#date-of-the-grid-in-master-data) |
 
 A page reads the limits one time at its start and does not wait for them. Until the answer arrives, the defaults of the service apply. They also apply if there is no answer, or if a value is not a positive integer.
 
@@ -299,7 +301,7 @@ Covers:
 Needs: impl
 
 ### Demo System
-`dsn~demo~5`
+`dsn~demo~6`
 
 Status: approved
 
@@ -318,7 +320,9 @@ The container `demo` uses the image from the target `demo` in the `Dockerfile`. 
 | Two projects for the same substation | A conflict between projects |
 | A project with a second transformer next to CT31_T401 | In `demo-study`, this transformer carries too much. A study of the project has a power flow without a violated limit. Its new objects have no operating data, thus the page also shows [missing data](studies.md#missing-data-for-a-calculation). |
 | [Quality gate](validation.md#quality-gates) "Structure of the grid" | It applies to master data and to open projects |
-| Quality gate "Ready for power flow" | It applies to studies. It finds loads and machines without power. |
+| Quality gate "Ready for power flow" | It applies to studies. It finds equipment without operating data. |
+
+**Equipment without operating data:** the rules of the gate examine the power of loads and machines. They also examine the position of switches and tap changers, and the state of terminals. The rules also use the container of the equipment. Without this name, a validation [does not read](validation.md#plan-of-a-validation) the structural data. A new load is only there.
 
 The rule set `profiles` is the same as in a dataset without rule sets, because the supplied [workflow](supplied-workflows.md#basic-study) uses it.
 

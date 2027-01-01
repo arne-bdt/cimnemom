@@ -6,7 +6,7 @@ import { contextOfPage, scenarioTimes, withTime } from './times.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~13]
+// [impl->dsn~ui-calculation~14]
 /** A check is a step of a workflow. Thus a module with only this function has nothing for the form. A module without an answer has no functions. */
 // [impl->dsn~workflow-checks~1]
 export const forCalculations = (modules) => modules.map((module) => module.functions ? { ...module, functions: module.functions.filter((name) => name !== 'CHECK') } : module).filter(({ functions }) => !functions || functions.length)
@@ -94,7 +94,7 @@ export const inputsText = ({ request }) => [request.authorities.map(showAuthorit
  * What the bar of the page shows differently from the inputs of a result. The bar belongs to the next calculation, but it is directly above the result.
  * @param selection the selection with the real scenario time
  */
-// [impl->dsn~ui-calculation~13]
+// [impl->dsn~ui-calculation~14]
 export function differentInputs({ from, commit, request }, selection, data) {
   const branch = !selection.at ? 'main' : selection.at.startsWith('branch=') ? selection.at.slice(7) : null
   const setOf = (list) => list.toSorted().join('\n')
@@ -132,6 +132,21 @@ export async function reasonAgainstAdopt(base, { from, commit }, target) {
   // After a save, a usual branch contains the inputs. The service examines all of them in one request.
   const { contains } = await read(`${base}/version/contains?${new URLSearchParams({ ...target ? { branch: target } : { anyBranch: true }, id: commit })}`)
   return contains ? '' : 'The inputs of this calculation contain changes that do not exist any more. With this result, they would come back. Calculate again.'
+}
+/**
+ * What happened to the inputs and to the result of a calculation later.
+ * @param target the branch that can get the result, or null
+ * @param entries the models of the page. Each of them tells if its data is a result.
+ * @returns isOld: the branch has newer data, and not only results. isAdopted: the branch contains the result.
+ */
+export async function laterFacts(base, { commit, branch }, target, entries, signal) {
+  if (target === null) return { isOld: false, isAdopted: false }
+  const [commits, own] = await Promise.all([read(`${base}/version/commits?${new URLSearchParams({ branch: target, since: commit })}`, signal),
+    branch ? read(`${base}/version/branches/${encodeURIComponent(branch)}`, signal).catch((error) => { if (error.name === 'AbortError') throw error; return null }) : null])
+  const contains = own ? (await read(`${base}/version/contains?${new URLSearchParams({ branch: target, id: own.commit })}`, signal)).contains : false
+  const results = new Set(entries.filter(({ result }) => result).map(({ data }) => data.data))
+  const isInput = (graph) => /^cgmes:(model|common|boundary):/.test(graph) && !results.has(graph)
+  return { isOld: commits.some(({ graphs }) => graphs.some(isInput)), isAdopted: contains }
 }
 /**
  * The authority of the result, if the grid contains more than one: the selection of the user, then the authority of the newest calculation,

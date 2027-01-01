@@ -1,5 +1,5 @@
 ---
-original: "e9666e856c0e"
+original: "39f066ded561"
 ---
 
 # Werken met cimnemom
@@ -61,7 +61,7 @@ In de demo is deze stap al gedaan. Voor je eigen net gebruik je een installatie 
 4. **Netten.** EQ, en al het andere dat beschrijft hoe het net in elkaar zit.
 5. **Een studie.** SSH, TP en SV vertellen hoe het net er op een bepaald moment bij staat. Die horen in een studie.
 
-Zit bij jou alles in één ZIP-archief? Dat kan gewoon zo blijven. De pagina herkent de bestanden met een tijdstip, importeert nog niets en vraagt wat je wilt. Klik op "Import only the structural part" (alleen de opbouw van het net importeren). Neem daarna hetzelfde archief nog een keer en klik op "Import into a study". Het formulier voor de nieuwe studie gaat open, en je bestanden en de juiste dagen zijn al ingevuld.
+Zit bij jou alles in één ZIP-archief? Dat kan gewoon zo blijven. De pagina herkent de bestanden met een tijdstip, importeert nog niets en vraagt wat je wilt. Klik op "Import only the structural part" (alleen de opbouw van het net importeren). Daarna haal je de rest met "Import this file into a study" naar een studie. Het formulier voor de nieuwe studie gaat open, en je archief en de juiste dagen zijn al ingevuld.
 
 Stap 3 en 4 doe je met "Import models". Kijk eerst naar het veld "Content" (inhoud). Normaal staat daar "as the header tells": de server gaat dan af op de header. Dat kan misgaan bij een CGMES 3.0-boundary met de oudere header `md:FullModel`, want die lijkt soms op een net. Kies voor zo'n bestand zelf "boundary", en voor gemeenschappelijke data met deze header "common data".
 
@@ -221,7 +221,7 @@ Een **project** is een plan met een streefdatum en een eigen branch. Ga naar "Pr
 - "Parent": heeft iemand dezelfde data in `main` veranderd?
 - "Other projects" (andere projecten): veranderen twee plannen dezelfde objecten? In de demo geven twee projecten het station Alfavik elk een andere naam. Open een van die projecten: daar staat wie er met elkaar om de tafel moeten, en hoe je het conflict kunt oplossen.
 
-Klik op "New project" voor een eigen plan. Het krijgt een nieuwe branch, of je kiest een branch waar je wijzigingen al in zitten. Met "Data of the project" ga je naar die branch, en daar bewerk je de data zoals altijd. Komt er in `main` een nieuwer model, gebruik dan "Update from main". Een modelmanager keurt het plan goed met "Agree" en merget het later, als het werkelijkheid wordt.
+Klik op "New project" voor een eigen plan. Het krijgt een nieuwe branch, of je kiest een branch waar je wijzigingen al in zitten. Op de pagina van het project ga je met "Edit the grid" naar die branch, en daar bewerk je de data zoals altijd. Komt er in `main` een nieuwer model, gebruik dan "Update from main". Een modelmanager keurt het plan goed met "Agree" en merget het later, als het werkelijkheid wordt.
 
 En hoe ziet het net er op een bepaalde dag uit? Klik in de balk bovenaan op "Today" en kies een latere datum. De datums van de projecten staan al in de lijst. De server neemt `main` en legt daar alle projecten tot die datum bovenop, ook als ze alleen nog gepland zijn. Met de gewone pagina's loop je dan door het net van de toekomst. Veranderen kun je het niet, en ook aan `main` verandert er niets. In de balk zie je hoeveel projecten erin zitten, welke niet pasten en waarom. Vertrouw je alleen op plannen die al zijn goedgekeurd? Klik dan op "Show only agreed projects".
 

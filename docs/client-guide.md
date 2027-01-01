@@ -163,7 +163,9 @@ curl -X POST -H "Content-Type: application/zip" --data-binary @models.zip "http:
 
 Master data applies immediately. If the scenario time of a file is in the future, the answer names the file in the list `later`. With `later=reject`, the server changes nothing and answers with the status 409 and the code `later_time`. You can then import the file into the branch of a project.
 
-Master data contains only structural data, for example EQ. If an import also contains operating data, for example SSH, the server changes nothing and answers with the status 400 and the code `wrong_type`. With `omit=operating`, it imports the structural files. The answer and the exchange log name the other files in `omitted` and `detail`.
+Master data contains only structural data, for example EQ. If an import also contains operating data, for example SSH, the server changes nothing and answers with the status 400 and the code `wrong_type`. With `omit=operating`, it imports the structural files. The answer and the exchange log name the other files in `omitted` and `detail`. You can also send each file in its own request. A request with only operating data then saves nothing and has the status 200.
+
+A study accepts operating data outside of its period. The answer then names these files in `outside`.
 
 An export has the time of the last change as its scenario time. The same data gives the same file each time. For a grid, you can give a different time with `scenarioTime`. It selects no data:
 

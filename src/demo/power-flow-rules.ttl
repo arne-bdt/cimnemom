@@ -1,15 +1,17 @@
 # Example rules of the demo for a study. They are not from ENTSO-E. They find the operating data that a power flow needs and that is absent.
+# A validation reads only the profiles whose names the rules use. A new object without operating data is only in the structural data.
+# Thus each set of rules for operating data also needs a name from the structural data. Here, this is the container.
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix cim: <http://iec.ch/TC57/CIM100#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix : <http://example.org/demo-power-flow-rules#> .
 
-<http://example.org/demo-power-flow-rules> a owl:Ontology ; dcterms:title "Example rules of the demo for a power flow"@en ; owl:versionInfo "1.0" .
+<http://example.org/demo-power-flow-rules> a owl:Ontology ; dcterms:title "Example rules of the demo for a power flow"@en ; owl:versionInfo "1.1" .
 
 :Load a sh:NodeShape ;
   sh:targetClass cim:EnergyConsumer ;
-  sh:property :LoadPower, :LoadReactivePower .
+  sh:property :LoadPower, :LoadReactivePower, :Container .
 
 :LoadPower a sh:PropertyShape ;
   sh:path cim:EnergyConsumer.p ;
@@ -23,9 +25,41 @@
 
 :Machine a sh:NodeShape ;
   sh:targetClass cim:RotatingMachine ;
-  sh:property :MachinePower .
+  sh:property :MachinePower, :Container .
 
 :MachinePower a sh:PropertyShape ;
   sh:path cim:RotatingMachine.p ;
   sh:minCount 1 ;
   sh:message "The machine has no active power." .
+
+:Switch a sh:NodeShape ;
+  sh:targetClass cim:Switch ;
+  sh:property :SwitchPosition, :Container .
+
+:SwitchPosition a sh:PropertyShape ;
+  sh:path cim:Switch.open ;
+  sh:minCount 1 ;
+  sh:message "Nobody knows if the switch is open." .
+
+:Terminal a sh:NodeShape ;
+  sh:targetClass cim:Terminal ;
+  sh:property :TerminalState .
+
+:TerminalState a sh:PropertyShape ;
+  sh:path cim:ACDCTerminal.connected ;
+  sh:minCount 1 ;
+  sh:message "Nobody knows if the terminal is connected." .
+
+:TapChanger a sh:NodeShape ;
+  sh:targetClass cim:TapChanger ;
+  sh:property :TapPosition .
+
+:TapPosition a sh:PropertyShape ;
+  sh:path cim:TapChanger.step ;
+  sh:minCount 1 ;
+  sh:message "The tap changer has no position." .
+
+:Container a sh:PropertyShape ;
+  sh:path cim:Equipment.EquipmentContainer ;
+  sh:minCount 1 ;
+  sh:message "The equipment is in no substation and no line." .

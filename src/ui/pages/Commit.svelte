@@ -60,7 +60,7 @@
     {#if !commit}
       <p role="status">This commit does not exist. Usually, somebody undid this step before it was saved. <a href={link({ view: 'history' })}>History</a></p>
     {:else}
-      {const reason = $derived(undo.reasonAgainst(commit, at, isInHistory))}
+      {const reason = $derived(undo.reasonAgainst(commit, selection, isInHistory))}
       <div class="row centered facts">
         <span>{commit.author}, <Time time={commit.time} /></span>
         {#if commit.reverts}<span>Undoes the commit {@render commitLink(commit.reverts)}</span>{/if}

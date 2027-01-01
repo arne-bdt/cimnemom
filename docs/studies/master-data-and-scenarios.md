@@ -271,7 +271,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 [ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. The code for TY3 and TY4 is different from this concept in these points:
 
 - Structural data of an authority without a copy keeps its time in a study, also if there is only one EQ for all hours.
-- A project that does not agree with a future grid stops the study. The text names the project.
+- A selected project that does not agree with a future grid stops the study. The text names the project. The origin of the study names all open projects that are not in its grid.
 - The dialogue for a new study does not offer time series, because the service cannot import their values into a study yet.
 - The default period is tomorrow in the time zone of the user, and not of the dataset. For files with known times, it is the days of the files.
 - A delivery is not a direct source. The user makes the study, and then imports the files. The steps D2 and D3 of the [archive](delivery-archive.md#steps) add this.

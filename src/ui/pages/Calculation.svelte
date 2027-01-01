@@ -8,6 +8,7 @@
   import { writeOther } from '../lib/differences.js'
   import * as model from '../lib/model.js'
   import { rememberGrid } from '../lib/projects.js'
+  import * as studies from '../lib/studies.js'
   import { createBranch, deleteBranch, problemOfBranch, readEdits } from '../lib/session.js'
   import { CALCULATION, settingOf } from '../lib/settings.js'
   import { Task } from '../lib/task.svelte.js'
@@ -97,8 +98,16 @@
   const shown = $derived(selection.calculation ? newest.find((item) => item.id === selection.calculation) : newest[0])
   /** The user opened or closed the form beside this result. Without a choice, the form is only open if there is no result. */
   let formChoice = $state.raw(null)
-  const isFormOpen = $derived(formChoice && formChoice.beside === shown?.id ? formChoice.isOpen : !shown && Boolean(list || followProblem))
+  /** A link from the results asks for a new calculation. The old result must not hide the form. */
+  let wantsForm = $state(selection.mode === 'new')
+  $effect(() => { if (selection.mode === 'new') untrack(() => { openForm(); navigate({ mode: '' }, true) }) })
+  function openForm(isWanted = true) {
+    wantsForm = isWanted
+    formChoice = null
+  }
+  const isFormOpen = $derived(formChoice && formChoice.beside === shown?.id ? formChoice.isOpen : wantsForm || !shown && Boolean(list || followProblem))
   let resultTitle = $state(null)
+  let formTitle = $state(null)
   /** The form agrees with the result below it, until the user selects a different function. */
   const wantedFunction = $derived(chosenFunction.name && [undefined, shown?.id].includes(chosenFunction.beside) ? chosenFunction.name : shown?.request.function ?? '')
   /** A browser permits only some open requests. Thus the page follows only the calculation that the user sees. */
@@ -119,6 +128,31 @@
     return () => request.abort()
   })
 
+  // [impl->dsn~ui-missing-inputs~2]
+  /** A module calculates also without some values, for example as if a load had no power. Nobody must read such a result as a safe one. */
+  let inputs = $state.raw({ id: '', facts: null })
+  const wantedInputs = $derived(shown && ['DONE', 'FAILED'].includes(shown.status) && data.session?.type === 'STUDY' ? shown.id : '')
+  const missing = $derived(inputs.id === shown?.id ? inputs.facts : null)
+  $effect(() => {
+    const [base, id, request] = [data.base, wantedInputs, new AbortController()]
+    if (!id) return
+    const { commit, request: { authorities }, runs } = untrack(() => states[id])
+    studies.readMissingAt(base, { commit, mas: authorities, times: runs.map(({ scenarioTime }) => scenarioTime ?? '') }, request.signal)
+      .then((found) => { if (!request.signal.aborted) inputs = { id, facts: studies.summaryOfMissing(found) } }, () => {})
+    return () => request.abort()
+  })
+  /** The result is only good if its inputs were complete and if it agrees with the present data. */
+  let later = $state.raw({ id: '', isOld: false, isAdopted: false })
+  const isOld = $derived(later.id === shown?.id && later.isOld)
+  const isAdopted = $derived(later.id === shown?.id && later.isAdopted)
+  $effect(() => {
+    const [now, id, request] = [data, shown?.status === 'DONE' ? shown.id : '', new AbortController()]
+    if (!id) return
+    const item = untrack(() => states[id])
+    calculations.laterFacts(now.base, item, calculations.targetOf(item, readEdits()), now.entries, request.signal).then((facts) => { if (!request.signal.aborted) later = { id, ...facts } }, () => {})
+    return () => request.abort()
+  })
+
   const start = (module, name, values, owner, incomplete) => task.run('Start', async () => {
     const parameters = calculations.changedValues(calculations.forFunction(module, name), values)
     const next = calculations.withValues(setting.value, module, values)
@@ -130,6 +164,7 @@
     started = [calculation.id, ...started]
     chosenFunction = { name: '', beside: '' }
     if (isGone) return
+    openForm(false)
     navigate({ calculation: calculation.id })
     // The form closes now, with the button that had the focus.
     await tick()
@@ -179,7 +214,7 @@
 <PageParts {selection} />
 <!-- The result is more important than the form for the next calculation. The line of the form is there before the data arrives, thus nothing moves. -->
 <details class="selection new-calculation" open={isFormOpen} ontoggle={(event) => { if (event.currentTarget.open !== isFormOpen) formChoice = { beside: shown?.id, isOpen: event.currentTarget.open } }}>
-<summary>New calculation</summary>
+<summary bind:this={formTitle}>New calculation</summary>
 {#if data.session?.type === 'STUDY' && data.entries.length}<MissingInputs {selection} {data} />{/if}
 <Loader {load} title="The modules for calculations did not load">
   {#snippet children({ modules, report, owners, models })}
@@ -253,9 +288,10 @@
   {const critical = $derived(calculations.isReport(shown) ? null : criticalTimes(shown.runs))}
   {const figures = $derived(critical ? figuresOfTimes(shown, critical) : calculations.figuresOf(shown))}
   {const part = $derived(calculations.isDone(shown) ? null : calculations.partOf(shown))}
-  {const inputs = $derived((item) => link({ view: 'object', object: item.object, at: `commit=${shown.commit}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? run.scenarioTime ?? '' }))}
+  {const isSafe = $derived(Boolean(missing?.isComplete || data.session?.type !== 'STUDY') && !isOld)}
+  {const inputOf = $derived((item) => link({ view: 'object', object: item.object, at: `commit=${shown.commit}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? run.scenarioTime ?? '' }))}
   {const isStored = $derived(shown.status === 'DONE' && Boolean(shown.branch))}
-  {const linkOfResult = $derived((item) => calculations.isReport(shown) ? inputs(item) : isStored ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : '')}
+  {const linkOfResult = $derived((item) => calculations.isReport(shown) ? inputOf(item) : isStored ? link({ view: 'object', object: item.object, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, scenarioTime: item.time ?? '' }) : '')}
   {const drawing = $derived((item) => link(drawingOf(shown, run, item)))}
   <section aria-label="Result">
     <h2 bind:this={resultTitle} tabindex="-1">{calculations.functionText(shown.request.function)}</h2>
@@ -265,23 +301,26 @@
     <div class="row centered">
       <div role="status">{#if !calculations.isDone(shown)}<InlineLoading description={shown.status === 'WAITING' ? 'Waiting' : 'Running'} />
         {:else if shown.status === 'STOPPED'}<strong class="outdated">{progress.all > 1 ? `Stopped. ${progress.text}.` : 'The calculation was stopped.'}</strong>
-        {:else if progress.all > 1}<strong class={progress.failed ? 'missing' : 'good'}>{progress.text}.</strong>
+        {:else if progress.all > 1}<strong class={progress.failed ? 'missing' : { good: isSafe }}>{progress.text}.</strong>
         {:else if shown.status === 'FAILED'}<strong class="missing">There is no result.</strong> {run.problem}
-        {:else if outages}<strong class={outages.length ? 'missing' : 'good'}>{outages.length ? 'Some outages cause a problem.' : 'No outage causes a problem.'}</strong>
-        {:else if run.result?.converged && !calculations.isReport(shown)}<strong class="good">The power flow has a solution.</strong>{/if}</div>
+        {:else if outages}<strong class={outages.length ? 'missing' : { good: isSafe }}>{outages.length ? 'Some outages cause a problem.' : 'No outage causes a problem.'}</strong>
+        {:else if run.result?.converged && !calculations.isReport(shown)}<strong class={{ good: isSafe }}>The power flow has a solution.</strong>{/if}</div>
       {#if part}<label class="progress"><progress value={part.done} max={part.all}></progress> {part.text}</label>
       {:else if !calculations.isDone(shown)}<span>The module {calculations.statusText(shown)}{run.problem ? `: ${run.problem}` : ''}.</span>{/if}
+      {#if isOld}<span role="status"><strong class="outdated"><span aria-hidden="true">▲</span> The data changed after this calculation.</strong> <button type="button" class="plain" onclick={() => { openForm(); tick().then(() => { formTitle?.focus(); formTitle?.scrollIntoView({ block: 'center' }) }) }}>Calculate again</button></span>{/if}
+      {#if missing?.worst}<MissingInputs selection={{ ...selection, at: `commit=${shown.commit}`, into: '', mas: shown.request.authorities, scenarioTime: missing.worst.scenarioTime ?? '' }} {data} given={missing.worst} times={shown.runs.length > 1 ? `at ${missing.times} of ${shown.runs.length} times` : ''} />{/if}
+      {#if missing?.failed}<strong class="outdated"><span aria-hidden="true">▲</span> The page could not examine if the inputs are complete{shown.runs.length > 1 ? ` at ${missing.failed} of ${shown.runs.length} times` : ''}</strong>{/if}
     </div>
     <Figures {figures} />
     {#if reportProblem}<Problem error={reportProblem} title="The report did not load" />{:else if missingReport}<InlineLoading description="Reading the report …" />{/if}
-    {#if shown.status === 'DONE'}<p>{shown.branch ? 'Only for you, not saved. Adopt it to keep it. If nobody uses it for some time, the server deletes it.' : 'Only for you. The server keeps this report until its next start.'}</p>{/if}
+    {#if shown.status === 'DONE'}<p>{isAdopted ? `The result is in ${isEdit ? 'your changes' : target}.` : shown.branch ? 'Only for you, not saved. Adopt it to keep it. If nobody uses it for some time, the server deletes it.' : 'Only for you. The server keeps this report until its next start.'}</p>{/if}
     <div class="row">
       {#if shown.status === 'DONE' && shown.branch}
         {#if progress.all === 1}
           <Button size="small" on:click={() => open(shown, run, 'objects')}>Open<span class="hidden">{' '}the result</span></Button>
           <Button size="small" kind="tertiary" on:click={() => { remember(shown); navigate(drawingOf(shown, run)) }}>Diagram</Button>
         {/if}
-        {#if isDirect}<Button size="small" kind="tertiary" disabled={Boolean(task.text)} on:click={() => adopt(shown, target, false)}>Adopt into {isEdit ? 'your changes' : target}</Button>{/if}
+        {#if isDirect && !isAdopted}<Button size="small" kind="tertiary" disabled={Boolean(task.text)} on:click={() => adopt(shown, target, false)}>Adopt into {isEdit ? 'your changes' : target}</Button>{/if}
         {#if progress.all === 1}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => compare(shown, run)}>Compare</Button>{/if}
       {/if}
       <!-- The second part of a double click must not discard the calculation. -->
@@ -306,12 +345,12 @@
         {/if}
       </dl>
     </details>
-    {#if outages}<Outages runs={shown.runs} linkOf={inputs} {drawing} setting={calculations.settingOf(known, shown, 'max-outages')} settingForLimits={calculations.settingOf(known, shown, 'max-outage-violations')} />{/if}
-    {#if capacities}<Capacities places={capacities} isMany={shown.runs.length > 1} absent={calculations.absentPlaces(shown.runs)} linkOf={inputs} />{/if}
+    {#if outages}<Outages runs={shown.runs} linkOf={inputOf} {drawing} setting={calculations.settingOf(known, shown, 'max-outages')} settingForLimits={calculations.settingOf(known, shown, 'max-outage-violations')} />{/if}
+    {#if capacities}<Capacities places={capacities} isMany={shown.runs.length > 1} absent={calculations.absentPlaces(shown.runs)} linkOf={inputOf} />{/if}
     {#if critical}
       <!-- The selection of a time belongs to one calculation. -->
       {#key shown.id}
-      <CriticalTimes {critical} selected={selection.time} onselect={(time) => navigate({ time }, true)} setting={calculations.settingOf(known, shown, 'max-violations')} linkOf={linkOfResult} onopen={() => remember(shown)}>
+      <CriticalTimes {critical} isComplete={isSafe} selected={selection.time} onselect={(time) => navigate({ time }, true)} setting={calculations.settingOf(known, shown, 'max-violations')} linkOf={linkOfResult} onopen={() => remember(shown)}>
         {#snippet actions({ run: item, time })}{#if isStored && item.status === 'DONE'}
           <Button size="small" kind="tertiary" on:click={() => open(shown, item, 'objects')}>Open<span class="hidden">{` the result at ${model.showTime(time)}`}</span></Button>
           <Button size="small" kind="ghost" on:click={() => { remember(shown); navigate(drawingOf(shown, item)) }}>Diagram</Button>
@@ -319,7 +358,7 @@
       </CriticalTimes>
       {/key}
     {/if}
-    <Violations runs={shown.runs} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} drawing={calculations.isReport(shown) || isStored ? drawing : null} linkOf={linkOfResult} hasPeriods={Boolean(critical)} setting={calculations.settingOf(known, shown, 'max-violations')} />
+    <Violations runs={shown.runs} isCertain={isSafe} title={capacities ? 'Violated limits without a new connection' : outages ? 'Violated limits without an outage' : undefined} onopen={() => shown.branch && remember(shown)} drawing={calculations.isReport(shown) || isStored ? drawing : null} linkOf={linkOfResult} hasPeriods={Boolean(critical)} setting={calculations.settingOf(known, shown, 'max-violations')} />
     {#if isStored && !calculations.isReport(shown)}{#key shown.id}<GridState {data} selection={{ ...selection, ...model.NO_DETAILS, at: `branch=${shown.branch}`, into: '', mas: shown.request.authorities, start: '', version: '' }}
       place={selection} onplace={(change) => navigate(change, true)}
       times={shown.runs.filter(({ status }) => status === 'DONE').map(({ scenarioTime }) => scenarioTime ?? '')} hasReport onopen={() => remember(shown)} />{/key}{/if}

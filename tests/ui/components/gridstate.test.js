@@ -5,7 +5,7 @@ import * as access from '../../../src/ui/lib/access.js'
 import { setLimits } from '../../../src/ui/lib/limits.js'
 import Results from '../../../src/ui/pages/Results.svelte'
 import GridState from '../../../src/ui/parts/GridState.svelte'
-import { close, gate, press, serve, show } from './page.svelte.js'
+import { close, gate, json, press, serve, show } from './page.svelte.js'
 
 /** The values of each time come from the test. The queries have their own tests, and the browser tests use real results. */
 const mock = vi.hoisted(() => ({ answer: null, drawing: null, names: null, graphs: null, models: null }))
@@ -168,6 +168,18 @@ describe('what the page does not know', () => {
     expect(text('.results-gaps')).toContain('There are no results of a power flow (SV).')
     expect(text('.results-figures')).toContain('≥ 0')
     expect(all('[aria-label="Objects in the table"] button').map((item) => item.textContent.trim())).toContain('1 not compared')
+  })
+  // [utest->dsn~ui-missing-inputs~2]
+  it('contains the inputs that the calculation did not have', async () => {
+    const report = (isComplete) => ({ isComplete, scenarioTime: '2030-01-14T23:00:00Z', profiles: [], models: [], outdated: [], withoutValues: isComplete ? [] : [{ type: 'http://iec.ch/TC57/CIM100#EnergyConsumer', profile: 'SSH', count: 6, objects: [] }] })
+    const times = from('2030-01-14T23:00:00Z', 2, 60)
+    for (const [commit, last, state] of [['g1', false, '▲ No violated limit found'], ['g2', true, '✔ No violated limit']]) {
+      serve((line) => line.includes('/study/missing') ? json(report(last || line.includes('T23%3A00'))) : undefined)
+      const data = { ...dataOf(times), commit, session: { ...session, type: 'STUDY' } }
+      await open(times, () => found(50), '', { data })
+      await vi.waitFor(() => expect(text('.results-head [role=status]')).toBe(state))
+      expect(text('.results-gaps').includes('Calculated without: values of 6 objects, at 1 of 2 times')).toBe(!last)
+    }
   })
   it('makes no cell good', async () => {
     await open(day, (i) => i === 1 ? NONE : found(50, { notCompared: new Map([['trafo', false]]), trafo: null }), '&state=all')

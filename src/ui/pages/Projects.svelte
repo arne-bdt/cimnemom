@@ -1,11 +1,12 @@
 <script>
+  import { untrack } from 'svelte'
   import { Button, Checkbox, InlineLoading } from 'carbon-components-svelte'
   import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
   import { CHECKS, STATUSES, TODAY, again, cellOf, contentOf, createProject, groupsOf, isOpen, readLater, readProjects } from '../lib/projects.js'
   import { readAuthor } from '../lib/session.js'
-  import { newStudyLink } from '../lib/studies.js'
+  import { forBranch, forNewProject, handOver, newStudyLink, takeFiles } from '../lib/studies.js'
   import { Task } from '../lib/task.svelte.js'
   import { keep } from '../lib/way.svelte.js'
   import GridProjects from '../parts/GridProjects.svelte'
@@ -18,6 +19,14 @@
   // The tag of the design item is in the file projects.js.
   const hasOld = keep('hasOld', false)
   let isNew = $state(false)
+  /** The files for the new project */
+  let given = $state.raw(null)
+  // [impl->dsn~master-data-later-file~2]
+  /** A file for a later date leads to a new project. Its import starts when the project exists. */
+  $effect(() => {
+    if (selection.mode !== 'new') return
+    untrack(() => { isNew = may('EDIT'); given = takeFiles(forNewProject(data.dataset)); navigate({ mode: '' }, true) })
+  })
   let date = $state(`${Number(TODAY().slice(0, 4)) + 5}-01-01`)
   const onlyAgreed = keep('onlyAgreed', false)
   let grid = $state.raw(null)
@@ -32,7 +41,8 @@
   const branches = $derived(data.refs.filter((ref) => ref.type === 'branch' && !ref.name.startsWith('temporary-')).map((ref) => ref.name))
   const create = (step) => task.run('Make the project', async () => {
     const project = await createProject(data.base, step, { author: readAuthor() })
-    navigate({ ...model.NO_DETAILS, view: 'project', project: project.id })
+    if (given) handOver(forBranch(data.dataset, project.branch), given.files, given)
+    navigate({ ...model.NO_DETAILS, ...given ? { view: 'files', at: `branch=${project.branch}`, into: '' } : { view: 'project', project: project.id } })
     reload()
   })
   const calculate = (event) => {
@@ -63,7 +73,8 @@
       {/if}
       {#if isNew}
         <section><h2>New project</h2>
-          <ProjectForm others={views.map(({ project }) => project)} {branches} isBusy={Boolean(task.text)} text="Make the project" send={create} cancel={() => { isNew = false }} /></section>
+          {#if given}<p>The import of {given.files.length > 2 ? counted(given.files.length, 'file') : given.files.map(({ name }) => name).join(' and ')} starts after you make the project.</p>{/if}
+          <ProjectForm others={views.map(({ project }) => project)} {branches} isBusy={Boolean(task.text)} text="Make the project" send={create} cancel={() => { isNew = false; given = null }} /></section>
       {/if}
       {#if views.some(({ project }) => !isOpen(project))}<div class="filter"><Checkbox labelText="Also closed" bind:checked={hasOld.value} /></div>{/if}
       {#if !shown.length}

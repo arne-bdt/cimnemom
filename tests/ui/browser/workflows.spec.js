@@ -239,7 +239,7 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
     await expect(button('Start')).toHaveCount(0)
     await page.unroute(new RegExp(`/${grid}/workflows$`))
   })
-  // [utest->dsn~ui-studies~3]
+  // [utest->dsn~ui-studies~4]
   await test.step('make a study with the operating data from files', async () => {
     await page.goto(`/?dataset=${grid}&view=studies`)
     await button('New study …').click()

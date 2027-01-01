@@ -109,7 +109,7 @@
             {const undoneBy = $derived(undone.get(commit.id))}
             {const isStep = $derived(steps.has(commit.id))}
             {const later = $derived(deletable.get(commit.id))}
-            {const canUndo = $derived(!undoneBy && !undo.reasonAgainst(commit, selection.at))}
+            {const canUndo = $derived(!undoneBy && !undo.reasonAgainst(commit, selection))}
             {const title = $derived(titleOf(commit, data.entries) || `the commit ${commit.id.slice(-8)}`)}
             {const isOther = $derived(settings.includes(commit))}
             <li class={['commit', undoneBy && 'undone', isStep && 'step', isOther && 'other']}>

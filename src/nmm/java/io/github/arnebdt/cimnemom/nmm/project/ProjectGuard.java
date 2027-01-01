@@ -45,7 +45,7 @@ class ProjectGuard implements BranchGuard {
         });
     }
 
-    // [impl->dsn~master-data-later-file~1]
+    // [impl->dsn~master-data-later-file~2]
     @Override
     public boolean hasProject(String dataset, String branch) {
         return log.ofBranch(dataset, branch).isPresent();

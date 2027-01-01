@@ -33,11 +33,11 @@ Covers:
 Needs: impl, utest
 
 ### Report on the Validation Page
-`dsn~ui-validation~4`
+`dsn~ui-validation~5`
 
 Status: approved
 
-The user selects a rule set and a context. The service [validates](validation.md#queue-of-validations) in the background, and the page asks for the status. The address of the page contains the identifier of the report. The pages of a commit and of the unsaved changes list all reports about this version.
+The user selects a rule set and a context. The list contains only the rule sets for the [type of the dataset](validation.md#rule-sets), with the quality gates first. The service [validates](validation.md#queue-of-validations) in the background, and the page asks for the status. The address of the page contains the identifier of the report. The pages of a commit and of the unsaved changes list all reports about this version.
 
 "Passed" is a word for a quality gate. Thus a report without a violation has the text "No violations". A gate with "all shapes that apply" is not examined if no set of shapes examined one of its necessary profiles. The report then has the text "Not examined" with these profiles, and does not look better than the gate. The first line of the report also tells how many sets of shapes the service did not use.
 

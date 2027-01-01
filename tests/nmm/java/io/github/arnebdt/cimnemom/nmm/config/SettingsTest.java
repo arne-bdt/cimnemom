@@ -77,17 +77,20 @@ class SettingsTest {
         }
     }
 
-    // [utest->dsn~page-limits~4]
+    // [utest->dsn~page-limits~5]
     // [utest->dsn~limit-settings~1]
     @Test
     void aLimitOfThePagesHasARange() {
-        assertThat(bind("nmm.ui", PageLimits.class, Map.of())).isEqualTo(new PageLimits(10_000, 5000, 20, 6, 100, 5_000_000, 1000));
+        assertThat(bind("nmm.ui", PageLimits.class, Map.of())).isEqualTo(new PageLimits(10_000, 5000, 20, 6, 100, 5_000_000, 1000, 7, 60));
         assertThat(bind("nmm.ui", PageLimits.class, Map.of("nmm.ui.max-found", "7", "nmm.ui.max-findings", "8", "nmm.ui.max-reports", "9",
-                "nmm.ui.parallel-times", "2", "nmm.ui.max-columns", "3", "nmm.ui.max-values", "4", "nmm.ui.max-substations", "5"))).isEqualTo(new PageLimits(7, 8, 9, 2, 3, 4, 5));
-        for (var name : new String[] {"max-found", "max-findings", "max-reports", "parallel-times", "max-columns", "max-values", "max-substations"}) {
+                "nmm.ui.parallel-times", "2", "nmm.ui.max-columns", "3", "nmm.ui.max-values", "4", "nmm.ui.max-substations", "5", "nmm.ui.near-days", "6", "nmm.ui.grid-check-seconds", "30")))
+                .isEqualTo(new PageLimits(7, 8, 9, 2, 3, 4, 5, 6, 30));
+        for (var name : new String[] {"max-found", "max-findings", "max-reports", "parallel-times", "max-columns", "max-values", "max-substations", "near-days"}) {
             assertThatThrownBy(() -> bind("nmm.ui", PageLimits.class, Map.of("nmm.ui." + name, "0"))).rootCause()
                     .hasMessageStartingWith("The setting nmm.ui." + name + " has the value 0. It must be from 1 to ");
         }
+        // A page must not ask all the time.
+        assertThatThrownBy(() -> bind("nmm.ui", PageLimits.class, Map.of("nmm.ui.grid-check-seconds", "1"))).rootCause().hasMessageContaining("from 5 to ");
     }
 
     // [utest->dsn~import-reading~2]

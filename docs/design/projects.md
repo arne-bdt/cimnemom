@@ -191,7 +191,7 @@ Covers:
 Needs: impl, utest
 
 ### Pages of the Projects
-`dsn~ui-projects~5`
+`dsn~ui-projects~6`
 
 Status: approved
 
@@ -214,6 +214,8 @@ The page also tells which of the two projects the future grid contains without a
 The page and the form of an object show the open projects that change this object.
 
 The calculation of the future grid on the list contains all open projects, or only the agreed ones. Its links use the [date in the bar](web-interface.md#date-of-the-grid-in-master-data), thus the two ways show the same grid.
+
+On the page of an open project, "Edit the grid" is the first button, because most changes of a project are there. "Edit the description" opens the form with the title and the dates.
 
 The page of an open project and the result of this calculation have a link to a [new study](web-interface.md#pages-that-need-a-study). The study then starts with the branch of the project, or with the grid at this date. The link is absent without the right "Edit".
 

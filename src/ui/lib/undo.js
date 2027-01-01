@@ -12,7 +12,7 @@ const INFO = { type: 'application/json' }
 const TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type'
 const STUDY = 'cgmes:study'
 
-// [impl->dsn~ui-undo~1]
+// [impl->dsn~ui-undo~2]
 // [impl->dsn~ui-history-summary~1]
 /**
  * The undone commits of a version, and the undo of each one. Only the service knows which commits came with a merge.
@@ -26,9 +26,14 @@ export const isContained = async (base, at, commit, signal) => (await read(`${ba
 /** The branch that gets the undo. A tag or a commit never changes. */
 export const branchFor = (at) => !at ? 'main' : at.startsWith('branch=') ? at.slice('branch='.length) : null
 
-/** Why the user cannot undo a commit, or an empty text. The page shows the undo of an undone commit itself. */
-export function reasonAgainst(commit, at, isInHistory = true) {
+/**
+ * Why the user cannot undo a commit, or an empty text. The page shows the undo of an undone commit itself.
+ * @param selection the version of the page. A temporary branch without "into" is a calculated grid or a result, and not the changes of the user.
+ */
+export function reasonAgainst(commit, { at, into, date }, isInHistory = true) {
   if (!may('EDIT')) return 'You do not have the right to change data.'
+  if (date) return 'This is a calculated grid. Open the project to change it.'
+  if (at.startsWith('branch=temporary-') && !into) return 'This is a calculated version. Nobody can change it.'
   if (!commit.parents.length) return 'This is the first commit. There is no data before it.'
   if (commit.graphs.includes(STUDY)) return 'This commit contains the start of the study. You can delete the study instead.'
   if (commit.additions === undefined) return 'The commit contains data that you cannot see. Ask a user who can see all of it.'

@@ -7,7 +7,7 @@ import { nearestTime, scenarioTimes } from './times.js'
 
 export const ROWS = 100
 
-// [impl->dsn~ui-differences~2]
+// [impl->dsn~ui-differences~3]
 /** The other state from the address. An empty member means: the same as on this page. */
 export function readOther(text) {
   const parameters = new URLSearchParams(text)

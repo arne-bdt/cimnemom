@@ -258,17 +258,19 @@ Covers:
 Needs: impl, utest
 
 ### Date of the Grid in Master Data
-`dsn~ui-later-date~2`
+`dsn~ui-later-date~3`
 
 Status: approved
 
-For the branch main of master data, the bar shows "Today". A list offers the later target dates of the open projects, with their titles, and a field for a different later date. Without an open project, each date has the same grid, thus the bar shows only the quiet text "Today".
+For the branch main of master data, the bar shows "Today". A list offers the later target dates of the open projects, with their titles, and a field for a different later date. The day of the user decides what "Today" is. A project whose date is over is still a part of each later date. Thus the list then offers the next day, with the words "1 project is late". Without an open project, each date has the same grid, and the bar shows only the quiet text "Today".
 
 - **Grid:** the page gets the [future grid](projects.md#calculation-of-the-future-grid) with all open projects one time, and then reads its temporary branch as each other version. The service supplies the same branch again while no project changes.
 - **Address:** it contains `date`, and `agreed=1` if the user wants only agreed projects. It does not contain the temporary branch, because this branch disappears. Thus a link stays valid, and it shows the grid with the data of its opening.
-- **Pages:** only pages that read data keep the date. The list of the pages tells which ones these are. All other pages show the data of today, and the bar tells this. The page "Studies" uses the date as its proposal.
+- **Pages:** only pages that read data keep the date. The list of the pages tells which ones these are. All other pages show the data of today. Some of these pages read the grid, for example for an export. Then the bar tells in words that this is not the grid of the date. The address keeps the date, and the next page that can show it uses it again. The page "Studies" uses the date as its proposal.
 - **Sign:** each page shows one line with the words "Future grid", the number of the projects, the number of the planned ones and "Read only". If a project is not in the grid, the line tells this and the reason: a conflict, or a necessary project that is absent. After a click, the line shows the projects with their dates, and where the user can edit: in the project. A link makes a [study of this grid](#pages-that-need-a-study).
 - **Problem:** if the grid does not load, the page shows the reason and a link to the grid of today. During the calculation, the page shows no old data.
+- **Change:** the service sends no message about a future grid, because a change of a project makes a different branch. Thus the page asks for the grid again when the user opens a different page or comes back to the window. It then repeats this after a fixed time ([`nmm.ui.grid-check-seconds`](operation.md#limits-of-the-pages)). If the grid is different, the usual notice appears, or the automatic reload operates. For an unchanged grid, the answer needs approximately 20 ms.
+- **No change by the user:** no page offers an edit or an [undo](web-interface-history.md#undo-of-a-saved-commit) for this grid.
 
 A study has no such date. The page then ignores the parameter.
 

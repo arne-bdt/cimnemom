@@ -6,6 +6,7 @@ import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileType;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.FileProblem;
@@ -27,7 +28,7 @@ import java.util.stream.IntStream;
 import org.apache.jena.graph.NodeFactory;
 
 /** Finds the files that master data must not contain. Only the headers decide. */
-// [impl->dsn~master-data-wrong-files~4]
+// [impl->dsn~master-data-wrong-files~5]
 final class FileTypes {
 
     private static final String STRUCTURAL = ProfileType.STRUCTURAL.toString();
@@ -38,10 +39,10 @@ final class FileTypes {
      * @param file the name of the file, or null
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Omitted(String file, String model, String profile, String type) {
+    record Omitted(String file, String model, String profile, String type, Instant scenarioTime) {
     }
 
-    /** @param received the structural files */
+    /** @param received the structural files. It can be empty, for example if a client sends each file of a delivery in its own request. */
     record Selected(FileReading.Received received, List<Omitted> omitted) {
     }
 
@@ -61,20 +62,33 @@ final class FileTypes {
         var files = new ArrayList<Omitted>();
         for (int i = 0; i < received.models().size(); i++) {
             var purpose = purposes.get(i);
-            files.add(new Omitted(received.names().get(i), CimXml.model(received.models().get(i)).toString(), purpose == null ? null : purpose.profile(), typeOf(purpose, types)));
+            files.add(new Omitted(received.names().get(i), CimXml.model(received.models().get(i)).toString(), purpose == null ? null : purpose.profile(), typeOf(purpose, types), CimXml.time(received.models().get(i)).orElse(null)));
         }
         var wrong = files.stream().filter(file -> !STRUCTURAL.equals(file.type())).toList();
         var unknown = wrong.stream().filter(file -> file.type() == null).toList();
         if (wrong.isEmpty()) {
             return new Selected(received, List.of());
         }
-        if (!omits || !unknown.isEmpty() || wrong.size() == files.size()) {
+        if (!omits || !unknown.isEmpty()) {
             throw new VersionException(Code.WRONG_TYPE, "").withProblems(files.size(), "model", (omits && !unknown.isEmpty() ? unknown : wrong).stream()
                     .map(file -> new FileProblem(file.file(), file.model(), Code.WRONG_TYPE, text(file))).toList(), profiles(files, received));
         }
         var kept = IntStream.range(0, files.size()).filter(i -> STRUCTURAL.equals(files.get(i).type())).boxed().toList();
         return new Selected(new FileReading.Received(kept.stream().map(received.models()::get).toList(), kept.stream().map(received.names()::get).collect(Collectors.toCollection(ArrayList::new)),
                 received.files(), received.texts()), wrong);
+    }
+
+    /**
+     * The files with operating data whose time is not in the period of a study. The pages and the calculations use the times of the files. Thus the user
+     * must know that the study contains a different day than its name tells.
+     */
+    // [impl->dsn~study-outside-files~1]
+    static List<ModelImport.Told> outside(FileReading.Received received, CimXml cimXml, Part.Kind kind, ProfileTypes types, Study study) {
+        return IntStream.range(0, received.models().size()).filter(i -> {
+            var time = CimXml.time(received.models().get(i)).orElse(null);
+            var purpose = cimXml.purpose(received.models().get(i), kind).orElse(null);
+            return time != null && purpose != null && !STRUCTURAL.equals(typeOf(purpose, types)) && (time.isBefore(study.start()) || !time.isBefore(study.end()));
+        }).mapToObj(i -> new ModelImport.Told(received.names().get(i), CimXml.model(received.models().get(i)).toString(), CimXml.time(received.models().get(i)).orElse(null))).toList();
     }
 
     /** The type of a file. If nobody knows the profile, the examination of the links tells the problem. */

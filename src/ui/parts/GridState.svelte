@@ -11,11 +11,13 @@
   import * as model from '../lib/model.js'
   import { counted, readable } from '../lib/names.js'
   import * as results from '../lib/resultseries.js'
+  import { missingText, readMissingAt, summaryOfMissing } from '../lib/studies.js'
   import { inParallel } from '../lib/tasks.js'
   import { useTerms } from '../lib/terms.svelte.js'
   import { openContext, readNames } from '../lib/view.js'
   import { keep } from '../lib/way.svelte.js'
   import GridDrawing from './GridDrawing.svelte'
+  import MissingInputs from './MissingInputs.svelte'
   import PeriodCurve from './PeriodCurve.svelte'
   import SelectedTime from './SelectedTime.svelte'
   import Time from './Time.svelte'
@@ -230,7 +232,20 @@
   const toPart = (next) => choose({ day: next, time: '' })
   const partPlace = $derived(parts.indexOf(part))
 
-  const verdict = $derived(results.verdictOf(summary, isMany))
+  // [impl->dsn~ui-missing-inputs~2]
+  /** Results can come from a calculation without all values. The page of a calculation tells it at a different place. */
+  let inputs = $state.raw(null)
+  const needsInputs = $derived(!hasReport && data.session?.type === 'STUDY')
+  const solvedTimes = $derived(needsInputs && isDone && progress.done >= progress.all ? JSON.stringify(summary.solved.map((i) => series.times[i])) : '')
+  $effect(() => {
+    const [wanted, { base, commit }, { mas }, request] = [solvedTimes, wantedData, JSON.parse(wantedSelection), new AbortController()]
+    inputs = null
+    if (!wanted) return
+    readMissingAt(base, { commit, mas, times: JSON.parse(wanted) }, request.signal).then((found) => { if (!request.signal.aborted) inputs = summaryOfMissing(found) }, () => {})
+    return () => request.abort()
+  })
+  const verdict = $derived(results.verdictOf({ ...summary, isComplete: summary.isComplete && (!needsInputs || Boolean(inputs?.isComplete)) }, isMany))
+  const isExamining = $derived(needsInputs && isDone && hasResult && !inputs)
   const at = (i) => day ? model.showTime(series.times[i]).slice(11) : model.showTime(series.times[i])
   const counts = $derived({ loadings: summary.rows.filter(({ isVoltage, level }) => !isVoltage && level === results.OVER).length, levels: summary.rows.filter(({ isVoltage, isFree }) => isVoltage && !isFree).length, voltages: summary.rows.filter(({ isVoltage, level }) => isVoltage && level === results.OVER).length })
   /** Until the page read all times, each number can become larger. */
@@ -251,7 +266,7 @@
   const violated = $derived(new Set(summary.violated))
   const failedPeriods = $derived(summary.failed.length ? periodsOf(axis.map((item, i) => ({ ...item, problem: series.at[i]?.problem ?? '' })), ({ problem }) => problem !== '', ({ problem }) => problem) : [])
   /** What the page does not know, in one line. Without it, an empty table looks like a safe grid. */
-  const gaps = $derived([summary.failed.length && hasResult && `${summary.failed.length} of ${series.times.length} times without results`,
+  const gaps = $derived([inputs?.worst && `Calculated without: ${missingText(inputs.worst)}${isMany ? `, at ${inputs.times} of ${series.times.length} times` : ''}`, inputs?.failed && 'Inputs not examined', summary.failed.length && hasResult && `${summary.failed.length} of ${series.times.length} times without results`,
     ...summary.absent.length > FEW_AUTHORITIES ? [`${summary.absent.length} authorities have no results at some of the times`] : summary.absent.map(({ authority, times }) => `${model.showAuthority(authority)} has no results at ${times.length} of ${series.times.length} times`),
     summary.withoutLimits.length && `${summary.withoutLimits.length} of ${series.times.length} times without limits`, summary.unknownCount && `${summary.unknownCount.toLocaleString('en')} of ${summary.limitedCount.toLocaleString('en')} objects not compared`, summary.losses && summary.withoutFlow && `${counted(summary.withoutFlow.count, 'element')} not in the losses`, summary.isPartial && 'More data that you cannot read'].filter(Boolean))
   const listOf = (positions) => grid.timesText(positions.map((i) => series.times[i])) || 'the selected data'
@@ -264,7 +279,7 @@
   const periodText = ({ text, times }) => `${text}, ${times.length} times`
 </script>
 
-{#snippet calculate(time)}{#if may('EDIT') && !hasReport}<a href={link({ view: 'calculation', scenarioTime: time || selection.scenarioTime })}>Calculate a power flow</a>{/if}{/snippet}
+{#snippet calculate(time)}{#if may('EDIT') && !hasReport}<a href={link({ view: 'calculation', mode: 'new', scenarioTime: time || selection.scenarioTime })}>Calculate a power flow</a>{/if}{/snippet}
 
 {#snippet choice()}
   <div class="segments" role="group" aria-label="Objects in the table">{#each CHOICES as [name, text] (name)}<button type="button" aria-pressed={group === name} disabled={isDone && !groups[name].length} onclick={() => { most.value = FIRST; choose({ state: name }) }}>{#if name === 'over' && isDone && groups.over.length}<span class="sign" aria-hidden="true">✖{' '}</span>{/if}<strong>{isDone ? groups[name].length.toLocaleString('en') : '…'}</strong> {text}</button>{/each}</div>
@@ -282,8 +297,8 @@
 
 <div class="results-head">
   {#if hasReport}<h3>Loadings and voltages</h3>{:else}<h1>Results</h1>{/if}
-  <span role="status">{#if isDone && !hasReport}<strong class={verdict.kind}><span aria-hidden="true">{verdict.sign}</span> {verdict.text}</strong>{' '}{/if}{#if isReading}<label class="progress">{#if isDone}New data: {/if}{#if isMany}<progress value={progress.done} max={times.length}></progress> {progress.done} of {times.length} times{:else}Loading …{/if}</label>{/if}</span>
-  <div class="actions">{@render period()}{#if may('EDIT') && !hasReport}<a class="bx--btn bx--btn--tertiary bx--btn--sm" href={link({ view: 'calculation', scenarioTime: scenarioTime(current) })}>Calculate …</a>{/if}</div>
+  <span role="status">{#if isDone && !hasReport && !(isExamining && verdict.kind === 'outdated' && summary.isComplete)}<strong class={verdict.kind}><span aria-hidden="true">{verdict.sign}</span> {verdict.text}</strong>{' '}{/if}{#if isReading}<label class="progress">{#if isDone}New data: {/if}{#if isMany}<progress value={progress.done} max={times.length}></progress> {progress.done} of {times.length} times{:else}Loading …{/if}</label>{/if}</span>
+  <div class="actions">{@render period()}{#if may('EDIT') && !hasReport}<a class="bx--btn bx--btn--tertiary bx--btn--sm" href={link({ view: 'calculation', mode: 'new', scenarioTime: scenarioTime(current) })}>Calculate …</a>{/if}</div>
 </div>
 {#if isTooLarge && view.day === 'all'}<p role="status"><strong class="outdated">The page cannot show all times together.</strong> {counted(objectCount, 'object')} at {all.length.toLocaleString('en')} times are too many values for this page. Select a period. {adviceFor('nmm.ui.max-values')}</p>{/if}
 
@@ -300,6 +315,8 @@
   <!-- This line always has the same height. Thus the parts below it keep their place while the page reads. -->
   <div class="results-gaps">
     {#if isDone && gaps.length}<details class="gaps"><summary><strong class="outdated"><span aria-hidden="true">▲</span> {gaps.join(' · ')}</strong> <span class="details-word">Details</span></summary>
+      {#if inputs?.worst}<MissingInputs selection={{ ...selection, scenarioTime: inputs.worst.scenarioTime ?? '' }} {data} given={inputs.worst} times={isMany ? `at ${inputs.times} of ${series.times.length} times` : ''} />{/if}
+      {#if inputs?.failed}<p>The page could not examine if the inputs of the calculation are complete{#if isMany}{' '}at {inputs.failed} of {series.times.length} times{/if}.</p>{/if}
       {#if summary.failed.length}<ul class="facts-list"><TimeReasons title="No result" periods={failedPeriods} times={axis} isComplete /></ul>
         <p>A time without a result does not mean that all limits are satisfied. {@render calculate(series.times[summary.failed[0]])}</p>{/if}
       {#if summary.absent.length}<ul class="facts-list">{#each summary.absent as { authority, times: own } (authority)}<TimeReasons title={`No results of ${model.showAuthority(authority)}`} periods={periodsAt(own)} times={axis} isComplete />{/each}</ul>{/if}

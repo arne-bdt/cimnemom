@@ -1,6 +1,6 @@
 # Three sample projects. Two of them change the same value of one substation, thus the page shows a conflict.
 # The function "nmm" sends a request, and "$master" is the address of the master data.
-# [impl->dsn~demo~5]
+# [impl->dsn~demo~6]
 year="$(date +%Y)"
 branches="$(nmm "$master/version/branches")"
 projects="$(nmm "$master/projects")"

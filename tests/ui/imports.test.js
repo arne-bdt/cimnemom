@@ -30,7 +30,7 @@ describe('the answer to an import', () => {
     expect(await change('/g')).toEqual({ id: 'c3' })
   })
   // [utest->dsn~master-data-sequence~3]
-  // [utest->dsn~master-data-later-file~1]
+  // [utest->dsn~master-data-later-file~2]
   it('tells which files of master data are not the newest version', async () => {
     const notNewest = [{ file: 'a.xml', model: 'urn:uuid:1', scenarioTime: '2026-01-01T00:00:00Z' }]
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(answerJson({ notNewest })).mockResolvedValueOnce(answerJson({ id: 'c1', notNewest }, 201)))
@@ -182,8 +182,15 @@ describe('the text for the user', () => {
     expect(text('READABLE')).toBe('Saved: 0 of 1 file. All users can read the data already. You can leave this page, but keep your files until they are saved.')
     expect(text('SAVED', 'UNCHANGED')).toBe('Saved: 2 of 2 files. You do not need to keep your files for the server.')
   })
+  it('tells to keep a file that the server did not import completely', () => {
+    const omitted = (count) => Array.from({ length: count }, () => ({ profile: 'SSH' }))
+    expect(saving.sentenceOf([{ state: 'SAVED', name: 'delivery.zip', omitted: omitted(1) }])).toBe('Saved: 1 of 1 file. Keep delivery.zip: 1 file is not imported.')
+    expect(saving.sentenceOf([{ state: 'SAVED', name: 'a.zip', omitted: omitted(2) }, { state: 'UNCHANGED', name: 'b.zip', omitted: omitted(1) }, { state: 'SAVED', name: 'c.zip' }])).toBe('Saved: 3 of 3 files. Keep a.zip and 1 more file: 3 files are not imported.')
+  })
   it('asks for the files that are not saved', () => {
     for (const state of ['FAILED', 'ERROR', 'UNKNOWN', 'SKIPPED']) expect(text('SAVED', state)).toBe('Saved: 1 of 2 files. Correct the problem, and send the files that are not saved again.')
+    // A question is not a problem that the user must correct.
+    expect(text('SAVED', 'OPEN', 'OPEN')).toBe('Saved: 1 of 3 files. Select below what to do.')
     expect(text('READABLE', 'ERROR')).toMatch(/keep your files until they are saved\. Correct the problem/)
   })
 })

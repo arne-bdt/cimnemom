@@ -13,6 +13,7 @@ export const STATES = {
   UNCHANGED: { symbol: '✔', text: 'No change', kind: 'good' },
   FAILED: { symbol: '✖', text: 'Not saved', kind: 'missing' },
   ERROR: { symbol: '✖', text: 'Error', kind: 'missing' },
+  OPEN: { symbol: '▲', text: 'Your decision', kind: 'outdated' },
   UNKNOWN: { symbol: '⚠', text: 'Not known', kind: 'outdated' },
   SKIPPED: { symbol: '○', text: 'Not imported', kind: 'outdated' },
 }
@@ -21,11 +22,17 @@ export const isSending = ({ state }) => ['WAITING', 'READING'].includes(state)
 /** What the user must do now. */
 export function sentenceOf(files) {
   const count = (...states) => files.filter(({ state }) => states.includes(state)).length
+  // The user decides about these files. There is nothing to correct.
+  const open = count('OPEN')
   const bad = count('FAILED', 'ERROR', 'UNKNOWN', 'SKIPPED')
   const numbers = `Saved: ${count('SAVED', 'UNCHANGED')} of ${counted(files.length, 'file')}.`
+  // The server left out a part of these files. Without them, this part is lost.
+  const needed = files.filter(({ omitted }) => omitted?.length)
+  const left = needed.reduce((sum, { omitted }) => sum + omitted.length, 0)
+  const keep = `Keep ${needed[0]?.name}${needed.length > 1 ? ` and ${counted(needed.length - 1, 'more file')}` : ''}: ${counted(left, 'file')} ${left === 1 ? 'is' : 'are'} not imported.`
   const advice = files.some(isSending) ? ['Keep this window open until the server has all files.']
-    : count('READABLE') ? ['All users can read the data already.', 'You can leave this page, but keep your files until they are saved.'] : bad ? [] : ['You do not need to keep your files for the server.']
-  return [numbers, ...advice, ...bad ? ['Correct the problem, and send the files that are not saved again.'] : []].join(' ')
+    : count('READABLE') ? ['All users can read the data already.', 'You can leave this page, but keep your files until they are saved.'] : bad || open ? needed.length ? [keep] : [] : needed.length ? [keep] : ['You do not need to keep your files for the server.']
+  return [numbers, ...advice, ...open ? ['Select below what to do.'] : [], ...bad ? ['Correct the problem, and send the files that are not saved again.'] : []].join(' ')
 }
 
 export const pause = (time, signal) => new Promise((resolve, reject) => {

@@ -406,7 +406,7 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~quality-gates~3]
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void aStudyHasItsOwnGates() throws Exception {
         putShapes("mixed", MIXED);

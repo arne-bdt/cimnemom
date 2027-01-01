@@ -82,7 +82,7 @@ export const addDescriptions = (base, branch, name, body, author) => change(inBr
 /** One text for the needs of a set, for example "EQ (names), TP (subclasses)". */
 export const showNeeds = (needs) => needs.map(({ profile, kind }) => `${profile} (${kind === 'hierarchy' ? 'subclasses' : 'names'})`).join(', ')
 
-// [impl->dsn~ui-validation~4]
+// [impl->dsn~ui-validation~5]
 export function startValidation(base, selection, data, rules, author) {
   const { mas, scenarioTime } = scopeOf(selection, data)
   const parameters = new URLSearchParams([['rules', rules], ...versionParameters(selection.at), ...mas.map((authority) => ['mas', authority]), ...scenarioTime ? [['scenarioTime', scenarioTime]] : []])
@@ -125,7 +125,7 @@ const SENTENCES = { CONFORMS: '✔ No violations', VIOLATIONS: '✖ Not passed',
  * The necessary profiles of a quality gate whose data no set of shapes examined. The service does not tell that such a gate is passed, and the report must
  * not look better than the gate. If the gate names its sets, its author knows which profiles they examine.
  */
-// [impl->dsn~ui-validation~4]
+// [impl->dsn~ui-validation~5]
 export const notExamined = ({ status, steps }, rule) => status !== 'CONFORMS' || !rule?.gate || !rule.profiles ? []
   : (rule.needs ?? []).filter((profile) => !steps?.some((step) => step.results !== null && step.profiles.includes(profile)))
 const gapText = (report, rule) => { const profiles = notExamined(report, rule); return profiles.length ? `○ Not examined: ${profiles.join(', ')}` : '' }

@@ -1,11 +1,11 @@
 <script>
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { Button, InlineLoading, InlineNotification, Modal, RadioButton, RadioButtonGroup, TextInput } from 'carbon-components-svelte'
   import { getSession, may, readSession } from '../lib/access.js'
   import { change, download, read } from '../lib/api.js'
   import { describeFile, runSteps, save, STUDY_FORMS, studyPath } from '../lib/files.js'
   import * as model from '../lib/model.js'
-  import { forNewStudy, handOver, takeFiles } from '../lib/studies.js'
+  import { forNewStudy, gridText, handOver, leftOutText, takeFiles } from '../lib/studies.js'
   import { isEdit, readAuthor } from '../lib/session.js'
   import { inParallel } from '../lib/tasks.js'
   import { versionName } from '../lib/versions.js'
@@ -39,6 +39,8 @@
       navigate({ mode: '' }, true)
     })
   })
+  /** The button that opens the dialogue. It gets the focus again, because the dialogue disappears with its focus. */
+  let opener = $state(null)
   const load = $derived.by(() => {
     const { datasets } = data
     return async () => {
@@ -65,6 +67,7 @@
   const open = (dataset, more = {}) => ({ ...model.NO_DETAILS, view: 'overview', dataset, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '', ...more })
   /** @param files the import of these files starts on the page of the new study. The kind is the content that the user selected for them. */
   async function make({ name, body, files, kind, source, day, workflow }, keys) {
+    const before = given
     close()
     if (workflow) {
       let started
@@ -74,16 +77,29 @@
       }]])) navigate({ ...model.NO_DETAILS, view: 'run', run: started.id })
       return
     }
-    if (!await run([[`Make the study ${name}`, async () => { await send(body); return 'The study is ready. Changes in it have no effect on the master data.' }]])) return
+    if (!await run([[`Make the study ${name}`, async () => { await send(body); return 'The study is ready. Changes in it have no effect on the master data.' }]])) {
+      // The user can correct the problem. Then nobody selects the files again.
+      if (source === 'files') unused = files === before?.files ? before : { files, kind }
+      return
+    }
     if (source === 'files') {
       handOver(name, files, { kind })
       navigate(open(name, { view: 'files' }))
     } else if (source === 'deliveries') navigate({ ...open(name, { view: 'deliveries' }), day })
     else made = name
   }
-  function close() {
+  async function close() {
     isOpen = false
     given = null
+    await tick()
+    opener?.querySelector('button')?.focus()
+  }
+  /** The files of a study that the service did not make */
+  let unused = $state.raw(null)
+  function start() {
+    given = unused
+    unused = null
+    isOpen = true
   }
   const send = (body) => change(`${data.base}/studies${body.grid ? '' : `?${new URLSearchParams(model.versionParameters(body.at))}`}`, { body: JSON.stringify({ ...body, at: undefined }), type: 'application/json', author: readAuthor() })
   const remove = async (dataset) => {
@@ -118,7 +134,7 @@
 {#if isStudy}
   <p>{#if all?.origin}<a href={model.writeSelection(open(all.origin.source, { view: 'studies' }))}>New study from {all.origin.source}</a>{:else}To make a new study, select master data above.{/if}</p>
 {:else}
-  <p class="row centered"><Button size="small" disabled={Boolean(task || reason)} on:click={() => { isOpen = true }}>New study …</Button>{#if reason}<span class="reason" role="status">{reason}</span>{/if}</p>
+  <p class="row centered" bind:this={opener}><Button size="small" disabled={Boolean(task || reason)} on:click={start}>New study …</Button>{#if unused}<span>It uses {unused.files.length > 2 ? counted(unused.files.length, 'file') : unused.files.map((file) => file.name).join(' and ')} again.</span>{/if}{#if reason}<span class="reason" role="status">{reason}</span>{/if}</p>
   {#if isOpen}<NewStudy {selection} {data} {titles} {load} onmake={make} {given} onclose={close} />{/if}
 {/if}
 
@@ -131,11 +147,11 @@
       {#each studies as { dataset, study, origin, isCreator } (dataset)}
         <tr><th scope="row"><a href={model.writeSelection(open(dataset, { view: 'start' }))}>{dataset}</a></th>
           <td>{#if study}<Time time={study.start} /> to <Time time={study.end} />{/if}</td>
-          <td class="text">{#if study}{study.source}{#if study.projects?.length}{' '}with {counted(study.projects.length, 'project')}{/if} <span class="quiet">commit {study.sourceCommit.slice(-8)}{#if study.mas.length}, only {study.mas.map(model.showAuthority).join(', ')}{/if}</span>{:else}<span class="quiet">{origin}</span>{/if}</td>
-          <td>{#if study?.operating}from {study.operating.study}{/if}</td>
-          <td>{#if study}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare<span class="hidden">{' '}{dataset}</span></a>
+          <td class="text">{#if study}{study.source}{#if gridText(study)}, {gridText(study)}{/if}{#if leftOutText(study)}{' '}<strong class="outdated" title={study.grid.leftOut.join(', ')}><span aria-hidden="true">▲</span> {leftOutText(study)}</strong>{/if} <span class="quiet">commit {study.sourceCommit.slice(-8)}{#if study.mas.length}, only {study.mas.map(model.showAuthority).join(', ')}{/if}</span>{:else}<span class="quiet">{origin}</span>{/if}</td>
+          <td class="text">{#if study}{study.operatingTimes ? counted(study.operatingTimes, 'time') : 'none'}{#if study.operating}{' '}<span class="quiet">from {study.operating.study}</span>{/if}{/if}</td>
+          <td><div class="actions">{#if study}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare<span class="hidden">{' '}{dataset}</span></a>
               <Button size="small" kind="ghost" aria-label={`Export ${dataset}`} disabled={Boolean(task)} on:click={() => { internal = []; exported = dataset }}>Export …</Button>{/if}
-            {#if may('CONFIGURE') || (study || isCreator) && may('EDIT')}{@render remover(dataset)}{/if}</td></tr>
+            {#if may('CONFIGURE') || (study || isCreator) && may('EDIT')}{@render remover(dataset)}{/if}</div></td></tr>
       {/each}
     </Table>
     {:else}<p class="quiet">No studies</p>{/if}

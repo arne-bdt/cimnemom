@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contextOf, readSelection } from '../../src/ui/lib/model.js'
 import * as studies from '../../src/ui/lib/studies.js'
 
-// [utest->dsn~ui-studies~3]
+// [utest->dsn~ui-studies~4]
 describe('a new study', () => {
   const good = { name: 'study-1', start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', mas: [], omit: [] }
   it('gets its times in UTC', () => {
@@ -19,6 +19,7 @@ describe('a new study', () => {
     expect(studies.proposeName('main', start, [])).toBe('study-2027-01-01')
     expect(studies.proposeName('', start, ['Study-2027-01-01', 'study-2027-01-01-2'])).toBe('study-2027-01-01-3')
     expect(studies.proposeName('wind-park', start, [])).toBe('wind-park-2027-01-01')
+    expect(studies.proposeName('', start, [], '2030-06-30')).toBe('study-2027-01-01-grid-2030-06-30')
   })
   it('gets its files one time', () => {
     studies.handOver('study-1', ['a'])
@@ -29,7 +30,7 @@ describe('a new study', () => {
     studies.handOver('study-1', [])
     expect(studies.takeFiles('study-1')).toBe(null)
   })
-  // [utest->dsn~master-data-wrong-files~4]
+  // [utest->dsn~master-data-wrong-files~5]
   it('contains the complete days of its files', () => {
     const time = (local) => studies.toUtc(local)
     const profiles = [{ profile: 'EQ', type: 'structural', firstTime: time('2020-01-01T00:00'), lastTime: time('2020-01-01T00:00') }, { profile: 'SSH', type: 'market-time-unit', firstTime: time('2026-03-02T10:30'), lastTime: time('2026-03-03T23:30') },
@@ -57,8 +58,26 @@ describe('a new study', () => {
   it('sends only the members that the user selected', () => {
     expect(studies.requestOf(good)).toEqual({ name: 'study-1', start: good.start, end: good.end })
     expect(studies.requestOf({ ...good, mas: ['a'], omit: ['SV'] })).toMatchObject({ mas: ['a'], omit: ['SV'] })
-    expect(studies.requestOf({ ...good, projects: ['p'], study: 'other' })).toMatchObject({ grid: { projects: ['p'] }, operating: { study: 'other' } })
-    expect(studies.requestOf({ ...good, projects: [] })).not.toHaveProperty('grid')
+    // Also without a project, the study keeps the date of its grid.
+    const grid = { date: '2030-06-30', planned: true, projects: [] }
+    expect(studies.requestOf({ ...good, grid, study: 'other' })).toMatchObject({ grid, operating: { study: 'other' } })
+  })
+  // [utest->dsn~study-origin-grid~1]
+  it('tells its grid in words', () => {
+    const grids = [null, { date: '2030-06-30', leftOut: ['Wind'] }, { branch: 'p', project: 'Wind' }, { tag: 'v1' }, { branch: 'work' }]
+    expect(grids.map((grid) => studies.gridText({ grid }))).toEqual(['', 'grid of 2030-06-30', 'project “Wind”', 'tag v1', 'branch work'])
+    expect(grids.map((grid) => studies.leftOutText({ grid }))).toEqual(['', 'without 1 project', '', '', ''])
+    expect(studies.leftOutText({ grid: { leftOut: ['a', 'b'] } })).toBe('without 2 projects')
+  })
+  // [utest->dsn~ui-missing-inputs~2]
+  it('has the worst time of a result with missing data, and the loads first', () => {
+    const type = (name, count) => ({ type: `http://iec.ch/TC57/CIM100#${name}`, profile: 'SSH', count, objects: [] })
+    const report = (more) => ({ isComplete: false, profiles: [], models: [], withoutValues: [], ...more })
+    const worst = report({ withoutValues: [type('CurrentLimit', 4), type('Breaker', 1), type('EnergyConsumer', 1)] })
+    expect(studies.summaryOfMissing({ reports: [report({ isComplete: true }), report({ withoutValues: [type('Breaker', 1)] }), worst], failed: 0 })).toEqual({ isComplete: false, failed: 0, times: 2, worst })
+    expect(studies.summaryOfMissing({ reports: [report({ isComplete: true })], failed: 1 })).toMatchObject({ isComplete: false, failed: 1, worst: null })
+    expect(studies.missingText(worst)).toBe('values of 6 objects')
+    expect(studies.sortedTypes(worst.withoutValues).map(({ type }) => type.split('#')[1])).toEqual(['EnergyConsumer', 'Breaker', 'CurrentLimit'])
   })
 })
 

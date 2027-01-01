@@ -150,7 +150,7 @@ Covers:
 Needs: impl, utest
 
 ### Copy of the Data
-`dsn~study-copy~7`
+`dsn~study-copy~8`
 
 Status: approved
 
@@ -172,7 +172,7 @@ The study contains the data of all [contexts](contexts.md#resolution-of-a-contex
 
 The commits of the source do not exist in the study. Thus the first commit of the study becomes the revision of all data, and a link to copied data refers to it. A link to a different content becomes the identifier of the exchanged model, as after an import. If the register has no such model, the link keeps its commit. Thus an SSH that is [out of date](contexts.md#report) in the source is also out of date in the study. The study can also find [missing objects](contexts.md#missing-objects-of-a-boundary) of a boundary. All links from a result to grids refer to the first commit, because the service copies only results that agree with their inputs. If a client omits data that other data uses, the contexts of the study show it as missing.
 
-The graph `cgmes:study` contains the origin, and `GET /{dataset}/study` returns it. For a future grid, this includes the projects, and for operating data the other study with its commit. After this, the study is a usual dataset with branches and merges. The service does not transfer changes between a study and its source.
+The graph `cgmes:study` contains the origin, and `GET /{dataset}/study` returns it. This includes the [selected grid](#grid-of-a-study), and for operating data the other study with its commit. The member `operatingTimes` of this answer is the number of the times with operating data in the newest version of `main`. It is not a part of the origin. After this, the study is a usual dataset with branches and merges. The service does not transfer changes between a study and its source.
 
 The service sends only the names of the graphs and the new information about the models. The store then [copies the graphs](versions.md#graph-copies) without a transfer of the triples.
 
@@ -182,7 +182,7 @@ Covers:
 - `req~study~2`
 - `req~study-isolation~1`
 - `req~study-omit~1`
-- `req~study-origin~1`
+- `req~study-origin~2`
 
 Needs: impl, utest
 
@@ -257,12 +257,47 @@ A future grid is in a temporary branch, and its commits disappear. The origin of
 
 Covers:
 - `req~study~2`
-- `req~study-origin~1`
+- `req~study-origin~2`
+
+Needs: impl, utest
+
+### Grid of a Study
+`dsn~study-origin-grid~1`
+
+Status: approved
+
+The member `grid` of the origin tells which grid the user selected. Its texts are the names at the time of the copy, because a branch or a project can disappear later. For the present data of `main`, the member is null.
+
+| Member | Content |
+|---|---|
+| `date` | The date of a [future grid](#study-of-a-future-grid), also if no project changes this grid |
+| `branch`, `tag` | The selected branch or tag of the source |
+| `project` | The title of the project, if the branch belongs to one |
+| `leftOut` | The titles of the open projects up to this date that the grid does not contain |
+
+The list `leftOut` contains projects with a conflict, projects without a necessary project, and projects that the request did not select. The bar of the study and the table of the studies show these facts. Thus a user does not read a result as an answer about the complete plan.
+
+Covers:
+- `req~study-origin~2`
+
+Needs: impl, utest
+
+### Files Outside of the Period of a Study
+`dsn~study-outside-files~1`
+
+Status: approved
+
+A study accepts operating data for a time that is not in its period, because a user can need the hour before it. But the name of the study then tells a different day than its data. Thus the answer of an import into a study has the member `outside`. It names these files, as the member [`later`](master-data.md#files-for-a-later-time-in-master-data) does. Structural data is not in this list.
+
+The page "Import and export" shows the number of these times as a warning, and a link to the page "Models". There, the user can delete data.
+
+Covers:
+- `req~study-origin~2`
 
 Needs: impl, utest
 
 ### Missing Data for a Calculation
-`dsn~missing-inputs~1`
+`dsn~missing-inputs~2`
 
 Status: approved
 
@@ -278,7 +313,7 @@ Status: approved
 | `withoutValues` | The objects without values: the class, the profile, their number, and the first objects |
 | `limited` | True if the user cannot read all data of the context. The lists can then name data that exists. |
 
-**Objects without values.** An input profile with operating data describes objects that the structural data creates. In the schema, their classes have the stereotype "Description". The service examines each such class that has a mandatory property, also from a class above it. All other classes are absent, because their objects can correctly have no values. An object of the structural data is in the list if the data of the profile does not contain it. An example is a new load without its power. The names of the classes come only from the schemas.
+**Objects without values.** An input profile with operating data describes objects that the structural data creates. In the schema, their classes have the stereotype "Description". The service examines each such class that has a mandatory property, also from a class above it. All other classes are absent, because their objects can correctly have no values. An object of the structural data is in the list if the data of the profile does not contain it. If an authority has no data at all of this profile, the profile is in `profiles`, and its objects are not in the list. An example is a new load without its power. The names of the classes come only from the schemas.
 
 The store counts the objects with queries, thus the service reads no complete graph. The setting [`nmm.objects-without-values`](../server-settings.md#comparisons-projects-and-events) limits the number of the objects in the answer, for each class. The product invents no values: the user completes them with a file, a form or SPARQL Update.
 

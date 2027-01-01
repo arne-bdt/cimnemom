@@ -5,8 +5,8 @@
   import { keep } from '../lib/way.svelte.js'
   import Table from './Table.svelte'
   import Time from './Time.svelte'
-  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. If the page shows the periods above, the number of times is not necessary. The list of a module is possibly not complete. The setting is the one for the length of the list. */
-  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits', hasPeriods = false, setting = '' } = $props()
+  /** The violated limits of all runs. The function linkOf gives the address of an object in the result, or an empty text while there is no stored result. The function drawing gives the address of its place on a diagram. Without all inputs, isCertain is false. If the page shows the periods above, the number of times is not necessary. The list of a module is possibly not complete. The setting is the one for the length of the list. */
+  let { runs, linkOf, drawing = null, onopen, title = 'Violated limits', hasPeriods = false, isCertain = true, setting = '' } = $props()
   const FIRST = 20
   const found = $derived(calculations.limitsOfRuns(runs))
   const isMany = $derived(runs.length > 1)
@@ -20,7 +20,7 @@
 
 {#if found}
   <h3>{title}</h3>
-  {#if !found.length}{#if runs.every((run) => run.result?.violations)}<p class="good"><span aria-hidden="true">✔</span> No limit is violated</p>{:else}<p>No violated limit was found, but not all limits and times were compared.</p>{/if}
+  {#if !found.length}{#if isCertain && runs.every((run) => run.result?.violations)}<p class="good"><span aria-hidden="true">✔</span> No limit is violated</p>{:else}<p>{runs.every((run) => run.result?.violations) ? 'No violated limit was found.' : 'No violated limit was found, but not all limits and times were compared.'}</p>{/if}
   {:else}
     <Table label={title} columns={['Object', ...drawing ? ['Diagram'] : [], 'Problem', withUnit('Value'), withUnit('Limit'), ...unit ? [] : ['Unit'], { text: 'Value / limit (%)', isNumber: true },
       ...hasTime ? [{ text: 'Permitted for (min)', isNumber: true }] : [], ...isMany ? ['Worst time'] : [], ...isMany && !hasPeriods ? [{ text: 'Number of times', isNumber: true }] : []]}>

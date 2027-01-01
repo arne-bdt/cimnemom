@@ -143,10 +143,33 @@ public class FutureGrids {
             throw new VersionException(Code.NOT_FOUND, "There is no branch " + from);
         }
         var selected = all.stream().filter(Project::isOpen).filter(project -> heads.containsKey(project.branch()) && isBelow(project, from, byBranch))
-                .filter(project -> request.projects() != null ? request.projects().contains(project.id())
-                        : !project.target().isAfter(request.date()) && (project.status() == Status.AGREED || Boolean.TRUE.equals(request.planned())))
-                .sorted(ORDER).toList();
+                .filter(project -> request.projects() != null ? request.projects().contains(project.id()) : isUpTo(project, request)).sorted(ORDER).toList();
         return calculate(dataset, heads, from, sequence(selected, byId, byBranch), byId, byBranch).grid().visible(access);
+    }
+
+    private static boolean isUpTo(Project project, Request request) {
+        return !project.target().isAfter(request.date()) && (project.status() == Status.AGREED || Boolean.TRUE.equals(request.planned()));
+    }
+
+    /**
+     * The titles of the projects up to the date of a request that a grid does not contain. A client can select the projects itself, for example after a
+     * calculation that left out a project. Without a date, nobody knows which projects are absent.
+     */
+    // [impl->dsn~study-origin-grid~1]
+    public List<String> absent(String dataset, Request request, List<UUID> projects) {
+        if (request.date() == null) {
+            return List.of();
+        }
+        var all = log.list(dataset);
+        var byBranch = byBranch(all);
+        var from = request.from() == null ? Selector.MAIN : request.from();
+        return all.stream().filter(project -> project.isOpen() && !project.closed() && isBelow(project, from, byBranch) && isUpTo(project, request) && !projects.contains(project.id()))
+                .sorted(ORDER).map(Project::title).toList();
+    }
+
+    /** The title of the project with this branch, or null. */
+    public String titleOf(String dataset, String branch) {
+        return log.ofBranch(dataset, branch).filter(project -> !project.closed()).map(Project::title).orElse(null);
     }
 
     private static Map<UUID, Project> byId(List<Project> all) {

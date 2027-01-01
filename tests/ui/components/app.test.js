@@ -29,6 +29,14 @@ describe('the classes of the schemas', () => {
   })
 })
 
+// [utest->dsn~dataset-types~4]
+it('the first page without a dataset in the address has the menu of the dataset that opens', async () => {
+  serviceWith([entry('a', '2026-01-01T00:30:00Z')], (line) => line.startsWith('GET /session') ? json({ ...session, type: line.includes('dataset=') ? 'MASTER_DATA' : null }) : /gates/.test(line) ? json({ gates: [] }) : undefined)
+  open(App, '?')
+  await vi.waitFor(() => expect(text()).toContain('Master data'))
+  expect([...document.querySelectorAll('#menu a')].map((item) => item.textContent.trim())).not.toContain('Results')
+})
+
 const [NORTH, SOUTH] = ['http://north.example', 'http://south.example']
 const at = (clock) => `2026-03-01T${clock}:00Z`
 const times = [entry(NORTH, at('13:30')), entry(NORTH, at('14:30')), entry(NORTH, at('15:30')), entry(SOUTH, at('13:30'))]

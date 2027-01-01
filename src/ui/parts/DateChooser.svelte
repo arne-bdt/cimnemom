@@ -1,14 +1,14 @@
 <script>
-  // [impl->dsn~ui-later-date~2]
+  // [impl->dsn~ui-later-date~3]
   import { atDate, writeSelection } from '../lib/model.js'
-  import { TODAY, datesOf } from '../lib/projects.js'
+  import { TODAY, datesOf, dayAfter, lateText } from '../lib/projects.js'
   /** The date of master data in the bar: today, or a later date with its projects. Without an open project, all dates show the same grid. */
   let { selection, projects, problem = null, navigate } = $props()
   let isOpen = $state(false)
   let opener = $state(null)
   const dates = $derived(datesOf(projects))
   let other = $derived(selection.date)
-  const tomorrow = $derived(new Date(Date.parse(TODAY()) + 86_400_000).toISOString().slice(0, 10))
+  const tomorrow = $derived(dayAfter(TODAY()))
   const link = (date) => writeSelection(atDate(selection, date, selection.agreed))
   const close = () => { isOpen = false }
   function onkeydown(event) {
@@ -37,7 +37,7 @@
       <div class="choice-list" id="dates" role="group" aria-labelledby="date-label">
         <ul>
           <li><a href={link('')} aria-current={selection.date ? undefined : 'date'} onclick={close}><strong>Today</strong></a></li>
-          {#each dates as { date, titles } (date)}<li><a href={link(date)} aria-current={selection.date === date ? 'date' : undefined} title={titles.join(', ')} onclick={close}><strong>{date}</strong> <span class="quiet">{titles[0]}{titles.length > 1 ? ` and ${titles.length - 1} more` : ''}</span></a></li>{/each}
+          {#each dates as { date, titles, late } (date)}<li><a href={link(date)} aria-current={selection.date === date ? 'date' : undefined} title={titles.join(', ')} onclick={close}><strong>{date}</strong> <span class="quiet">{titles[0]}{titles.length > 1 ? ` and ${titles.length - 1} more` : ''}</span>{#if late}{' '}<span class="outdated"><span aria-hidden="true">▲</span> {lateText(late)}</span>{/if}</a></li>{/each}
         </ul>
         {#if problem}<p class="missing">✖ The dates of the projects did not load.</p>{/if}
         <form class="row" onsubmit={show}>

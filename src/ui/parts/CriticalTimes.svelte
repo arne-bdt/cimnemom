@@ -7,8 +7,8 @@
   import Table from './Table.svelte'
   import Time from './Time.svelte'
   import TimeReasons from './TimeReasons.svelte'
-  /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The time "selected" comes from the address, and the function onselect gets a new one. The snippet actions gets the selected time. The setting is the one for the number of violated limits. */
-  let { critical, selected = '', onselect, linkOf, onopen, actions, setting = '' } = $props()
+  /** The loading over time, and the periods with a violated limit. The function linkOf gives the address of an object, or an empty text. The time "selected" comes from the address, and the function onselect gets a new one. The snippet actions gets the selected time. If isComplete is false, the calculation did not have all inputs. The setting is the one for the number of violated limits. */
+  let { critical, selected = '', onselect, linkOf, onopen, actions, isComplete = true, setting = '' } = $props()
   // The tag of the design item is in the file criticaltimes.js.
   const [FIRST, FEW] = [20, 3]
   const times = $derived(critical.times)
@@ -96,7 +96,7 @@
 <div class="row centered selected-time"><span><strong>{!hasLoading && !critical.solved || chosen && chosen !== critical.worst.time ? 'Selected time' : 'Worst time'}</strong> {describe(current)}</span>{@render actions?.(current)}</div>
 
 <h3>Objects with a violated limit</h3>
-{#if !critical.objects.length}<p class={{ good: isCertain }}>{isCertain ? 'No limit is violated at the times with a result.' : critical.solved > 0 ? 'No limit is violated at the times with examined limits.' : 'The module did not examine the limits.'}</p>
+{#if !critical.objects.length}<p class={{ good: isCertain && isComplete }}>{isCertain ? 'No limit is violated at the times with a result.' : critical.solved > 0 ? 'No limit is violated at the times with examined limits.' : 'The module did not examine the limits.'}</p>
 {:else}
 
   {#if critical.isShort}<p><strong class="outdated">The bars are not complete.</strong> {shortText(times.map(({ run }) => run), setting)} More objects can have a violated limit, and “≥” shows that a duration can be longer.</p>{/if}

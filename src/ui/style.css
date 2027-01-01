@@ -233,10 +233,14 @@ summary { cursor: pointer; }
 .cell:hover, .cell:focus { border-color: var(--cds-focus); outline: none; }
 .cell.changed { border-color: var(--edited); }
 .cell[aria-invalid='true'] { border-color: var(--missing); }
-/* The dialogue for a new study: one field in each line, and the two times of the period beside each other. */
-.grid-projects > :not(summary) { margin-top: .5rem; }
+/* The dialogue for a new study: one field in each line. */
+.opens { position: relative; padding: .25rem 0 .25rem 1rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.opens::before { content: '▸'; position: absolute; left: 0; color: var(--cds-text-secondary); }
+.opens[aria-expanded='true']::before { content: '▾'; }
+.opens:focus-visible { outline: 2px solid var(--cds-focus); }
+.opens + div { margin-top: .5rem; }
 .fields.one { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.period { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; }
+.period { display: grid; gap: 1rem; }
 .fields.one > .more-fields > :not(:first-child) { margin-top: .5rem; }
 /* The reason is always visible, also if the dialogue is longer than the window. */
 .fields.one > .reason { position: sticky; bottom: 0; align-self: start; min-height: 1.75rem; padding: .25rem 0; background: var(--cds-layer-01); }
@@ -251,6 +255,9 @@ p.inputs-state { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .wrong { margin-bottom: 1.5rem; overflow-wrap: anywhere; }
 .wrong form > .bx--form-item { flex: 0 1 24rem; min-width: 0; max-width: 100%; }
 .wrong > [role='status']:empty { display: none; }
+/* The names of these buttons tell what happens to which files. */
+form.row.late-files { align-items: end; }
+.late-files .bx--btn { max-width: none; }
 .header-time { margin: .5rem 0; }
 .header-time > .row { margin-top: .5rem; }
 /* The user in the header. */
@@ -297,8 +304,9 @@ p.inputs-state { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 /* The dates of master data. The line tells that it is not the grid of today, and the name tells it too. */
 .chooser.other { box-shadow: inset 0 -2px var(--edited); }
 span.dates { padding: 0 .5rem; }
+.dates.today { white-space: nowrap; }
 /* A study leads to its master data. */
-.origin { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
+.origin { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34rem; }
 /* The list needs no points, because each line is a button. */
 .dates .choice-list ul { list-style: none; margin: 0; padding: 0; }
 .dates li a { display: flex; gap: .75rem; padding: .35rem 1rem; margin: 0 -1rem; color: var(--cds-text-primary); text-decoration: none; }

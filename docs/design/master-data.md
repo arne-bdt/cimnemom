@@ -135,7 +135,7 @@ Covers:
 Needs: impl, utest
 
 ### Files for a Later Time in Master Data
-`dsn~master-data-later-file~1`
+`dsn~master-data-later-file~2`
 
 Status: approved
 
@@ -143,7 +143,13 @@ The service compares the scenario time of each file with the present time. This 
 
 With the parameter `later=reject`, the service saves nothing. The status is 409, the code is `later_time`, and the list [`problems`](model-exchange.md#problems-in-the-files) names the files with their `scenarioTime`. This list is also there for a single file. The service examines this after it read the files, thus before the calculation of the changes. In other datasets, the parameter has no effect. A difference model without a time gets no warning.
 
-The web interface always sends this parameter for master data. After the error, the user selects "Import now", "Import into a project" or "Cancel". The first one sends the files again without the parameter. The second one opens the page "Projects". There, the user makes a project with its target date, and then sends the files into its branch.
+The web interface always sends this parameter for master data. After the error, the page shows one sentence with the time and these choices:
+
+- "Import … now" sends the files again without the parameter.
+- "Import … into a project". A list contains a new project, which is the default, and the open projects. For a new project, the page "Projects" opens with its form, and the import starts after the user makes the project. For an open project, the import starts immediately in its branch. The user does not select the files again.
+- "Cancel"
+
+The setting [`nmm.ui.near-days`](operation.md#limits-of-the-pages) decides which button is the main one. For a near time, this is the import, because a delivery for tomorrow is usual. For a later time, it is the project. The page does not name a project for the user, because only the user knows the plan.
 
 Tests: a file for tomorrow with and without the parameter, and the same file in the branch of a project.
 
@@ -200,7 +206,7 @@ Covers:
 Needs: impl, utest
 
 ### Files with Operating Data
-`dsn~master-data-wrong-files~4`
+`dsn~master-data-wrong-files~5`
 
 Status: approved
 
@@ -210,7 +216,7 @@ The service finds the type of each file after it read all files, and before it e
 |---|---|---|
 | Only structural data | Import | Import |
 | Structural data and operating data | Error `wrong_type`, nothing is saved | Import of the structural data. The member `omitted` names the other files. |
-| Only operating data | Error `wrong_type` | Error `wrong_type` |
+| Only operating data | Error `wrong_type` | Nothing is saved, and there is no commit. The member `omitted` names the files. |
 | A profile without a type | Error `wrong_type` | Error `wrong_type` |
 
 In a study, the parameter has no effect.
@@ -221,15 +227,19 @@ A header can name an omitted model. The service reports it as a missing model, a
 
 **Exchange log.** The member `detail` of the entry contains the names of all omitted files with their profiles. An omitted model is not in the member `models`, because the register does not know it. An import in the background keeps this text when its result changes from `SAVING` to `DONE`. Only the author and users who can read all data get the text, because it names data that is possibly secret. The deliveries and the workflows use the same import. They do not set the parameter, thus they get the error.
 
-**Page "Files".** After the error, the page tells that nothing is imported. It shows the profiles in two lists, and the times of the operating data. The single problems are in closed details. The user selects one of these:
+**Single files.** A client can send each file of a delivery in its own request, as the page does. Thus a request with only operating data is successful with the parameter. Without this, the result depends on the packing of the files. Each entry of `omitted` contains the file, its model, the profile, the type and the scenario time.
 
-- "Import only the structural part". The page sends the files again with the parameter. It is absent if there is no structural file.
-- "Import into a study". A list contains a new study, which is the default, and the studies of this master data with their periods. For a study of the list, its page "Import and export" opens and imports the files. For a new study, the [dialogue](web-interface-editing.md#studies-page) opens with the files. The user does not select the files again. If the period of the selected study does not contain the times of the files, a text tells this.
+**Page "Files".** The page waits for the answers about all selected files, because they arrive in any sequence. It then shows one question for the complete selection. It tells that nothing is imported, or it names the files that are already in the branch. It shows the profiles in two lists, the times of the operating data, and the number of the files that the service did not examine. The single problems are in closed details. The user selects one of these:
+
+- "Import only the structural part". The page sends the remaining files again with the parameter. It is absent if there is no structural file. If the structural files are for a [later time](#files-for-a-later-time-in-master-data), the page shows the choices for it here. Thus the user answers one time.
+- "Import into a study". A list contains a new study, which is the default, and the studies of this master data with their periods. For a study of the list, its page "Import and export" opens and imports the files. For a new study, the [dialogue](web-interface-editing.md#studies-page) opens with the files. The study gets all selected files, also the structural ones, and the user does not select them again. If the period of the selected study does not contain the times of the files, a text tells this.
 - "Cancel"
 
 For a profile without a type, the page shows a link to the schemas.
 
-Tests: each cell of the table. Also an archive with a structural difference model without a profile. Also an import in the background with an omitted file, and a user who cannot read the profile of an omitted file in the dataset.
+After an import of the structural part, the page tells in words which files the user must keep. A button imports them into a study.
+
+Tests: each cell of the table. Three files whose answers arrive in the reverse sequence. Also an archive with a structural difference model without a profile. Also an import in the background with an omitted file, and a user who cannot read the profile of an omitted file in the dataset.
 
 Covers:
 - `req~master-data-wrong-files~1`

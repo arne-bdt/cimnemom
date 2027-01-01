@@ -1,11 +1,14 @@
+import { localName } from '@cimnemom/cim'
 import { read } from './api.js'
-import { NO_DETAILS, contextParameters, writeSelection } from './model.js'
+import { limits } from './limits.js'
+import { NO_DETAILS, contextParameters, showAuthority, writeSelection } from './model.js'
+import { counted } from './names.js'
 import { changedObjects } from './patch.js'
 import { inParallel } from './tasks.js'
 
 /** Functions for studies and for the settings of the time resolutions. */
 
-// [impl->dsn~ui-studies~3]
+// [impl->dsn~ui-studies~4]
 /** The input field of the browser contains a local time without a zone. The services accept only UTC. */
 export const toUtc = (local) => local && !Number.isNaN(Date.parse(local)) ? new Date(local).toISOString().replace(/\.000Z$/, 'Z') : ''
 export function toLocal(time) {
@@ -32,9 +35,12 @@ export const newStudyLink = (selection, change = {}) => writeSelection({ ...sele
 /** The studies that start from this master data, with the newest period first. A dataset without an answer is not in the list. */
 export const readStudiesOf = async (source, datasets, signal) => (await inParallel(datasets.filter((name) => name !== source).map((name) => () => read(`/${encodeURIComponent(name)}/study`, signal))))
   .map(({ value }) => value).filter((study) => study?.source === source).sort((a, b) => Date.parse(b.start) - Date.parse(a.start))
-/** A name that is free, for example "study-2027-01-02" or "wind-park-2027-01-02" */
-export function proposeName(branch, start, datasets) {
-  const name = [branch && branch !== 'main' ? branch : 'study', toLocal(start).slice(0, 10)].filter(Boolean).join('-')
+/**
+ * A name that is free, for example "study-2027-01-02", "wind-park-2027-01-02" or "study-2027-01-02-grid-2030-06-30"
+ * @param date the date of a future grid
+ */
+export function proposeName(branch, start, datasets, date = '') {
+  const name = [branch && branch !== 'main' ? branch : 'study', toLocal(start).slice(0, 10), date && `grid-${date}`].filter(Boolean).join('-')
   for (let number = 1; ; number++) {
     const text = number > 1 ? `${name}-${number}` : name
     if (!datasets.some((other) => other.toLowerCase() === text.toLowerCase())) return text
@@ -49,11 +55,17 @@ export function problemOf({ name, start, end }, datasets) {
 }
 
 /**
- * @param projects the projects of a future grid, or null for a usual version
- * @param study    the study with the operating data, or an empty text
+ * @param grid  a future grid: the date, the selection of the user and the projects in the calculated grid. It is null for a usual version.
+ * @param study the study with the operating data, or an empty text
  */
-export const requestOf = ({ name, start, end, mas, omit, projects = null, study = '' }) => ({ name, start, end, ...mas.length && { mas }, ...omit.length && { omit },
-  ...projects?.length && { grid: { projects } }, ...study && { operating: { study } } })
+export const requestOf = ({ name, start, end, mas, omit, grid = null, study = '' }) => ({ name, start, end, ...mas.length && { mas }, ...omit.length && { omit },
+  ...grid && { grid }, ...study && { operating: { study } } })
+
+// [impl->dsn~study-origin-grid~1]
+/** The grid of a study in words, for example "grid of 2030-06-30". It is empty for the newest master data. */
+export const gridText = ({ grid }) => !grid ? '' : grid.date ? `grid of ${grid.date}` : grid.project ? `project “${grid.project}”` : grid.tag ? `tag ${grid.tag}` : `branch ${grid.branch}`
+/** The projects that the user left out. Without this text, nobody knows that the grid is not complete. */
+export const leftOutText = ({ grid }) => grid?.leftOut?.length ? `without ${grid.leftOut.length === 1 ? '1 project' : `${grid.leftOut.length} projects`}` : ''
 
 /** Where the operating data of a new study comes from. With files and deliveries, the next page does the import. */
 export const SOURCES = { '': 'None yet', study: 'From a different study', files: 'From files', deliveries: 'From deliveries' }
@@ -65,6 +77,10 @@ export const SOURCES = { '': 'None yet', study: 'From a different study', files:
  */
 let waiting = null
 export const handOver = (place, files, more = {}) => { waiting = files.length ? { place, given: { kind: '', ...more, files } } : null }
+/** The place of files for a project: the page "Import and export" at its branch. A dataset cannot have such a name. */
+export const forBranch = (dataset, branch) => `branch of ${dataset}: ${branch}`
+/** The files wait until the user made the new project. */
+export const forNewProject = (dataset) => `new project: ${dataset}`
 /** No dataset can have this name. */
 export const forNewStudy = (source) => `new study: ${source}`
 /** Each file goes only one time to the import. Without files for this place, the result is null. */
@@ -75,12 +91,52 @@ export function takeFiles(place) {
   return given
 }
 
-// [impl->dsn~ui-missing-inputs~1]
+// [impl->dsn~ui-missing-inputs~2]
 /** What a calculation needs at the time of the page and does not find. Before the first import, the service selects the time. */
 export function readMissing(selection, data, signal) {
   const parameters = contextParameters({ ...selection, start: '', version: '' }, data)
   return read(`${data.base}/study/missing?${parameters}`, signal)
 }
+
+/** A commit never changes. Thus the answers stay, for example while the user looks at a different calculation. */
+const answers = new Map()
+const MAX_ANSWERS = 10_000
+/**
+ * What a calculation used and did not find, at each of its times.
+ * @param commit the exact version
+ * @returns { reports, failed }: the reports in the sequence of the times, and the number of times without an answer
+ */
+export async function readMissingAt(base, { commit, mas, times }, signal) {
+  const found = await inParallel(times.map((time) => async () => {
+    const path = `${base}/study/missing?${new URLSearchParams([['commit', commit], ...mas.map((name) => ['mas', name]), ...time ? [['scenarioTime', time]] : []])}`
+    if (!answers.has(path)) {
+      const report = await read(path, signal)
+      if (answers.size >= MAX_ANSWERS) answers.clear()
+      answers.set(path, report)
+    }
+    return answers.get(path)
+  }), undefined, limits().parallelTimes)
+  return { reports: found.map(({ value }) => value).filter(Boolean), failed: found.filter(({ error }) => error).length }
+}
+const countOf = (report) => report.withoutValues.reduce((sum, { count }) => sum + count, 0)
+/** The missing profiles, each with its authorities */
+export const profilesOf = (report) => [...Map.groupBy(report.profiles, ({ profile }) => profile)].map(([profile, list]) => ({ profile, owners: list.map(({ mas }) => showAuthority(mas)) }))
+/** What is missing, for example "SSH of north, values of 6 objects" */
+export const missingText = (report) => [profilesOf(report).map(({ profile, owners }) => `${profile}${owners.length > 2 ? ` of ${owners.length} authorities` : ` of ${owners.join(' and ')}`}`).join(', '),
+  report.models.length && counted(report.models.length, 'model'), countOf(report) && `values of ${counted(countOf(report), 'object')}`].filter(Boolean).join(', ')
+const weightOf = (report) => report.profiles.length * 1e9 + report.models.length * 1e6 + countOf(report)
+/**
+ * The facts about the inputs of many times.
+ * @returns isComplete, and worst: the report of the time with the most missing data. times: how many times miss something
+ */
+export function summaryOfMissing({ reports, failed }) {
+  const bad = reports.filter(({ isComplete }) => !isComplete)
+  return { isComplete: !bad.length && !failed, failed, times: bad.length, worst: bad.reduce((worst, report) => !worst || weightOf(report) > weightOf(worst) ? report : worst, null) }
+}
+const FIRST_TYPES = /Consumer|Load|Machine|Injection|Source|GeneratingUnit|StationSupply|Compensator/
+/** The load and the generation decide about a power flow. Thus they come first, and the limits last. */
+export const sortedTypes = (list) => list.toSorted((a, b) => rankOf(a) - rankOf(b) || localName(a.type).localeCompare(localName(b.type)))
+const rankOf = ({ type }) => { const name = localName(type); return /Limit/.test(name) ? 2 : FIRST_TYPES.test(name) ? 0 : 1 }
 
 // [impl->dsn~ui-compare~2]
 /**

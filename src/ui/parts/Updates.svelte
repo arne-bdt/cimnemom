@@ -1,6 +1,11 @@
+<script module>
+  /** The last grid at a later date that a page loaded */
+  let asked = null
+</script>
 <script>
   import { untrack } from 'svelte'
   import { Button } from 'carbon-components-svelte'
+  import { limits } from '../lib/limits.js'
   import { isLoading } from '../lib/loading.js'
   import { AUTOMATIC, settingOf, toggled } from '../lib/settings.js'
   import { showTime } from '../lib/model.js'
@@ -8,9 +13,10 @@
   /**
    * Tells the user that the data of the page changed, or loads the page again.
    * @param data the data that the page shows now
+   * @param later reads the grid at a later date again, or null. The service sends no messages about it, because a change of a project or of today makes a new grid.
    * @param tell gets the state of the connection and the time of the last reload, for the bar
    */
-  let { address, data, view, isBusy, settings, tell, reload } = $props()
+  let { address, later = null, data, view, isBusy, settings, tell, reload } = $props()
   /** Many commits in a short time cause only some reloads. */
   const PAUSE = 5000
 
@@ -24,7 +30,10 @@
   let end = $state('')
   /** The user closed the notice about this commit. */
   let closed = $state('')
-  const text = $derived(end || (changed.length ? `The data changed: ${changedProfiles(changed)}.` : ''))
+  /** The grid at a later date that somebody changed. After a reload, the page has a different one. */
+  let old = $state.raw(null)
+  const isOther = $derived(Boolean(data.grid) && old === data.grid)
+  const text = $derived(end || (isOther ? 'Somebody changed this future grid.' : '') || (changed.length ? `The data changed: ${changedProfiles(changed)}.` : ''))
 
   // A browser permits only some connections to one service. Thus a page that nobody sees has none. It asks for the missed changes later.
   $effect(() => {
@@ -37,6 +46,29 @@
       onend: (reason) => { end = reason },
       onstate: (isConnected) => tell({ isConnected }),
     })
+  })
+
+  // [impl->dsn~ui-later-date~3]
+  // The page asks when the user opens a different page or comes back to the window, and then from time to time.
+  $effect(() => {
+    void view
+    const { grid } = data
+    const isNew = asked !== grid
+    asked = grid
+    if (!isVisible || !later || !grid) return
+    let timer = 0
+    let isGone = false
+    const look = async () => {
+      // Without an answer, the page itself tells its problem.
+      const next = await later().catch(() => null)
+      if (isGone) return
+      if (next && next.branch !== grid.branch) { newest = next.branch; old = grid }
+      timer = setTimeout(look, limits().gridCheckSeconds * 1000)
+    }
+    // The page got this grid at this moment.
+    if (isNew) timer = setTimeout(look, limits().gridCheckSeconds * 1000)
+    else look()
+    return () => { isGone = true; clearTimeout(timer) }
   })
 
   let last = 0

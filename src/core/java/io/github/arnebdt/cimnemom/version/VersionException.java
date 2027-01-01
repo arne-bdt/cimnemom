@@ -60,7 +60,7 @@ public class VersionException extends RuntimeException {
      * @param firstTime the earliest scenario time in the headers, or null if no header contains one
      * @param lastTime  the latest scenario time, or null
      */
-    // [impl->dsn~master-data-wrong-files~4]
+    // [impl->dsn~master-data-wrong-files~5]
     public record ProfileFiles(String profile, String type, int files, Instant firstTime, Instant lastTime) {
     }
 

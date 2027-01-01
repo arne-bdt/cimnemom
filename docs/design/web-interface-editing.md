@@ -163,11 +163,11 @@ Covers:
 Needs: impl, utest
 
 ### Studies Page
-`dsn~ui-studies~3`
+`dsn~ui-studies~4`
 
 Status: approved
 
-The page shows a table with the studies. The studies of the selected master data come first. The page reads the origin of each dataset. For a branch that is not loaded, the page cannot show the origin. The master data is in a closed part below the table, because a model administrator can also delete it here.
+The page shows a table with the studies. The studies of the selected master data come first. The page reads the origin of each dataset. The table shows the [grid](studies.md#grid-of-a-study), the projects that are not in it, and the number of the times with operating data. For a branch that is not loaded, the page cannot show the origin. The master data is in a closed part below the table, because a model administrator can also delete it here.
 
 The button "New study" opens a dialogue. A study has no such button, but a link to this page of its master data. The defaults of the dialogue make a correct study, thus the user can confirm it immediately:
 
@@ -175,8 +175,8 @@ The button "New study" opens a dialogue. A study has no such button, but a link 
 |---|---|---|
 | Grid | Today, a later date, one project, a different branch, or a tag | The version or the date in the bar |
 | Operating data | None, a [different study](studies.md#operating-data-from-a-different-study), files, or deliveries | None |
-| Period | Two times | The day of tomorrow in the time zone of the user. With a different study, its period. |
-| Name | Text | A name that is free, from the branch and the start |
+| Period | Two times, one below the other | The day of tomorrow in the time zone of the user. With a different study, its period. |
+| Name | Text | A name that is free, from the branch, the start and the date of a future grid |
 | After the copy | A [workflow](web-interface-workflows.md#workflow-on-the-page-for-studies) | See there |
 | Only a part of the data | Authorities, and profiles that the study does not contain | The complete data |
 
@@ -184,6 +184,8 @@ The button "New study" opens a dialogue. A study has no such button, but a link 
 - **Different study:** the list contains only studies of the same master data, because the service rejects all others.
 - **Files:** the user selects them in the dialogue. After the copy, the page "Import and export" of the study opens and imports them. Its messages are the usual ones.
 - **Deliveries:** after the copy, the page "Deliveries" opens at the first day of the period. The user downloads the files there and imports them.
+
+The dialogue uses buttons for its closed parts, because the dialogue of Carbon does not give the focus to `summary`. After it closes, the button "New study" has the focus. If the service cannot make the study, the page keeps the files for the next attempt.
 
 The user enters local times. If the clock shows an hour two times, the input means the first one. The button stays inactive while the lists load, and a text tells why.
 
@@ -197,13 +199,15 @@ Covers:
 Needs: impl, utest
 
 ### Missing Data on the Pages of a Study
-`dsn~ui-missing-inputs~1`
+`dsn~ui-missing-inputs~2`
 
 Status: approved
 
-The start page of a study and the form for a calculation show one line with the answer of the [service](studies.md#missing-data-for-a-calculation). It applies to the scenario time of the page. It tells "Ready for a calculation", or what is missing. This can be a profile, a model, or the values of some objects. Data for an older grid is only a warning. The line also tells if the user cannot read all data.
+The start page of a study, the form for a calculation and each result show one line with the answer of the [service](studies.md#missing-data-for-a-calculation). It applies to the scenario time of the page. It tells "Ready for a calculation", or what is missing. This can be a profile, a model, or the values of some objects. Data for an older grid is only a warning. The line also tells if the user cannot read all data.
 
-After a click, the line shows the profiles with their authorities, and a link to the import. It shows the models with a link to the page "Context", and the objects with their names. The link of an object opens its page at this time. The page reads the names only after the click. Each class first shows ten objects. If the service sent only the first ones, the page tells the complete number.
+After a click, the line shows the profiles with their authorities, and a link to the import. It shows the models with a link to the page "Context", and the objects with their names. The link of an object opens its page at this time. The page reads the names only after the click. Loads and machines come first, and limits last. Each class first shows ten objects. If the service sent only the first ones, the page tells the complete number.
+
+**Results:** a module can calculate without some values, for example as if a load had no power. Thus the pages "Calculations" and "Results" examine the inputs of each time again, in the version of the calculation. They show "Calculated without" with the missing data and the number of the times. Such a result has no green sign, and the text is "No violated limit found" in place of "No violated limit". If the page cannot examine the inputs, it tells this, and the same rule applies.
 
 Covers:
 - `req~ui-missing-inputs~1`

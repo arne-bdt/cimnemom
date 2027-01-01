@@ -30,7 +30,7 @@ final class DescribedClasses {
     }
 
     /** Only the classes that have a mandatory property in the profile. An object of a different class can correctly have no values. */
-    // [impl->dsn~missing-inputs~1]
+    // [impl->dsn~missing-inputs~2]
     static List<Node> withValues(Schemas schemas, String name) {
         var profile = schemas.profile(name);
         if (profile == null) {

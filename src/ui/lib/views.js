@@ -76,10 +76,12 @@ const WITH_TIME = ['start', 'overview', 'copy', 'move', 'review', 'changes', 'co
 /** The address of such a page must contain the scenario time. */
 export const hasTime = (selection) => hasContext(selection) || WITH_TIME.includes(selection.view)
 export const hasContext = (selection) => Boolean(VIEWS[selection.view].context?.(selection))
-// [impl->dsn~ui-later-date~2]
+// [impl->dsn~ui-later-date~3]
 /** The pages that can show master data at a later date. On all other pages, the data of today applies. */
 const WITH_LATER = ['start', 'objects', 'structure', 'object', 'table', 'series', 'diagrams', 'diagram', 'map', 'differences', 'overview', 'validation', 'context', 'history', 'commit', 'studies']
 export const showsLater = (view) => WITH_LATER.includes(view)
+/** These pages use the grid of today, also if the user looks at a later date on the other pages. The bar tells it. */
+export const usesToday = (selection) => hasTime(selection) && !showsLater(selection.view)
 export const bookOf = (view) => VIEWS[view].book ? `${BOOK}${VIEWS[view].book}` : ''
 
 /** The pages with one entry in the menu. A line with links above the content connects them. */

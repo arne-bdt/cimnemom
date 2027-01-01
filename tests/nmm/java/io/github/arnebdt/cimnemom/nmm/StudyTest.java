@@ -72,7 +72,7 @@ class StudyTest extends GridTestBase {
         assertProblem(setResolutions("{}"), 400, "invalid");
     }
 
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void copiesAModelThatHasOnlyAHeader() throws Exception {
         loadNorth();
@@ -82,7 +82,7 @@ class StudyTest extends GridTestBase {
         assertThat(send("GET", "/" + name + "/models", null).body()).contains(SOUTH);
     }
 
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void copiesTheDataOfThePeriod() throws Exception {
         loadHours();
@@ -94,7 +94,7 @@ class StudyTest extends GridTestBase {
         var created = create(name, period("2026-01-01T00:00:00Z", "2026-01-01T02:00:00Z"), "");
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         assertThat(created.headers().firstValue("Location")).contains("/" + name + "/study");
-        assertThat(send("GET", "/" + name + "/study", null).body()).isEqualTo(created.body());
+        assertThat(send("GET", "/" + name + "/study", null).body()).isEqualTo(created.body().replaceFirst("}$", ",\"operatingTimes\":2}"));
         assertProblem(send("GET", "/" + source + "/study", null), 404, "not_found");
 
         assertThat(send("GET", "/" + name + shapes, null).body()).contains("urn:s");
@@ -117,7 +117,7 @@ class StudyTest extends GridTestBase {
         assertThat(select("EQ", mas(NORTH) + "&scenarioTime=" + T2).body()).contains("eq").doesNotContain("only here");
     }
 
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void copiesTheExternalNamesOfTheSelectedAuthorities() throws Exception {
         loadNorth();
@@ -136,7 +136,7 @@ class StudyTest extends GridTestBase {
         assertProblem(send("GET", "/" + north + "/names/GIS?mas=" + encode(SOUTH), null), 404, "not_found");
     }
 
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void leavesOutProfilesAndOldResults() throws Exception {
         loadNorth();
@@ -151,7 +151,7 @@ class StudyTest extends GridTestBase {
         assertThat(context("").get("missing").toString()).contains("cgmes:model:EQ");
     }
 
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void usesAnEarlierVersion() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
@@ -163,7 +163,7 @@ class StudyTest extends GridTestBase {
         assertThat(select("SSH", "").body()).isEqualTo("n\r\nssh 1\r\n");
     }
 
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void rejectsIncorrectStudies() throws Exception {
         loadNorth();

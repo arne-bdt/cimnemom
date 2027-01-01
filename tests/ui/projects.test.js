@@ -8,7 +8,7 @@ afterEach(() => { access.setSession(null); vi.unstubAllGlobals() })
 const project = (more) => ({ id: 'a', branch: 'project-a', title: 'A', target: '2030-01-01', parent: 'main', needs: [], status: 'PLANNED', closed: false, ...more })
 const view = (more, rest) => ({ project: project(more), ...rest })
 
-// [utest->dsn~ui-projects~5]
+// [utest->dsn~ui-projects~6]
 test('a cell shows the most important result', () => {
   const counts = { PARENT: { WARNING: 1, INFO: 5 }, PROJECTS: { CONFLICT: 2 } }
   expect(projects.cellOf(counts, 'PARENT')).toEqual({ style: 'outdated', sign: '▲', text: '1 warning' })
@@ -97,7 +97,7 @@ test('the browser remembers the names of the calculated grids', () => {
   expect([projects.gridName('temporary-1', storage), projects.gridName('x', storage)]).toEqual([{ name: 'grid of 2030', view: 'projects' }, null])
 })
 
-// [utest->dsn~ui-start~5]
+// [utest->dsn~ui-start~6]
 test('the start page shows the projects that need work', () => {
   const list = [view({ id: 'a', target: '2031-01-01' }, { checks: { counts: { PARENT: { CONFLICT: 1 } } } }), view({ id: 'b' }, { checks: { counts: { DATES: { WARNING: 1 } } } }),
     view({ id: 'c' }, { checks: { counts: { PROJECTS: { INFO: 1 } } } }), view({ id: 'd', status: 'CANCELLED' }, { checks: { counts: { DATES: { WARNING: 1 } } } })]
@@ -126,10 +126,14 @@ test('tells who decides about a conflict between two projects, and what is possi
   expect(projects.solutionOf(late, undefined)).toBe(null)
 })
 
-// [utest->dsn~ui-later-date~2]
+// [utest->dsn~ui-later-date~3]
 test('a later date names its projects, and what is not in its grid', () => {
   const views = [view({ id: 'b', title: 'Beta', target: '2031-01-01' }), view({ id: 'a', title: 'Alpha', target: '2031-01-01', status: 'AGREED' }), view({ id: 'c', title: 'Old', target: '2020-01-01' }), view({ id: 'd', title: 'Gone', target: '2030-01-01', status: 'CANCELLED' })]
-  expect(projects.datesOf(views, '2027-01-01')).toEqual([{ date: '2031-01-01', titles: ['Alpha', 'Beta'] }])
+  expect(projects.datesOf(views, '2027-01-01')).toEqual([{ date: '2027-01-02', titles: ['Old'], late: 1 }, { date: '2031-01-01', titles: ['Alpha', 'Beta'], late: 0 }])
+  expect([projects.lateText(0), projects.lateText(1), projects.lateText(2)]).toEqual(['', '1 project is late', '2 projects are late'])
+  // The day of the user, and not the day of UTC.
+  expect(projects.TODAY(new Date(2027, 0, 2, 0, 5))).toBe('2027-01-02')
+  expect(projects.TODAY(new Date(2027, 0, 2, 23, 55))).toBe('2027-01-02')
   const content = projects.contentOf({ projects: ['b'], leftOut: [{ project: 'a', reason: 'CONFLICT' }, { project: 'x', reason: 'NEEDS_OTHER', needs: 'a' }] }, views, '2031-01-01')
   expect(content).toMatchObject({ planned: 1, leftOut: [{ isConflict: true }, { isConflict: false, text: 'it needs “Alpha”, which is not in the grid' }] })
   // The page names the projects that only agreed projects leave out.

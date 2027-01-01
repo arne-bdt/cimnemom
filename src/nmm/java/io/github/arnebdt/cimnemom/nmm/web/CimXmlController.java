@@ -33,6 +33,7 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -123,18 +124,18 @@ class CimXmlController {
 
     /** The commit, and what the user must know about single files. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    private record Answer(@JsonUnwrapped Commit commit, List<ModelImport.Told> notNewest, List<ModelImport.Told> later, List<?> omitted) {
+    private record Answer(@JsonUnwrapped Commit commit, List<ModelImport.Told> notNewest, List<ModelImport.Told> later, List<?> omitted, List<ModelImport.Told> outside) {
     }
 
     // [impl->dsn~master-data-sequence~3]
     private static ResponseEntity<?> answer(String dataset, ModelImport.Imported imported) {
         var response = Requests.response(dataset, imported.result());
-        if (imported.notNewest().isEmpty() && imported.later().isEmpty() && imported.omitted().isEmpty()) {
+        if (Stream.of(imported.notNewest(), imported.later(), imported.omitted(), imported.outside()).allMatch(List::isEmpty)) {
             return response;
         }
         // An answer with a body cannot have the status 204.
         return ResponseEntity.status(response.getBody() == null ? HttpStatus.OK : response.getStatusCode()).headers(response.getHeaders()).contentType(MediaType.APPLICATION_JSON)
-                .body(new Answer(response.getBody(), imported.notNewest(), imported.later(), imported.omitted()));
+                .body(new Answer(response.getBody(), imported.notNewest(), imported.later(), imported.omitted(), imported.outside()));
     }
 
     private void readArchive(InputStream in, FileReading.Target files) throws IOException {
@@ -179,7 +180,7 @@ class CimXmlController {
     }
 
     /** The text of an import can name files with data that this user cannot read. */
-    // [impl->dsn~master-data-wrong-files~4]
+    // [impl->dsn~master-data-wrong-files~5]
     private static ExchangeLog.Entry withoutNames(ExchangeLog.Entry entry) {
         return entry.type() != Type.IMPORT ? entry : new ExchangeLog.Entry(entry.id(), entry.time(), entry.type(), entry.result(), entry.author(), entry.commit(), entry.models(), null, entry.receiver());
     }

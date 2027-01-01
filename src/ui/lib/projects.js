@@ -9,11 +9,13 @@ export const STATUSES = { PLANNED: 'planned', AGREED: 'agreed', IN_OPERATION: 'i
 export const CHECKS = [['PARENT', 'Parent', 'The parent and the project changed the same data.'],
   ['PROJECTS', 'Other projects', 'Two open projects change the same objects.'],
   ['RULES', 'Rules', 'The grid of the target date does not conform to a rule, and the grid before does.'], ['DATES', 'Dates', 'The target date is in the past, or a necessary project is later.']]
-export const TODAY = () => new Date().toISOString().slice(0, 10)
+/** The calendar day of the user. Shortly after midnight, the day of UTC can be a different one. */
+export const TODAY = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
+export const dayAfter = (day) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10)
 const pathOf = (base, ...parts) => [`${base}/projects`, ...parts.map(encodeURIComponent)].join('/')
 const post = (path, body, options) => change(path, { ...options, type: 'application/json', body: JSON.stringify(body) })
 
-// [impl->dsn~ui-projects~5]
+// [impl->dsn~ui-projects~6]
 export const readProjects = (base, wanted = {}, signal) => read(`${pathOf(base)}${Object.keys(wanted).length ? `?${new URLSearchParams(wanted)}` : ''}`, signal)
 export const readProject = (base, id, signal) => read(pathOf(base, id), signal)
 export const createProject = (base, step, options) => post(pathOf(base), step, options)
@@ -22,14 +24,21 @@ export const deleteProject = (base, id, options) => change(pathOf(base, id), { .
 /** Use the newest data of the parent. */
 export const updateProject = (base, id, choices, options) => post(pathOf(base, id, 'update'), { choices }, options)
 export const readGrid = (base, request) => post(pathOf(base, 'grid'), request)
-// [impl->dsn~ui-later-date~2]
+// [impl->dsn~ui-later-date~3]
 /** The grid at a later date with all open projects up to it. The service supplies the same result again if nothing changed. */
 export const readLater = (base, { date, agreed }) => readGrid(base, { date, planned: !agreed })
-/** The dates after today at which a project changes the grid, each with the titles of its projects. */
+/**
+ * The dates after today at which a project changes the grid, each with the titles of its projects. An open project with a date in the past is late: the
+ * grid of today does not contain it. Thus it changes the grid at the next day.
+ * @returns late: the number of the late projects of a date
+ */
 export function datesOf(views, today = TODAY()) {
-  const later = views.map(({ project }) => project).filter((project) => isOpen(project) && project.target > today)
-  return Object.entries(Object.groupBy(later, ({ target }) => target)).sort(([a], [b]) => a < b ? -1 : 1).map(([date, list]) => ({ date, titles: list.map(({ title }) => title).sort((a, b) => a.localeCompare(b, 'en')) }))
+  const next = dayAfter(today)
+  const open = views.map(({ project }) => project).filter(isOpen)
+  return Object.entries(Object.groupBy(open, ({ target }) => target > today ? target : next)).sort(([a], [b]) => a < b ? -1 : 1)
+    .map(([date, list]) => ({ date, titles: list.map(({ title }) => title).sort((a, b) => a.localeCompare(b, 'en')), late: list.filter(({ target }) => target <= today).length }))
 }
+export const lateText = (count) => count ? `${count} ${count === 1 ? 'project is' : 'projects are'} late` : ''
 /**
  * What a calculated grid contains, with the facts about its projects.
  * @returns projects: in the sequence of the grid. planned: how many of them nobody agreed to. leftOut: with the reason as a text. open: planned projects up to the date that the user left out
@@ -185,7 +194,7 @@ export function stepFrom(form, project = null) {
   return form.needs.toSorted().join() === old.needs.toSorted().join() ? step : { ...step, needs: form.needs }
 }
 
-// [impl->dsn~ui-projects~5]
+// [impl->dsn~ui-projects~6]
 const GRIDS = 'cimnemom.grids'
 /** The names of the calculated grids and results. The server only knows the names of their branches. */
 export function gridName(branch, storage = sessionStorage) {

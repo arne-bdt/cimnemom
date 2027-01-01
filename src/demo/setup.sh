@@ -1,6 +1,6 @@
 #!/bin/sh
 # Make the users of the demo and load the sample data. A second start changes nothing.
-# [impl->dsn~demo~5]
+# [impl->dsn~demo~6]
 set -eu
 keycloak="http://login:8080"
 service="http://nmm:8080"

@@ -413,7 +413,7 @@ test('a user can edit, solve a conflict and save', async ({ page, browserName })
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-undo~1]
+// [utest->dsn~ui-undo~2]
 // [utest->dsn~ui-history-summary~1]
 test('a user can see and undo a saved commit', async ({ page, browserName }) => {
   const { problems, dataset, table, files } = start(page, `undo-${browserName}`)
@@ -1012,8 +1012,8 @@ test('unsaved severities stay in their rule set, and a deleted set of shapes sto
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-studies~3]
-// [utest->dsn~master-data-wrong-files~4]
+// [utest->dsn~ui-studies~4]
+// [utest->dsn~master-data-wrong-files~5]
 // [utest->dsn~ui-needs-study~1]
 test('files with operating data go from master data into a study', async ({ page, browserName }) => {
   const { problems, dataset, heading, done, area, files } = start(page, `into-study-${browserName}`)
@@ -1046,10 +1046,12 @@ test('files with operating data go from master data into a study', async ({ page
     await expect(origin).toHaveCount(0)
     await area('Import and export')
     await page.locator('#models').setInputFiles([data('eq-new-name.xml'), data('ssh.xml')])
-    await expect(wrong).toBeVisible()
+    await expect(wrong).toContainText('Only eq-new-name.xml is imported.')
     await wrong.getByLabel('Study', { exact: true }).selectOption(study)
     await expect(wrong).not.toContainText('outside of the period')
     await wrong.getByRole('button', { name: 'Import into a study' }).click()
+    // The study gets all selected files, and the sequence of the answers has no effect.
+    await done('eq-new-name.xml')
     await done('ssh.xml')
     await expect(page.locator('.bar .content')).toHaveText('Study')
   })
@@ -1066,6 +1068,31 @@ test('files with operating data go from master data into a study', async ({ page
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.goBack()
     await expect(heading('Calculations')).toBeVisible()
+  })
+  // [utest->dsn~dataset-types~4]
+  await test.step('the first page of the application has the menu of the dataset that it opens', async () => {
+    await page.goto('/')
+    await expect(page).toHaveURL(/dataset=/)
+    await expect(page.locator('.bar .content')).toBeVisible()
+    const isStudy = await page.locator('.bar .content').textContent() === 'Study'
+    await expect(page.getByRole('navigation', { name: 'Pages', exact: true }).getByRole('link', { name: 'Results', exact: true })).toHaveCount(isStudy ? 1 : 0)
+  })
+  // [utest->dsn~ui-studies~4]
+  await test.step('the dialogue for a new study operates with the keyboard', async () => {
+    await page.goto(`/?view=studies&dataset=${dataset}`)
+    await button('New study …').click()
+    const part = page.getByRole('button', { name: 'Only a part of the data' })
+    await expect(part).toBeVisible()
+    if (browserName !== 'webkit') {
+      await page.getByLabel('Name of the study').focus()
+      for (let i = 0; i < 5 && !await part.evaluate((node) => node === document.activeElement); i++) await page.keyboard.press('Tab')
+      await expect(part).toBeFocused()
+    }
+    await part.press('Enter')
+    await expect(part).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(button('New study …')).toBeFocused()
   })
   await test.step('delete the study', async () => { expect((await page.request.delete(`/datasets/${study}`)).status()).toBe(204) })
   expect(problems).toEqual([])
@@ -1101,7 +1128,7 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
       await expect(table('Studies').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(new RegExp(`${dataset}\\s*commit`))
     }
   })
-  // [utest->dsn~ui-missing-inputs~1]
+  // [utest->dsn~ui-missing-inputs~2]
   await test.step('see what a calculation misses, and go back to the master data', async () => {
     await page.goto(`/?dataset=${one}`)
     await expect(page.getByText(/Missing for a calculation: SSH of/)).toBeVisible()
@@ -1227,7 +1254,7 @@ test('a user can change many objects in a table', async ({ page, browserName }) 
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~page-limits~4]
+// [utest->dsn~page-limits~5]
 // [utest->dsn~ui-table~6]
 // [utest->dsn~ui-findings~3]
 test('a page tells that a limit hides a part of the result', async ({ page, browserName }) => {
@@ -1878,8 +1905,8 @@ test('a user can delete a branch with unsaved changes only after a second questi
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-projects~5]
-// [utest->dsn~ui-later-date~2]
+// [utest->dsn~ui-projects~6]
+// [utest->dsn~ui-later-date~3]
 test('a planner can see and solve the conflicts of projects', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, area, files } = start(page, browserName)
   const STATION = 'urn:uuid:10000000-0000-4000-8000-000000000001'
@@ -2011,6 +2038,25 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
     await expect(page.locator('details.later')).toHaveCount(0)
     expect(page.url()).not.toContain('date=')
   })
+  // [utest->dsn~ui-later-date~3]
+  await test.step('a later date has no undo, stays in the address, and follows a change', async () => {
+    await page.goto(`/?dataset=${dataset}&view=history&date=2050-06-30`)
+    await expect(page.locator('details.later')).toContainText('1 project')
+    await expect(page.getByRole('link', { name: 'Add the project Wind park' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /^Undo/ }).or(page.getByRole('button', { name: /^Undo/ }))).toHaveCount(0)
+    await area('Import and export')
+    await expect(page.locator('.bar .dates.today')).toHaveText(/Grid of today, not of 2050-06-30/)
+    await area('Data')
+    await expect(page.locator('details.later')).toBeVisible()
+    // The grid uses the agreed version of a project. A change of the grid of today has an effect immediately.
+    await send('update?branch=main', `PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <${graph}> { <${STATION}> cim:IdentifiedObject.description 'With a new roof' } }`, 'application/sparql-update')
+    await area('Diagrams')
+    await expect(page.getByText('Somebody changed this future grid.')).toBeVisible()
+    await button('Reload').click()
+    await page.goto(`/?dataset=${dataset}&view=object&object=${STATION}&date=2050-06-30`)
+    await expect(heading('Wind Station')).toBeVisible()
+    await expect(page.getByText('With a new roof')).toBeVisible()
+  })
   await test.step('make a study of this grid', async () => {
     await page.goto(`/?dataset=${dataset}&view=objects&date=2050-06-30`)
     await page.locator('details.later summary').click()
@@ -2045,7 +2091,7 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
 })
 
 // [utest->dsn~ui-pages~1]
-// [utest->dsn~ui-calculation~13]
+// [utest->dsn~ui-calculation~14]
 test('a user can calculate a power flow and adopt the result', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(150_000)
@@ -2132,7 +2178,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
     await expect(page.getByText(/you can only read it: the result of the power flow of/)).toBeVisible()
     expect(page.url()).toContain('scenarioTime=2030-01-01T00')
   })
-  // [utest->dsn~ui-differences~2]
+  // [utest->dsn~ui-differences~3]
   await test.step('compare two times', async () => {
     const other = unzip(zip('grids'), 'Svedala_SSH').replace(/(FullModel rdf:about=")[^"]*/, '$1urn:uuid:30000000-0000-4000-8000-0000000000ab').replace(/(<md:Model\.scenarioTime>)[^<]*/, '$12030-01-01T01:30:00Z')
       .replace(/(<cim:EnergyConsumer\.p>)([^<]*)/g, (_, tag, value) => `${tag}${Number(value) + 1}`)
@@ -2296,7 +2342,7 @@ test('a user can calculate a power flow and adopt the result', async ({ page, br
 })
 
 // [utest->dsn~ui-calculation-overview~1]
-// [utest->dsn~ui-calculation~13]
+// [utest->dsn~ui-calculation~14]
 test('a user can stop and discard calculations in the overview', async ({ page }) => {
   const { problems, heading, table } = start(page, 'overview')
   const times = { all: 1000, waiting: 688, active: 0, done: 312, failed: 0, stopped: 0, first: '2026-01-01T00:30:00Z', last: '2026-02-11T15:30:00Z' }
@@ -2475,7 +2521,7 @@ test('the critical times of invented results', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-calculation~13]
+// [utest->dsn~ui-calculation~14]
 test('a calculation of a branch that is not loaded tells the reason', async ({ page }) => {
   await page.route('**/datasets', (route) => route.fulfill({ json: ['asleep'] }))
   await page.route('**/asleep/version/refs', (route) => route.fulfill({ json: [{ type: 'branch', name: 'main', loaded: false }] }))

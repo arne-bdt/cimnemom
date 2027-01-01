@@ -52,7 +52,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.springframework.stereotype.Component;
 
 /** Copies the data of a period into a new dataset. It uses the permissions of the present user. */
-// [impl->dsn~study-copy~7]
+// [impl->dsn~study-copy~8]
 // [impl->dsn~study-permissions~2]
 @Component
 public class StudyCopy {
@@ -67,8 +67,9 @@ public class StudyCopy {
      * @param omit      the short names of profiles that the study does not get, or null
      * @param operating the study with the operating data, or null. Then the operating data comes from the source, and master data has none.
      * @param projects  the projects in the selected version, if it is a future grid, or null
+     * @param grid      the selected grid in the words of the user, or null
      */
-    public record Request(String name, String start, String end, List<String> mas, List<String> omit, Operating operating, List<UUID> projects) {
+    public record Request(String name, String start, String end, List<String> mas, List<String> omit, Operating operating, List<UUID> projects, Study.Grid grid) {
     }
 
     /**
@@ -134,7 +135,7 @@ public class StudyCopy {
             throw new VersionException(Code.INVALID, "The operating data must come from a different study of the same master data. This is no such study: " + operating.study());
         }
         var commit = store.resolve(operating.study(), new Selector(operating.branch() == null && operating.commit() == null ? Selector.MAIN : operating.branch(), operating.commit(), null, null));
-        return new Request(request.name(), request.start(), request.end(), request.mas(), request.omit(), new Operating(operating.study(), null, commit), request.projects());
+        return new Request(request.name(), request.start(), request.end(), request.mas(), request.omit(), new Operating(operating.study(), null, commit), request.projects(), request.grid());
     }
 
     /**
@@ -160,7 +161,7 @@ public class StudyCopy {
         var from = request.operating();
         var study = new Study(request.name(), dataset, commit, Part.parseTime(request.start()), Part.parseTime(request.end()),
                 request.mas() == null ? List.of() : request.mas().stream().map(String::strip).distinct().sorted().toList(),
-                request.projects() == null ? List.of() : request.projects(), from == null ? null : new Study.Operating(from.study(), from.commit()));
+                request.projects() == null ? List.of() : request.projects(), from == null ? null : new Study.Operating(from.study(), from.commit()), request.grid());
         if (!study.start().isBefore(study.end())) {
             throw new VersionException(Code.INVALID, "The end of the study must be after its start.");
         }
@@ -244,7 +245,7 @@ public class StudyCopy {
     }
 
     /** The store copies the data. This service makes only the information about the data. */
-    // [impl->dsn~study-copy~7]
+    // [impl->dsn~study-copy~8]
     private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id, OperatingSource.Selected operating, List<Register.Entry> models) {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();

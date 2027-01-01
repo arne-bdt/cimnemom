@@ -16,7 +16,7 @@ describe('the sets of shapes', () => {
   })
 })
 
-// [utest->dsn~ui-validation~4]
+// [utest->dsn~ui-validation~5]
 describe('the validation', () => {
   const result = (id, focus, severity, shape, message, more = '') => `_:${id} <${TYPE}> <${SH}ValidationResult> .
 _:${id} <${SH}focusNode> <${focus}> .

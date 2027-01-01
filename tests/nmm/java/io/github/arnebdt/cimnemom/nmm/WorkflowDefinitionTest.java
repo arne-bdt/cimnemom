@@ -118,7 +118,7 @@ class WorkflowDefinitionTest extends PermissionTestBase {
     }
 
     /** A study gets the workflows of its source. */
-    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-copy~8]
     @Test
     void aStudyContainsTheWorkflows() throws Exception {
         loadSecret();

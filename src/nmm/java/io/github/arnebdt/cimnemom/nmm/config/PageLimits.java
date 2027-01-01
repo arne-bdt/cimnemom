@@ -14,8 +14,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxColumns     the largest number of times in the table of the results
  * @param maxValues      the largest number of values, objects multiplied by times, that the page of the results keeps
  * @param maxSubstations the largest number of substations in a calculated drawing of the results
+ * @param nearDays       a file for master data with a time up to this number of days in the future is usually for an import now, and not for a project
+ * @param gridCheckSeconds the time after which a page with a future grid asks again if somebody changed it
  */
-// [impl->dsn~page-limits~4]
+// [impl->dsn~page-limits~5]
 @ConfigurationProperties("nmm.ui")
 public record PageLimits(
         @DefaultValue("10000") int maxFound,
@@ -24,7 +26,9 @@ public record PageLimits(
         @DefaultValue("6") int parallelTimes,
         @DefaultValue("100") int maxColumns,
         @DefaultValue("5000000") int maxValues,
-        @DefaultValue("1000") int maxSubstations) {
+        @DefaultValue("1000") int maxSubstations,
+        @DefaultValue("7") int nearDays,
+        @DefaultValue("60") int gridCheckSeconds) {
 
     // [impl->dsn~limit-settings~1]
     public PageLimits {
@@ -35,5 +39,7 @@ public record PageLimits(
         Range.number("nmm.ui.max-columns", maxColumns, 1, 1000);
         Range.number("nmm.ui.max-values", maxValues, 1, 100_000_000);
         Range.number("nmm.ui.max-substations", maxSubstations, 1, 10_000);
+        Range.number("nmm.ui.near-days", nearDays, 1, 3650);
+        Range.number("nmm.ui.grid-check-seconds", gridCheckSeconds, 5, 86_400);
     }
 }

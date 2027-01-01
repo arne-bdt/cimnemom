@@ -303,7 +303,7 @@ public final class CimXml {
     }
 
     /** The scenario time in the header of a document. A difference model without a time has the time of the model that it changes. The result is then null. */
-    // [impl->dsn~master-data-later-file~1]
+    // [impl->dsn~master-data-later-file~2]
     public static Optional<Instant> time(CimDatasetGraph document) {
         return Stream.of(CimHeaderForm.values()).map(form -> time(document.getModelHeader(), document.getModelHeader().getModel(), form)).filter(Objects::nonNull).findFirst();
     }
@@ -331,7 +331,7 @@ public final class CimXml {
      * @param kind the kind of data that the client gives, or null
      * @return empty if the header contains no profile. This is possible for a difference model.
      */
-    // [impl->dsn~master-data-wrong-files~4]
+    // [impl->dsn~master-data-wrong-files~5]
     public Optional<Purpose> purpose(CimDatasetGraph document, Part.Kind kind) {
         var header = document.getModelHeader();
         var profiles = WorkingData.values(header, header.getModel(), ModelHeaders.PROFILE);

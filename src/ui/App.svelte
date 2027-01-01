@@ -31,12 +31,13 @@
   import { TYPES, defaultDataset, rememberDataset } from './lib/datasets.js'
   import { gridName, readLater, readProjects } from './lib/projects.js'
   import { readChangeSets } from './lib/reviews.js'
+  import { gridText, leftOutText } from './lib/studies.js'
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
   import { isUnsaved } from './lib/unsaved.svelte.js'
   import { enterStep, pushStep, repeatStep, replaceStep, returnTo, startWay, wayBack } from './lib/way.svelte.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { authoritiesAt, lastTime, rememberTime, withTime } from './lib/times.js'
-  import { FIRST, VIEWS, areaOf, bookOf, hasContext, hasTime, keyOf, showsLater, studyNeed } from './lib/views.js'
+  import { FIRST, VIEWS, areaOf, bookOf, hasContext, hasTime, keyOf, showsLater, studyNeed, usesToday } from './lib/views.js'
 
   const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
   const terms = makeTerms()
@@ -87,7 +88,7 @@
   let session = $state.raw(null)
   let isBusy = $state(true)
   const wantedSelection = $derived(model.readSelection(address))
-  // [impl->dsn~ui-later-date~2]
+  // [impl->dsn~ui-later-date~3]
   /** What the page must load. At a later date, the service calculates the version. */
   const versionOf = ({ at, date, agreed }) => date ? `date=${date} ${agreed}` : at
   const isOpenData = (wanted) => data?.version === versionOf(wanted) && (!wanted.dataset || wanted.dataset === data.dataset)
@@ -103,10 +104,12 @@
   function useAddress() {
     let wanted = model.readSelection(location.search)
     // Only master data has later dates.
-    if (wanted.date && data?.session?.type === 'STUDY' && isOpenData(wanted)) {
+    if (data?.session?.type === 'STUDY' && (wanted.date ? isOpenData(wanted) : wanted.kept && (!wanted.dataset || wanted.dataset === data.dataset))) {
+      if (wanted.date) {
+        data.version = ''
+        corrected = true
+      }
       wanted = model.atDate(wanted, '')
-      data.version = ''
-      corrected = true
       replaceStep(model.writeSelection(wanted))
     }
     if (data?.dataset && !data.problem && hasTime(wanted) && isOpenData(wanted)) {
@@ -226,6 +229,7 @@
         next.dataset = first.dataset
         next.session = first.session
         setSession(next.session)
+        session = next.session
       }
       if (next.dataset) {
         // Without the list of the server, the list of the browser applies.
@@ -270,8 +274,8 @@
   }
 
   const view = $derived(VIEWS[selection.view])
-  /** The old page must not send a request about a grid that does not exist yet. */
-  const isCalculating = $derived(Boolean(selection.date) && isBusy && !isOpenData(wantedSelection))
+  /** The old page must not send a request about a grid that does not exist yet. This starts with the new address, and thus before the load. */
+  const isCalculating = $derived(Boolean(selection.date) && !isOpenData(wantedSelection))
   /** In master data, this page has no content. It only shows the way to a study. */
   const need = $derived(studyNeed(selection.view, data?.session?.type))
   const needsData = $derived(!view.isFree)
@@ -415,23 +419,24 @@
       </Select><span class="tip-text" aria-hidden="true">Dataset: {data.dataset}</span></div>
       {#if data.session?.type === 'MASTER_DATA'}<span class="quiet" title={TYPES.MASTER_DATA[1]}>{TYPES.MASTER_DATA[0]}</span>{/if}
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
-      {#if data.study && data.datasets.includes(data.study.source)}<span class="origin quiet">from <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: FIRST, dataset: data.study.source, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '' })} title="Open the master data of this study">{data.study.source}</a></span>{/if}
+      {#if data.study && data.datasets.includes(data.study.source)}<span class="origin quiet">from <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: FIRST, dataset: data.study.source, at: '', into: '', mas: [], scenarioTime: '', start: '', version: '' })} title="Open the master data of this study">{data.study.source}</a>{#if gridText(data.study)}, {gridText(data.study)}{/if}{#if leftOutText(data.study)}{' '}<strong class="outdated" title={data.study.grid.leftOut.join(', ')}><span aria-hidden="true">▲</span> {leftOutText(data.study)}</strong>{/if}</span>{/if}
       <div class={['named', 'versions', shownVersion !== 'branch=main' && 'other']}><Select inline size="sm" labelText="Version" selected={shownVersion} on:update={(event) => event.detail !== shownVersion && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
       </Select><span class="tip-text" aria-hidden="true">Version: {versions.find(({ key }) => key === shownVersion)?.text}</span></div>
       {#if isEdit(selection) && !isGone}<span class={['content', 'edits', !hasChanges && 'unchanged']} title={EDIT_TEXT}><span aria-hidden="true">✎</span> {hasChanges ? 'Not saved' : 'Editing'}<span class="hidden">. {EDIT_TEXT}</span></span>{/if}
-      {#if data.session?.type === 'MASTER_DATA' && data.entries.length && shownVersion === 'branch=main' && showsLater(selection.view)}<DateChooser {selection} projects={data.projects} problem={data.projectProblem} navigate={(next) => leave(() => navigate(next), next)} />{/if}
+      {#if data.session?.type === 'MASTER_DATA' && data.entries.length && shownVersion === 'branch=main' && showsLater(selection.view)}<DateChooser {selection} projects={data.projects} problem={data.projectProblem} navigate={(next) => leave(() => navigate(next), next)} />
+      {:else if selection.kept && !selection.at && data.session?.type === 'MASTER_DATA' && usesToday(selection) && !need}<span class="dates today" role="status"><strong class="outdated"><span aria-hidden="true">▲</span> Grid of today</strong>, not of {selection.kept.date}</span>{/if}
       {#if hasContext(selection) && data.entries.length && !need}<ContextBar entries={data.entries} selection={current} navigate={changeContext} />{/if}
       {/key}
     {/if}
     <span class="zone quiet"><span class="hidden">Time zone:</span>{' '}{model.zoneName()}<span class="tip-text" aria-hidden="true">Time zone of all times</span></span>
     <div class="end">
       {#if events && !updates.isConnected}<span class="problem" role="status" title="The connection for messages about changes is interrupted. The page tries again.">No messages about changes<span class="hidden">. The connection is interrupted. The page tries again.</span></span>
-      {:else if events && settingOf(settingList, AUTOMATIC).value.includes(selection.view)}<a class="reloads" href={link({ view: 'settings' })}><span aria-hidden="true">↻</span>{' '}Automatic reload{' '}<span class="tip-text">{updates.reloaded || 'This view reloads after a change of the data.'}</span></a>{/if}
+      {:else if (events || data?.grid && selection.date) && settingOf(settingList, AUTOMATIC).value.includes(selection.view)}<a class="reloads" href={link({ view: 'settings' })}><span aria-hidden="true">↻</span>{' '}Automatic reload{' '}<span class="tip-text">{updates.reloaded || 'This view reloads after a change of the data.'}</span></a>{/if}
       <button type="button" class="help" aria-label="Help" aria-expanded={hasHelp} aria-controls="help" onclick={() => { hasHelp = !hasHelp }}>?<span class="tip-text" aria-hidden="true">Help</span></button>
     </div>
   </div>
-  {#if events}<Updates address={events} {data} view={selection.view} {isBusy} {settings} tell={(change) => { updates = { ...updates, ...change } }} reload={() => reloads++} />{/if}
+  {#if events || data?.grid && selection.date && !isCalculating}<Updates address={events} later={data.grid && selection.date ? () => readLater(data.base, selection) : null} {data} view={selection.view} {isBusy} {settings} tell={(change) => { updates = { ...updates, ...change } }} reload={() => reloads++} />{/if}
   {#if data?.entries.length && (hasContext(selection) || ['start', 'overview'].includes(selection.view))}<NextPeriod entries={data.entries} selection={current} show={(scenarioTime) => changeContext({ scenarioTime, page: '' })} />{/if}
   {#if hasHelp}
     <section class="editing" id="help" aria-label="Help"><p>{view.help}</p>

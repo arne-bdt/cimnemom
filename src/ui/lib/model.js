@@ -11,13 +11,13 @@ export const NO_FILTER = { graph: '', type: '', property: '', state: '', search:
 /** With more columns, the table is not readable. The user then selects a day. */
 export const MAX_TIMES = 48
 
-// [impl->dsn~ui-later-date~2]
+// [impl->dsn~ui-later-date~3]
 /** The place of the calculated grid until the page knows its temporary branch. No request contains it. */
 export const LATER = 'branch=temporary-grid'
 const isDate = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))
 const isCalculated = ({ at, into }) => at.startsWith('branch=temporary-') && !into
 /** The selection of the grid at a later date, and without a date the selection of today. */
-export const atDate = (selection, date, agreed = '') => ({ ...selection, at: date ? LATER : '', into: '', date, agreed: date ? agreed : '', page: '' })
+export const atDate = (selection, date, agreed = '') => ({ ...selection, at: date ? LATER : '', into: '', date, agreed: date ? agreed : '', kept: null, page: '' })
 
 // [impl->dsn~ui-address~2]
 /** Read the selection of the user from the address of the page. */
@@ -26,16 +26,24 @@ export function readSelection(search) {
   const selection = Object.fromEntries(SINGLE.map((name) => [name, parameters.get(name) ?? '']))
   selection.mas = parameters.getAll('mas')
   if (!Object.hasOwn(VIEWS, selection.view)) selection.view = FIRST
-  if (!isDate(selection.date) || selection.at || !showsLater(selection.view)) return { ...selection, date: '', agreed: '' }
-  return { ...selection, at: LATER, into: '' }
+  const { dataset, date, agreed } = selection
+  if (!isDate(date) || selection.at) return { ...selection, date: '', agreed: '', kept: null }
+  // This page shows the grid of today. The next page shows the date of the user again.
+  if (!showsLater(selection.view)) return { ...selection, date: '', agreed: '', kept: { dataset, date, agreed } }
+  return { ...selection, at: LATER, into: '', kept: null }
 }
 
-/** The address of a later date contains only the date, because the temporary branch disappears. A different version, and a page without later dates, has no date. */
+/**
+ * The address of a later date contains only the date, because the temporary branch disappears. A page without later dates keeps the date for the next page.
+ * A different version and a different dataset have no date.
+ */
 export function writeSelection(selection) {
   const parameters = new URLSearchParams()
   const isLater = Boolean(selection.date) && isCalculated(selection)
-  const hidden = isLater ? ['at', ...showsLater(selection.view) ? [] : ['date', 'agreed']] : ['date', 'agreed']
-  for (const name of SINGLE) if (selection[name] && !hidden.includes(name)) parameters.set(name, selection[name])
+  const { kept } = selection
+  const later = isLater ? selection : kept && !selection.at && (!kept.dataset || kept.dataset === selection.dataset) ? kept : { date: '', agreed: '' }
+  const values = { ...selection, at: isLater ? '' : selection.at, date: later.date, agreed: later.agreed }
+  for (const name of SINGLE) if (values[name]) parameters.set(name, values[name])
   for (const authority of selection.mas) parameters.append('mas', authority)
   return `?${parameters}`
 }

@@ -50,7 +50,7 @@
     return (signal) => read(`${base}/version/history?${parameters}`, signal)
   })
   const edits = $derived(readEdits().filter((edit) => edit.dataset === data.dataset))
-  const problems = $derived(problemsOf(data.entries))
+  const problems = $derived(problemsOf(data.entries, Boolean(data.grid)))
   const authorities = $derived([...new Set(data.entries.filter((entry) => entry.kind === 'grid' && entry.data.mas).map((entry) => entry.data.mas))].sort())
   /** An authority without data at this time opens at its nearest time. */
   const timeOf = $derived(new Map(authoritiesAt(data.entries, all).absent.map(({ mas, time }) => [mas, time])))
@@ -100,7 +100,7 @@
           {:else if hasGates}<!-- The part "Quality gates" tells the results. -->
           {:else if report}<p>{titles.get(report.ruleSet) ?? report.ruleSet}: <span class={statusKind(report)}>{statusSentence(report)}</span>, <a href={link({ view: 'validation', report: report.id })}>{countText(report)}</a>, <Time time={report.created} /></p>
           {:else}<p class="quiet">Not validated. <a href={link({ view: 'validation' })}>Validate</a></p>{/if}
-          {#if !problems.length}<p><span class="good" aria-hidden="true">✔</span> All models complete and up to date</p>{/if}
+          {#if !problems.length}<p><span class="good" aria-hidden="true">✔</span> {data.grid ? 'All models complete' : 'All models complete and up to date'}</p>{/if}
         </section>
       {/snippet}
     </Loader>

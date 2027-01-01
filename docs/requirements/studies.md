@@ -135,13 +135,13 @@ Covers:
 Needs: dsn
 
 ### Origin of a Study
-`req~study-origin~1`
+`req~study-origin~2`
 
 Status: approved
 
-The server must tell for each study its source, the commit of the source, the period and the authorities.
+The server must tell for each study its source, the commit of the source, the period and the authorities. It must also tell which grid the user selected, and which projects this grid does not contain. If a file is for a time outside of the period, the server must tell this.
 
-Rationale: A person can then find the master data that the study started from.
+Rationale: A person can then find the master data that the study started from. A result is only useful if a person knows the grid and the day.
 
 Covers:
 - `feat~studies~1`

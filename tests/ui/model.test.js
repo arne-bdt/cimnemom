@@ -24,14 +24,19 @@ describe('the address', () => {
   it('ignores incorrect values', () => {
     expect(model.readSelection('?view=other').view).toBe('start')
   })
-  // [utest->dsn~ui-later-date~2]
+  // [utest->dsn~ui-later-date~3]
   it('contains a later date, and never the temporary branch of its grid', () => {
     const later = model.readSelection('?view=objects&dataset=grid&date=2031-01-01&agreed=1')
     expect(later).toMatchObject({ at: model.LATER, date: '2031-01-01', agreed: '1' })
     const search = (change) => model.writeSelection({ ...later, at: 'branch=temporary-7', ...change })
     expect(search({})).toBe('?dataset=grid&view=objects&date=2031-01-01&agreed=1')
-    // A page without later dates, a different version and a copy for changes show their own data.
-    expect(search({ view: 'files' })).toBe('?dataset=grid&view=files')
+    // A page without later dates shows the grid of today, and the next page shows the date again.
+    expect(search({ view: 'files' })).toBe('?dataset=grid&view=files&date=2031-01-01&agreed=1')
+    const files = model.readSelection(search({ view: 'files' }))
+    expect(files).toMatchObject({ at: '', date: '', agreed: '', kept: { dataset: 'grid', date: '2031-01-01', agreed: '1' } })
+    expect(model.writeSelection({ ...files, view: 'objects' })).toBe('?dataset=grid&view=objects&date=2031-01-01&agreed=1')
+    for (const change of [{ at: 'branch=plan' }, { dataset: 'other' }, model.atDate(files, '')]) expect(model.writeSelection({ ...files, ...change })).not.toContain('date')
+    // A different version and a copy for changes show their own data.
     expect(search({ at: 'branch=plan' })).toBe('?dataset=grid&view=objects&at=branch%3Dplan')
     expect(search({ into: 'main' })).toBe('?dataset=grid&view=objects&at=branch%3Dtemporary-7&into=main')
     expect(['?date=2031-02-31x', '?date=2031-01-01&at=tag%3Dx', '?view=projects&date=2031-01-01'].map((text) => model.readSelection(text).date)).toEqual(['', '', ''])

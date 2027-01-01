@@ -90,6 +90,7 @@
     {const findings = $derived(checks?.findings ?? [])}
     {const decisions = $derived(decisionsOf(findings))}
     {const steps = $derived(stepsOf(view))}
+    {const gridLink = $derived(link({ view: 'start', at: `branch=${project.branch}`, into: '' }))}
     <h1>{project.title}</h1>
     {#if task.problem}<Problem error={task.problem} />{/if}
     <div aria-live="polite">{#if task.text}<InlineLoading description={`${task.text} …`} />{/if}</div>
@@ -110,12 +111,13 @@
       </dl>
     {/if}
     <ul class="pages in-line">
-      {#if head}<li><a href={link({ view: 'start', at: `branch=${project.branch}`, into: '' })}>Data of the project</a></li>
+      {#if head}{#if !may('EDIT') || !isEditable(project)}<li><a href={gridLink}>Show the grid</a></li>{/if}
         {#if project.parent === 'main'}<li><a href={link({ view: 'review', at: `branch=${project.branch}`, into: '' })}>{isOpen(project) ? 'Changes, review and merge' : 'Changes'}</a></li>{/if}{/if}
       {#if project.merged}<li><a href={link({ view: 'commit', commit: project.merged, at: '', into: '' })}>Commit in {project.parent}</a></li>{/if}
     </ul>
     {#if may('EDIT') && isEditable(project) && !isEditing}
-      <p class="row buttons"><Button size="small" kind="tertiary" on:click={() => edit()}>Edit<span class="hidden">{' '}the description</span></Button>
+      <p class="row buttons">{#if head}<Button size="small" href={gridLink}>Edit the grid</Button>{/if}
+        <Button size="small" kind="tertiary" on:click={() => edit()}>Edit the description</Button>
         {#if head && isOpen(project)}<Button size="small" kind="tertiary" href={newStudyLink(selection, { at: `branch=${project.branch}` })}>Make a study …</Button>{/if}
         {#if isOpen(project) && !decisions.length}<Button size="small" kind="ghost" disabled={Boolean(task.text)} on:click={() => update(view, [])}>Update from {project.parent}</Button>{/if}
         <Button size="small" kind="ghost" on:click={() => { isDeleting = true }}>Delete …</Button></p>

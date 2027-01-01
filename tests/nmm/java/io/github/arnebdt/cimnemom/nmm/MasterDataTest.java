@@ -210,7 +210,7 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(names("")).isEqualTo("two");
     }
 
-    // [utest->dsn~master-data-later-file~1]
+    // [utest->dsn~master-data-later-file~2]
     // [utest->dsn~import-problems~3]
     @Test
     void aFileForALaterDateGivesAWarning() throws Exception {
@@ -308,7 +308,7 @@ class MasterDataTest extends MasterDataTestBase {
     }
 
     // [utest->dsn~master-data-rule~2]
-    // [utest->dsn~master-data-wrong-files~4]
+    // [utest->dsn~master-data-wrong-files~5]
     @Test
     void aBoundaryAndCommonDataAreAlsoStructural() throws Exception {
         load(eq('e', T1, 1, "eq"));

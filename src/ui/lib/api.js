@@ -102,7 +102,7 @@ export const change = async (path, options) => (await sendChange(path, options))
 export async function importFile(path, options) {
   const { commit: answer, isSaved } = await sendChange(path, options)
   // Master data tells which files are not the newest version, and which ones it left out. If no file was new, the answer contains no commit.
-  return { commit: answer?.id ? answer : null, isSaved, notNewest: answer?.notNewest, omitted: answer?.omitted }
+  return { commit: answer?.id ? answer : null, isSaved, notNewest: answer?.notNewest, omitted: answer?.omitted, outside: answer?.outside }
 }
 
 // [impl->dsn~ui-uploads~1]
@@ -152,7 +152,7 @@ export async function readPatchSince(path, signal) {
 /** Read the changes of one commit. The text is null if it is too long. */
 export const readPatchOf = async (path, signal) => readLimited(await send(path, { signal }))
 
-// [impl->dsn~ui-undo~1]
+// [impl->dsn~ui-undo~2]
 /** What an undo would change, without a commit. */
 export async function tryRevert(base, request, expected, signal) {
   const response = await send(`${base}/version/revert?trial=true`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': `"${expected}"` }, body: JSON.stringify(request), signal })
