@@ -14,4 +14,7 @@
   <Match><Bug pattern="CT_CONSTRUCTOR_THROW"/></Match>
   <!-- An anonymous class with a reference to its owner costs only a few bytes. -->
   <Match><Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON"/></Match>
+
+  <!-- The text is the file store.sql in the program, and never an input. -->
+  <Match><Class name="io.github.arnebdt.cimnemom.core.store.Store"/><Bug pattern="SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE"/></Match>
 </FindBugsFilter>

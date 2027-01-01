@@ -1,6 +1,6 @@
 # Architecture
 
-This page follows the [rules](rules.md). The [glossary](glossary.md) explains the words. At this time, only the empty modules exist. The [trial](plan.md#step-1-the-trial) fills them, and the code then replaces the two blocks with the interface and the tables.
+This page follows the [rules](rules.md). The [glossary](glossary.md) explains the words. The [trial](plan.md#step-1-the-trial) fills the modules. At this time, `core/api` and `core/store` exist.
 
 ## The picture
 
@@ -29,60 +29,13 @@ flowchart TD
 
 `core/api` is only the contract for components. The pages use more functions, and `core/server` gets them directly from `core/grid` and `core/exchange`.
 
-```java
-record Part(String authority, String profile) {}
-record Period(Instant from, Instant until) {}        // "until" is not included. ALWAYS in the master data
-record Entry(Part part, Period period, UUID version) {}
-record Change(UUID id, Instant at, String who, String text, Set<Part> parts) {}
-record GridRef(String text) {}                       // the same text as in the addresses, for example "study:ID"
+The [types in the code](../core/api/src/main/java/io/github/arnebdt/cimnemom/core/api) are the description. The most important ones are:
 
-interface Grids {                                    // always for one caller: the only entry to all data
-    Grid open(GridRef ref);
-    Draft change(GridRef ref);
-    Draft change(NewProject project);                // the project exists after the save, not before
-    Draft change(NewStudy study);
-}
-interface Grid {                                     // never changes, contains only what the caller can read
-    GridRef ref();                                   // the address of exactly this state
-    List<Entry> entries();
-    Set<UUID> inputs(Entry result);                  // the versions that a calculation used
-    Grid at(Instant time);                           // one version for each part, without periods
-    DatasetGraph data();                             // one named graph for each entry, for SPARQL
-    Difference compare(Grid other);
-    List<Change> history();
-}
-interface Draft extends AutoCloseable {
-    UUID id();
-    Grid before();
-    Grid after();
-    void edit(Part part, Period period, Graph added, Graph removed);
-    void replace(Part part, Period period, Graph content, Set<UUID> inputs);
-    void remove(Part part, Period period);
-    void apply(Grid from, Grid to);                  // puts the difference of two grids into this draft
-    Preview preview();                               // changes, conflicts, findings
-    void decide(Conflict conflict, boolean mine);
-    Change save(String text, Preview seen) throws NotSaved;      // NotSaved contains the new preview
-}
-
-interface Component {
-    String name();
-    void start(Host host);
-}
-interface Host {
-    Grids grids(String role);                                                 // as the user component:NAME/ROLE
-    <I extends Record> void job(String kind, Class<I> input, Job<I> job);     // its name is NAME/KIND
-    <I extends Record> void route(String path, Class<I> input, Route<I> route);
-    void check(String name, Check check);
-    Files files();
-    DataSource tables();                                                      // own schema and own database role
-    Map<String, String> settings();                                           // own file
-}
-interface Job<I>   { Record run(I input, Work work) throws Exception; }
-interface Work     { Grids grids(); Files files(); void progress(double part); boolean stopped(); String key(); }
-interface Route<I> { Record answer(I input, Grids grids) throws Exception; }
-interface Check    { List<Finding> examine(Grid before, Grid after, String authority); }
-interface Files    { UUID put(String name, InputStream content); InputStream open(UUID file); }
-```
+- `Grids` opens a `Grid` or starts a `Draft`. It always belongs to one caller.
+- A `Grid` never changes. It is a list of entries, and each `Entry` has a part, a period and a version.
+- A `Draft` has the grid before and after the change, a preview, the decisions about conflicts, and `save`.
+- A `Component` gets a `Host` at the start. There it registers its jobs, addresses and checks.
+- A `Difference` contains the new and the deleted statements of one part in one period. Thus a new part with a million statements is one item.
 
 We add a method only if a component of the present step cannot operate without it. The test component uses each method, so each method has a test.
 
@@ -102,7 +55,8 @@ We add a method only if a component of the present step cannot operate without i
 - If two projects change the same value, the later one takes the grid at its date. Its author sees the conflict and decides.
 - If only one side changed a part, its version stays the same. Thus a result is current again after "undo".
 - If both sides changed a part, the merge compares each property of each object. `10` equals `10.0`. A blank node belongs to its object. Delete against change is a conflict.
-- The identifier of a merged version comes from the identifiers of its three versions and from the decisions. The same merge thus always gives the same version.
+- A merged version has a new random identifier. Thus two drafts never share an unsaved version, and the end of one draft cannot damage the other one. Step 2 examines how the grid at a later date keeps its identifiers.
+- The same merge applies if one side deleted a complete part.
 - The merge refuses two grids with different versions of a schema, and names the project.
 
 ## Periods and profiles
@@ -124,16 +78,9 @@ We add a method only if a component of the present step cannot operate without i
 
 ## Tables
 
+The file [store.sql](../core/store/src/main/resources/db/store.sql) contains the tables of the store: `version`, `version_bytes`, `change` and `entry`. A history is only an identifier, thus it has no table. The other tables are:
+
 ```sql
--- schema store
-content(id, base, triples, fingerprint)          -- base: the content that this one is similar to
-content_bytes(content, kind, block, bytes)       -- Jelly: all, added or removed statements
-inputs(id, versions)                             -- one row for each calculated time, not for each version
-version(id, part, content, inputs)
-version_info(version, kind, bytes)               -- counts, sums and names
-history(id, closed)
-change(id, history, number, at, who, text, key)  -- unique: (history, number), (who, key)
-entry(history, part, from_time, until_time, version, base, since, ended)
 -- schema grid
 authority(id, name)             profile(id, position, in_master_data, applies)
 project(history, title, target_date, status, agreed_change)
@@ -147,14 +94,14 @@ job(id, kind, who, key, input, status, progress, result, started, ended)
 ```
 
 - State number *n* contains the entries with `since <= n` that did not end before or at *n*.
-- In a project, an entry without a version means "the project deletes this part". Outside of projects, `base` is empty.
-- A version exists while an entry uses it as version or base, or while it is the newest received or sent model of its part.
+- Step 2 adds the base to the entries. In a project, an entry without a version then means "the project deletes this part". Outside of projects, `base` is empty.
+- A version exists while an entry uses it as version or base, or while it is the newest received or sent model of its part. `core/grid` tells the store which unnamed versions it can delete.
 - An identifier in `inputs` or in the table of a component can thus point to deleted data. The page then shows "deleted". The core never waits for a component before it deletes.
 - **Shorten the history of a study:** the present state becomes the first one, and the older ones disappear. A person starts this, because results are the largest data. The master data and projects never lose their history.
 
 ## One save
 
-1. **Prepare without a lock.** Several threads read, compare and encode the data, and write `content`, `version` and `version_info`. No entry names these rows, so nobody can see them.
+1. **Prepare without a lock.** Several threads read, compare and encode the data, and write `version` and `version_bytes`. No entry names these rows, so nobody can see them.
 2. **Merge and check without a lock.** A check gets the complete grid, for each time and authority with a change. The preview tells that the checks know only the data that this person can read.
 3. **Lock the history and compare.** If another person saved after step 2, release the lock and repeat step 2, but only for the entries that changed since then. After some repetitions, the answer is "Other people saved at the same time", and the unsaved change stays. A job tries again.
 4. **One short transaction** writes the change, its entries, a new project or study, the exchange log and the status.
@@ -162,8 +109,8 @@ job(id, kind, who, key, input, status, progress, result, started, ended)
 
 - **Code of a component never operates while the core holds a lock or a transaction.** Thus, the checks are in step 2.
 - `save` contains the preview that the person saw. If the repetition finds a new conflict, a new finding or a newly replaced value, nothing is saved, and the person sees the new preview. Programs can accept this in advance, except conflicts and findings of a required check.
-- The same person and the same key never save two times. Inside a job, the core makes the key from the key of the job and a number. A repeated job thus finds its saved changes again.
-- If the answer to the commit gets lost, the process searches for the change before it answers.
+- The same person and the same key never save two times, because the identifier of the change comes from them. Inside a job, the core makes the key from the key of the job and a number. A repeated job thus finds its saved changes again.
+- If the answer to the commit gets lost, the process waits for the end of the old transaction. Then it searches for the change before it answers.
 - A lock in PostgreSQL prevents a second process. At the start, and when an unsaved change ends, the process deletes versions that nothing names.
 
 ## Unsaved changes
@@ -189,7 +136,7 @@ job(id, kind, who, key, input, status, progress, result, started, ended)
 
 ## Memory and speed
 
-- The operating system maps packed graphs from files into the memory. The files are a cache that the database can make again. The graphs of one save go into a few large files, because Linux limits the number of mapped files.
+- The operating system maps packed graphs from files into the memory. The files are a cache that the database can make again from its bytes in the format Jelly. The graphs of one save go into a few large files, because Linux limits the number of mapped files.
 - A similar graph is a base and two small packed graphs, never a chain. A new base starts if more than one third is different. It also starts if the difference is larger than the average size of a version on this base, with the base included. This keeps ten years of daily versions small.
 - One memory budget contains the graphs that people use frequently, with shared nodes.
 - **Derived data belongs to a version.** The system adds it **after** the permission filter. Thus, the overview needs no graph, and each person gets correct numbers. It shows only sums inside one profile.
