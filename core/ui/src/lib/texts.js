@@ -198,7 +198,7 @@ export const textOf = (component) => (code, values = {}) => {
   const found = component?.texts[LANGUAGE]?.[code]
   return found && sentence(found, values)
 }
-/** "supply/connection" is the check "connection" of the component "supply". */
+/** The name of a check is "COMPONENT/CHECK", and the texts of its component contain a name for it. */
 const ownText = (check, components) => textOf(components.find(({ name }) => name === check.split('/')[0]))
 
 export const checkName = (check, components) => ownText(check, components)(check.split('/')[1]) ?? check
