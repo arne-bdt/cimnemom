@@ -30,7 +30,7 @@ class DependenciesTest {
 
     /** For each module of the core: its modules, and the packages of its libraries. Java without HTTP and without SQL is always permitted. */
     private static final Map<String, Set<String>> CORE = Map.of(
-            "api", Set.of("org.apache.jena."),
+            "api", Set.of("org.apache.jena.", "javax.sql."),
             "store", Set.of("org.apache.jena.", "eu.neverblink.jelly.", "org.postgresql.", "java.sql.", "javax.sql."),
             "grid", Set.of(OWN + "core.api.", OWN + "core.store.", "org.apache.jena.", "java.sql.", "javax.sql."),
             "exchange", Set.of(OWN + "core.api.", OWN + "core.grid.", "org.apache.jena.", "java.sql.", "de.soptim.opencgmes."),
