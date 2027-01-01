@@ -52,7 +52,7 @@ import org.apache.jena.graph.NodeFactory;
  * <p>The newest version of each model goes to the branch. Older versions go to commits beside the branch. Thus the register can
  * refer to each version, and the branch gets a maximum of one commit.
  */
-// [impl->dsn~model-import~5]
+// [impl->dsn~model-import~6]
 public final class Importer {
 
     /** Reads from the dataset. */
@@ -159,8 +159,6 @@ public final class Importer {
     private final Map<String, String> bases = new HashMap<>();
     /** The models that the user selected as the newest version. */
     private final Set<String> selected;
-    /** The exchanged models of the changed graphs without a time, by the names of the graphs. */
-    private final Map<String, List<Register.Entry>> exchanged = new HashMap<>();
     private final List<Model> notNewest = new ArrayList<>();
     /** The difference models whose base is other working data, for example the data of an earlier hour. */
     private final Set<String> fromOtherData = new HashSet<>();
@@ -230,7 +228,7 @@ public final class Importer {
         // One request finds all models. With one request for each model of the branch, an import would become slower as the dataset grows.
         var unchanged = newest.values().stream().filter(data -> !data.isChanged()).toList();
         // In master data, the time of the last imported model is important, and after a change only the register contains it.
-        // [impl->dsn~master-data-sequence~2]
+        // [impl->dsn~master-data-sequence~3]
         var last = newest.values().stream().filter(data -> data.imported() != null && (!data.isChanged() || target.hasNoTime(data.part()))).map(WorkingData::imported);
         register.models(Stream.concat(identifiers(documents).stream(), last).toList());
         // The commit contains the received header. It is sufficient if the register does not have the entry.
@@ -425,7 +423,7 @@ public final class Importer {
 
     // Known models
 
-    // [impl->dsn~model-register~3]
+    // [impl->dsn~model-register~4]
     private void requireSame(Model model, Register.Entry entry) {
         // For a version that only the source contains, nobody can compare the content.
         if (!reader.access().canRead(entry.graph()) || !(entry.isOnlyInSource() ? CimXml.isEqualHeader(model.header(), entry.headerGraph(), new WorkTime(texts))
@@ -434,12 +432,12 @@ public final class Importer {
         }
     }
 
-    /** The server knows the model, but this branch does not contain it. */
+    /** The server knows the model, but this branch does not contain it. An export can have made this model. Now it is also an imported one. */
     private void restore(Register.Entry entry, Changes changes) {
         var graph = NodeFactory.createURI(entry.graph());
         var info = Part.of(graph).orElseThrow().info();
         changes.graphs().putAll(Changes.replace(state, graph, reader.read(entry.revision(), graph)).graphs());
-        changes.graphs().putAll(Changes.replace(state, info, reader.read(entry.revision(), info)).graphs());
+        changes.graphs().putAll(Changes.replace(state, info, WorkingData.withImported(reader.read(entry.revision(), info), graph, entry.node(), entry.headerGraph())).graphs());
     }
 
     /** Test if a model must replace the data on the branch. If the branch contained a known model before, its data is newer. */
@@ -472,12 +470,14 @@ public final class Importer {
         }
     }
 
-    // [impl->dsn~master-data-sequence~2]
+    /** Only an import decides. An export changes no data, and a user without the right to change data can make it. */
+    // [impl->dsn~master-data-sequence~3]
     private boolean isNewerThanLast(Model model, WorkingData current) {
-        var last = lastExchanged(current);
-        if (last == null) {
+        if (current.imported() == null) {
             return true;
         }
+        var entry = register.model(current.imported());
+        var last = new Exchanged(current.imported(), entry == null ? null : entry.scenarioTime(), current.importedVersion());
         var sent = Exchanged.of(model);
         boolean isAfter = supersedes(sent.id(), last.id());
         if (isAfter != supersedes(last.id(), sent.id())) {
@@ -487,23 +487,10 @@ public final class Importer {
     }
 
     /** Compare two models without a link between them. The result is 0 if the times and the versions give no answer. */
-    // [impl->dsn~master-data-sequence~2]
+    // [impl->dsn~master-data-sequence~3]
     private static int compare(Exchanged one, Exchanged other) {
         int times = one.time() == null || other.time() == null ? 0 : one.time().compareTo(other.time());
         return times != 0 ? times : ModelHeaders.compareVersions(one.version(), other.version());
-    }
-
-    /** The last imported model of the branch, or a newer model that this server exported from the branch. It is null if nobody exchanged the data. */
-    // [impl->dsn~master-data-sequence~2]
-    private Exchanged lastExchanged(WorkingData current) {
-        var imported = current.imported() == null ? null : register.model(current.imported());
-        var last = LastExchanged.of(current.revision(), imported, exchanged.getOrDefault(current.part().model().getURI(), List.of()), since -> reader.changesOf(current.part().info(), since));
-        // If a content has more than one header, the first one tells how it was new.
-        return !last.isEmpty() ? exchanged(last.getFirst()) : current.imported() == null ? null : new Exchanged(current.imported(), null, current.importedVersion());
-    }
-
-    private static Exchanged exchanged(Register.Entry entry) {
-        return new Exchanged(entry.model(), entry.scenarioTime(), entry.version());
     }
 
     /** Test if a model replaces a different one, directly or through known models. */
@@ -525,18 +512,16 @@ public final class Importer {
     }
 
     /** Read the exchanged models of all graphs with one request. A long history then needs no request for each version. */
-    // [impl->dsn~master-data-sequence~2]
+    // [impl->dsn~master-data-sequence~3]
     private void readExchanged(Map<Part, List<Candidate>> groups) {
         var graphs = groups.entrySet().stream().filter(item -> target.hasNoTime(item.getKey())).filter(item -> item.getValue().size() > 1 || newest.containsKey(item.getKey().model())).map(item -> item.getKey().model()).toList();
         if (graphs.isEmpty()) {
             return;
         }
-        var entries = reader.exchanged(graphs);
-        register.add(entries);
-        entries.forEach(entry -> exchanged.computeIfAbsent(entry.graph(), graph -> new ArrayList<>()).add(entry));
+        register.add(reader.exchanged(graphs));
     }
 
-    // [impl->dsn~master-data-sequence~2]
+    // [impl->dsn~master-data-sequence~3]
     private void requireOneSelection() {
         var graphs = new HashMap<Part, String>();
         for (var id : selected) {
@@ -591,7 +576,7 @@ public final class Importer {
     }
 
     /** Sort the versions of the same working data from old to new. The links are more important than the versions and the times in the headers. */
-    // [impl->dsn~model-import~5]
+    // [impl->dsn~model-import~6]
     private List<Candidate> sort(List<Candidate> group) {
         if (group.size() < 2) {
             return group;

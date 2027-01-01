@@ -5,6 +5,7 @@
 # The part java: long random tests
 src/nmm/java/*/nmm/workflow/*           java             random stops of the workflow engine
 src/nmm/java/*/nmm/delivery/*           java             random sequences of deliveries
+src/nmm/java/*/nmm/project/*           java             the merge of a project with many changed objects
 src/nmm/resources/db/*                  java             the tables of the workflows and of the deliveries
 src/store/java/*/store/query/*          java             random queries
 src/core/java/*/data/*                  java             connections and transactions of all random tests
@@ -12,6 +13,7 @@ tests/*/RandomStopsTest.java            java             the test itself
 tests/*/EngineTestBase.java             java             the engine and the store of RandomStopsTest
 tests/*/RandomImportsTest.java          java             the test itself
 tests/*/CorrectOptimizerTest.java       java             the test itself
+tests/*/MasterDataExchangeTest.java     java             the test itself
 tests/*/ProgressTest.java               java             the test itself
 
 # The part containers: many users at the same time, and the measurement of the calculation module

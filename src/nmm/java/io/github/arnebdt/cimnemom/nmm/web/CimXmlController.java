@@ -126,7 +126,7 @@ class CimXmlController {
     private record Answer(@JsonUnwrapped Commit commit, List<ModelImport.Told> notNewest, List<ModelImport.Told> later, List<?> omitted) {
     }
 
-    // [impl->dsn~master-data-sequence~2]
+    // [impl->dsn~master-data-sequence~3]
     private static ResponseEntity<?> answer(String dataset, ModelImport.Imported imported) {
         var response = Requests.response(dataset, imported.result());
         if (imported.notNewest().isEmpty() && imported.later().isEmpty() && imported.omitted().isEmpty()) {
@@ -179,7 +179,7 @@ class CimXmlController {
     }
 
     /** The text of an import can name files with data that this user cannot read. */
-    // [impl->dsn~master-data-wrong-files~2]
+    // [impl->dsn~master-data-wrong-files~3]
     private static ExchangeLog.Entry withoutNames(ExchangeLog.Entry entry) {
         return entry.type() != Type.IMPORT ? entry : new ExchangeLog.Entry(entry.id(), entry.time(), entry.type(), entry.result(), entry.author(), entry.commit(), entry.models(), null, entry.receiver());
     }
@@ -249,7 +249,7 @@ class CimXmlController {
      * @param from       previous or first: the time from which each difference starts. Without it, this is the time before.
      * @param internal   the internal profiles that the archive contains also, or null
      */
-    // [impl->dsn~study-export~4]
+    // [impl->dsn~study-export~5]
     @Needs(Right.READ)
     @GetMapping("/{dataset}/study/cimxml")
     void exportStudy(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) String from,

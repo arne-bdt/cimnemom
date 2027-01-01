@@ -9,6 +9,8 @@ CREATE TABLE model (
     time     timestamptz NOT NULL,
     type     text NOT NULL,
     header   text NOT NULL,
+    -- A user gave the scenario time for this export.
+    has_user_time boolean NOT NULL DEFAULT false,
     UNIQUE (dataset, model)
 );
 CREATE INDEX model_graph ON model (dataset, graph, id);

@@ -70,7 +70,7 @@ class DatasetTypeTest extends GridTestBase {
     }
 
     /** The proposal of the service applies immediately. An administrator can select a different type. */
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void eachProfileHasATypeTogetherWithItsSchema() throws Exception {
         make("MASTER_DATA");
@@ -97,7 +97,7 @@ class DatasetTypeTest extends GridTestBase {
     }
 
     /** A new version of a schema must not remove the decision of an administrator. */
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void theSameSchemaAgainKeepsItsType() throws Exception {
         assertThat(profiles("{\"TP\":\"structural\"}").statusCode()).isEqualTo(201);
@@ -125,7 +125,7 @@ class DatasetTypeTest extends GridTestBase {
     }
 
     /** Data can prevent a new type. */
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void aTypeCannotChangeIfTheDataNeedsIt() throws Exception {
         make("MASTER_DATA");
@@ -139,7 +139,7 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(profiles("{\"TP\":\"structural\",\"SSH\":\"schedule\"}").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void operatingDataInAStudyNeedsATime() throws Exception {
         make("STUDY");
@@ -153,7 +153,7 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(wrong.body()).contains("without a time");
     }
 
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void anUnknownTypeDoesNotStopTheBranch() throws Exception {
         make("STUDY");
@@ -174,7 +174,7 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(get(graph)).contains("\"structural\"").doesNotContain("\"Structural\"");
     }
 
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     // [utest->dsn~study-copy~7]
     @Test
     void aStudyGetsTheTypesOfItsSource() throws Exception {

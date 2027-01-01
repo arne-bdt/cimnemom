@@ -4,6 +4,8 @@ Date: 2026-12-28
 
 This document describes how cimnemom can change its data to new versions of the profiles. "Scenario" is the old name of a [study](../glossary.md) in this document. An agent wrote it. It is not a specification, and nothing of it is in the code.
 
+**Not planned now.** The project owner decided on 2026-12-31 that there is no migration for now, because nobody uses the NMM yet. This document stays for a later time.
+
 - **Facts** about the present state name a file.
 - **Decisions of the project owner** are only in the [next table](#decisions-of-the-project-owner).
 - All other content is a **proposal**. The [open questions](#open-questions) need an answer of the project owner.

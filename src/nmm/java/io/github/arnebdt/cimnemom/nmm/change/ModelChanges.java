@@ -13,6 +13,7 @@ import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
+import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.CommitOptions;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
@@ -29,6 +30,7 @@ import io.github.arnebdt.cimnemom.version.RevertChoice;
 import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import io.github.arnebdt.cimnemom.web.Access;
@@ -37,6 +39,8 @@ import java.io.InputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -117,9 +121,11 @@ public class ModelChanges {
     private final SchemaCache schemas;
     private final SavingImports imports;
     private final MasterDataRule masterData;
+    private final Register register;
 
     public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard, SchemaCache schemas, SavingImports imports,
-                        MasterDataRule masterData) {
+                        MasterDataRule masterData, Register register) {
+        this.register = register;
         this.masterData = masterData;
         this.imports = imports;
         this.schemas = schemas;
@@ -225,6 +231,8 @@ public class ModelChanges {
                 var changes = StoreClient.changes(trial);
                 var branch = trial.header(VersionHeaders.BRANCH);
                 users.checkInfos(dataset, branch, changes);
+                ModelHeaders.requireSameImport(() -> new RemoteState(store, dataset, trial.commit()), changes, model -> Optional.ofNullable(register.models(dataset, List.of(model)).get(model))
+                        .map(entry -> new ModelHeaders.Exchanged(entry.graph(), entry.version())).orElse(null));
                 if (merged != null) {
                     users.requireOwnMerge(dataset, branch);
                 }
@@ -288,6 +296,27 @@ public class ModelChanges {
     }
 
     /**
+     * Make commits beside a branch. Each one starts from the newest commit of the branch, thus nobody waits for the commit before it.
+     *
+     * @param changes the changes, by the identifiers of the new commits
+     * @return the last commit
+     */
+    // [impl->dsn~master-data-sequence~3]
+    public Commit commitBeside(String dataset, String branch, UUID head, Commit.Info info, SequencedMap<UUID, Changes> changes) {
+        // The other threads do not know the user.
+        var access = users.forChange(dataset, branch);
+        var reading = users.forReading(dataset);
+        var made = new ConcurrentHashMap<UUID, Commit>();
+        GraphTasks.forEach(changes.keySet(), id -> {
+            examine(dataset, head, changes.get(id), () -> reading);
+            try (var answer = store.commit(dataset, branch, head, info, changes.get(id), CommitOptions.NONE.withId(id).beside(), access)) {
+                return Optional.ofNullable(answer.status() == HttpStatus.CREATED.value() ? answer.json(Commit.class) : null);
+            }
+        }, (id, commit) -> commit.ifPresent(value -> made.put(id, value)));
+        return made.get(changes.lastEntry().getKey());
+    }
+
+    /**
      * Make a commit that the store saves in the background. If a rule set is mandatory for the branch, the result comes after the save.
      *
      * @param before the last step before the request to the store. It does not occur if a rule set is mandatory. After it, the caller must follow the save.
@@ -314,7 +343,6 @@ public class ModelChanges {
     /** Make a commit. If a rule set is mandatory, the branch moves only after the validation. */
     // [impl->dsn~validation-gate~3]
     private Result commit(String dataset, String branch, UUID head, Commit.Info info, Changes changes, CommitOptions options, Access access, Runnable before) {
-        ProfileTypes.requireKnown(changes);
         examine(dataset, head, changes, () -> users.forReading(dataset));
         if (!options.isBeside()) {
             guard.beforeChange(dataset, branch);
@@ -347,13 +375,16 @@ public class ModelChanges {
 
     /** All changes of data by a user or a file come through this class, thus this is the only place that examines them. */
     // [impl->dsn~independent-profiles~1]
-    // [impl->dsn~master-data-rule~1]
+    // [impl->dsn~master-data-rule~2]
     private void examine(String dataset, UUID head, Changes changes, Supplier<Access> access) {
         boolean hasInfos = changes.graphs().keySet().stream().anyMatch(graph -> Part.INFOS.stream().anyMatch(graph.toString()::startsWith));
         if (!hasInfos && changes.graphs().keySet().stream().noneMatch(graph -> graph.equals(ProfileTypes.GRAPH) || Part.of(graph).isPresent())) {
             return;
         }
         var state = new RemoteState(store, dataset, head);
+        if (changes.graphs().containsKey(ProfileTypes.GRAPH)) {
+            ProfileTypes.after(state, changes);
+        }
         if (hasInfos) {
             ModelHeaders.requireIndependent(state, changes, schemas.of(state).schemas());
         }
@@ -409,7 +440,7 @@ public class ModelChanges {
         var body = JSON.writeValueAsBytes(new MergeRequest(request.into(), commit == null ? request.from() : commit.toString(), Part.INFOS));
         return repeat(dataset, request.into(), headers, () -> {
             var from = commit == null ? store.find(dataset, request.from()) : commit;
-            if (guard.isProject(dataset, request.from(), from, request.into())) {
+            if (guard.keepsExchangedModels(dataset, request.from(), from, request.into())) {
                 return mergeProject(dataset, request, from, headers, operation, access);
             }
             try (var trial = store.tryMerge(trial(path), headers, body)) {
@@ -433,8 +464,8 @@ public class ModelChanges {
         });
     }
 
-    /** The parent of a project keeps its last exchanged model. Thus it always gets a new commit, and it does not only move. */
-    // [impl->dsn~master-data-projects~2]
+    /** The target keeps its last exchanged models. Thus it always gets a new commit, and it does not only move. */
+    // [impl->dsn~master-data-projects~3]
     private Merged mergeProject(String dataset, MergeRequest request, UUID from, HttpHeaders headers, Operation operation, Access access) {
         var reader = users.forReading(dataset);
         var head = store.head(dataset, request.into());

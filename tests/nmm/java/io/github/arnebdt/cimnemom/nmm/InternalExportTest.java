@@ -66,7 +66,7 @@ class InternalExportTest extends GridTestBase {
 
     // [utest->dsn~internal-profiles~1]
     // [utest->dsn~cimxml-interface~17]
-    // [utest->dsn~model-export~7]
+    // [utest->dsn~model-export~8]
     @Test
     void anExportLeavesInternalDataOut() throws Exception {
         for (var path : new String[] {"/cimxml", "/cimxml?scenarioTime=" + T1, "/cimxml?scenarioTime=" + T1 + "&until=" + T2, "/cimxml?difference=true&receiver=other"}) {
@@ -116,7 +116,7 @@ class InternalExportTest extends GridTestBase {
         assertThat(export("/context/data?format=jelly").text()).contains("eq").doesNotContain("top secret", "cgmes:model:OP", OP);
     }
 
-    // [utest->dsn~study-export~4]
+    // [utest->dsn~study-export~5]
     @Test
     void anArchiveLeavesInternalDataOut() throws Exception {
         var name = "study-" + UUID.randomUUID();

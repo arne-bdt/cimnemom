@@ -36,7 +36,7 @@ public class DatasetTypes {
     }
 
     /** Tell if the data of a dataset must not have times. This is the only place that decides it. */
-    // [impl->dsn~master-data-names~1]
+    // [impl->dsn~master-data-names~2]
     public boolean hasNoTimes(String dataset) {
         return of(dataset) == DatasetType.MASTER_DATA;
     }

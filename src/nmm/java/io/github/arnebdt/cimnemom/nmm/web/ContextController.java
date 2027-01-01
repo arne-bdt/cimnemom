@@ -135,7 +135,7 @@ class ContextController {
      */
     record Exchanged(String model, String version, Instant time, ExchangeLog.Type type, UUID revision, Instant scenarioTime) {
         /** All exchanged models of data with a time have this time. Only without it, the header is necessary. */
-        // [impl->dsn~master-data-names~1]
+        // [impl->dsn~master-data-names~2]
         private static Exchanged of(Register.Entry entry, Instant time) {
             return new Exchanged(entry.model(), entry.version(), entry.time(), entry.type(), entry.revision(), time == null ? entry.scenarioTime() : time);
         }

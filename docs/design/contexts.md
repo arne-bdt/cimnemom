@@ -4,7 +4,7 @@ The requirements are in [contexts.md](../requirements/contexts.md). The decision
 The code is in the module `nmm`. The names of the graphs are in [model-exchange.md](model-exchange.md#names-of-graphs).
 
 ### Working Data
-`dsn~working-data~2`
+`dsn~working-data~3`
 
 Status: approved
 
@@ -17,8 +17,14 @@ A graph such as `cgmes:model-info:EQ:belgovia.bo_CGMES:20220616T233000Z` contain
 | `usesIndirectly` | An [exact commit](#exact-dependencies) below the used data |
 | `needsModel` | A model that this data needs and that the server does not know |
 | `importedModel`, `importedVersion` | The last imported model and its version |
+| `exchangedInSource` | Only in a study: the [last exchanged model of the source](studies.md#versions-that-only-the-source-has), if it is not the last imported model |
 
 It also contains the properties of the header that stay the same for each exchange, for example the authority, the profile and the description. After an import, it contains the received header until the data changes.
+
+Only the service changes the last three properties of the table. A change by a user is an error with the code `invalid`, because these properties decide about the next imports and exports. Two cases are possible:
+
+- A deletion of the complete data.
+- A change that brings back an exchanged model of the same data with its version. Examples are the undo of this deletion and a merge in the client.
 
 A commit never changes. Thus the NMM service keeps the information of the last used commits [in memory](../server-settings.md#caches-of-the-nmm-service).
 

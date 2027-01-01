@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.GraphMemFactory;
@@ -65,6 +66,37 @@ public final class ModelHeaders {
                 update(state, part, target -> revision(state, target, parts, changes, commit, unchanged), parts, changes, commit);
             }
         }
+    }
+
+    /**
+     * Only an import tells which model is the last imported one. The sequence of the versions and the exports need this fact. But a client can undo a change or
+     * merge a branch itself. Then an exchanged model of the same data comes back.
+     *
+     * @param state the state before the change. Usually, nobody needs it.
+     * @param known finds the version and the graph of an exchanged model. Usually, nobody needs it.
+     */
+    // [impl->dsn~working-data~3]
+    public static void requireSameImport(Supplier<State> state, Changes changes, Function<String, Exchanged> known) {
+        changes.graphs().forEach((graph, change) -> Part.of(graph).filter(part -> part.info().equals(graph)).ifPresent(part -> {
+            var added = change.additions().stream().filter(t -> WorkingData.IMPORT.contains(t.getPredicate())).toList();
+            // A deletion of the complete data is possible.
+            if (!added.isEmpty() ? !isExchanged(part, added, known) : change.deletions().stream().anyMatch(t -> WorkingData.IMPORT.contains(t.getPredicate())) && size(state.get(), part.model(), changes) > 0) {
+                throw new VersionException(Code.INVALID, "The properties importedModel, importedVersion and exchangedInSource tell which model somebody exchanged last. Only the service can change them. Keep their values in the description of the data.");
+            }
+        }));
+    }
+
+    /** An exchanged model in the register. */
+    public record Exchanged(String graph, String version) {
+    }
+
+    private static boolean isExchanged(Part part, Collection<Triple> added, Function<String, Exchanged> known) {
+        var models = added.stream().filter(t -> !t.getPredicate().equals(WorkingData.IMPORTED_VERSION))
+                .collect(Collectors.toMap(Triple::getPredicate, t -> Optional.ofNullable(known.apply(t.getObject().toString())), (one, other) -> Optional.empty()));
+        var imported = models.getOrDefault(WorkingData.IMPORTED, Optional.empty());
+        return models.values().stream().allMatch(model -> model.isPresent() && model.get().graph().equals(part.model().getURI()))
+                && added.stream().filter(t -> t.getPredicate().equals(WorkingData.IMPORTED_VERSION)).allMatch(t -> t.getObject().isLiteral() && imported.isPresent()
+                && t.getObject().getLiteralLexicalForm().equals(imported.get().version()));
     }
 
     /** Reject data of an independent profile that has a time, a period, a link or no authority of a grid. */
@@ -350,7 +382,7 @@ public final class ModelHeaders {
         var graph = state.graph(part.info());
         var properties = new HashMap<Node, Set<Object>>();
         graph.find(part.model(), Node.ANY, Node.ANY)
-                .filterDrop(t -> Set.of(WorkingData.REVISION, WorkingData.INDIRECT, WorkingData.IMPORTED, WorkingData.IMPORTED_VERSION).contains(t.getPredicate()))
+                .filterDrop(t -> Set.of(WorkingData.REVISION, WorkingData.INDIRECT).contains(t.getPredicate()) || WorkingData.IMPORT.contains(t.getPredicate()))
                 .forEach(t -> properties.computeIfAbsent(t.getPredicate(), p -> new HashSet<>()).add(comparable(graph, t)));
         return properties;
     }

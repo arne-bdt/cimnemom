@@ -16,16 +16,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
-import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
-import org.apache.jena.sparql.graph.GraphFactory;
 import org.springframework.stereotype.Component;
 
 /**
  * Keeps times and operating data out of master data. It examines the result of a change, and not the function that made it. It reads only names, types
  * and the information about the data, thus the size of the models is not important.
  */
-// [impl->dsn~master-data-rule~1]
+// [impl->dsn~master-data-rule~2]
 @Component
 public class MasterDataRule {
 
@@ -74,7 +72,7 @@ public class MasterDataRule {
         // A deletion is always possible.
         var parts = parts(changed.stream().filter(graph -> size(head, graph, changes) > 0));
         parts.stream().flatMap(part -> timeOf(part).or(() -> timeIn(part, changes)).stream()).findFirst()
-                .or(() -> typeOf(hasTypes ? parts(Stream.concat(head.graphNames().stream(), changed.stream()).filter(graph -> size(head, graph, changes) > 0)) : parts, typesAfter(head, changes)))
+                .or(() -> typeOf(hasTypes ? parts(Stream.concat(head.graphNames().stream(), changed.stream()).filter(graph -> size(head, graph, changes) > 0)) : parts, ProfileTypes.after(head, changes)))
                 .ifPresent(problem -> {
                     throw error(problem, access.get());
                 });
@@ -107,25 +105,12 @@ public class MasterDataRule {
     }
 
     private static Optional<Problem> typeOf(Collection<Part> parts, ProfileTypes types) {
-        // Boundaries and common data always describe the grid.
-        return parts.stream().filter(part -> part.kind() == Part.Kind.GRID && types.of(part.profile()) != ProfileType.STRUCTURAL).findFirst().map(part -> {
-            var type = types.of(part.profile());
+        return parts.stream().filter(part -> types.of(part.kind(), part.profile()) != ProfileType.STRUCTURAL).findFirst().map(part -> {
+            var type = types.of(part.kind(), part.profile());
             return type == null ? new Problem(part, Code.WRONG_TYPE, "The profile " + part.profile() + " has no type, and master data needs it." + ADD, "A profile in the change has no type, and master data needs it." + ADD)
                     : new Problem(part, Code.WRONG_TYPE, "Master data contains only structural data. The type of " + part.model() + " is " + type + "." + STUDY,
                             "Master data contains only structural data, but the change contains operating data." + STUDY);
         });
-    }
-
-    private static ProfileTypes typesAfter(RemoteState head, Changes changes) {
-        var change = changes.graphs().get(ProfileTypes.GRAPH);
-        var present = head.graph(ProfileTypes.GRAPH);
-        if (change == null) {
-            return ProfileTypes.of(present);
-        }
-        Graph after = GraphFactory.createDefaultGraph();
-        present.find().filterDrop(change.deletions()::contains).forEach(after::add);
-        change.additions().forEach(after::add);
-        return ProfileTypes.of(after);
     }
 
     private static VersionException error(Problem problem, Access access) {

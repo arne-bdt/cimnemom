@@ -88,7 +88,7 @@ Without a time in the name, the two errors cannot occur in master data.
 
 - **"No times" refers to the time of a model.** Structural data can contain a date as a value, for example the start of a season in EQ. This value stays.
 - **The type and the time resolution are different facts.** The type tells where data can be. The [time resolution](../design/studies.md#time-slots) tells how long one model applies.
-- **Boundaries and common data** are always structural.
+- **Boundaries and common data** follow the same types as grids.
 - **An independent profile**, today the mapping of time series, is always structural. Its [stricter rules](../design/schemas.md#independent-profiles) stay.
 - **Change of a type.** The service rejects it if the dataset contains data of this profile that does not fit.
 

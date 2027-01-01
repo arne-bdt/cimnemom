@@ -21,6 +21,7 @@ import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
+import io.github.arnebdt.cimnemom.nmm.register.LastExchanged;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
@@ -40,8 +41,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -194,12 +197,12 @@ public class StudyCopy {
      *
      * @param asOf the study contains no later knowledge, or null
      */
-    // [impl->dsn~study-known-versions~1]
+    // [impl->dsn~study-known-versions~2]
     static List<Register.Entry> entries(Register register, SavingImports imports, String dataset, Map<Node, WorkingData> selected, Instant asOf, UUID id) {
         var found = new ArrayList<Register.Entry>();
         for (var entry : register.graphs(dataset, selected.keySet().stream().map(Node::getURI).toList())) {
             if (entry.revision().equals(selected.get(Dependencies.link(entry).graph()).revision())) {
-                found.add(new Register.Entry(entry.model(), entry.graph(), id, entry.version(), entry.time(), entry.type(), entry.header()));
+                found.add(entry.at(id, entry.type()));
             } else if (!imports.isUnsaved(entry.revision()) && !imports.isLost(entry.revision()) && (asOf == null || !entry.time().isAfter(asOf))) {
                 found.add(onlyInSource(entry));
             }
@@ -208,7 +211,7 @@ public class StudyCopy {
     }
 
     static Register.Entry onlyInSource(Register.Entry entry) {
-        return new Register.Entry(entry.model(), entry.graph(), entry.revision(), entry.version(), entry.time(), ExchangeLog.Type.SOURCE, entry.header());
+        return entry.at(entry.revision(), ExchangeLog.Type.SOURCE);
     }
 
     private static void requireValues(String member, List<String> values) {
@@ -255,6 +258,10 @@ public class StudyCopy {
                 .forEach(name -> graphs.put(name, commit));
         var infos = new Changes();
         var onlyInSource = onlyInSource(models);
+        // The entries for the study contain new commits. The sequence of the versions needs the commits of the source.
+        var known = models.stream().map(Register.Entry::model).collect(Collectors.toSet());
+        var versions = register.graphs(dataset, selected.data().values().stream().filter(data -> data.start() == null).map(data -> data.part().model().getURI()).toList()).stream()
+                .filter(entry -> known.contains(entry.model())).collect(Collectors.groupingBy(Register.Entry::graph));
         selected.data().forEach((name, data) -> {
             if (!selected.isNewest(data)) {
                 graphs.put(name, data.revision());
@@ -262,7 +269,13 @@ public class StudyCopy {
                 // A model can contain only a header. Then its data has no graph.
                 graphs.put(name, commit);
             }
-            put(infos, data.part().info(), info(data, selected, id, roles.isResult(dataset, commit, data), onlyInSource));
+            var info = info(data, selected, id, roles.isResult(dataset, commit, data), onlyInSource);
+            lastExchanged(dataset, commit, data, versions.getOrDefault(name.getURI(), List.of())).filter(model -> !model.equals(data.imported()))
+                    .ifPresent(model -> {
+                        info.remove(name, WorkingData.EXCHANGED_IN_SOURCE, Node.ANY);
+                        info.add(name, WorkingData.EXCHANGED_IN_SOURCE, NodeFactory.createURI(model));
+                    });
+            put(infos, data.part().info(), info);
         });
         var sources = new ArrayList<>(List.of(new GraphCopies.Source(dataset, graphs)));
         if (operating != null) {
@@ -270,6 +283,17 @@ public class StudyCopy {
             operating.infos().forEach((name, info) -> put(infos, name, info));
         }
         return new GraphCopies(sources, infos);
+    }
+
+    /**
+     * The model that the receivers of the source have. An export of the study names it as the previous version, if somebody changed the data after it.
+     *
+     * @param versions the exchanged models of the data, from new to old
+     */
+    // [impl->dsn~study-known-versions~2]
+    private Optional<String> lastExchanged(String dataset, UUID commit, WorkingData data, List<Register.Entry> versions) {
+        var line = LastExchanged.of(data, versions, since -> store.changesOf(dataset, commit, data.part().info(), since));
+        return line.isEmpty() ? Optional.empty() : Optional.of(line.getLast().model());
     }
 
     /**

@@ -54,7 +54,7 @@
   // [impl->dsn~master-data-later-file~1]
   let late = $state.raw(null)
   /** Files with operating data. Master data cannot contain it. */
-  // [impl->dsn~master-data-wrong-files~2]
+  // [impl->dsn~master-data-wrong-files~3]
   let wrong = $state.raw(null)
   const isMasterData = $derived(data.session.type === 'MASTER_DATA')
   async function choose(files, content = kind, choices = { rejectsLater: isMasterData }) {

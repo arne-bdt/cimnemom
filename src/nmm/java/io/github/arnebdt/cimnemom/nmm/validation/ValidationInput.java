@@ -34,7 +34,7 @@ final class ValidationInput {
         facts.add("mas");
         mas.stream().sorted().forEach(facts::add);
         facts.add("data");
-        context.chosen().stream().map(item -> item.data().part().model() + " " + item.data().revision() + " " + (item.model() == null ? "" : item.model().model() + "\n" + item.model().header()))
+        context.chosen().stream().map(item -> item.data().part().model() + " " + item.data().revision() + " " + (item.model() == null ? "" : item.model().model()))
                 .sorted().forEach(facts::add);
         facts.add("shapes");
         facts.addAll(rules.shapes());

@@ -26,7 +26,7 @@ import java.util.stream.IntStream;
 import org.apache.jena.graph.NodeFactory;
 
 /** Finds the files that master data must not contain. Only the headers decide. */
-// [impl->dsn~master-data-wrong-files~2]
+// [impl->dsn~master-data-wrong-files~3]
 final class FileTypes {
 
     private static final String STRUCTURAL = ProfileType.STRUCTURAL.toString();
@@ -76,9 +76,9 @@ final class FileTypes {
                 received.files(), received.texts()), wrong);
     }
 
-    /** The type of a file. Boundaries and common data always describe the grid. If nobody knows the profile, the examination of the links tells the problem. */
+    /** The type of a file. If nobody knows the profile, the examination of the links tells the problem. */
     private static String typeOf(Purpose purpose, ProfileTypes types) {
-        return purpose == null || purpose.kind() != Part.Kind.GRID ? STRUCTURAL : Objects.toString(types.of(purpose.profile()), null);
+        return purpose == null ? STRUCTURAL : Objects.toString(types.of(purpose.kind(), purpose.profile()), null);
     }
 
     private static String text(Omitted file) {

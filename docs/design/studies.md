@@ -61,7 +61,7 @@ Covers:
 Needs: impl, utest
 
 ### Types of the Profiles
-`dsn~profile-types~4`
+`dsn~profile-types~5`
 
 Status: approved
 
@@ -96,7 +96,7 @@ The service rejects a request in these cases:
 
 An administrator can give TP the type `structural`. Master data can then contain a bus-branch grid.
 
-A program can also write the graph with SPARQL Update, with `PUT /{dataset}/data` or with a merge. The service rejects an unknown text in all these changes. Only in master data, the [rule for each change](master-data.md#rule-for-each-change) also compares the types with the data.
+A program can also write the graph with SPARQL Update, with `PUT /{dataset}/data` or with a merge. The service rejects an unknown text and a second type for the same profile in all these changes. Only in master data, the [rule for each change](master-data.md#rule-for-each-change) also compares the types with the data.
 
 **One list.** These types are the only list that tells what is structural. The [projects](projects.md#rules-for-the-future-grids) and the contexts use it. The delivery archives have no schemas, thus the setting `nmm.archive.structural-profiles` stays. It answers a different question: which models start no set. For example, a DL is structural, but no other model names it. If this setting contains a profile that a different setting describes as operating data, the service writes a warning at its start.
 
@@ -187,7 +187,7 @@ Covers:
 Needs: impl, utest
 
 ### Versions That Only the Source Has
-`dsn~study-known-versions~1`
+`dsn~study-known-versions~2`
 
 Status: approved
 
@@ -202,6 +202,8 @@ An SSH names the EQ to which it belongs. After a change in a project or after a 
 | List of the exchanged models | The entry is absent, because the study did not exchange it |
 
 The model that the copied data had last stays in its information. An import of this model does not replace the data. Otherwise, the same file would delete the changes that the source made after it.
+
+The source can have an export that is newer than this model. The receivers of the source have it. The copy then also names this export, in the property `exchangedInSource`. An export from the study uses it as the previous version. It does not decide about imports.
 
 Covers:
 - `req~study~2`
@@ -313,7 +315,7 @@ Covers:
 Needs: impl, utest
 
 ### Archive of a Study
-`dsn~study-export~4`
+`dsn~study-export~5`
 
 Status: approved
 
@@ -327,7 +329,7 @@ Status: approved
 | The data has a time | The time of the data |
 | All others, thus changed data without a time | The start of the period of the study |
 
-The time of creation is the time of the export. In a study, the parameter `scenarioTime` of `GET /{dataset}/cimxml` only selects the data, because the data of a study can have times. Data of [independent profiles](schemas.md#independent-profiles) gets no time. The previous version can be a model that [only the source has](#versions-that-only-the-source-has).
+The time of creation is the time of the export. In a study, the parameter `scenarioTime` of `GET /{dataset}/cimxml` only selects the data, because the data of a study can have times. Data of [independent profiles](schemas.md#independent-profiles) gets no time. The previous version can be a model that [only the source has](#versions-that-only-the-source-has). Its time can be later than the start of the period. The link to the superseded model then gives the sequence, and not the time.
 
 For [internal profiles](login.md#internal-profiles), the parameter `internal` and the header `Cimnemom-Left-Out-Internal` operate as in the [export of models](model-exchange.md#cimxml-interface).
 

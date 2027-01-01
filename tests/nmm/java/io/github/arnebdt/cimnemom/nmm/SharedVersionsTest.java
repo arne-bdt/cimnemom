@@ -249,7 +249,7 @@ class SharedVersionsTest extends ValidationTestBase {
         assertThat(versions(context(mas(NORTH)).get("leftOut"))).containsExactly("SV 1", "TP 1");
     }
 
-    // [utest->dsn~model-export~7]
+    // [utest->dsn~model-export~8]
     @Test
     void anExportKeepsUnchangedModelsAndNamesTheValidBoundaryInNewOnes() throws Exception {
         loadBoth();
@@ -440,7 +440,7 @@ class SharedVersionsTest extends ValidationTestBase {
 
     /** Nothing refers to SC. Thus its own time tells when a new version applies. */
     // [utest->dsn~workflow-tasks~3]
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void newStructuralDataIsANewScenarioTimeOfAWorkflow() throws Exception {
         var noon = "2026-01-01T12:00:00Z";
@@ -453,7 +453,7 @@ class SharedVersionsTest extends ValidationTestBase {
         assertThat(times(NORTH)).contains(T1).doesNotContain(noon);
     }
 
-    // [utest->dsn~model-export~7]
+    // [utest->dsn~model-export~8]
     @Test
     void anExportOfAPeriodNamesTheSameBoundaryAsAnExportOfOneTime() throws Exception {
         loadBoth();

@@ -193,7 +193,7 @@ class SettingsTest {
         assertThat(own.disagreements()).singleElement().asString().contains("nmm.engine.steps-for-person", "nmm.workflow-threads");
     }
 
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void theTypeOfAProfileHasACheck() throws IOException {
         for (var wrong : List.of("Schedule", "")) {
@@ -207,7 +207,7 @@ class SettingsTest {
     }
 
     /** The supplied file writes "SM", and the variable gives "sm". The variable has the priority. */
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void anEnvironmentVariableReplacesTheSuppliedTypeOfAProfile() {
         var environment = new StandardEnvironment();
@@ -218,7 +218,7 @@ class SettingsTest {
         assertThat(types.get("SM")).isEqualTo("structural");
     }
 
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void theArchiveAgreesWithTheTypesOfTheProfiles() throws IOException {
         var supplied = TestSettings.supplied();

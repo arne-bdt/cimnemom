@@ -10,8 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,6 +22,12 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
         "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MasterDataExchangeTest extends MasterDataTestBase {
+
+    /** The long form of the test for the merge has large files. */
+    @DynamicPropertySource
+    static void limits(DynamicPropertyRegistry registry) {
+        set("nmm.max-import-size", () -> "200MB");
+    }
 
     private static final String PLANNED = "2031-01-01T00:00:00Z";
     private static final String NEXT = "2028-01-01T00:00:00Z";
@@ -96,9 +105,9 @@ class MasterDataExchangeTest extends MasterDataTestBase {
     }
 
     /** From the first delivery until a different system has the result. */
-    // [utest->dsn~master-data-export~2]
-    // [utest->dsn~master-data-projects~2]
-    // [utest->dsn~master-data-sequence~2]
+    // [utest->dsn~master-data-export~3]
+    // [utest->dsn~master-data-projects~3]
+    // [utest->dsn~master-data-sequence~3]
     @Test
     void theCompleteWayOfMasterData() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -137,7 +146,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertThat(exportOne("")).isEqualTo(file);
     }
 
-    // [utest->dsn~master-data-export~2]
+    // [utest->dsn~master-data-export~3]
     // [utest->dsn~export-file-names~2]
     @Test
     void theTimeOfAUserDoesNotChangeTheUsualHeader() throws Exception {
@@ -161,7 +170,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertProblem(send("GET", "/" + dataset + "/cimxml?scenarioTime=" + encode(T1) + "&until=" + encode(T2), null), "invalid", "export a period from a study");
     }
 
-    // [utest->dsn~master-data-export~2]
+    // [utest->dsn~master-data-export~3]
     @Test
     void aChainOfDifferenceModelsGoesIntoADifferentSystem() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -180,7 +189,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertThat(names("")).isEqualTo("three");
     }
 
-    // [utest->dsn~master-data-export~2]
+    // [utest->dsn~master-data-export~3]
     @Test
     void aBoundaryKeepsItsHeader() throws Exception {
         load(CimXmlTest.dataset(id('6'), "BD", "border"), eq('1', T1, 1, "one"));
@@ -191,7 +200,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertThat(files.stream().filter(file -> file != border).findFirst().orElseThrow().value("scenarioTime")).isEqualTo(T2);
     }
 
-    // [utest->dsn~master-data-wrong-files~2]
+    // [utest->dsn~master-data-wrong-files~3]
     // [utest->dsn~import-problems~3]
     @Test
     void operatingDataIsAnErrorOrItIsOmitted() throws Exception {
@@ -224,7 +233,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertThat(answer("omit=operating", eq('7', T2, 2, "eq 2")).has("omitted")).isFalse();
     }
 
-    // [utest->dsn~master-data-wrong-files~2]
+    // [utest->dsn~master-data-wrong-files~3]
     @Test
     void aDifferenceModelHasTheTypeOfItsBase() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -242,7 +251,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertProblem(unknown, 409, "model_conflict");
     }
 
-    // [utest->dsn~master-data-wrong-files~2]
+    // [utest->dsn~master-data-wrong-files~3]
     // [utest->dsn~import-saving~3]
     @Test
     void anImportInTheBackgroundKeepsTheNamesOfTheOmittedFiles() throws Exception {
@@ -257,7 +266,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
     }
 
     /** The two sides change the grid, and the parent gets a new delivery. */
-    // [utest->dsn~master-data-projects~2]
+    // [utest->dsn~master-data-projects~3]
     // [utest->dsn~project-transfer~5]
     @Test
     void aMergeCombinesTheChangesOfTheTwoSides() throws Exception {
@@ -288,7 +297,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
     }
 
     /** Each import gives new names to the blank nodes. */
-    // [utest->dsn~master-data-projects~2]
+    // [utest->dsn~master-data-projects~3]
     @Test
     void equalBlankNodesAreNoChange() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -315,7 +324,7 @@ class MasterDataExchangeTest extends MasterDataTestBase {
     }
 
     /** Two agreed projects, one of them with a complete model, and a new EQ in the parent. */
-    // [utest->dsn~master-data-projects~2]
+    // [utest->dsn~master-data-projects~3]
     // [utest->dsn~future-grid~3]
     @Test
     void theFutureGridContainsTheNewDeliveryAndTheProjects() throws Exception {
@@ -335,5 +344,184 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         merged("wind");
         merged("sun");
         assertThat(names("")).isEqualTo("Station with wind Sun two");
+    }
+
+    // [utest->dsn~master-data-export~3]
+    // [utest->dsn~master-data-sequence~3]
+    @Test
+    void anExportWithATimeOfAUserChangesNoOtherExport() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        rename("hand");
+        var wanted = exportOne("scenarioTime=" + encode(PLANNED));
+        assertThat(wanted.value("scenarioTime")).isEqualTo(PLANNED);
+        var usual = exportOne("");
+        assertThat(usual.model()).isNotEqualTo(wanted.model());
+        assertThat(Instant.parse(usual.value("scenarioTime"))).isBefore(Instant.now());
+        // The later time of the user has no effect after the next change.
+        rename("hand 2");
+        assertThat(exportOne("scenarioTime=" + encode(PLANNED)).value("scenarioTime")).isEqualTo(PLANNED);
+        rename("hand 3");
+        var next = exportOne("");
+        assertThat(Instant.parse(next.value("scenarioTime"))).isBefore(Instant.now());
+        assertThat(answer("", eq('2', NEXT, 1, "two")).has("notNewest")).isFalse();
+        assertThat(names("")).isEqualTo("two");
+    }
+
+    /** A new version of a boundary does not change the models that use it. */
+    // [utest->dsn~model-export~8]
+    @Test
+    void aChangeOfSharedDataMakesNoNewModelOfAGrid() throws Exception {
+        load(CimXmlTest.dataset(id('6'), "BD", "border"), CimXmlTest.dataset(id('7'), "CD", "common").replace("example.org/border", "example.org/shared"), model(id('1'), "CoreEquipment", NORTH, T1, 1, "one", id('6'), id('7')));
+        assertThat(export("").stream().map(File::model)).contains("urn:uuid:" + id('1'));
+        var names = query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } }", "");
+        assertThat(names).contains("cgmes:boundary:EQ", "cgmes:common:EQ");
+        for (var kind : List.of("boundary", "common")) {
+            var graph = sendToStore("/" + dataset + "/sparql?query=" + encode("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER(STRSTARTS(STR(?g), 'cgmes:" + kind + ":')) }"), "Accept", "text/csv").body().strip().replaceFirst("(?s).*\n", "");
+            assertThat(sparql("INSERT DATA { GRAPH <" + graph + "> { <urn:uuid:" + id(kind.charAt(0)) + "> a cim:Substation } }").statusCode()).isEqualTo(201);
+            var first = export("");
+            assertThat(first.stream().map(File::model)).contains("urn:uuid:" + id('1'));
+            assertThat(export("")).isEqualTo(first);
+        }
+    }
+
+    /** A person takes an export of a project into the parent. The receivers of the parent then have this model. */
+    // [utest->dsn~model-import~6]
+    // [utest->dsn~master-data-export~3]
+    @Test
+    void anImportedExportIsTheStartOfTheNextDifference() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        project("wind");
+        assertThat(change("wind", "?x", "IdentifiedObject.name", "'two'").statusCode()).isEqualTo(201);
+        var file = exportOne("branch=wind");
+        load(file.text());
+        assertThat(exportOne("")).isEqualTo(file);
+        assertThat(imported()).contains(file.model());
+        rename("three");
+        var next = exportOne("difference=true");
+        assertThat(next.value("Supersedes")).isEqualTo(file.model());
+        make("MASTER_DATA");
+        load(file.text());
+        load(next.text());
+        assertThat(names("")).isEqualTo("three");
+    }
+
+    private static String south(char id, String time, String name) {
+        return model(id(id), "CoreEquipment", SOUTH, time, 1, name);
+    }
+
+    // [utest->dsn~master-data-projects~3]
+    @Test
+    void aNewAuthorityKeepsItsModelAfterTheMerge() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        project("south");
+        answer("branch=south", south('5', T1, "south"));
+        merged("south");
+        assertThat(export("mas=" + encode(SOUTH)).getFirst().model()).isEqualTo("urn:uuid:" + id('5'));
+
+        // A planned model is only for a later time. Otherwise, the next delivery would be older.
+        make("MASTER_DATA");
+        load(eq('1', T1, 1, "one"));
+        project("south");
+        answer("branch=south", south('6', PLANNED, "planned"));
+        merged("south");
+        assertThat(answer("", south('7', NEXT, "delivery")).has("notNewest")).isFalse();
+        assertThat(query("SELECT ?n { GRAPH <cgmes:model:EQ:example.org_south> { ?s <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?n } }", "")).contains("delivery");
+    }
+
+    /** The planned model comes into the parent through a different branch, or after the deletion of the project. */
+    // [utest->dsn~master-data-projects~3]
+    @Test
+    void aPlannedModelNeverStopsTheNextDelivery() throws Exception {
+        for (var way : List.of("branch from the project", "merge into a branch", "without the project")) {
+            make("MASTER_DATA");
+            load(eq('1', T1, 1, "one"));
+            var project = project("wind");
+            assertThat(post("/version/branches", "{\"name\":\"b\",\"from\":\"main\"}").statusCode()).isEqualTo(201);
+            answer("branch=wind", eq('3', PLANNED, 3, "planned"));
+            var before = imported();
+            var from = "b";
+            if (way.startsWith("branch")) {
+                assertThat(post("/version/branches", "{\"name\":\"c\",\"from\":\"wind\"}").statusCode()).isEqualTo(201);
+                from = "c";
+            } else if (way.startsWith("merge")) {
+                assertThat(post("/version/merge", "{\"into\":\"b\",\"from\":\"wind\"}").statusCode()).isBetween(200, 201);
+            } else {
+                assertThat(send("DELETE", "/" + dataset + "/projects/" + project.get("id").asString(), null).statusCode()).isEqualTo(204);
+                from = "wind";
+            }
+            if (!from.equals("wind")) {
+                assertThat(insert(from, WIND + " a cim:Substation ; cim:IdentifiedObject.name 'Wind'").statusCode()).isEqualTo(201);
+            }
+            merged(from);
+            assertThat(names("")).as(way).contains("planned");
+            assertThat(imported()).as(way).isEqualTo(before);
+            // The second branch got its data with the transfer already, thus it has no planned model.
+            assertThat(get("/version/history?limit=1").get(0).get("parents")).as(way).hasSize(way.startsWith("merge") ? 1 : 2);
+            assertThat(answer("", eq('5', NEXT, 1, "next")).has("notNewest")).as(way).isFalse();
+            assertThat(names("")).as(way).isEqualTo("next");
+        }
+    }
+
+    /** The receivers of the parent do not have the export of a project. */
+    // [utest->dsn~master-data-export~3]
+    @Test
+    void anExportOfAProjectIsNotThePreviousVersionOfTheParent() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        project("wind");
+        assertThat(insert("wind", WIND + " a cim:Substation ; cim:IdentifiedObject.name 'Wind'").statusCode()).isEqualTo(201);
+        var planned = exportOne("branch=wind&scenarioTime=" + encode(PLANNED));
+        rename("hand");
+        merged("wind");
+        var file = exportOne("");
+        assertThat(file.value("Supersedes")).isEqualTo("urn:uuid:" + id('1'));
+        assertThat(file.model()).isNotEqualTo(planned.model());
+        assertThat(answer("", eq('5', NEXT, 1, "next")).has("notNewest")).isFalse();
+    }
+
+    /** Two projects are correct alone, but not together. */
+    // [utest->dsn~master-data-rule~2]
+    // [utest->dsn~future-grid~3]
+    @Test
+    void theFutureGridObeysTheRule() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        var types = project("types");
+        assertThat(send("PUT", "/" + dataset + "/profile-types?branch=types", "{\"profiles\":{\"DL\":\"market-time-unit\"}}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        var diagram = project("diagram");
+        answer("branch=diagram", model(TP, "DiagramLayout", NORTH, T1, 1, "dl"));
+        agree(types, "types");
+        agree(diagram, "diagram");
+        assertProblem(post("/projects/grid", "{\"date\":\"2031-06-01\"}"), "wrong_type", "operating data");
+    }
+
+    /** One request to the store contains only a part of these objects. The long form also measures the time. */
+    // [utest->dsn~master-data-projects~3]
+    @Test
+    @Tag("long")
+    void aMergeOfManyObjectsIsComplete() throws Exception {
+        int count = Integer.getInteger("objects", 2500);
+        var objects = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            objects.append("<cim:Substation rdf:ID=\"_aaaaaaaa-0000-4000-8000-%012d\"><cim:IdentifiedObject.name>s%d</cim:IdentifiedObject.name><cim:length>1</cim:length></cim:Substation>".formatted(i, i));
+        }
+        load(eq('1', T1, 1, "one").replace("</rdf:RDF>", objects + "</rdf:RDF>"));
+        project("wind");
+        answer("branch=wind", eq('3', PLANNED, 3, "one").replace("</rdf:RDF>", objects.toString().replace("name>s", "name>w") + "</rdf:RDF>"));
+        var start = System.nanoTime();
+        answer("", eq('2', T2, 2, "two").replace("</rdf:RDF>", objects.toString().replace("length>1<", "length>2<") + "</rdf:RDF>"));
+        var end = System.nanoTime();
+        merged("wind");
+        var merge = (System.nanoTime() - end) / 1_000_000;
+        var delivery = (end - start) / 1_000_000;
+        System.out.printf("%d changed objects: import %d ms, merge %d ms%n", count, delivery, merge);
+        if (count > 50_000) {
+            // The comparison with the import does not depend on the computer.
+            assertThat(merge).isLessThan(3 * delivery);
+        }
+        assertThat(query("SELECT (COUNT(*) AS ?n) { GRAPH <" + GRAPH + "> { ?s a <http://iec.ch/TC57/CIM100#Substation> ; <http://iec.ch/TC57/CIM100#IdentifiedObject.name> ?a ; <http://iec.ch/TC57/CIM100#length> ?b FILTER(STRSTARTS(?a, 'w') && STR(?b) = '2') } }", "")).contains(Integer.toString(count));
+        // Each object has a conflict.
+        project("sun");
+        assertThat(change("sun", "?x", "length", "3").statusCode()).isEqualTo(201);
+        assertThat(change("main", "?x", "length", "4").statusCode()).isEqualTo(201);
+        assertThat(JsonMapper.shared().readTree(merge("sun").body()).get("conflicts")).hasSize(count);
     }
 }

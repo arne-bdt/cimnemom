@@ -282,7 +282,7 @@ public class CimXmlTest {
     }
 
     // [utest->dsn~logical-graph-names~6]
-    // [utest->dsn~working-data~2]
+    // [utest->dsn~working-data~3]
     @Test
     void theHeaderGivesTheNameOfTheData() {
         assertThat(part(List.of(IEC + "ShortCircuit-EU/3.0", IEC + "Operation-EU/3.0", IEC + "CoreEquipment-EU/3.0"), null, null).key())
@@ -334,7 +334,7 @@ public class CimXmlTest {
     }
 
     // [utest->dsn~logical-graph-names~6]
-    // [utest->dsn~working-data~2]
+    // [utest->dsn~working-data~3]
     @Test
     void eachPurposeAuthorityAndTimeHasItsOwnData() {
         load(full(M1, "a", true));
@@ -380,7 +380,7 @@ public class CimXmlTest {
         });
     }
 
-    // [utest->dsn~model-import~5]
+    // [utest->dsn~model-import~6]
     @Test
     void theNewestVersionOfAnArchiveGoesToTheBranch() {
         var plan = load(version(M3, "c", 3, M2), version(M1, "a", 1), version(M2, "b", 2, M1)).orElseThrow();
@@ -394,7 +394,7 @@ public class CimXmlTest {
         }
     }
 
-    // [utest->dsn~model-import~5]
+    // [utest->dsn~model-import~6]
     @Test
     void anOlderModelDoesNotReplaceTheNewerData() {
         load(version(M2, "b", 2));
@@ -406,7 +406,7 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'c'")).isTrue();
     }
 
-    // [utest->dsn~model-import~5]
+    // [utest->dsn~model-import~6]
     @Test
     void anImportReplacesTheChangesOfAPerson() {
         load(full(M1, "a", false));
@@ -420,8 +420,8 @@ public class CimXmlTest {
         assertThat(contains(part(), ":" + B1 + " cim:IdentifiedObject.name 'y'")).isFalse();
     }
 
-    // [utest->dsn~model-import~5]
-    // [utest->dsn~model-register~3]
+    // [utest->dsn~model-import~6]
+    // [utest->dsn~model-register~4]
     @Test
     void aKnownModelDoesNotDeleteTheChangesOfAPerson() {
         load(full(M1, "a", false));
@@ -431,8 +431,8 @@ public class CimXmlTest {
         assertCode(() -> load(full(M1, "x", false)), Code.MODEL_CONFLICT);
     }
 
-    // [utest->dsn~model-import~5]
-    // [utest->dsn~working-data~2]
+    // [utest->dsn~model-import~6]
+    // [utest->dsn~working-data~3]
     @Test
     void theLinksReferToTheCommitsOfTheDependencies() {
         var south = full(M2, "b", false).replace("example.org/north", "example.org/south")

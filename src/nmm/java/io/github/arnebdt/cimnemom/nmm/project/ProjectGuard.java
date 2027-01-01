@@ -1,10 +1,13 @@
 package io.github.arnebdt.cimnemom.nmm.project;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.BranchGuard;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Content;
+import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Entry;
 import io.github.arnebdt.cimnemom.nmm.project.Project.Status;
+import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
@@ -23,8 +26,12 @@ class ProjectGuard implements BranchGuard {
     private final StoreClient store;
     private final Transfer transfer;
     private final WorkingDataCache workingData;
+    private final Register register;
+    private final DatasetTypes types;
 
-    ProjectGuard(ProjectLog log, StoreClient store, Transfer transfer, WorkingDataCache workingData) {
+    ProjectGuard(ProjectLog log, StoreClient store, Transfer transfer, WorkingDataCache workingData, Register register, DatasetTypes types) {
+        this.register = register;
+        this.types = types;
         this.transfer = transfer;
         this.workingData = workingData;
         this.log = log;
@@ -71,8 +78,22 @@ class ProjectGuard implements BranchGuard {
         });
     }
 
+    // [impl->dsn~master-data-projects~3]
     @Override
-    public boolean isProject(String dataset, String from, UUID commit, String into) {
+    public boolean keepsExchangedModels(String dataset, String from, UUID commit, String into) {
+        return isProject(dataset, from, commit, into) || types.hasNoTimes(dataset) && bringsLaterModel(dataset, commit, store.head(dataset, into));
+    }
+
+    /** A planned model can come through a different branch, or after somebody deleted the project. Thus the names of the branches are not sufficient. */
+    private boolean bringsLaterModel(String dataset, UUID commit, UUID head) {
+        var present = workingData.of(dataset, head);
+        var others = workingData.of(dataset, commit).values().stream().filter(data -> data.imported() != null)
+                .filter(data -> !present.containsKey(data.part().model()) || !data.imported().equals(present.get(data.part().model()).imported())).map(WorkingData::imported).toList();
+        var now = Instant.now();
+        return register.models(dataset, others).values().stream().anyMatch(entry -> entry.isLater(now));
+    }
+
+    private boolean isProject(String dataset, String from, UUID commit, String into) {
         var branches = log.list(dataset).stream().filter(project -> !project.closed() && project.parent().equals(into)).map(Project::branch).toList();
         if (branches.isEmpty() || branches.contains(from)) {
             return !branches.isEmpty();
@@ -81,7 +102,7 @@ class ProjectGuard implements BranchGuard {
         return branches.stream().anyMatch(branch -> heads.containsKey(branch) && heads.get(branch).commit().equals(commit)) || !branchesOf(dataset, commit, into).isEmpty();
     }
 
-    // [impl->dsn~master-data-projects~2]
+    // [impl->dsn~master-data-projects~3]
     @Override
     public Content changesOfProject(String dataset, UUID commit, UUID head) {
         return transfer.merge(dataset, store.changesSince(dataset, commit, head), head, workingData.of(dataset, head)).requireNoConflict();

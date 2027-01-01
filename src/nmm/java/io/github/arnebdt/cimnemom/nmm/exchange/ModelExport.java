@@ -12,6 +12,7 @@ import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
+import io.github.arnebdt.cimnemom.nmm.register.LastExchanged;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
@@ -122,7 +123,7 @@ public class ModelExport {
     }
 
     /** Prepare all models of the period of a study. */
-    // [impl->dsn~study-export~4]
+    // [impl->dsn~study-export~5]
     public Prepared study(String dataset, Selector selector, Differences differences, Set<String> selected, Exchange record) {
         var access = internal.access(dataset, selected);
         var commit = store.resolve(dataset, selector);
@@ -269,7 +270,7 @@ public class ModelExport {
     }
 
     /** In a study, the scenario time of the request only selects data. The period tells when data without a time is valid. */
-    // [impl->dsn~study-export~4]
+    // [impl->dsn~study-export~5]
     private Exporter.Times times(String dataset, UUID commit, Instant wanted) {
         if (types.hasNoTimes(dataset)) {
             return new Exporter.Times(wanted, null);

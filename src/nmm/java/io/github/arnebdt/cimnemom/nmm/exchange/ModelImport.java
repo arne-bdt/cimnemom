@@ -23,6 +23,7 @@ import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient.StoreException;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
+import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException.FileProblem;
@@ -33,6 +34,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,9 +64,9 @@ public class ModelImport {
      * @param rejectsLater true if the server must reject a file with a time in the future
      * @param omitsOperating true if the server can leave out the files with operating data
      */
-    // [impl->dsn~master-data-sequence~2]
+    // [impl->dsn~master-data-sequence~3]
     // [impl->dsn~master-data-later-file~1]
-    // [impl->dsn~master-data-wrong-files~2]
+    // [impl->dsn~master-data-wrong-files~3]
     public record Choices(Set<String> newest, boolean rejectsLater, boolean omitsOperating) {
     }
 
@@ -410,9 +412,11 @@ public class ModelImport {
         var info = version.info("Import " + (models.size() == 1 ? models.getFirst().getModelHeader().getModel() : models.size() + " models"));
         // The commits beside the branch come first. If the main commit fails, nobody can see them.
         Commit older = null;
-        for (var step : plan.beside()) {
+        if (!plan.beside().isEmpty()) {
             var olderInfo = new Commit.Info(info.author(), "Older versions: " + info.message().substring(0, Math.min(info.message().length(), 1000)));
-            older = changes.commit(dataset, version.branch(), head, olderInfo, step.changes(), CommitOptions.NONE.withId(step.commit()).beside()).commit();
+            var steps = new LinkedHashMap<UUID, Changes>();
+            plan.beside().forEach(step -> steps.put(step.commit(), step.changes()));
+            older = changes.commitBeside(dataset, version.branch(), head, olderInfo, steps);
         }
         ModelChanges.Result result;
         if (plan.main().changes().isEmpty() && shapes == null) {
@@ -432,7 +436,7 @@ public class ModelImport {
     }
 
     /** One archive can contain the same model two times. Then the answer names the two files. */
-    // [impl->dsn~master-data-sequence~2]
+    // [impl->dsn~master-data-sequence~3]
     private static List<Told> notNewest(Importer.Plan plan, FileReading.Received received) {
         var times = new HashMap<String, Instant>();
         plan.notNewest().forEach(model -> times.put(model.model().toString(), model.time()));

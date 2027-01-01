@@ -26,7 +26,7 @@ public class VersionException extends RuntimeException {
         OLD_ATTEMPT,
         /** The import that must come before this one failed, or the server does not know it. */
         IMPORT_BEFORE,
-        /** The data has a type that the dataset must not contain, or nobody confirmed its type. */
+        /** The data has a type that the dataset must not contain, or its type is not known. */
         WRONG_TYPE,
         /** The data applies only later, and the client does not want it now. */
         LATER_TIME
@@ -58,7 +58,7 @@ public class VersionException extends RuntimeException {
      *
      * @param type the type of the profile, or null if nobody knows it
      */
-    // [impl->dsn~master-data-wrong-files~2]
+    // [impl->dsn~master-data-wrong-files~3]
     public record ProfileFiles(String profile, String type, int files) {
     }
 

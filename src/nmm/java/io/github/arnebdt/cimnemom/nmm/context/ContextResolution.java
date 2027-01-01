@@ -552,7 +552,7 @@ final class ContextResolution {
         return newest.containsKey(link.graph()) ? newest.get(link.graph()) : at(link);
     }
 
-    // [impl->dsn~study-known-versions~1]
+    // [impl->dsn~study-known-versions~2]
     private boolean isInSource(Link link) {
         return link.revision() != null && newest.containsKey(link.graph()) && !sources.store().exists(dataset, link.revision());
     }
@@ -807,6 +807,7 @@ final class ContextResolution {
     /**
      * Write the missing entries of the register. An import first makes the commit, and then writes the register. If the server stopped
      * between these two steps, the commit contains the received headers, and this method completes the import. No other step writes data.
+     * A validation before an action also reads a commit that no branch contains. If the rules reject it, the register must not contain its models.
      */
     private void completeRegister(Map<Link, List<Register.Entry>> entries) {
         var missing = new ArrayList<Register.Entry>();
@@ -815,7 +816,8 @@ final class ContextResolution {
                 .forEach(data -> data.receivedHeader().ifPresent(header -> missing.add(Register.Entry.of(NodeFactory.createURI(data.imported()),
                         data.part(), data.revision(), Instant.now(), ExchangeLog.Type.IMPORT, header))));
         if (!missing.isEmpty()) {
-            sources.register().add(dataset, missing);
+            var permanent = missing.stream().map(Register.Entry::revision).distinct().filter(commit -> sources.store().origin(dataset, commit).isPresent()).collect(Collectors.toSet());
+            sources.register().add(dataset, missing.stream().filter(entry -> permanent.contains(entry.revision())).toList());
             missing.forEach(entry -> entries.put(Dependencies.link(entry), List.of(entry)));
         }
     }

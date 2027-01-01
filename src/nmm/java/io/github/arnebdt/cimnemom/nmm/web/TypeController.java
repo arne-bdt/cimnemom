@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The types of the profiles of a dataset. */
-// [impl->dsn~profile-types~4]
+// [impl->dsn~profile-types~5]
 @RestController
 class TypeController {
 

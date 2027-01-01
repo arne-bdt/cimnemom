@@ -114,6 +114,8 @@ The project owner decided this order on 2026-12-30 and changed it on 2026-12-31.
 
 ### D. New versions of profiles
 
+The steps MI1 to MI8 are [not planned now](schema-migration.md).
+
 | Step | Content | Size | Needs | Benefit for the user |
 |---|---|:-:|---|---|
 | MI1 | [Compare two versions](schema-migration.md#compare-two-versions) and show the effect on the data | M | – | Know the work before a new version arrives |

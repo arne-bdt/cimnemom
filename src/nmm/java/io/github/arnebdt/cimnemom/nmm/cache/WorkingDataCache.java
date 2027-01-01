@@ -16,7 +16,7 @@ import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
 /** Supplies the {@link WorkingData information} about the working data of a commit. A commit never changes. */
-// [impl->dsn~working-data~2]
+// [impl->dsn~working-data~3]
 @Component
 public class WorkingDataCache {
 

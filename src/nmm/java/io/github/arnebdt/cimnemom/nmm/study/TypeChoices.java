@@ -19,7 +19,7 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** The types of the profiles. A new profile gets the type that the service proposes, and an administrator can select a different one. */
-// [impl->dsn~profile-types~4]
+// [impl->dsn~profile-types~5]
 @Component
 public class TypeChoices {
 

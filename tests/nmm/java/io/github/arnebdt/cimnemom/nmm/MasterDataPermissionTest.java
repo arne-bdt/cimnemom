@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 /** The errors for master data name no data that the user cannot read. */
 class MasterDataPermissionTest extends PermissionTestBase {
 
-    // [utest->dsn~master-data-rule~1]
+    // [utest->dsn~master-data-rule~2]
     @Test
     void anErrorNamesNoUnreadableData() throws Exception {
         token = BOSS;
@@ -27,7 +27,7 @@ class MasterDataPermissionTest extends PermissionTestBase {
         assertThat(visible.body()).contains("cgmes:model:SSH:example.org_north");
     }
 
-    // [utest->dsn~master-data-wrong-files~2]
+    // [utest->dsn~master-data-wrong-files~3]
     // [utest->dsn~exchange-log~5]
     @Test
     void theLogNamesOmittedFilesOnlyForTheirAuthor() throws Exception {
@@ -52,7 +52,7 @@ class MasterDataPermissionTest extends PermissionTestBase {
     }
 
     /** A review merges a commit, and not a branch. Also then, the changes of the two sides come together. */
-    // [utest->dsn~master-data-projects~2]
+    // [utest->dsn~master-data-projects~3]
     @Test
     void theApprovalOfAProjectKeepsTheNewDataOfTheParent() throws Exception {
         token = BOSS;
@@ -67,5 +67,22 @@ class MasterDataPermissionTest extends PermissionTestBase {
         var data = as(READER, "GET", "/" + dataset + "/data?graph=" + encode(OPEN), null).body();
         assertThat(data).contains(id('8'), id('9'));
         assertThat(as(READER, "GET", "/" + dataset + "/projects", null).body()).contains("IN_OPERATION");
+    }
+
+    /** An export needs only the right to read, thus it must not decide about the data of the branch. */
+    // [utest->dsn~master-data-sequence~3]
+    @Test
+    void anExportOfAReaderStopsNoDelivery() throws Exception {
+        token = BOSS;
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        json(update(BOSS, "main", insert(OPEN, id('9')).replace("> <http", "> a <http://iec.ch/TC57/CIM100#Substation> ; <http")));
+        for (var time : new String[] {"?scenarioTime=2099-01-01T00:00:00Z", ""}) {
+            assertThat(as(READER, "GET", "/" + dataset + "/cimxml" + time, null).statusCode()).isEqualTo(200);
+        }
+        token = BOSS;
+        var answer = load(zip(model(id('2'), "CoreEquipment", NORTH, T2, 2, "delivery")), "application/zip");
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(201);
+        assertThat(answer.body()).doesNotContain("notNewest");
+        assertThat(as(READER, "GET", "/" + dataset + "/data?graph=" + encode(OPEN), null).body()).contains("delivery");
     }
 }

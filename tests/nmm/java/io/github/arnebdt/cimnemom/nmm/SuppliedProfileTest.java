@@ -135,7 +135,7 @@ class SuppliedProfileTest extends GridTestBase {
     }
 
     /** With a time, a study would reject the exported mapping. */
-    // [utest->dsn~master-data-export~2]
+    // [utest->dsn~master-data-export~3]
     @Test
     void anExportedMappingHasNoTime() throws Exception {
         make("MASTER_DATA");

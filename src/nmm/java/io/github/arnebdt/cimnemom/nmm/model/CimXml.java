@@ -296,7 +296,7 @@ public final class CimXml {
     }
 
     /** The scenario time or the start of the period in a header, or null. */
-    // [impl->dsn~master-data-sequence~2]
+    // [impl->dsn~master-data-sequence~3]
     public static Instant time(Graph header, Node model, CimHeaderForm form) {
         var time = WorkingData.value(header, model, form.start());
         return time == null ? null : Part.parseTime(time);
@@ -331,7 +331,7 @@ public final class CimXml {
      * @param kind the kind of data that the client gives, or null
      * @return empty if the header contains no profile. This is possible for a difference model.
      */
-    // [impl->dsn~master-data-wrong-files~2]
+    // [impl->dsn~master-data-wrong-files~3]
     public Optional<Purpose> purpose(CimDatasetGraph document, Part.Kind kind) {
         var header = document.getModelHeader();
         var profiles = WorkingData.values(header, header.getModel(), ModelHeaders.PROFILE);
@@ -382,7 +382,7 @@ public final class CimXml {
                         authority, start, target.kind())
                 : Part.of(schemas, WorkingData.values(header, iri, ModelHeaders.PROFILE), authority, start, target.kind());
         // The header keeps the time, and only the sequence of the versions uses it.
-        // [impl->dsn~master-data-names~1]
+        // [impl->dsn~master-data-names~2]
         return new Model(target.hasNoTime(part) ? part.withoutTime() : part, iri, form, header, content);
     }
 

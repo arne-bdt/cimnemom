@@ -4,7 +4,7 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 
 /** The base of the models for the later times in an archive with more than one time. */
-// [impl->dsn~study-export~4]
+// [impl->dsn~study-export~5]
 public enum Differences {
     /** Each model is a full model. */
     NONE,

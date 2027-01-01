@@ -185,7 +185,7 @@ class ModelHeadersTest {
     }
 
     // [utest->dsn~revision-update~3]
-    // [utest->dsn~working-data~2]
+    // [utest->dsn~working-data~3]
     @Test
     void aChangeGivesTheDataANewRevisionAndNoIdentifier() {
         importModel(MAIN);
@@ -433,7 +433,7 @@ class ModelHeadersTest {
         assertThat(data("other", PART).form()).isEqualTo(CimHeaderForm.DATASET);
     }
 
-    // [utest->dsn~model-export~7]
+    // [utest->dsn~model-export~8]
     @Test
     void countsAndComparesVersions() {
         assertThat(List.of("1", "007", "1.0.9", "x")).extracting(ModelHeaders::nextVersion).containsExactly("2", "008", "1.0.10", "x.1");

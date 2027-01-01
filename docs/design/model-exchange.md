@@ -133,11 +133,11 @@ Covers:
 Needs: impl, utest
 
 ### Commits of an Import
-`dsn~model-import~5`
+`dsn~model-import~6`
 
 Status: approved
 
-An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch, or older than an export from this branch. The superseded models in the headers give the sequence, also through other models. For two models without such a connection, the version numbers decide, and then the times of the creation. If these are also equal, the later file is the newest. The sequence of the files has no other effect. In master data, there is a [different sequence](master-data.md#sequence-of-the-versions-in-master-data).
+An archive can contain more than one version of the same working data. The newest version goes to the branch. Each older version gets a [commit beside the branch](versions.md#commits-of-a-client), and only the register refers to it. The same applies to a model that is older than the working data on the branch, or older than an export from this branch. The superseded models in the headers give the sequence, also through other models. For two models without such a connection, the version numbers decide, and then the times of the creation. If these are also equal, the later file is the newest. The sequence of the files has no other effect. In master data, there is a [different sequence](master-data.md#sequence-of-the-versions-in-master-data), and exports do not decide.
 
 The service changes the dependencies in the header into links with commits. It writes the commits beside the branch first, then the commit on the branch, and then the register. If it stops before the last step, the received header in the commit contains the necessary data.
 
@@ -152,13 +152,13 @@ Covers:
 Needs: impl, utest
 
 ### Register of the Exchanged Models
-`dsn~model-register~3`
+`dsn~model-register~4`
 
 Status: approved
 
 The table `model` of the NMM service has one row for each exchanged model. A row contains the identifier, the name of the working data, the commit, the version, the time and the header. A row never changes, with one exception: in a study, an import replaces an entry with the type [`SOURCE`](studies.md#versions-that-only-the-source-has). Two exports cannot have the same version of the same working data.
 
-If a client imports a known identifier, the service compares the header and the content with the register. It ignores the datatypes in the header, because a new schema can change them. It also ignores the previous version, because a [difference](#export-of-a-difference-model) can start from any earlier version. If they are different, the import is an error. If the history of the branch contains the model, the import has no effect. Otherwise, the model follows the same rules as a new model, and the branch gets its registered content.
+If a client imports a known identifier, the service compares the header and the content with the register. A rejected import does not add its models, thus a corrected file can keep its identifier. It ignores the datatypes in the header, because a new schema can change them. It also ignores the previous version, because a [difference](#export-of-a-difference-model) can start from any earlier version. If they are different, the import is an error. If the history of the branch contains the model, the import has no effect. Otherwise, the model follows the same rules as a new model, and the branch gets its registered content.
 
 Covers:
 - `req~model-register~1`
@@ -181,11 +181,11 @@ Covers:
 Needs: impl, utest
 
 ### Identifiers of an Export
-`dsn~model-export~7`
+`dsn~model-export~8`
 
 Status: approved
 
-If the register contains a model with the same commit and the same dependencies, the export uses this model again. A [different version of a boundary or of common data](contexts.md#versions-of-boundaries-and-common-data) makes no new model. Thus a model that did not change keeps its identifier and its header after a new boundary. Otherwise, the service makes a new header:
+If the register contains a model with the same commit and the same dependencies, the export uses this model again. A [different version of a boundary or of common data](contexts.md#versions-of-boundaries-and-common-data) makes no new model, also if this export makes a new header for the boundary. Thus a model that did not change keeps its identifier and its header after a new boundary. Otherwise, the service makes a new header:
 
 - The identifier is a new `urn:uuid` IRI. The `dcterms:identifier` of a dataset agrees with it.
 - The version is one higher than the highest version in the register. For a version such as 1.0.0, the last number increases. Without an earlier version, it is 1 or 1.0.0. If the version exists, the number increases again.

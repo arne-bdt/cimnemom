@@ -22,6 +22,7 @@ import org.apache.jena.graph.GraphMemFactory;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.graph.Triple;
+import org.apache.jena.vocabulary.DCTerms;
 import org.apache.jena.vocabulary.RDF;
 
 /**
@@ -41,7 +42,7 @@ import org.apache.jena.vocabulary.RDF;
  * @param imported  the identifier of the last imported model, or null
  * @param importedVersion the version of this model, or null
  */
-// [impl->dsn~working-data~2]
+// [impl->dsn~working-data~3]
 public record WorkingData(Part part, Graph info, CimHeaderForm form, String authority, Instant start, Instant end, UUID revision,
                    List<Link> links, List<Link> indirect, List<String> missing, String imported, String importedVersion) {
 
@@ -73,9 +74,15 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
     public static final Node INDIRECT = property("usesIndirectly");
     public static final Node MISSING = property("needsModel");
     /** The properties with a time of the data, in the two forms of a header. */
-    public static final Set<Node> TIMES = Stream.of(CimHeaderForm.values()).flatMap(form -> Stream.of(form.start(), form.end())).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+    public static final Set<Node> TIMES = Stream.concat(Stream.of(DCTerms.temporal.asNode()), Stream.of(CimHeaderForm.values()).flatMap(form -> Stream.of(form.start(), form.end())))
+            .filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
     public static final Node IMPORTED = property("importedModel");
     public static final Node IMPORTED_VERSION = property("importedVersion");
+    /** In a study, the last exchanged model of the branch in the source, if it is not the imported model. */
+    // [impl->dsn~study-known-versions~2]
+    public static final Node EXCHANGED_IN_SOURCE = property("exchangedInSource");
+    /** Only an import changes these properties. */
+    public static final Set<Node> IMPORT = Set.of(IMPORTED, IMPORTED_VERSION, EXCHANGED_IN_SOURCE);
 
     public static Node property(String name) {
         return NodeFactory.createURI(NS + name);
@@ -118,28 +125,41 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
                         Collection<String> missing) {
         var form = CimHeaderForm.of(header, model).orElseThrow();
         var info = GraphMemFactory.createDefaultGraphSameTerm();
-        if (isExchanged) {
-            header.find().forEach(info::add);
-        }
         var subject = part.model();
         // The received header stays also. Thus the two descriptions cannot use the same blank nodes.
         var blanks = new HashMap<Node, Node>();
         // The received header keeps its time. It is not a time of the data.
-        // [impl->dsn~master-data-names~1]
-        header.find().filterDrop(t -> t.getSubject().equals(model) && (form.isOnlyForOneVersion(t.getPredicate()) || target.hasNoTime(part) && TIMES.contains(t.getPredicate())))
-                .forEach(t -> info.add(copy(t, model, subject, blanks)));
+        // [impl->dsn~master-data-names~2]
+        var description = GraphMemFactory.createDefaultGraphSameTerm();
+        header.find().filterDrop(t -> t.getSubject().equals(model) && (form.isOnlyForOneVersion(t.getPredicate()) || target.hasNoTime(part) && TIMES.contains(t.getPredicate()))).forEach(description::add);
+        // A period can be in a blank node, and nobody refers to this node now.
+        describe(description, model).find().forEach(t -> info.add(copy(t, model, subject, blanks)));
         if (target.authority() != null && !info.contains(subject, form.identity(), Node.ANY)) {
             info.add(subject, form.identity(), NodeFactory.createLiteralString(target.authority()));
         }
         info.add(subject, REVISION, commit(revision));
         if (isExchanged) {
-            info.add(subject, IMPORTED, model);
-            header.find(model, form.version(), Node.ANY).forEach(t -> info.add(subject, IMPORTED_VERSION, t.getObject()));
+            addImported(info, subject, model, header);
         }
         links.forEach(link -> info.add(subject, USES, link.node()));
         indirect.forEach(link -> info.add(subject, INDIRECT, link.node()));
         missing.forEach(id -> info.add(subject, MISSING, NodeFactory.createURI(id)));
         return info;
+    }
+
+    /** The information about some data that is exactly the content of an exchanged model, as after its import. */
+    // [impl->dsn~model-import~6]
+    public static Graph withImported(Graph info, Node subject, Node model, Graph header) {
+        var result = GraphMemFactory.createDefaultGraphSameTerm();
+        describe(info, subject).find().filterDrop(t -> IMPORT.contains(t.getPredicate())).forEach(result::add);
+        addImported(result, subject, model, header);
+        return result;
+    }
+
+    private static void addImported(Graph info, Node subject, Node model, Graph header) {
+        header.find().forEach(info::add);
+        info.add(subject, IMPORTED, model);
+        header.find(model, CimHeaderForm.of(header, model).orElseThrow().version(), Node.ANY).forEach(t -> info.add(subject, IMPORTED_VERSION, t.getObject()));
     }
 
     /** Copy a statement to a different subject. The copy uses new blank nodes. */
@@ -184,6 +204,13 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
     public Optional<Graph> receivedHeader() {
         return isChanged() ? Optional.empty()
                 : Optional.of(describe(info, NodeFactory.createURI(imported)));
+    }
+
+    /** The last exchanged model of the data in the source of a study, or null. */
+    // [impl->dsn~study-known-versions~2]
+    public String exchangedInSource() {
+        var model = value(info, part.model(), EXCHANGED_IN_SOURCE);
+        return model == null ? imported : model;
     }
 
     /** Test if the data has no received header, because it changed after its last import or nobody imported it. */

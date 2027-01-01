@@ -31,7 +31,7 @@ import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.RDFWriter;
 
 /** The list of all exchanged models. It connects each identifier with the working data and the commit. */
-// [impl->dsn~model-register~3]
+// [impl->dsn~model-register~4]
 public interface Register {
 
     /**
@@ -43,8 +43,13 @@ public interface Register {
      * @param version  the version in the header, or null
      * @param time     the time of the import or export
      * @param header   the header, as N-Triples
+     * @param hasUserTime true if a user gave the scenario time for this export. Such a header is not the usual one of its content.
      */
-    record Entry(String model, String graph, UUID revision, String version, Instant time, ExchangeLog.Type type, String header) {
+    record Entry(String model, String graph, UUID revision, String version, Instant time, ExchangeLog.Type type, String header, boolean hasUserTime) {
+
+        public Entry(String model, String graph, UUID revision, String version, Instant time, ExchangeLog.Type type, String header) {
+            this(model, graph, revision, version, time, type, header, false);
+        }
 
         public static Entry of(Node model, Part part, UUID revision, Instant time, ExchangeLog.Type type, Graph header) {
             var out = new ByteArrayOutputStream();
@@ -55,9 +60,19 @@ public interface Register {
         }
 
         /** Tell if only the source of this study contains this version. Then the service knows the header, but not the content. */
-        // [impl->dsn~study-known-versions~1]
+        // [impl->dsn~study-known-versions~2]
         public boolean isOnlyInSource() {
             return type == ExchangeLog.Type.SOURCE;
+        }
+
+        /** The same entry for a different commit with the same content. */
+        public Entry at(UUID commit, ExchangeLog.Type as) {
+            return new Entry(model, graph, commit, version, time, as, header, hasUserTime);
+        }
+
+        // [impl->dsn~master-data-export~3]
+        public Entry withUserTime() {
+            return new Entry(model, graph, revision, version, time, type, header, true);
         }
 
         public Graph headerGraph() {
@@ -72,13 +87,19 @@ public interface Register {
             graph.find().filterKeep(t -> t.getObject().isURI() && isHidden.test(t.getObject().getURI())).toList().forEach(graph::delete);
             var out = new ByteArrayOutputStream();
             RDFWriter.source(graph).lang(Lang.NTRIPLES).output(out);
-            return new Entry(model, this.graph, revision, version, time, type, out.toString(StandardCharsets.UTF_8));
+            return new Entry(model, this.graph, revision, version, time, type, out.toString(StandardCharsets.UTF_8), hasUserTime);
         }
 
         /** The scenario time or the start of the period in the header, or null. */
         public Instant scenarioTime() {
             var graph = headerGraph();
             return CimXml.time(graph, node(), CimHeaderForm.of(graph, node()).orElseThrow());
+        }
+
+        /** Tell if the model applies only after a time. Without a time in its header, it applies always. */
+        public boolean isLater(Instant now) {
+            var time = scenarioTime();
+            return time != null && time.isAfter(now);
         }
 
         public Node node() {
@@ -193,9 +214,9 @@ public interface Register {
 
         static int insert(Connection connection, String dataset, List<Entry> entries) throws SQLException {
             int count = 0;
-            try (var statement = connection.prepareStatement("INSERT INTO model (dataset, model, graph, revision, version, time, type, header) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dataset, model) DO UPDATE SET graph = excluded.graph, revision = excluded.revision, "
-                    + "version = excluded.version, time = excluded.time, type = excluded.type, header = excluded.header WHERE model.type = 'SOURCE'")) {
+            try (var statement = connection.prepareStatement("INSERT INTO model (dataset, model, graph, revision, version, time, type, header, has_user_time) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dataset, model) DO UPDATE SET graph = excluded.graph, revision = excluded.revision, "
+                    + "version = excluded.version, time = excluded.time, type = excluded.type, header = excluded.header, has_user_time = excluded.has_user_time WHERE model.type = 'SOURCE'")) {
                 for (var entry : entries) {
                     statement.setString(1, dataset.toLowerCase(Locale.ROOT));
                     statement.setString(2, entry.model());
@@ -205,6 +226,7 @@ public interface Register {
                     statement.setObject(6, entry.time().atOffset(ZoneOffset.UTC));
                     statement.setString(7, entry.type().name());
                     statement.setString(8, entry.header());
+                    statement.setBoolean(9, entry.hasUserTime());
                     count += statement.executeUpdate();
                 }
             }
@@ -228,7 +250,7 @@ public interface Register {
                 return List.of();
             }
             return database.read(connection -> {
-                try (var statement = connection.prepareStatement("SELECT model, graph, revision, version, time, type, header FROM model "
+                try (var statement = connection.prepareStatement("SELECT model, graph, revision, version, time, type, header, has_user_time FROM model "
                         + "WHERE dataset = ? AND " + column + " = ANY(?) ORDER BY id DESC")) {
                     statement.setString(1, dataset.toLowerCase(Locale.ROOT));
                     statement.setArray(2, connection.createArrayOf("text", values.toArray()));
@@ -242,7 +264,7 @@ public interface Register {
             try (var rows = statement.executeQuery()) {
                 while (rows.next()) {
                     entries.add(new Entry(rows.getString(1), rows.getString(2), rows.getObject(3, UUID.class), rows.getString(4),
-                            rows.getObject(5, OffsetDateTime.class).toInstant(), ExchangeLog.Type.valueOf(rows.getString(6)), rows.getString(7)));
+                            rows.getObject(5, OffsetDateTime.class).toInstant(), ExchangeLog.Type.valueOf(rows.getString(6)), rows.getString(7), rows.getBoolean(8)));
                 }
             }
             return entries;

@@ -90,6 +90,7 @@ workspace "cimnemom" "CIM-based Network Model Management." {
         change -> validation "Uses"
         change -> context "Uses"
         change -> access "Uses"
+        change -> register "Uses"
         change -> storeclient "Uses"
         validation -> context "Uses"
         validation -> storeclient "Uses"

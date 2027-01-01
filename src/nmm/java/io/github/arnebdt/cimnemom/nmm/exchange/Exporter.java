@@ -13,6 +13,7 @@ import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
+import io.github.arnebdt.cimnemom.nmm.register.LastExchanged;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -43,7 +44,7 @@ import org.apache.jena.graph.Triple;
 import org.springframework.stereotype.Component;
 
 /** Gives identifiers and headers to the working data of a context. */
-// [impl->dsn~model-export~7]
+// [impl->dsn~model-export~8]
 @Component
 class Exporter {
 
@@ -65,8 +66,8 @@ class Exporter {
      * @param wanted the time from the user, for the grids of master data, or null
      * @param start  the start of the period of a study, or null in master data
      */
-    // [impl->dsn~master-data-export~2]
-    // [impl->dsn~study-export~4]
+    // [impl->dsn~master-data-export~3]
+    // [impl->dsn~study-export~5]
     record Times(Instant wanted, Instant start) {
     }
 
@@ -140,7 +141,10 @@ class Exporter {
             uses.forEach(other -> dependencies.add(models.get(other).entry().model()));
             data.missing().stream().filter(id -> !register.isHidden(data, id) && !replaced.containsKey(id))
                     .filter(id -> register.model(id) == null || used(Dependencies.link(register.model(id)), data, models, register) == null).forEach(dependencies::add);
-            var exact = exact(dependencies, register, replaced.keySet());
+            // The register does not contain the new models of this export now. In the next export it does, and the result must be the same.
+            var withoutVersion = new HashSet<>(replaced.keySet());
+            uses.stream().filter(other -> !isGrid(other)).forEach(other -> withoutVersion.add(models.get(other).entry().model()));
+            var exact = exact(dependencies, register, withoutVersion);
             var old = history.getOrDefault(graph.getURI(), List.of());
             boolean isFromFirst = differences == Differences.FROM_FIRST;
             // A difference cannot change the form of the header. Thus each form has its own first model.
@@ -150,18 +154,20 @@ class Exporter {
             // A different organization is responsible for the time of a boundary and of common data. An independent profile has no time.
             boolean hasTime = data.start() == null && !schemas.isIndependent(data.part().profile());
             var wanted = hasTime && data.part().kind() == Part.Kind.GRID ? times.wanted() : null;
-            // The first header of a content stays the usual one, also after an export with a time of a user.
-            var same = old.reversed().stream().filter(entry -> entry.revision().equals(data.revision())).filter(entry -> wanted == null || wanted.equals(entry.scenarioTime()))
+            // An export with a time of a user must not change the exports without one.
+            var same = old.reversed().stream().filter(entry -> entry.revision().equals(data.revision())).filter(entry -> wanted == null ? !entry.hasUserTime() : wanted.equals(entry.scenarioTime()))
                     .filter(entry -> base == null ? !inSeries.contains(entry.model())
                             : entry.values(form -> form.previous()).equals(List.of(base.entry().model())))
-                    .filter(entry -> exact(entry.values(form -> form.dependency()), register, replaced.keySet()).equals(exact)).findFirst();
+                    .filter(entry -> exact(entry.values(form -> form.dependency()), register, withoutVersion).equals(exact)).findFirst();
             // The receiver gets a new boundary only if the header names it.
             same.map(entry -> entry.values(form -> form.dependency())).ifPresent(named -> uses.removeIf(other -> !isGrid(other) && !named.contains(models.get(other).entry().model())));
             models.put(graph, same.map(entry -> new Exported(item, entry, uses, false, base))
                     .orElseGet(() -> {
                         var line = hasNoTimes ? last(dataset, context.commit(), data, old) : null;
-                        var validity = !hasTime ? null : wanted != null ? wanted : times.start() != null ? times.start() : timeOf(data, line == null ? List.of() : line);
-                        return new Exported(item, create(data, schemas, dependencies, old, inSeries, base, line, validity, entry -> exists(dataset, entry), now), uses, true, base);
+                        var validity = !hasTime ? null : wanted != null ? wanted : times.start() != null ? times.start()
+                                : timeOf(data, line == null ? List.of() : last(dataset, context.commit(), data, old.stream().filter(entry -> !entry.hasUserTime()).toList()));
+                        var entry = create(data, schemas, dependencies, old, inSeries, base, line, validity, other -> exists(dataset, other), now);
+                        return new Exported(item, wanted == null ? entry : entry.withUserTime(), uses, true, base);
                     }));
             if (!isFromFirst || before == null) {
                 starts.put(series, models.get(graph));
@@ -171,14 +177,17 @@ class Exporter {
     }
 
     /** The last exchanged version of this branch. A project or a different branch can have a newer one, but the receiver must not get it as the previous version. */
-    // [impl->dsn~master-data-export~2]
+    // [impl->dsn~master-data-export~3]
     private List<Register.Entry> last(String dataset, UUID commit, WorkingData data, List<Register.Entry> old) {
-        var imported = old.stream().filter(entry -> entry.model().equals(data.imported())).findFirst().orElse(null);
-        return LastExchanged.of(data.revision(), imported, old, since -> store.changesOf(dataset, commit, data.part().info(), since));
+        return LastExchanged.of(data, old, since -> store.changesOf(dataset, commit, data.part().info(), since));
     }
 
-    /** The time of the content. It is not before the time of the previous version, because each receiver must see a newer version. */
-    // [impl->dsn~master-data-export~2]
+    /**
+     * The time of the content. It is not before the time of the previous version, because each receiver must see a newer version.
+     *
+     * @param line the last exchanged version without the exports with a time of a user
+     */
+    // [impl->dsn~master-data-export~3]
     private static Instant timeOf(WorkingData data, List<Register.Entry> line) {
         var time = Uuid7.time(data.revision()).truncatedTo(ChronoUnit.SECONDS);
         var before = line.isEmpty() ? null : line.getLast().scenarioTime();
@@ -207,15 +216,15 @@ class Exporter {
      * The dependencies without boundaries and common data. A different version of them does not change a model. Thus each model keeps its
      * identifier and its header after a new boundary.
      *
-     * @param replaced the unknown models in whose place the context contains a boundary or common data
+     * @param withoutVersion the models that the register does not contain, but that are boundaries or common data of the context
      */
-    private static Set<String> exact(Collection<String> dependencies, Dependencies register, Set<String> replaced) {
+    private static Set<String> exact(Collection<String> dependencies, Dependencies register, Set<String> withoutVersion) {
         var known = register.models(dependencies);
-        return dependencies.stream().filter(id -> !replaced.contains(id)).filter(id -> !known.containsKey(id) || isGrid(Dependencies.link(known.get(id)).graph())).collect(Collectors.toSet());
+        return dependencies.stream().filter(id -> !withoutVersion.contains(id)).filter(id -> !known.containsKey(id) || isGrid(Dependencies.link(known.get(id)).graph())).collect(Collectors.toSet());
     }
 
     /** The exported models that supersede a model for a different time. Only a series of differences can use them again. */
-    // [impl->dsn~study-export~4]
+    // [impl->dsn~study-export~5]
     private Set<String> inSeries(String dataset, Map<String, List<Register.Entry>> history) {
         var previous = new HashMap<Register.Entry, List<String>>();
         history.values().stream().flatMap(List::stream).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
@@ -243,7 +252,7 @@ class Exporter {
                 old.stream().filter(entry -> entry.version() != null), old.stream()).flatMap(Function.identity()).distinct().toList();
         var newest = ordered.stream().filter(exists).findFirst().orElse(null);
         // A study can contain changed data whose last exchanged version is only in the source. The receiver possibly has this version.
-        var inSource = old.stream().filter(entry -> entry.isOnlyInSource() && entry.model().equals(data.imported())).findFirst().orElse(null);
+        var inSource = old.stream().filter(entry -> entry.isOnlyInSource() && entry.model().equals(data.exchangedInSource())).findFirst().orElse(null);
         // Only a receiver of an archive with differences between times knows a model of a series.
         var previous = line != null ? line.isEmpty() ? null : line.getLast() : newest == null ? inSource : !inSeries.contains(newest.model()) ? newest
                 : ordered.stream().filter(entry -> !inSeries.contains(entry.model())).filter(exists).findFirst().orElse(null);

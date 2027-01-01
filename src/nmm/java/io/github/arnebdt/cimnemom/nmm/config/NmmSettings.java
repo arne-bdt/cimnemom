@@ -193,7 +193,7 @@ public record NmmSettings(
                 DataSize.ofBytes(importMemory.toBytes() + archive.memory().toBytes() + GraphTasks.settings().resultMemory().toBytes())));
         for (var name : archive.structuralProfiles()) {
             // The archive has no schemas, thus it has a list of its own.
-            // [impl->dsn~profile-types~4]
+            // [impl->dsn~profile-types~5]
             if (resultProfiles.contains(name) || solutionProfile.equals(name) || !profileTypes.getOrDefault(name, STRUCTURAL).equals(STRUCTURAL)) {
                 result.add("The setting nmm.archive.structural-profiles contains " + name + ", but a different setting tells that this profile is not structural.");
             }

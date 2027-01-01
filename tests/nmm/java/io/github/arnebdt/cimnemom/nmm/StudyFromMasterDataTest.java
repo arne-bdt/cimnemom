@@ -90,9 +90,9 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
 
     /** From a project until its power flow. */
     // [utest->dsn~study-copy~7]
-    // [utest->dsn~study-known-versions~1]
+    // [utest->dsn~study-known-versions~2]
     // [utest->dsn~missing-inputs~1]
-    // [utest->dsn~study-export~4]
+    // [utest->dsn~study-export~5]
     @Test
     void aPlannerCalculatesAProject() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -160,7 +160,7 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
     }
 
     // [utest->dsn~study-structure~1]
-    // [utest->dsn~study-known-versions~1]
+    // [utest->dsn~study-known-versions~2]
     @Test
     void structuralDataIsANewVersionOfTheCopy() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -186,7 +186,7 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
     }
 
     /** The source contains a change after its last import. The same file must not delete this change in the study. */
-    // [utest->dsn~study-known-versions~1]
+    // [utest->dsn~study-known-versions~2]
     @Test
     void theSameFileDoesNotReplaceAChange() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -288,4 +288,41 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         assertThat(gates.toString()).contains("\"missing\":[\"SSH\"]");
     }
 
+    /** Two datasets with master data can have different permissions. */
+    // [utest->dsn~study-operating-data~1]
+    @Test
+    void operatingDataNeverComesFromOtherMasterData() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        var hours = study("", "");
+        dataset = hours;
+        load(ssh('5', id('1')));
+        make("MASTER_DATA");
+        load(eq('1', T1, 1, "one"));
+        assertProblem(create("x", ",\"operating\":{\"study\":\"" + hours + "\"}", ""), "invalid", "different study of the same master data");
+    }
+
+    /** The receivers of the master data already have an export that is newer than the last import. */
+    // [utest->dsn~study-known-versions~2]
+    // [utest->dsn~study-export~5]
+    @Test
+    void theExportNamesTheLastExchangedModelOfTheSource() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        rename("two");
+        var second = send("GET", "/" + dataset + "/cimxml", null).body();
+        assertThat(second).isNotEmpty();
+        var exported = get("/models").valueStream().filter(item -> item.toString().contains(GRAPH)).findFirst().orElseThrow().get("exchanged").get(0);
+        assertThat(exported.get("type").asString()).isEqualTo("EXPORT");
+        // A version of a project is not the one that the receivers have.
+        project("wind");
+        insert(GRAPH, LOAD.formatted(1) + " a cim:EnergyConsumer", "?branch=wind");
+        assertThat(send("GET", "/" + dataset + "/cimxml?branch=wind", null).statusCode()).isEqualTo(200);
+        rename("three");
+        dataset = study("", "");
+        assertThat(value(equipment(), "Supersedes")).isEqualTo(exported.get("model").asString());
+        rename("four");
+        assertThat(value(equipment(), "version")).isEqualTo("5");
+        // The next version of the supplier still replaces the copy.
+        assertThat(answer("", eq('2', T1, 2, "delivery", supersedes('1'))).has("notNewest")).isFalse();
+        assertThat(names("")).isEqualTo("delivery");
+    }
 }

@@ -25,7 +25,7 @@ import org.apache.jena.graph.Triple;
  * Compares values by their meaning. Many programs write a number in a different form, for example 10.0 and not 10. Each import also gives new names to
  * the blank nodes. This is not a change of the grid.
  */
-// [impl->dsn~master-data-projects~2]
+// [impl->dsn~master-data-projects~3]
 final class EqualValues {
 
     /** The blank node whose content the comparison needs. */

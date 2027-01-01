@@ -56,6 +56,7 @@ No test exists only in this stage at this time. The heavy stage executes the lon
 | `RandomImportsTest` | 14 situations | 600 situations | Rare sequences of deliveries |
 | `ProgressTest` | 20 000 workflows | 1 000 000 workflows | Rare structures of a workflow |
 | `CorrectOptimizerTest` | 5000 queries | 150 000 queries | Rare structures of a query |
+| `MasterDataExchangeTest` | 2500 objects | 100 000 objects | Time of a merge with many changed objects |
 
 Two more parts start only with their name:
 

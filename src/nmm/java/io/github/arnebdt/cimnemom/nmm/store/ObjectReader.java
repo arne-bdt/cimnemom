@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.store;
 
+import io.github.arnebdt.cimnemom.version.GraphTasks;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -42,6 +43,11 @@ public record ObjectReader(StoreClient store, String dataset, UUID commit, Strin
     /** Identifiers come from imported files. Only a correct IRI can be in a query. */
     public static boolean isSafe(Node node) {
         return node.isURI() && node.getURI().chars().noneMatch(c -> c <= ' ' || "<>\"{}|^`\\".indexOf(c) >= 0);
+    }
+
+    /** Divide many objects, so that one query of {@link #complete(Node, Collection)} reads each part. One part has all objects if this needs the complete graph. */
+    public static List<List<Node>> batches(Collection<Node> objects) {
+        return GraphTasks.parts(List.copyOf(objects), objects.stream().allMatch(ObjectReader::isSafe) ? OBJECTS_IN_QUERY : Math.max(1, objects.size()));
     }
 
     /** Execute a query for many objects in parts. The text %s stands for the objects. */

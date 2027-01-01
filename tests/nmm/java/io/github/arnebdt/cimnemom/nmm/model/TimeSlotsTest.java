@@ -110,7 +110,7 @@ class TimeSlotsTest {
         assertThat(TimeSlots.of(slots.graph())).isEqualTo(slots);
     }
 
-    // [utest->dsn~profile-types~4]
+    // [utest->dsn~profile-types~5]
     @Test
     void theTypeOfAProfileTellsIfItsDataIsStructural() {
         var data = model("2026-01-01T00:30:00Z");

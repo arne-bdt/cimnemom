@@ -7,7 +7,7 @@ This design applies to a dataset with the [type](studies.md#type-of-a-dataset) m
 **One place decides.** All sections below use the function `hasNoTimes(dataset)` in `DatasetTypes`.
 
 ### Names and Information in Master Data
-`dsn~master-data-names~1`
+`dsn~master-data-names~2`
 
 Status: approved
 
@@ -16,7 +16,7 @@ An import into master data makes working data with a key without a time. This ap
 | Place | Content |
 |---|---|
 | Name of the graph | `cgmes:model:EQ:example.org_north` |
-| Description of the data in the information graph | No scenario time, no start and no end of a period |
+| Description of the data in the information graph | No scenario time, no start, no end of a period, and no `dcterms:temporal` with its blank node |
 | Received header in the information graph | The complete header under the identifier of the exchanged model, until the data changes. This is not a time of the data. After an interruption, the service makes the entry of the register from it. |
 | Register | The complete header |
 
@@ -37,7 +37,7 @@ Covers:
 Needs: impl, utest
 
 ### Rule for Each Change
-`dsn~master-data-rule~1`
+`dsn~master-data-rule~2`
 
 Status: approved
 
@@ -47,21 +47,18 @@ One class examines master data. It gets the result of a change, and not the func
 |---|---|
 | Name of a graph with working data | No time |
 | Description in a new or changed information graph | No property for a time, in the two forms of the header |
-| Grid | The profile has the [type](studies.md#types-of-the-profiles) `structural` |
-| Boundary, common data | No rule for the type |
+| Grid, boundary, common data | The profile has the [type](studies.md#types-of-the-profiles) `structural`. A boundary has the type of the profile for boundaries, for example EQBD, if the dataset has its schema. |
 | Received header | No rule. Its subject must be the imported model that the description names. |
 
-**Where the rule applies.** There are two cases:
+**Where the rule applies.** The function in `ModelChanges` that makes each commit also calls the rule for the independent profiles. The new rule comes directly after it. The names are examined before the service adds information, because a new graph often has no description. Without this, the error would tell only that the description is absent. This includes:
 
-1. **A new commit.** The function in `ModelChanges` that makes each commit also calls the rule for the independent profiles. The new rule comes directly after it. The names are examined before the service adds information, because a new graph often has no description. Without this, the error would tell only that the description is absent. This includes:
-   - SPARQL Update, and `PUT`, `POST` and `DELETE` for data
-   - Imports with their commits beside the branch
-   - Merges with a new commit, reverts, moves, updates of projects and edit forms
+- SPARQL Update, and `PUT`, `POST` and `DELETE` for data
+- Imports with their commits beside the branch
+- Merges with a new commit, reverts, moves, updates of projects and edit forms
 
-   The commit of a future grid does not use this function, thus it calls the rule itself. The rule examines only the graphs that the commit changes. In a description, it examines only new statements.
-2. **A branch gets an existing commit.** This applies to a new branch, a merge that only moves the branch, and each other function that moves a branch. The rule examines all names and descriptions of this commit in the memory of the service.
+The commit of a future grid does not use this function, thus it calls the rule itself. The rule examines only the graphs that the commit changes. In a description, it examines only new statements.
 
-   A temporary branch can start at each commit, because a user can look at old data there. The merge into the branch then examines the result. A tag only names a commit, thus the rule does not apply.
+A branch can also get an existing commit, for example a new branch or a merge that only moves the branch. The rule does not examine this again. Each commit of the dataset obeyed the rule with the types that it contains, and the type of a dataset never changes.
 
 If a change contains the graph `cgmes:profile-types`, the rule compares the new types with the names of the result. It gives an error for each profile with data that was structural before the change and is not structural after it. Thus nobody can make data incorrect with a change of its type.
 
@@ -80,19 +77,19 @@ If the user cannot read the graph, the text names no graph, no authority and no 
 
 **Paths without the rule.** A restore of a backup returns the complete dataset with its table, thus the result is as it was before. A program with direct access to the store can write all data. Such a commit is outside the service. The next change of the same graph then finds a time in the name or operating data. It does not find a time that is already in the description.
 
-Tests: one test for each function in case 1 and case 2, with a graph with a time and with an SSH. Also a merge that changes TP from `structural` to `market-time-unit` while the other side has a TP. Also a user who cannot read the graph.
+Tests: one test for each function, with a graph with a time and with an SSH. Also a boundary and common data with an SSH, and a revert that brings an SSH back after a change of the types. Also a merge that changes TP from `structural` to `market-time-unit` while the other side has a TP. Also a user who cannot read the graph.
 
 Covers:
-- `req~master-data-content~1`
+- `req~master-data-content~2`
 
 Needs: impl, utest
 
 ### Sequence of the Versions in Master Data
-`dsn~master-data-sequence~2`
+`dsn~master-data-sequence~3`
 
 Status: approved
 
-The service compares each file with the other files for the same graph, and the newest one with the **last exchanged model** of the branch. This is the model in `importedModel`, or a newer model that this service exported from a commit of the branch. A commit that came with a merge does not count, because it belongs to a project or a different branch. The [export](#export-from-master-data) uses the same definition for the previous version. The first row that gives an answer decides:
+The service compares each file with the other files for the same graph, and the newest one with the **last imported model** of the branch. This is the model in `importedModel`. The first row that gives an answer decides:
 
 | Step | Fact | Newer is |
 |---|---|---|
@@ -102,9 +99,9 @@ The service compares each file with the other files for the same graph, and the 
 | 4 | Time of the creation. This applies only between the files of one request. | The later time |
 | 5 | None | The file. In one request, the later file. |
 
-The time of the last exchanged model comes from the register, because a change of a user deletes the received header from the information. The service reads these entries together with the identifiers of the files, in one request. A second request reads all exchanged models of the changed graphs. It supplies the exports and the known models between two versions. If the register does not contain the model, only the version from the information applies.
+**Exports do not decide.** A supplier does not know that this service exported the data, and a file of the supplier overrides changes of users. If an export decided, a user with only the right to read could stop all deliveries with an export for a far time. An exported model is only a known model in step 1: a file that supersedes an export also supersedes all models before this export.
 
-One commit can have more than one export. The oldest one then applies, because the others only have a different header for the same content.
+The time of the last imported model comes from the register, because a change of a user deletes the received header from the information. The service reads these entries together with the identifiers of the files, in one request. A second request reads all exchanged models of the changed graphs. It supplies the known models between two versions. If the register does not contain the model, only the version from the information applies.
 
 The [rule for imports](model-exchange.md#commits-of-an-import) does not change: a newer file replaces the data with all changes of users.
 
@@ -124,15 +121,16 @@ The [rule for imports](model-exchange.md#commits-of-an-import) does not change: 
 
 If an import changes neither the branch nor the register, the body contains only the lists, and the status is 200. Without an entry in a list, the status is 204. For all other datasets, the answer does not change.
 
-**Many versions in one request.** An archive with one EQ for each hour now contains many versions of one graph. The branch gets only the newest one. All others need commits beside the branch, one after the other, and an import in the background is then [not possible](model-exchange.md#save-an-import-in-the-background). The service compares the content of all versions with the present content at the same time, with the [common threads](versions.md#work-on-many-graphs).
+**Many versions in one request.** An archive with one EQ for each hour now contains many versions of one graph. The branch gets only the newest one. All others need commits beside the branch, and an import in the background is then [not possible](model-exchange.md#save-an-import-in-the-background). The service compares the content of all versions with the present content at the same time, with the [common threads](versions.md#work-on-many-graphs). It then examines and sends the commits beside the branch at the same time, because each one starts from the newest commit of the branch. The store still writes the commits of one dataset one after the other. On a computer with 12 processors, the import of 24 versions with 70,000 objects each needs 5.5 seconds, and one version needs 1.1 seconds.
 
 Tests: each step alone, and each pair of steps that contradict each other. Also:
-- A change of a user between two imports, and an export between two imports
+- A change of a user between two imports, and an export between two imports. The second import overrides the change.
+- An export by a user who can only read, with a far time, and then a delivery
 - A chain of three differences with three times
 - Two differences from one version, with and without `newest`
 
 Covers:
-- `req~master-data-sequence~1`
+- `req~master-data-sequence~2`
 
 Needs: impl, utest
 
@@ -155,7 +153,7 @@ Covers:
 Needs: impl, utest
 
 ### Export from Master Data
-`dsn~master-data-export~2`
+`dsn~master-data-export~3`
 
 Status: approved
 
@@ -163,20 +161,22 @@ The parameter `scenarioTime` of `GET /{dataset}/cimxml` is the time from the use
 
 | Case | Header |
 |---|---|
-| No time from the user, and the register contains a model with the same commit and the same dependencies | The registered header. If there is more than one, the oldest entry applies. |
+| No time from the user, and the register contains a model with the same commit and the same dependencies. An export with a user time does not count | The registered header. If there is more than one, the oldest entry applies. |
 | A time from the user, and the register contains such a model with this time | This registered header |
 | A time from the user, and no such model | A new header with this time |
 | All others | A new header with the time of the content |
 
-**Time of the content.** This is the time in the identifier of the commit in `revision`, without the part below one second. If the previous version in the register has a later time, this later time applies. Thus the service needs no request to the store for this time.
+**Time of the content.** This is the time in the identifier of the commit in `revision`, without the part below one second. If the last exchanged model has a later time, this later time applies. A time from a user does not count here. Thus the service needs no request to the store for this time.
 
-The oldest entry is necessary. Otherwise, an export with a time from a user would change the result of all later exports without a time.
+The column `has_user_time` of the register marks each export with a time from a user. Otherwise, such an export would change the time and the identifier of later exports without a time.
 
 The time from the user applies only to grids. Boundaries and common data keep their registered header, because a different organization is responsible for them. Data of an [independent profile](studies.md) gets no scenario time. With a time, a study would reject it.
 
 A new header of a `dcat:Dataset` contains the time as the start, and no end. The other rules for [identifiers](model-exchange.md#identifiers-of-an-export) do not change. The time of creation is the time of the export.
 
-**Previous version.** This is the [last exchanged model](#sequence-of-the-versions-in-master-data) of the branch, and not the highest version in the register. The highest version can be a planned model of a project. The receiver would then get a difference from data that it does not have. The number of the new version is still one higher than the highest one in the register. If one content has more than one header, the newest header is the previous version.
+**Previous version.** This is the **last exchanged model** of the branch. It is the model in `importedModel`, or a newer export from a commit of the branch. A commit that came with a merge does not count, because it belongs to a project or a different branch. The previous version is not the highest version in the register. The highest version can be a planned model of a project. The receiver would then get a difference from data that it does not have. The number of the new version is still one higher than the highest one in the register. If one content has more than one header, the newest header is the previous version, also if it has a time from a user.
+
+**A known model comes back.** If a user imports a model that this service exported from a project, this model becomes the last imported model of the branch. The next export without a change gives this model, and the next difference model starts from it.
 
 **Difference models** start from this previous version. The new header contains the time as each full model does. The parameters `base` and `exchange` do not change.
 
@@ -187,22 +187,24 @@ The parameter `until` is an error in master data, because an export of a period 
 Tests:
 - Export the same data two times. The files are equal.
 - Export without a time, then with a time, then without a time. The first and the last header are equal.
+- Export with a time for 2031 first, then without a time, also after a change and after a delivery. No usual header has the time of the user.
+- Change a boundary and common data, and export two times. The model of the grid and all files stay.
 - Import an EQ for tomorrow, change it, and export it. The time is not before the time of the import.
 - Export a difference model and import it into a different master data dataset.
 - Import the complete model of a project for 2031, merge it, and export. The previous version is the last delivery, and the time is the time of the merge.
 - A boundary keeps its header, also with a time from the user.
 
 Covers:
-- `req~master-data-export-time~2`
+- `req~master-data-export-time~3`
 
 Needs: impl, utest
 
 ### Files with Operating Data
-`dsn~master-data-wrong-files~2`
+`dsn~master-data-wrong-files~3`
 
 Status: approved
 
-The service finds the type of each file after it read all files, and before it examines the links between them. Thus an SSH difference with an unknown base is a file with the wrong type, and not an unknown model. A difference model without a profile has the type of the model that it changes. If nobody knows this model, the error for an unknown model applies. Boundaries and common data are always structural. The [rule for each change](#rule-for-each-change) examines the result again.
+The service finds the type of each file after it read all files, and before it examines the links between them. Thus an SSH difference with an unknown base is a file with the wrong type, and not an unknown model. A difference model without a profile has the type of the model that it changes. If nobody knows this model, the error for an unknown model applies. Boundaries and common data follow the same rule as grids. The [rule for each change](#rule-for-each-change) examines the result again.
 
 | Content of the request | Without the parameter | With `omit=operating` |
 |---|---|---|
@@ -235,7 +237,7 @@ Covers:
 Needs: impl, utest
 
 ### Projects in Master Data
-`dsn~master-data-projects~2`
+`dsn~master-data-projects~3`
 
 Status: approved
 
@@ -246,28 +248,42 @@ A new model has the same name in the project and in its parent. Thus the [transf
 | Newer model in the parent | A usual change of the parent. Only a property with different changes on the two sides is a conflict. |
 | Complete model in a project | Its differences from the common commit are the changes of the project. |
 | Update of a project | As in the [design](projects.md#update-of-a-project). The project then has the last exchanged model of the parent. |
-| Merge into the parent | The service uses the transfer, and not the merge of the store. The result is always a new commit with two parents. After a conflict, the status is 409 with the code `merge_conflict`, and the text names the update of the project as the solution. |
+| Merge of a project into the parent, and of each branch with a model for a later time | The service uses the transfer, and not the merge of the store. The result is always a new commit with two parents. After a conflict, the status is 409 with the code `merge_conflict`, and the text names the update of the project as the solution. For a different branch, the user changes the data there. |
 | Comparison in the background, and future grid | The same transfer |
 
 **Last exchanged model.** The parent keeps its values of `importedModel` and `importedVersion`. The merged data has no received header, because it is not the content of an exchanged model. The next export makes a new header. This is necessary: a planned model for 2031 would otherwise be newer than each delivery before 2031.
 
-**Equal values.** Two numbers with the same value are equal in this comparison, also in a different form. Two blank nodes with the same content are also equal. If only the form is different, the parent keeps its value. The comparison reads only the changed objects. If a blank node changed, it also reads the links to all blank nodes of the graph. The change does not tell which object contains the node. The import itself does not change a value. If it did, the same file would later be different from the registered content.
+A planned model can also come from one of these branches:
+
+- A branch that started in the project
+- A branch into which a user merged the project
+- The branch of a project that a user deleted
+
+Thus the service also uses the transfer for each branch with a planned model. This is an imported model with a time after the present time that the parent does not have. A delivery for tomorrow that comes through a usual branch thus also gets a new header at the next export.
+
+**New authority.** If the parent does not have the graph, it gets the data of the project without a change. The imported model and the received header stay if the time of this model is not in the future. The next export then gives the received model. For a later time, the service deletes them.
+
+**Equal values.** Two numbers with the same value are equal in this comparison, also in a different form. Two blank nodes with the same content are also equal. If only the form is different, the parent keeps its value. The comparison reads only the changed objects. If a blank node changed, it also reads the links to all blank nodes of the graph. It reads the objects in groups of 1000, at the same time for many groups and graphs, with the [common threads](versions.md#work-on-many-graphs). On the same computer, a merge with 100,000 changed objects needs 3.4 to 4.7 seconds. The import of this data needs 3 seconds. The change does not tell which object contains the node. The import itself does not change a value. If it did, the same file would later be different from the registered content.
 
 **A complete model from an old grid.** After an update, a planning program can send a complete model that does not contain the new data of the parent. The import overrides, thus the project then deletes this data. The comparison with the parent shows it. The service does not hide it.
 
 An update of a project is different: data that only the project changed stays exactly as it is, thus an agreement stays valid.
 
-All merges of a branch use `ModelChanges`, also the merges of a review. The package `change` cannot use the package `project`. Thus the interface `BranchGuard` has a function that supplies the result of the transfer. A branch without a project still uses the merge of the store.
+All merges of a branch use `ModelChanges`, also the merges of a review. The package `change` cannot use the package `project`. Thus the interface `BranchGuard` has a function that supplies the result of the transfer. All other branches still use the merge of the store.
 
 Tests:
 - The parent gets a new EQ, and a project changes a different object. The merge contains the two changes.
 - A project gets a complete model, and the parent changes the same object and a different object.
 - `10` in the parent, `10.0` in the project, then `11.5` in the parent. There is no conflict, and the value is 11.5.
 - Merge a planned model for 2031, then import a delivery for 2027 without `Supersedes`. The delivery goes to the branch.
+- The same with a branch from the project, a merge of the project into a different branch, and a deleted project.
+- A new authority in a project, then a merge and an export. The export gives the received model.
 - Two agreed projects and a new EQ, then the future grid.
+- Two agreed projects that are correct alone, but not together: one changes the type of DL, and one adds a DL.
+- A merge with more objects than one group.
 
 Covers:
-- `req~master-data-projects~1`
+- `req~master-data-projects~2`
 
 Needs: impl, utest
 

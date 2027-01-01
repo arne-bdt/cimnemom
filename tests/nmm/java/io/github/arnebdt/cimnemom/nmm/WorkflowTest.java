@@ -74,7 +74,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
     /** The database keeps the versions that only the source has. */
     // [utest->dsn~study-future-grid~1]
     // [utest->dsn~study-operating-data~1]
-    // [utest->dsn~study-known-versions~1]
+    // [utest->dsn~study-known-versions~2]
     @Test
     void aRunCalculatesAProjectWithTypicalHours() throws Exception {
         make("MASTER_DATA");

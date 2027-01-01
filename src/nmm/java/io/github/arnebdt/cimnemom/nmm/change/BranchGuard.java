@@ -26,16 +26,19 @@ public interface BranchGuard {
      */
     void beforeMerge(String dataset, String branch, UUID commit, String into);
 
-    /** Tell if a commit belongs to a project with this branch as its parent. Then {@link #changesOfProject} calculates the merge. */
-    boolean isProject(String dataset, String from, UUID commit, String into);
+    /**
+     * Tell if the target of a merge must keep its last exchanged models. This applies to a project, and to each commit that brings a model for a later time
+     * into master data. Then {@link #changesOfProject} calculates the merge.
+     */
+    boolean keepsExchangedModels(String dataset, String from, UUID commit, String into);
 
     /**
-     * The changes that the parent of a project gets from it.
+     * The changes that a branch gets from a project, or from a different commit with a model for a later time.
      *
-     * @param head the newest commit of the parent
+     * @param head the newest commit of the branch
      * @throws io.github.arnebdt.cimnemom.version.VersionException if the two sides changed the same data in different ways
      */
-    // [impl->dsn~master-data-projects~2]
+    // [impl->dsn~master-data-projects~3]
     ModelChanges.Content changesOfProject(String dataset, UUID commit, UUID head);
 
     void merged(String dataset, String branch, String into, UUID commit, String author);

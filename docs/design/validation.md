@@ -280,7 +280,7 @@ The member `onlyNew` has no effect here. A validation that failed gives no `OUT_
 **Input of a validation:** the service makes a hash of all facts that can change the results:
 
 - the authorities and the scenario time. If a request gives no time and the data has only one, the service uses this time.
-- the name, the revision and the exchanged header of each graph in the context
+- the name, the revision and the identifier of the exchanged model of each graph in the context. The header of an exchanged model never changes.
 - the last change of the schemas, the shapes and the descriptions of the profiles
 - the members `profiles` and `shapes`, and all rules with `OFF`
 - the setting `NMM_SOLUTION_PROFILE`

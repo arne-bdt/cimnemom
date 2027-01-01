@@ -105,7 +105,7 @@ public record Part(Kind kind, String profile, String owner, String time) {
         }
 
         /** Tell if the dataset keeps no time of this data. */
-        // [impl->dsn~master-data-names~1]
+        // [impl->dsn~master-data-names~2]
         public boolean hasNoTime(Part part) {
             return withoutTime.test(part);
         }
@@ -121,7 +121,7 @@ public record Part(Kind kind, String profile, String owner, String time) {
     }
 
     /** The same part in a dataset without times. */
-    // [impl->dsn~master-data-names~1]
+    // [impl->dsn~master-data-names~2]
     public Part withoutTime() {
         return time.isEmpty() ? this : new Part(kind, profile, owner, "");
     }
@@ -208,6 +208,11 @@ public record Part(Kind kind, String profile, String owner, String time) {
     /** Tell if all data of a profile is a boundary, for example EQBD. */
     static boolean isOnlyForBoundaries(String profile) {
         return profile.length() > ONLY_BOUNDARY.length() && profile.endsWith(ONLY_BOUNDARY);
+    }
+
+    /** The name of the profile that contains only the boundaries of a different profile, for example EQBD. Not each CGMES version has it. */
+    static String onlyForBoundaries(String profile) {
+        return profile + ONLY_BOUNDARY;
     }
 
     private static Part of(String profile, Kind kind, String authority, Instant time) {

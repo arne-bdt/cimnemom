@@ -34,7 +34,7 @@ class LaterDataTest extends GridTestBase {
     }
 
     /** An import overrides. The change stays in the data of its own time, and nobody gets a message. */
-    // [utest->dsn~model-import~5]
+    // [utest->dsn~model-import~6]
     @Test
     void newerEquipmentAppliesWithoutAChangeOfAUser() throws Exception {
         resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
@@ -50,7 +50,7 @@ class LaterDataTest extends GridTestBase {
     }
 
     /** A chain of hours is the usual form of a delivery. A change of one hour must not stop it. */
-    // [utest->dsn~model-import~5]
+    // [utest->dsn~model-import~6]
     @Test
     void aChangeOfAnHourDoesNotStopTheNextHours() throws Exception {
         resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
@@ -65,7 +65,7 @@ class LaterDataTest extends GridTestBase {
     }
 
     /** The result is the same as if nobody had changed the data. The history keeps the change. */
-    // [utest->dsn~model-import~5]
+    // [utest->dsn~model-import~6]
     // [utest->dsn~difference-model-import~10]
     @Test
     void aDifferenceForTheSameTimeReplacesTheChangesOfAUser() throws Exception {
@@ -86,7 +86,7 @@ class LaterDataTest extends GridTestBase {
     }
 
     /** Also if the user deleted all data. */
-    // [utest->dsn~model-import~5]
+    // [utest->dsn~model-import~6]
     @Test
     void aDifferenceBringsBackDeletedData() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
@@ -111,7 +111,7 @@ class LaterDataTest extends GridTestBase {
         assertThat(select("EQ", "").body()).contains("right");
     }
 
-    // [utest->dsn~model-import~5]
+    // [utest->dsn~model-import~6]
     @Test
     void anExportedChangeIsInTheNextDifference() throws Exception {
         resolutions("\"EQ\":\"daily\"");
