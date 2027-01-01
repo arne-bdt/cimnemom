@@ -1,0 +1,12 @@
+{
+  "Lines of Java in the core": {"files": "core/*/src/main/java/**/*.java", "count": "^.*\\S", "most": 8000},
+  "Lines of the pages of the core": {"files": "core/ui/src/**/*.*", "count": "^.*\\S", "most": 4000},
+  "Public types of the interface for components": {"files": "core/api/src/main/java/**/*.java", "count": "^\\s*(public |static |sealed |non-sealed |abstract |final )*(class|interface|record|enum|@interface) ", "most": 25},
+  "Tables of the core": {"files": "core/*/src/main/resources/db/*.sql", "count": "^\\s*create table", "most": 20},
+  "Settings of the core": {"files": "core/server/settings.properties", "count": "^[a-z][\\w.-]* *=", "most": 15},
+  "Scenarios": {"files": "docs/scenarios.md", "count": "^## \\d+\\. ", "most": 20},
+  "Lines": {"files": "AGENTS.md", "count": "^.*$", "most": 80, "each": true},
+  "Words": {"files": "docs/rules.md", "count": "\\S+", "most": 450, "each": true},
+  "Words of a document about the system": {"files": "docs/[agpsv]*.md", "count": "\\S+", "most": 3100, "each": true},
+  "Words of the page of a component": {"files": "components/*/README.md", "count": "\\S+", "most": 1000, "each": true}
+}

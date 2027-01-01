@@ -1,4 +1,4 @@
-# The language and the links of the documents, and the tests of the Python programs
+# The language and the links of the documents, the size of the system, and the tests of the Python programs
 name: docs
 on:
   push:
@@ -16,5 +16,6 @@ jobs:
         with:
           python-version: "3.13"
       - run: python tools/docs.py check
+      - run: python tools/budget.py
       - run: python -m unittest discover -s tools
       - run: python -m unittest discover -s book/tests

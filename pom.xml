@@ -17,6 +17,11 @@
 
   <!-- To remove a component, delete its folder and its line here. -->
   <modules>
+    <module>core/api</module>
+    <module>core/store</module>
+    <module>core/grid</module>
+    <module>core/exchange</module>
+    <module>core/server</module>
     <module>components/converter</module>
     <module>book/jena</module>
   </modules>
@@ -29,6 +34,8 @@
     <!-- The number of processes for the tests of a module ("C" is the number of processors), and the heap of each one. -->
     <test.processes>0.5C</test.processes>
     <test.memory>1500m</test.memory>
+    <!-- A component with own exceptions sets this to a comma and its file spotbugs-exceptions.xml. The plugin needs a different name for each file. -->
+    <spotbugs.exceptions/>
     <argLine>-Xmx${test.memory} -XX:+UseSerialGC</argLine>
   </properties>
 
@@ -44,6 +51,26 @@
   <dependencyManagement>
     <dependencies>
       <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>cimnemom-core-api</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>cimnemom-core-store</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>cimnemom-core-grid</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>cimnemom-core-exchange</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
         <groupId>org.apache.jena</groupId>
         <artifactId>jena-arq</artifactId>
         <version>${jena.version}</version>
@@ -56,11 +83,6 @@
       <dependency>
         <groupId>de.soptim.opencgmes</groupId>
         <artifactId>cimxml</artifactId>
-        <version>${opencgmes.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>de.soptim.opencgmes</groupId>
-        <artifactId>cimvocabcheck-core</artifactId>
         <version>${opencgmes.version}</version>
       </dependency>
     </dependencies>
@@ -86,6 +108,19 @@
           <forkCount>${test.processes}</forkCount>
         </configuration>
       </plugin>
+      <!-- A module that gets two versions of one library stops the build. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <version>3.6.2</version>
+        <executions>
+          <execution>
+            <id>one-version-of-each-library</id>
+            <goals><goal>enforce</goal></goals>
+            <configuration><rules><dependencyConvergence/></rules></configuration>
+          </execution>
+        </executions>
+      </plugin>
       <!-- It has no execution, thus the usual build does not become slower: mvn compile spotbugs:check -->
       <plugin>
         <groupId>com.github.spotbugs</groupId>
@@ -94,7 +129,7 @@
         <configuration>
           <effort>Max</effort>
           <threshold>Low</threshold>
-          <excludeFilterFile>${maven.multiModuleProjectDirectory}/tools/java/spotbugs-exclude.xml</excludeFilterFile>
+          <excludeFilterFile>${maven.multiModuleProjectDirectory}/tools/java/spotbugs-exclude.xml${spotbugs.exceptions}</excludeFilterFile>
         </configuration>
       </plugin>
     </plugins>

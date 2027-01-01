@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The findings of SpotBugs that are not errors. Each exception has a reason and applies to the smallest possible part. All other rules are active. -->
+<!-- The findings of SpotBugs that are not errors, for all modules. Each exception has a reason. All other rules are active.
+     A component has its own file with exceptions, and its pom.xml names it in the property spotbugs.exceptions. -->
 <FindBugsFilter xmlns="https://github.com/spotbugs/filter/3.0.0">
   <!-- Rules that do not agree with the style of this project. They found no error. -->
 
@@ -13,10 +14,4 @@
   <Match><Bug pattern="CT_CONSTRUCTOR_THROW"/></Match>
   <!-- An anonymous class with a reference to its owner costs only a few bytes. -->
   <Match><Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON"/></Match>
-
-  <!-- Correct code that a rule does not understand. A new location is a new finding. -->
-
-  <!-- A file always has a name. The command rejects the output directory "/", because it is not empty. -->
-  <Match><Class name="io.github.arnebdt.cimnemom.converter.Main"/><Method name="~add|convert"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
-  <Match><Class name="io.github.arnebdt.cimnemom.converter.Source"/><Method name="of"/><Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/></Match>
 </FindBugsFilter>

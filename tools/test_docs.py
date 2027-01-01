@@ -40,10 +40,6 @@ class DocsTest(unittest.TestCase):
         self.write("docs/b.md", "[a](no.md)\n[b](a.md#no-heading)\n[c](#two)\n")
         self.assertEqual(docs.check_links(), ["docs/b.md:1: broken link no.md", "docs/b.md:2: broken link a.md#no-heading", "docs/b.md:3: broken link #two"])
 
-    def test_agents_file_stays_short(self):
-        self.write("AGENTS.md", "line\n" * 81)
-        self.assertEqual(docs.check_links(), ["AGENTS.md: 81 lines. The maximum is 80."])
-
     def test_language(self):
         path = self.write("docs/a.md", "The server starts; it doesn't wait.\n\n`a; don't`\n")
         errors = docs.check_ste([path])

@@ -20,8 +20,27 @@ jobs:
           java-version: "25"
           cache: maven
           cache-dependency-path: |
-            pom.xml
-            book/jena/pom.xml
-            components/*/pom.xml
+            **/pom.xml
+            !backup/**
       # The workflow "book" operates the module of the book.
       - run: mvn -B -ntp package -pl '!book/jena'
+  # Each component is optional, and nothing outside of it knows it.
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: |
+            **/pom.xml
+            !backup/**
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python tools/isolation.py -ntp

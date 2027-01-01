@@ -15,7 +15,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STE_LINT = ROOT / ".claude/skills/asd-ste100/scripts/ste-lint.py"
-MAX_AGENTS_LINES = 80
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 CONTRACTION = re.compile(r"\b\w+(?:n't|'re|'ve|'ll)\b|\b(?:it|that|there)'s\b", re.I)
 
@@ -83,9 +82,6 @@ def check_links():
             target = path.parent / name if name else path
             if not target.exists() or (anchor and target.suffix == ".md" and anchor not in anchors(target)):
                 errors.append(f"{rel(path)}:{line_of(text, m.start())}: broken link {m[1]}")
-    size = len((ROOT / "AGENTS.md").read_text(encoding="utf-8").splitlines())
-    if size > MAX_AGENTS_LINES:
-        errors.append(f"AGENTS.md: {size} lines. The maximum is {MAX_AGENTS_LINES}.")
     return errors
 
 

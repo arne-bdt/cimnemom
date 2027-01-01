@@ -13,6 +13,7 @@
 
   <properties>
     <powsybl.version>7.5.1</powsybl.version>
+    <spotbugs.exceptions>,${project.basedir}/spotbugs-exceptions.xml</spotbugs.exceptions>
   </properties>
 
   <!-- The library needs only Java and Jackson. Thus a different program can also use it. -->

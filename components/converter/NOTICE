@@ -1,0 +1,4 @@
+cimnemom converter
+The license of this component is the Apache License 2.0. Refer to the file LICENSE of the repository.
+
+The test data comes from ENTSO-E. The licenses are beside the files in src/test/resources.
