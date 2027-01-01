@@ -226,7 +226,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page "Datasets and branches" shows the [type of the dataset](studies.md#selection-of-a-type). The bar above each page also shows "Master data". For a study, it shows "Study" as before.
+The page "Datasets" shows the [type of the dataset](studies.md#selection-of-a-type). The bar above each page also shows "Master data". For a study, it shows "Study" as before.
 
 - **New dataset:** the user selects "Without a type" or "Study". "Without a type" is the default, because it is no decision. For a study, the page has a link to the page "Studies", which copies data. If the service [permits the type master data](studies.md#selection-of-a-type), "Master data" replaces "Without a type", and there is no default.
 - **Dataset without a type:** an administrator sees the proposal with its reason, and one button for each type that is possible. A dialog tells the effect before the page saves the type. Other users see only that the dataset has no type.

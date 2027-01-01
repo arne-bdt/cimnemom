@@ -17,6 +17,8 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      # A unit test compares the colors with the style of Carbon, which is a library of the web interface.
+      - run: npm ci --prefix src/ui --ignore-scripts
       - run: npm run test:coverage
       - run: npm run book:build
       - run: npx playwright install --with-deps chromium firefox webkit
