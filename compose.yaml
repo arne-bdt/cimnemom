@@ -1,5 +1,6 @@
 # The complete trial: "docker compose up --build --wait", and then http://localhost:8080. Only the database: "docker compose up --wait database"
-name: cimnemom
+# A different name than the first system in backup. Thus, the two never use the same data.
+name: cimnemom-core
 services:
   server:
     build: .

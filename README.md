@@ -31,7 +31,7 @@ docker compose up --build --wait
 
 For a conflict, both search `HAMMARVATTNET_G1` and give the synchronous machine a different value for `p`.
 
-`docker compose down` stops the system. With `-v`, it also deletes the data. If a different program uses the port, set a different one first: `$env:PORT = 8081`.
+`docker compose down` stops the system. With `-v`, it also deletes the data. If a different program uses the port, set a different one first: `$env:PORT = 8081`. If the first system still operates on your computer, `docker compose -p cimnemom stop` stops it and keeps its data.
 
 ## What is here
 
