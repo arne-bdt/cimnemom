@@ -1,5 +1,5 @@
 ---
-original: "39f066ded561"
+original: "47a9477d03d4"
 ---
 
 # Werken met cimnemom
@@ -53,17 +53,20 @@ De weg kwijt? Ga naar "Start". Daar zie je hoeveel stations, lijnen en belasting
 
 *Het probleem: een CIMXML-bestand zegt niet welke waarden getallen zijn, en modellen zijn van elkaar afhankelijk.*
 
-In de demo is deze stap al gedaan. Voor je eigen net gebruik je een installatie zonder login, waar je alle rechten hebt. Ga naar "Datasets", in het menu onder "Manage", voor de eerste twee stappen, en naar "Import and export" voor de andere:
+In de demo is deze stap al gedaan. Voor je eigen net gebruik je een installatie zonder login, waar je alle rechten hebt. Ga naar "Datasets", in het menu onder "Manage", voor de eerste drie stappen, en naar "Import and export" voor de andere:
 
 1. **Een dataset.** Vul een naam in, kies het type "Master data" (stamgegevens) en klik op "New dataset". Dat is een container met een eigen geschiedenis.
 2. **Schema's.** Klik op "Add schemas" en neem de RDFS-bestanden van je profielen van [ENTSO-E](https://github.com/entsoe/CGMES-AP). Dat is het [woordenboek](./dictionary): daar haalt de server de types en eenheden vandaan.
-3. **Gemeenschappelijke data en boundaries.** Dat zijn de objecten die [alle netten delen](./boundaries).
-4. **Netten.** EQ, en al het andere dat beschrijft hoe het net in elkaar zit.
-5. **Een studie.** SSH, TP en SV vertellen hoe het net er op een bepaald moment bij staat. Die horen in een studie.
+3. **Profielen.** Wat er in de stamgegevens hoort, bepaal jij en niet de server. De tabel "Profiles" stelt per profiel twee vragen. Staat het in de stamgegevens? En waarvoor geldt één bestand in een studie: de hele studie, een dag, een uur, een kwartier, of alleen precies dat ene tijdstip? Meestal staat EQ in de stamgegevens en geldt het voor de hele studie, terwijl SSH alleen in studies voorkomt.
+4. **Gemeenschappelijke data en boundaries.** Dat zijn de objecten die [alle netten delen](./boundaries).
+5. **Netten.** EQ, en alle andere bestanden die in de stamgegevens horen.
+6. **Een studie.** SSH, TP en SV vertellen hoe het net er op een bepaald moment bij staat. Die horen in een studie.
 
-Zit bij jou alles in één ZIP-archief? Dat kan gewoon zo blijven. De pagina herkent de bestanden met een tijdstip, importeert nog niets en vraagt wat je wilt. Klik op "Import only the structural part" (alleen de opbouw van het net importeren). Daarna haal je de rest met "Import this file into a study" naar een studie. Het formulier voor de nieuwe studie gaat open, en je archief en de juiste dagen zijn al ingevuld.
+Zit bij jou alles in één ZIP-archief? Dat kan gewoon zo blijven. De pagina herkent de bestanden die niet in de stamgegevens horen, importeert nog niets en vraagt wat je wilt. Klik op "Import only the files for the master data" (alleen de bestanden voor de stamgegevens importeren). Daarna haal je de rest met "Import this file into a study" naar een studie. Het formulier voor de nieuwe studie gaat open, en je archief en de juiste dagen zijn al ingevuld. Was je in de tabel een profiel vergeten? Dan stelt de pagina de vraag hier alsnog, en gaat het importeren daarna gewoon verder.
 
-Stap 3 en 4 doe je met "Import models". Kijk eerst naar het veld "Content" (inhoud). Normaal staat daar "as the header tells": de server gaat dan af op de header. Dat kan misgaan bij een CGMES 3.0-boundary met de oudere header `md:FullModel`, want die lijkt soms op een net. Kies voor zo'n bestand zelf "boundary", en voor gemeenschappelijke data met deze header "common data".
+En als een bestand pas voor volgend jaar bedoeld is? Dan vraagt de pagina: "Does this file contain a planned change?" (Staat er een geplande wijziging in dit bestand?) De stamgegevens laten altijd het net van vandaag zien. Zeg je ja, dan gaat het bestand dus naar een [project](#plan-the-grid-of-the-future).
+
+Stap 4 en 5 doe je met "Import models". Kijk eerst naar het veld "Content" (inhoud). Normaal staat daar "as the header tells": de server gaat dan af op de header. Dat kan misgaan bij een CGMES 3.0-boundary met de oudere header `md:FullModel`, want die lijkt soms op een net. Kies voor zo'n bestand zelf "boundary", en voor gemeenschappelijke data met deze header "common data".
 
 Elk bestand of archief wordt één **commit**: een versie met een auteur, een tijd en een bericht. Er wordt niets overschreven. Op de pagina "History" staan alle commits, en op "Models" zie je welk model er voor welk tijdstip is.
 
@@ -163,7 +166,7 @@ Een rapport zonder bevindingen betekent niet dat het net klopt. Het betekent dat
 
 Een net zonder kortsluitdata is waardeloos voor een beveiligingsstudie, maar prima voor een loadflow. Met één antwoord voor alle doelen kom je er dus niet. Een **kwaliteitspoort** (quality gate) beantwoordt de vraag voor één doel. Het is een regelset met een kenmerk, bijvoorbeeld "Ready for power flow" (klaar voor de loadflow).
 
-De demo heeft voor elk soort data een poort. "Structure of the grid" controleert hoe het net is opgebouwd, in de stamgegevens en in de projecten. "Ready for power flow" controleert de studie: heeft elke belasting een vermogen? Bij stamgegevens heeft die vraag geen zin, want daar heeft geen enkele belasting er een. Waarvoor een poort geldt, staat in het veld "Applies to".
+De demo heeft voor elk soort data een poort. "Structure of the grid" controleert hoe het net is opgebouwd, in de stamgegevens en in de projecten. "Ready for power flow" controleert de studie: heeft elke belasting een vermogen? Bij de stamgegevens van de demo heeft die vraag geen zin, want daar heeft geen enkele belasting er een. Waarvoor een poort geldt, staat in het veld "Applies to".
 
 De pagina's "Start", "Validation", "Your changes", "Review" en de pagina van een commit tonen elke poort met een van deze antwoorden:
 
@@ -180,7 +183,7 @@ Met "Validate" controleer je de data voor alle poorten die geen actueel antwoord
 
 ### Een poort maken {#make-a-gate}
 
-Je hebt hiervoor het recht "Rules" nodig. Een modelbeheerder heeft het altijd, en kan het op de pagina "Permissions" ook aan jouw rol geven. Ga naar "Rules". Onder de regelsets staan twee concepten (drafts): één voor een loadflow en één voor een kortsluitberekening. Ze zijn allebei voor studies bedoeld, want ze hebben operationele data nodig. Zo'n concept zoekt de shapes in je dataset uit op basis van hun profielen. Het weet niets van je werk en doet pas iets als je het opslaat. Bekijk het dus net zo kritisch als een voorstel van een nieuwe collega.
+Je hebt hiervoor het recht "Rules" nodig. Een modelbeheerder heeft het altijd, en kan het op de pagina "Permissions" ook aan jouw rol geven. Ga naar "Rules". Onder de regelsets staan twee concepten (drafts): één voor een loadflow en één voor een kortsluitberekening. Ze zijn allebei voor studies bedoeld, want ze hebben waarden voor een bepaald tijdstip nodig. Zo'n concept zoekt de shapes in je dataset uit op basis van hun profielen. Het weet niets van je werk en doet pas iets als je het opslaat. Bekijk het dus net zo kritisch als een voorstel van een nieuwe collega.
 
 Een poort die je uit een concept maakt, wacht in het begin op jou: je krijgt pas een nieuw antwoord als iemand op "Validate" klikt. Wil je het antwoord na elke wijziging zien? Open dan de instellingen van de poort en zet "Each commit on a branch" op "in the background" (op de achtergrond). De server doet het werk dan terwijl jij verdergaat.
 
@@ -264,7 +267,7 @@ cimnemom leest de waarden nog niet uit de andere database. Voorlopig is de mappi
 Een **studie** (study) is een aparte kopie van het net voor een periode. Het is een dataset op zich. Kies de stamgegevens, ga naar "Studies" en klik op "New study …". Je krijgt twee vragen:
 
 - **Welk net?** Dat van vandaag, dat van een project, of dat op een latere datum.
-- **Welke operationele data** (operating data)? Die haal je uit bestanden, uit een levering of uit een andere studie. Kies in de demo "From a different study" en dan `demo-study`. Zonder operationele data weet niemand hoeveel de belastingen verbruiken.
+- **Welke data per tijdstip** ("Data with times")? Die haal je uit bestanden, uit een levering of uit een andere studie. Kies in de demo "From a different study" en dan `demo-study`. Zonder die data weet niemand hoeveel de belastingen verbruiken. Staan er typische belastingen in je stamgegevens? Dan vallen die in voor elk tijdstip waarvoor de studie zelf niets heeft, en zie je dat op de pagina's aan een ▲.
 
 De periode en de naam stelt de pagina zelf voor. Kijk ze even na en klik op "Make the study". Onder "Only a part of the data" kun je de studie beperken tot enkele modelverantwoordelijken (authorities), of profielen weglaten.
 
@@ -339,9 +342,9 @@ Een hele dag doorrekenen kost wat tijd, maar je hoeft er niet bij te blijven zit
 
 In `demo-study` staat in de tabel "Violated limits" de transformator CT31_T401 van Svedala, met meer dan 100% van zijn grenswaarde. Open hem, klik op "Copy" en vul een naam in. De pagina laat zien wat er allemaal bij hoort: twee terminals, twee zijden, twee sets grenswaarden. Die krijgen allemaal nieuwe identificaties, en de kopie heeft dezelfde verbindingen. Meer is er in de data niet nodig om twee transformatoren parallel te schakelen. Reken opnieuw en de overbelasting is weg.
 
-Dat was een snelle proef, en die blijft in de studie. Voor een echt plan moet de transformator in de stamgegevens staan. In de demo heeft iemand dat al gedaan: ga naar `demo` en open het project "Second transformer in Stenforsen". Klik op "Make a study …", neem de operationele data uit `demo-study` en laat de loadflow berekenen. De hoogste belastingsgraad daalt van ongeveer 127% naar 89%, en er wordt geen grenswaarde meer overschreden.
+Dat was een snelle proef, en die blijft in de studie. Voor een echt plan moet de transformator in de stamgegevens staan. In de demo heeft iemand dat al gedaan: ga naar `demo` en open het project "Second transformer in Stenforsen". Klik op "Make a study …", neem de belastingen en de opwekking over uit `demo-study` en laat de loadflow berekenen. De hoogste belastingsgraad daalt van ongeveer 127% naar 89%, en er wordt geen grenswaarde meer overschreden.
 
-De studie meldt ook dat een paar objecten nog geen waarden hebben. Dat klopt: voor een transformator die nog niet bestaat, heeft niemand operationele data. De berekening vindt toch een oplossing. Maar vul de waarden wel aan voordat je de transformator bestelt.
+De studie meldt ook dat een paar objecten nog geen waarden hebben. Dat klopt: voor een transformator die nog niet bestaat, heeft niemand meetwaarden. De berekening vindt toch een oplossing. Maar vul de waarden wel aan voordat je de transformator bestelt.
 
 ### Waar is er nog ruimte voor een zonnepark? {#where-is-space-for-a-solar-park}
 
@@ -386,7 +389,7 @@ Elke dataset heeft al één workflow voor studies: "Basic steps for a study" (de
 
 In de demo mag een workflow pas iets doen als een beheerder dat goedvindt. Open dus als `ada` de pagina van deze workflow, voeg het ontbrekende recht toe en keur de definitie goed.
 
-Meld je nu aan als `mona` en maak een studie van `demo`, met de operationele data uit `demo-study`. In het veld "After the copy" (na de kopie) is de workflow al gekozen. Geef aan wie de modelverantwoordelijke van het resultaat is en klik op "Make the study". Je komt op de pagina van de **run**: één uitvoering van de workflow. Bij elke stap zie je wat hij doet, hoe lang hij duurt en wat hij heeft gevonden, met een link naar zijn commit, zijn rapporten of zijn berekening. Tot de run klaar is, herinnert elke pagina van de studie je eraan dat de data nog kan veranderen.
+Meld je nu aan als `mona` en maak een studie van `demo`, met de belastingen en de opwekking uit `demo-study`. In het veld "After the copy" (na de kopie) is de workflow al gekozen. Geef aan wie de modelverantwoordelijke van het resultaat is en klik op "Make the study". Je komt op de pagina van de **run**: één uitvoering van de workflow. Bij elke stap zie je wat hij doet, hoe lang hij duurt en wat hij heeft gevonden, met een link naar zijn commit, zijn rapporten of zijn berekening. Tot de run klaar is, herinnert elke pagina van de studie je eraan dat de data nog kan veranderen.
 
 De nieuwe studie heeft wel de belastingen van de andere overgenomen, maar niet de resultaten. Die horen bij een andere kopie van het net, en dus berekent de workflow de loadflow. Start dezelfde workflow nu nog eens in de nieuwe studie, op de pagina "Workflows". Deze keer staat er bij de loadflow "not necessary" (niet nodig), met de reden erbij: er is voor elk tijdstip een resultaat. Verander een belasting en start hem een derde keer, en de server rekent weer. Het oude resultaat telt dan niet meer mee.
 

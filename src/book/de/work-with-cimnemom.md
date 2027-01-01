@@ -1,5 +1,5 @@
 ---
-original: "39f066ded561"
+original: "47a9477d03d4"
 ---
 
 # Arbeiten mit cimnemom
@@ -55,17 +55,20 @@ Wenn Sie sich verlaufen haben, gehen Sie zu „Start“. Dort steht, wie viele U
 
 *Das Problem: Eine CIMXML-Datei sagt nicht, welche Werte Zahlen sind, und Modelle hängen voneinander ab.*
 
-In der Demo ist dieser Schritt schon erledigt. Verwenden Sie für Ihr eigenes Netz eine Installation ohne Anmeldung, denn dort haben Sie alle Rechte. Die ersten beiden Schritte erledigen Sie auf der Seite „Datasets“ (im Menü unter „Manage“), die anderen auf „Import and export“:
+In der Demo ist dieser Schritt schon erledigt. Verwenden Sie für Ihr eigenes Netz eine Installation ohne Anmeldung, denn dort haben Sie alle Rechte. Die ersten drei Schritte erledigen Sie auf der Seite „Datasets“ (im Menü unter „Manage“), die anderen auf „Import and export“:
 
 1. **Ein Dataset.** Geben Sie einen Namen ein, wählen Sie als Typ „Master data“ (Stammdaten) und klicken Sie auf „New dataset“. Ein Dataset ist ein Behälter mit einer eigenen Historie.
 2. **Schemas.** Klicken Sie auf „Add schemas“ und nehmen Sie die RDFS-Dateien Ihrer Profile von [ENTSO-E](https://github.com/entsoe/CGMES-AP). Sie sind das [Wörterbuch](./dictionary): Aus ihnen erfährt der Server die Typen und Einheiten.
-3. **Gemeinsame Daten und Boundaries.** Das sind die Objekte, die sich [alle Netze teilen](./boundaries).
-4. **Netze.** EQ und alles andere, was den Aufbau des Netzes beschreibt.
-5. **Eine Studie.** SSH, TP und SV sagen, wie das Netz zu einem bestimmten Zeitpunkt betrieben wird. Sie gehören deshalb in eine Studie.
+3. **Profile.** Was in die Stammdaten gehört, legen Sie fest und nicht der Server. Die Tabelle „Profiles“ stellt zu jedem Profil zwei Fragen: Steht es in den Stammdaten? Und wofür gilt eine Datei in einer Studie: für die ganze Studie, für einen Tag, eine Stunde, 15 Minuten oder nur genau für ihren Zeitpunkt? Üblich ist: EQ steht in den Stammdaten und gilt für die ganze Studie, SSH gibt es nur in Studien.
+4. **Gemeinsame Daten und Boundaries.** Das sind die Objekte, die sich [alle Netze teilen](./boundaries).
+5. **Netze.** EQ und alle anderen Dateien, die in die Stammdaten gehören.
+6. **Eine Studie.** SSH, TP und SV sagen, wie das Netz zu einem bestimmten Zeitpunkt betrieben wird. Sie gehören deshalb in eine Studie.
 
-Bei Ihnen steckt alles in einem einzigen ZIP-Archiv? Nehmen Sie es, wie es ist. Die Seite erkennt die Dateien mit Zeitpunkten, importiert erst einmal nichts und fragt nach. Klicken Sie auf „Import only the structural part“ (nur den Aufbau des Netzes importieren). Den Rest holen Sie anschließend mit „Import this file into a study“ in eine Studie. Das Formular dafür öffnet sich, und Ihr Archiv und die richtigen Tage sind schon eingetragen.
+Bei Ihnen steckt alles in einem einzigen ZIP-Archiv? Nehmen Sie es, wie es ist. Die Seite erkennt, welche Dateien nicht in die Stammdaten gehören, importiert erst einmal nichts und fragt nach. Klicken Sie auf „Import only the files for the master data“ (nur die Dateien für die Stammdaten importieren). Den Rest holen Sie anschließend mit „Import this file into a study“ in eine Studie. Das Formular dafür öffnet sich, und Ihr Archiv und die richtigen Tage sind schon eingetragen. Haben Sie ein Profil in der Tabelle vergessen? Dann holt die Seite die Frage hier nach, und danach läuft der Import weiter.
 
-Für die Schritte 3 und 4 verwenden Sie „Import models“. Achten Sie zuerst auf das Feld „Content“ (Inhalt). Normalerweise steht dort „as the header tells“, der Server richtet sich also nach dem Header. Vorsicht beim älteren Header `md:FullModel`: Damit kann eine Boundary für CGMES 3.0 wie ein Netz aussehen. Wählen Sie für eine solche Datei „boundary“ und für gemeinsame Daten mit diesem Header „common data“.
+Und wenn eine Datei erst für nächstes Jahr gedacht ist? Dann fragt die Seite: „Does this file contain a planned change?“ (Enthält diese Datei eine geplante Änderung?) Die Stammdaten zeigen immer das Netz von heute. Antworten Sie mit Ja, kommt die Datei deshalb in ein [Projekt](#plan-the-grid-of-the-future).
+
+Für die Schritte 4 und 5 verwenden Sie „Import models“. Achten Sie zuerst auf das Feld „Content“ (Inhalt). Normalerweise steht dort „as the header tells“, der Server richtet sich also nach dem Header. Vorsicht beim älteren Header `md:FullModel`: Damit kann eine Boundary für CGMES 3.0 wie ein Netz aussehen. Wählen Sie für eine solche Datei „boundary“ und für gemeinsame Daten mit diesem Header „common data“.
 
 Jede Datei und jedes Archiv wird zu einem **Commit**: einer Version mit Autor, Zeit und Nachricht. Überschrieben wird nichts. Die Seite „History“ listet alle Commits auf, und „Models“ zeigt, welche Modelle es für welchen Zeitpunkt gibt.
 
@@ -165,7 +168,7 @@ Ein Bericht ohne Befunde bedeutet nicht, dass das Netz richtig ist. Er bedeutet,
 
 Ein Netz ohne Kurzschlussdaten ist für eine Schutzstudie nutzlos, für eine Lastflussberechnung aber perfekt. Eine einzige Antwort für alle Zwecke genügt also nicht. Ein **Quality Gate** beantwortet die Frage für einen bestimmten Zweck. Es ist ein Regelsatz mit einer Kennzeichnung, zum Beispiel „Ready for power flow“ (bereit für die Lastflussberechnung).
 
-Die Demo hat für jede Art von Daten ein Gate. „Structure of the grid“ prüft den Aufbau des Netzes in den Stammdaten und in den Projekten. „Ready for power flow“ prüft die Studie: Hat jede Last eine Leistung? Bei Stammdaten wäre diese Frage sinnlos, denn dort hat keine Last eine. Wofür ein Gate gilt, steht in seinem Feld „Applies to“.
+Die Demo hat für jede Art von Daten ein Gate. „Structure of the grid“ prüft den Aufbau des Netzes in den Stammdaten und in den Projekten. „Ready for power flow“ prüft die Studie: Hat jede Last eine Leistung? Bei den Stammdaten der Demo wäre diese Frage sinnlos, denn dort hat keine Last eine. Wofür ein Gate gilt, steht in seinem Feld „Applies to“.
 
 Die Seiten „Start“, „Validation“, „Your changes“, „Review“ und die Seite eines Commits zeigen jedes Gate mit einer dieser Antworten:
 
@@ -182,7 +185,7 @@ Die Seiten „Start“, „Validation“, „Your changes“, „Review“ und d
 
 ### Ein Gate anlegen {#make-a-gate}
 
-Dafür brauchen Sie das Recht „Rules“. Ein Model administrator hat es immer und kann es Ihrer Rolle auf der Seite „Permissions“ geben. Gehen Sie zu „Rules“. Unter den Regelsätzen stehen zwei Entwürfe: einer für die Lastflussberechnung und einer für den Kurzschluss. Beide sind für Studien gedacht, denn sie brauchen Betriebsdaten. Ein Entwurf wählt die Shapes in Ihrem Dataset nach ihren Profilen aus. Er weiß nichts über Ihre Arbeit, und er bewirkt nichts, solange Sie ihn nicht speichern. Prüfen Sie ihn also wie den Vorschlag eines neuen Kollegen.
+Dafür brauchen Sie das Recht „Rules“. Ein Model administrator hat es immer und kann es Ihrer Rolle auf der Seite „Permissions“ geben. Gehen Sie zu „Rules“. Unter den Regelsätzen stehen zwei Entwürfe: einer für die Lastflussberechnung und einer für den Kurzschluss. Beide sind für Studien gedacht, denn sie brauchen Werte für einen bestimmten Zeitpunkt. Ein Entwurf wählt die Shapes in Ihrem Dataset nach ihren Profilen aus. Er weiß nichts über Ihre Arbeit, und er bewirkt nichts, solange Sie ihn nicht speichern. Prüfen Sie ihn also wie den Vorschlag eines neuen Kollegen.
 
 Ein Gate aus einem Entwurf wird anfangs nicht von selbst aktiv: Eine neue Antwort gibt es erst, wenn jemand auf „Validate“ klickt. Wenn Sie die Antwort nach jeder Änderung sehen möchten, öffnen Sie die Einstellungen des Gates und setzen „Each commit on a branch“ auf „in the background“. Der Server prüft dann, während Sie weiterarbeiten.
 
@@ -266,7 +269,7 @@ cimnemom liest die Werte noch nicht aus der anderen Datenbank. Im Moment ist die
 Eine **Studie** ist eine getrennte Kopie des Netzes für einen Zeitraum, in einem eigenen Dataset. Wählen Sie die Stammdaten, gehen Sie zu „Studies“ und klicken Sie auf „New study …“. Zwei Fragen sind zu beantworten:
 
 - **Welches Netz?** Das von heute, das eines Projekts oder das an einem späteren Datum.
-- **Welche Betriebsdaten** (operating data)? Sie kommen aus Dateien, aus einer Lieferung oder aus einer anderen Studie. In der Demo wählen Sie „From a different study“ und dann `demo-study`. Ohne Betriebsdaten weiß niemand, wie viel die Lasten verbrauchen.
+- **Welche Daten für die einzelnen Zeitpunkte** („Data with times“)? Sie kommen aus Dateien, aus einer Lieferung oder aus einer anderen Studie. In der Demo wählen Sie „From a different study“ und dann `demo-study`. Ohne diese Daten weiß niemand, wie viel die Lasten verbrauchen. Stehen in Ihren Stammdaten typische Lasten? Dann springen diese überall dort ein, wo die Studie keine eigenen Werte hat, und die Seiten weisen Sie mit einem ▲ darauf hin.
 
 Zeitraum und Namen schlägt die Seite vor. Sehen Sie kurz darüber und klicken Sie auf „Make the study“. Alles müssen Sie nicht kopieren: Unter „Only a part of the data“ können Sie Profile weglassen und nur einige Modellverantwortliche auswählen. In der Weboberfläche heißen sie „authorities“. Jeder ist für einen Teil des Modells zuständig, und wer das ist, steht im Header.
 
@@ -339,9 +342,9 @@ Einen ganzen Tag zu berechnen dauert eine Weile, aber Sie müssen nicht auf dies
 
 In `demo-study` steht der Transformator CT31_T401 von Svedala mit mehr als 100 % seines Grenzwerts in der Tabelle. Öffnen Sie ihn, klicken Sie auf „Copy“ und geben Sie einen Namen ein. Die Seite zählt auf, was dazugehört: zwei Terminals, zwei Transformatorseiten, zwei Sätze von Grenzwerten. Alle bekommen neue Identifikatoren, und die Kopie hat dieselben Verbindungen. Genau das heißt „parallel“ in den Daten. Rechnen Sie noch einmal: Die Überlastung ist weg.
 
-Das war ein schneller Versuch, und er bleibt in der Studie. Für einen echten Plan muss der Transformator in die Stammdaten. In der Demo hat das schon jemand erledigt: Wechseln Sie zu `demo` und öffnen Sie das Projekt „Second transformer in Stenforsen“. Klicken Sie auf „Make a study …“, nehmen Sie die Betriebsdaten aus `demo-study`, und rechnen Sie. Die höchste Auslastung sinkt von rund 127 % auf 89 %, und kein Grenzwert ist mehr verletzt.
+Das war ein schneller Versuch, und er bleibt in der Studie. Für einen echten Plan muss der Transformator in die Stammdaten. In der Demo hat das schon jemand erledigt: Wechseln Sie zu `demo` und öffnen Sie das Projekt „Second transformer in Stenforsen“. Klicken Sie auf „Make a study …“, übernehmen Sie Last und Erzeugung aus `demo-study`, und rechnen Sie. Die höchste Auslastung sinkt von rund 127 % auf 89 %, und kein Grenzwert ist mehr verletzt.
 
-Die Studie weist auch darauf hin, dass einige Objekte noch keine Werte haben. Das stimmt, denn woher sollten die Betriebsdaten für einen Transformator kommen, den es noch gar nicht gibt? Eine Lösung findet die Berechnung trotzdem. Aber bevor Sie den Transformator bestellen, sollten Sie die Werte ergänzen.
+Die Studie weist auch darauf hin, dass einige Objekte noch keine Werte haben. Das stimmt, denn woher sollten die Messwerte für einen Transformator kommen, den es noch gar nicht gibt? Eine Lösung findet die Berechnung trotzdem. Aber bevor Sie den Transformator bestellen, sollten Sie die Werte ergänzen.
 
 ### Wo ist Platz für einen Solarpark? {#where-is-space-for-a-solar-park}
 
@@ -386,7 +389,7 @@ Einen Workflow für Studien bringt jedes Dataset schon mit: „Basic steps for a
 
 In der Demo darf ein Workflow erst etwas tun, wenn die Administration zustimmt. Öffnen Sie also als `ada` die Seite dieses Workflows, ergänzen Sie die fehlende Berechtigung und geben Sie die Definition frei.
 
-Schlüpfen Sie jetzt in die Rolle von `mona`, und legen Sie eine Studie zu `demo` an, mit den Betriebsdaten aus `demo-study`. Im Feld „After the copy“ (nach dem Kopieren) ist der Workflow schon ausgewählt. Wählen Sie den Modellverantwortlichen für das Ergebnis und klicken Sie auf „Make the study“. Sie landen auf der Seite des **Laufs** (run): einer einzelnen Ausführung des Workflows. Zu jedem Schritt steht dort, was er macht, wie lange er braucht und was er gefunden hat, mit einem Link zum Commit, zu den Berichten oder zur Berechnung. Bis der Lauf fertig ist, erinnert jede Seite der Studie daran, dass sich die Daten noch ändern können.
+Schlüpfen Sie jetzt in die Rolle von `mona`, und legen Sie eine Studie zu `demo` an, mit Last und Erzeugung aus `demo-study`. Im Feld „After the copy“ (nach dem Kopieren) ist der Workflow schon ausgewählt. Wählen Sie den Modellverantwortlichen für das Ergebnis und klicken Sie auf „Make the study“. Sie landen auf der Seite des **Laufs** (run): einer einzelnen Ausführung des Workflows. Zu jedem Schritt steht dort, was er macht, wie lange er braucht und was er gefunden hat, mit einem Link zum Commit, zu den Berichten oder zur Berechnung. Bis der Lauf fertig ist, erinnert jede Seite der Studie daran, dass sich die Daten noch ändern können.
 
 Die neue Studie hat die Lasten der anderen übernommen, aber nicht deren Ergebnisse. Die gehören zu einer anderen Kopie des Netzes, also berechnet der Workflow den Lastfluss. Starten Sie nun denselben Workflow in der neuen Studie noch einmal, und zwar auf der Seite „Workflows“. Diesmal steht beim Lastfluss „not necessary“ (nicht nötig), und der Grund gleich dabei: Für jeden Zeitpunkt gibt es ein Ergebnis. Ändern Sie eine Last und starten Sie ihn ein drittes Mal, dann rechnet der Server wieder. Das alte Ergebnis zählt jetzt nicht mehr.
 

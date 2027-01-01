@@ -1,5 +1,5 @@
 ---
-original: "39f066ded561"
+original: "47a9477d03d4"
 ---
 
 # Travailler avec cimnemom
@@ -53,17 +53,20 @@ Perdu ? Allez sur « Start ». Vous y voyez combien de postes, de lignes et 
 
 *Le problème : un fichier CIMXML ne dit pas quelles valeurs sont des nombres, et les modèles dépendent les uns des autres.*
 
-Dans la démo, cette étape est déjà faite. Pour votre propre réseau, utilisez une installation sans authentification, où vous avez tous les droits. Les deux premières étapes se passent sur la page « Datasets » (groupe « Manage » du menu), les autres sur « Import and export » :
+Dans la démo, cette étape est déjà faite. Pour votre propre réseau, utilisez une installation sans authentification, où vous avez tous les droits. Les trois premières étapes se passent sur la page « Datasets » (groupe « Manage » du menu), les autres sur « Import and export » :
 
 1. **Un jeu de données.** Entrez un nom, choisissez le type « Master data » (données structurelles) et cliquez sur « New dataset ». C’est un conteneur qui a son propre historique.
 2. **Les schémas.** Cliquez sur « Add schemas » et prenez les fichiers RDFS de vos profils chez [ENTSO-E](https://github.com/entsoe/CGMES-AP). Ils forment le [dictionnaire](./dictionary) : c’est là que le serveur apprend les types et les unités.
-3. **Les données communes et les frontières.** Ce sont les objets que [tous les réseaux partagent](./boundaries).
-4. **Les réseaux.** EQ, et tout ce qui décrit la construction du réseau.
-5. **Une étude.** SSH, TP et SV disent comment le réseau est exploité à un instant donné. Leur place est dans une étude.
+3. **Les profils.** C’est vous, et non le serveur, qui décidez de ce qui va dans les données structurelles. Le tableau « Profiles » vous pose deux questions par profil. Figure-t-il dans les données structurelles ? Et dans une étude, pour quelle durée un fichier est-il valable : toute l’étude, un jour, une heure, 15 minutes, ou seulement l’instant exact qu’il indique ? En général, EQ figure dans les données structurelles et vaut pour toute l’étude, tandis que SSH n’existe que dans les études.
+4. **Les données communes et les frontières.** Ce sont les objets que [tous les réseaux partagent](./boundaries).
+5. **Les réseaux.** EQ, et tous les autres fichiers destinés aux données structurelles.
+6. **Une étude.** SSH, TP et SV disent comment le réseau est exploité à un instant donné. Leur place est dans une étude.
 
-Vous avez tout dans une seule archive ZIP ? Prenez-la telle quelle. La page repère les fichiers rattachés à un instant, n’importe rien pour le moment et vous demande quoi faire. Cliquez sur « Import only the structural part » (n’importer que la structure). Pour le reste, cliquez ensuite sur « Import this file into a study ». Le formulaire de la nouvelle étude s’ouvre : votre archive et les bonnes dates y sont déjà.
+Vous avez tout dans une seule archive ZIP ? Prenez-la telle quelle. La page repère les fichiers qui n’ont pas leur place dans les données structurelles, n’importe rien pour le moment et vous demande quoi faire. Cliquez sur « Import only the files for the master data » (n’importer que les fichiers destinés aux données structurelles). Pour le reste, cliquez ensuite sur « Import this file into a study ». Le formulaire de la nouvelle étude s’ouvre : votre archive et les bonnes dates y sont déjà. Vous avez oublié un profil dans le tableau ? La page vous pose la question ici, puis l’importation reprend.
 
-Pour les étapes 3 et 4, utilisez « Import models ». Regardez d’abord le champ « Content ». La valeur habituelle est « as the header tells » (comme l’indique l’en-tête). Mais un modèle de frontière CGMES 3.0 qui a encore l’ancien en-tête `md:FullModel` peut ressembler à un réseau. Pour un tel fichier, choisissez « boundary ». Pour des données communes avec cet en-tête, choisissez « common data ».
+Et si un fichier ne concerne que l’année prochaine ? La page vous demande alors : « Does this file contain a planned change? » (Ce fichier contient-il une modification prévue ?) Les données structurelles montrent toujours le réseau d’aujourd’hui. Si vous répondez oui, le fichier va donc dans un [projet](#plan-the-grid-of-the-future).
+
+Pour les étapes 4 et 5, utilisez « Import models ». Regardez d’abord le champ « Content ». La valeur habituelle est « as the header tells » (comme l’indique l’en-tête). Mais un modèle de frontière CGMES 3.0 qui a encore l’ancien en-tête `md:FullModel` peut ressembler à un réseau. Pour un tel fichier, choisissez « boundary ». Pour des données communes avec cet en-tête, choisissez « common data ».
 
 Chaque fichier ou archive devient un **commit** : une version avec un auteur, une heure et un message. Rien n’est écrasé. Vous retrouvez tous les commits sur la page « History », et « Models » montre quel modèle existe pour quel instant.
 
@@ -163,7 +166,7 @@ Un rapport sans résultats ne signifie pas que le réseau est correct. Il signif
 
 Un réseau sans données de court-circuit est inutilisable pour une étude de protection, et pourtant parfait pour un calcul de répartition. Une réponse unique pour tous les usages n’a donc pas de sens. Un **seuil de qualité** (quality gate) répond à la question pour un seul usage. C’est un jeu de règles auquel on a donné une étiquette, par exemple « Ready for power flow » (prêt pour le calcul de répartition).
 
-La démo a un seuil pour chaque type de données. « Structure of the grid » contrôle la construction du réseau, dans les données structurelles et dans les projets. « Ready for power flow » contrôle l’étude : chaque charge a-t-elle une puissance ? Pour des données structurelles, la question n’aurait pas de sens, puisqu’aucune charge n’y a de puissance. C’est le champ « Applies to » qui dit à quoi s’applique un seuil.
+La démo a un seuil pour chaque type de données. « Structure of the grid » contrôle la construction du réseau, dans les données structurelles et dans les projets. « Ready for power flow » contrôle l’étude : chaque charge a-t-elle une puissance ? Pour les données structurelles de la démo, la question n’aurait pas de sens, puisqu’aucune charge n’y a de puissance. C’est le champ « Applies to » qui dit à quoi s’applique un seuil.
 
 Les pages « Start », « Validation », « Your changes », « Review » et la page d’un commit montrent chaque seuil avec l’une de ces réponses :
 
@@ -180,7 +183,7 @@ Les pages « Start », « Validation », « Your changes », « Review �
 
 ### Créer un seuil {#make-a-gate}
 
-Il vous faut pour cela le droit « Rules ». Un « model administrator » l’a toujours, et peut le donner à votre rôle sur la page « Permissions ». Allez sur « Rules ». Sous les jeux de règles, vous trouvez deux ébauches : une pour un calcul de répartition et une pour un court-circuit. Les deux sont destinées aux études, car il leur faut des données d’exploitation. Une ébauche sélectionne les shapes de votre jeu de données d’après leurs profils. Elle ne sait rien de votre travail, et elle ne fait rien tant que vous ne l’avez pas enregistrée. Relisez-la comme la proposition d’un nouveau collègue.
+Il vous faut pour cela le droit « Rules ». Un « model administrator » l’a toujours, et peut le donner à votre rôle sur la page « Permissions ». Allez sur « Rules ». Sous les jeux de règles, vous trouvez deux ébauches : une pour un calcul de répartition et une pour un court-circuit. Les deux sont destinées aux études, car il leur faut des valeurs pour un instant donné. Une ébauche sélectionne les shapes de votre jeu de données d’après leurs profils. Elle ne sait rien de votre travail, et elle ne fait rien tant que vous ne l’avez pas enregistrée. Relisez-la comme la proposition d’un nouveau collègue.
 
 Au début, un seuil issu d’une ébauche ne fait rien de lui-même : il ne donne une nouvelle réponse que lorsque quelqu’un clique sur « Validate ». Vous en voulez une après chaque modification ? Ouvrez les réglages du seuil, et mettez « Each commit on a branch » sur « in the background » (en arrière-plan). Le serveur fait alors le travail pendant que vous continuez.
 
@@ -264,7 +267,7 @@ cimnemom ne lit pas encore les valeurs dans l’autre base de données. Aujourd�
 Une **étude** (study) est une copie séparée du réseau pour une période. C’est un jeu de données à part entière. Sélectionnez les données structurelles, allez sur « Studies » et cliquez sur « New study … ». Vous avez deux questions à régler :
 
 - **Quel réseau ?** Celui d’aujourd’hui, celui d’un projet, ou celui d’une date ultérieure.
-- **Quelles données d’exploitation** (operating data) ? Elles viennent de fichiers, d’une livraison ou d’une autre étude. Dans la démo, choisissez « From a different study », puis `demo-study`. Sans données d’exploitation, personne ne sait combien consomment les charges.
+- **Quelles données pour chaque instant** (« Data with times ») ? Elles viennent de fichiers, d’une livraison ou d’une autre étude. Dans la démo, choisissez « From a different study », puis `demo-study`. Sans elles, personne ne sait combien consomment les charges. Vos données structurelles contiennent des charges types ? L’étude s’en sert partout où elle n’a pas de valeurs à elle, et les pages vous le signalent par un ▲.
 
 La page propose la période et le nom. Vérifiez-les, puis cliquez sur « Make the study ». Vous n’êtes pas obligé de tout copier : sous « Only a part of the data », vous pouvez laisser des profils de côté, ou vous limiter à certaines **autorités de modélisation** (authorities), c’est-à-dire aux gestionnaires dont les modèles vous intéressent.
 
@@ -337,9 +340,9 @@ Calculer une journée entière prend un certain temps, mais vous n’êtes pas o
 
 Dans `demo-study`, le transformateur CT31_T401 de Svedala figure dans le tableau : il dépasse 100 % de sa limite. Ouvrez-le, cliquez sur « Copy », et entrez un nom. La page montre ce qui sera copié avec lui : deux bornes, deux extrémités, deux ensembles de limites. Tous reçoivent de nouveaux identifiants, et la copie a les mêmes raccordements. C’est ce que veut dire « en parallèle » dans les données. Refaites le calcul : la surcharge a disparu.
 
-C’était un essai rapide, et il ne quitte pas l’étude. Pour un vrai plan, le transformateur doit figurer dans les données structurelles. Dans la démo, quelqu’un s’en est déjà chargé : allez dans `demo` et ouvrez le projet « Second transformer in Stenforsen ». Cliquez sur « Make a study … », prenez les données d’exploitation de `demo-study`, et lancez le calcul. Le taux de charge le plus élevé passe d’environ 127 % à 89 %, et plus aucune limite n’est dépassée.
+C’était un essai rapide, et il ne quitte pas l’étude. Pour un vrai plan, le transformateur doit figurer dans les données structurelles. Dans la démo, quelqu’un s’en est déjà chargé : allez dans `demo` et ouvrez le projet « Second transformer in Stenforsen ». Cliquez sur « Make a study … », reprenez les charges et la production de `demo-study`, et lancez le calcul. Le taux de charge le plus élevé passe d’environ 127 % à 89 %, et plus aucune limite n’est dépassée.
 
-L’étude signale aussi que quelques objets n’ont pas encore de valeurs. C’est normal : personne n’a de données d’exploitation pour un transformateur qui n’existe pas. Le calcul trouve quand même une solution. Mais complétez ces valeurs avant de commander le transformateur.
+L’étude signale aussi que quelques objets n’ont pas encore de valeurs. C’est normal : personne n’a de mesures pour un transformateur qui n’existe pas. Le calcul trouve quand même une solution. Mais complétez ces valeurs avant de commander le transformateur.
 
 ### Où y a-t-il de la place pour un parc solaire ? {#where-is-space-for-a-solar-park}
 
@@ -384,7 +387,7 @@ Chaque jeu de données propose d’emblée un workflow pour les études : « B
 
 Dans la démo, un workflow ne peut rien faire sans l’accord d’un administrateur. En tant que `ada`, ouvrez donc la page de ce workflow, ajoutez l’autorisation qui manque et approuvez la définition.
 
-Redevenez maintenant `mona` et créez une étude de `demo`, avec les données d’exploitation de `demo-study`. Dans le champ « After the copy » (après la copie), le workflow est déjà sélectionné. Choisissez l’autorité de modélisation à laquelle appartiendra le résultat, puis cliquez sur « Make the study ». Vous arrivez sur la page de l’**exécution** (run), où vous suivez le déroulement du workflow. Chaque étape vous dit ce qu’elle fait, combien de temps il lui faut et ce qu’elle a trouvé, avec un lien vers son commit, ses rapports ou son calcul. Tant que l’exécution n’est pas terminée, chaque page de l’étude vous rappelle que les données peuvent encore changer.
+Redevenez maintenant `mona` et créez une étude de `demo`, avec les charges et la production de `demo-study`. Dans le champ « After the copy » (après la copie), le workflow est déjà sélectionné. Choisissez l’autorité de modélisation à laquelle appartiendra le résultat, puis cliquez sur « Make the study ». Vous arrivez sur la page de l’**exécution** (run), où vous suivez le déroulement du workflow. Chaque étape vous dit ce qu’elle fait, combien de temps il lui faut et ce qu’elle a trouvé, avec un lien vers son commit, ses rapports ou son calcul. Tant que l’exécution n’est pas terminée, chaque page de l’étude vous rappelle que les données peuvent encore changer.
 
 La nouvelle étude a repris les charges de l’autre, mais pas ses résultats : ils appartiennent à une autre copie du réseau. Le workflow calcule donc la répartition. Relancez maintenant le même workflow dans la nouvelle étude, depuis la page « Workflows ». Cette fois, le calcul de répartition est marqué « not necessary » (pas nécessaire), et la raison est indiquée : il y a un résultat pour chaque instant. Modifiez une charge, lancez-le une troisième fois, et le serveur calcule de nouveau. L’ancien résultat ne compte plus.
 

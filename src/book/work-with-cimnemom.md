@@ -49,17 +49,20 @@ If you are lost, go to "Start". It shows how many substations, lines and loads t
 
 *The problem: a CIMXML file does not say which values are numbers, and models depend on each other.*
 
-In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Datasets", in the group "Manage" of the menu, for the first two steps, and to "Import and export" for the others:
+In the demo, this step is complete. For your own grid, use an installation without a login, where you have all rights. Go to "Datasets", in the group "Manage" of the menu, for the first three steps, and to "Import and export" for the others:
 
 1. **A dataset.** Enter a name, select the type "Master data", and then "New dataset". It is a container with a history of its own.
 2. **Schemas.** Select "Add schemas" and take the RDFS files of your profiles from [ENTSO-E](https://github.com/entsoe/CGMES-AP). They are the [dictionary](./dictionary): from them, the server knows types and units.
-3. **Common data and boundaries.** These are the objects that [all grids share](./boundaries).
-4. **Grids.** EQ, and everything else that describes how the grid is built.
-5. **A study.** SSH, TP and SV tell how the grid operates at one time. They go into a study.
+3. **Profiles.** You decide what belongs in the master data, and not the server. The table "Profiles" asks two questions for each profile. Is it in the master data? And what does one file apply to in a study: the whole study, one day, one hour, 15 minutes, or exactly its time? Usually, EQ is in the master data and applies to the whole study, and SSH is only in studies.
+4. **Common data and boundaries.** These are the objects that [all grids share](./boundaries).
+5. **Grids.** EQ, and all other files for the master data.
+6. **A study.** SSH, TP and SV tell how the grid operates at one time. They go into a study.
 
-Is everything in one ZIP archive? Take it as it is. The page finds the files with times, imports nothing, and asks you. Select "Import only the structural part". Then select "Import this file into a study". The page for the new study opens, with your archive and the correct days already filled in.
+Is everything in one ZIP archive? Take it as it is. The page finds the files that are not for the master data, imports nothing, and asks you. Select "Import only the files for the master data". Then select "Import this file into a study". The page for the new study opens, with your archive and the correct days already filled in. Did you forget to decide about a profile? Then the page asks for it here, and the import continues.
 
-For steps 3 and 4, use "Import models". Look at the field "Content" first. The usual value is "as the header tells". A CGMES 3.0 boundary with the older header `md:FullModel` can look like a grid. For such a file, select "boundary". For common data with this header, select "common data".
+And if a file is for next year? Then the page asks: "Does this file contain a planned change?" Master data is always the grid of today. If you answer yes, the file goes into a [project](#plan-the-grid-of-the-future).
+
+For steps 4 and 5, use "Import models". Look at the field "Content" first. The usual value is "as the header tells". A CGMES 3.0 boundary with the older header `md:FullModel` can look like a grid. For such a file, select "boundary". For common data with this header, select "common data".
 
 Each file or archive becomes one **commit**: a version with an author, a time and a message. Nothing is overwritten. The page "History" lists all commits, and "Models" shows which model exists for which time.
 
@@ -159,7 +162,7 @@ A report without results does not mean that the grid is correct. It means that [
 
 A grid without data for short circuits is useless for a protection study, and still perfect for a power flow. So one answer for all purposes is not enough. A **quality gate** answers the question for one purpose. It is a rule set with a mark, for example "Ready for power flow".
 
-The demo has one gate for each type of data. "Structure of the grid" examines the master data and the projects. "Ready for power flow" examines the study: does each load have a power? In master data, this question makes no sense, because no load has one there. The field "Applies to" of a gate decides this.
+The demo has one gate for each type of data. "Structure of the grid" examines the master data and the projects. "Ready for power flow" examines the study: does each load have a power? In the master data of the demo, this question makes no sense, because no load has one there. The field "Applies to" of a gate decides this.
 
 The pages "Start", "Validation", "Your changes", "Review" and the page of a commit show each gate with one of these answers:
 
@@ -176,7 +179,7 @@ The pages "Start", "Validation", "Your changes", "Review" and the page of a comm
 
 ### Make a gate
 
-You need the right "Rules" for this. A model administrator always has it, and can give it to your role on the page "Permissions". Go to "Rules". Below the rule sets, there are two drafts: one for a power flow and one for a short circuit. Both are for studies, because they need operating data. A draft selects the shapes in your dataset by their profiles. It knows nothing about your work, and it does nothing before you save it. Examine it like a proposal of a new colleague.
+You need the right "Rules" for this. A model administrator always has it, and can give it to your role on the page "Permissions". Go to "Rules". Below the rule sets, there are two drafts: one for a power flow and one for a short circuit. Both are for studies, because they need data for a time. A draft selects the shapes in your dataset by their profiles. It knows nothing about your work, and it does nothing before you save it. Examine it like a proposal of a new colleague.
 
 At first, a gate from a draft waits for you: it has a new answer only after somebody selects "Validate". Do you want to see the answer after each change? Open the settings of the gate, and set "Each commit on a branch" to "in the background". The server then does the work while you continue.
 
@@ -260,7 +263,7 @@ cimnemom does not read the values from the other database yet. Today, the mappin
 A **study** is a separate copy of the grid for a period. It is a dataset of its own. Select the master data, go to "Studies", and select "New study …". You answer two questions:
 
 - **Which grid?** The one of today, the one of a project, or the one of a later date.
-- **Which operating data?** From files, from a delivery, or from a different study. In the demo, select "From a different study" and `demo-study`. Without operating data, nobody knows how much the loads consume.
+- **Which data with times?** From files, from a delivery, or from a different study. In the demo, select "From a different study" and `demo-study`. Without this data, nobody knows how much the loads consume. Does your master data contain typical loads? Then the study uses them for each time without values of its own, and the pages tell you so with a ▲.
 
 The page proposes the period and the name. Look at them, and select "Make the study". With "Only a part of the data", you can limit it to some authorities, or leave out profiles.
 
@@ -333,9 +336,9 @@ A whole day needs some time, and you do not have to wait on this page. The tab "
 
 In `demo-study`, the table names the transformer CT31_T401 of Svedala with more than 100 % of its limit. Open it, select "Copy", and enter a name. The page lists what belongs to it: two terminals, two ends, two sets of limits. They all get new identifiers, and the copy has the same connections. That is what "in parallel" means in the data. Calculate again: the overload is gone.
 
-That was a quick test, and it stays in the study. For a real plan, the transformer must be in the master data. In the demo, somebody already did this: go to `demo` and open the project "Second transformer in Stenforsen". Select "Make a study …", take the operating data from `demo-study`, and calculate. The highest loading falls from about 127 % to 89 %, and no limit is violated.
+That was a quick test, and it stays in the study. For a real plan, the transformer must be in the master data. In the demo, somebody already did this: go to `demo` and open the project "Second transformer in Stenforsen". Select "Make a study …", take the data with times from `demo-study`, and calculate. The highest loading falls from about 127 % to 89 %, and no limit is violated.
 
-The study also tells you that some objects have no values yet. That is correct: nobody has operating data for a transformer that does not exist. The calculation still has a solution. But before you order the transformer, complete the values.
+The study also tells you that some objects have no values yet. That is correct: nobody has measured a transformer that does not exist. The calculation still has a solution. But before you order the transformer, complete the values.
 
 ### Where is space for a solar park?
 
@@ -380,7 +383,7 @@ Every dataset already shows one workflow for studies: "Basic steps for a study".
 
 In the demo, a workflow may do nothing until an administrator agrees. So let `ada` open the page of this workflow, add the permission that is missing, and approve the definition.
 
-Now be `mona` and make a study of `demo`, with the operating data from `demo-study`. In the field "After the copy", the workflow is already selected. Choose the authority of the result and select "Make the study". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the study reminds you that the data can still change.
+Now be `mona` and make a study of `demo`, with the data with times from `demo-study`. In the field "After the copy", the workflow is already selected. Choose the authority of the result and select "Make the study". You land on the page of the **run**: one execution of the workflow. Every step tells you what it does, how long it needs and what it found, with a link to its commit, its reports or its calculation. Until the run is complete, each page of the study reminds you that the data can still change.
 
 The new study got the loads of the other one, but not its results. They belong to a different copy of the grid. So the workflow calculates the power flow. Now start the same workflow again in the new study, on the page "Workflows". This time, the row of the power flow says "not necessary", and it tells you why: each scenario time has a result. Change a load, start it a third time, and the server calculates again. The old result no longer counts.
 
