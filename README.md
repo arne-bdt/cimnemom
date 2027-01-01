@@ -9,7 +9,7 @@ This repository contains two projects about CIM (Common Information Model) and C
 
 ## State: a fresh start
 
-We build cimnemom again from the start, with a small core and optional components. There is no new server at this time. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
+We build cimnemom again from the start, with a small core and optional components. There is no new server at this time. The component for the conversion between CGMES 2.4.15 and 3.0 already operates. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
 
 The first system is complete and stays in the folder [backup](backup/README.md). You can still start it, but nobody extends it.
 
@@ -20,10 +20,11 @@ Agents write most of the code. The project owner sets the direction.
 | Folder | Content |
 |---|---|
 | `book` | [The book](docs/book.md) in English, German, Dutch and French |
-| `components` | Optional parts. Each one operates without the others. At this time, there is only the [converter](components/converter/README.md) between CGMES 2.4.15 and 3.0 |
+| `core` | The new system. At this time, it contains only empty modules |
+| `components` | Optional parts, each with its own `README.md`. Each one operates without the others |
 | `docs` | The documents |
 | `lib` | [Libraries](lib/README.md) that the public Maven repository does not have |
-| `tools` | The checks of the documents and of the security |
+| `tools` | The checks of the documents, the isolation, the size and the security |
 | `backup` | [The first system](backup/README.md) |
 
 ## Read the book
@@ -31,8 +32,9 @@ Agents write most of the code. The project owner sets the direction.
 The book is at <https://arne-bdt.github.io/cimnemom/>. To read it on your computer, you need Node.js 22 or later.
 
 ```text
+cd book
 npm ci
-npm run book:dev
+npm run dev
 ```
 
 ## Build the Java modules

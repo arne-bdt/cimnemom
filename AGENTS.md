@@ -5,14 +5,15 @@ cimnemom is a new start. The first system is in `backup`, and the [decisions](do
 ## Commands
 
 - `python tools/docs.py check`: examine the language and the links of the documents. Run this command before each commit.
-- `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
-- `npm test`: run the unit tests of the book.
-- `npm run book:dev`: show the book in a browser while you write.
-- `npm run book:build`, then `npm run test:browser`: build the book and run its browser tests.
-- `npm run book:languages`: list the outdated and incorrect translations. After a change of an English page, read [Translate the book](docs/book-translation.md).
-- `npm run lint`: examine the JavaScript code.
+- `python tools/budget.py`: compare the size of the core and of the documents with the budget.
+- `python tools/isolation.py -o`: build the repository without components and with each one. The options go to Maven.
+- In the folder `book`, `npm ci`: install the libraries of the book. This needs Node.js 22 or later.
+- In the folder `book`, `npm test`: run its unit tests. `npm run lint` examines its JavaScript code.
+- In the folder `book`, `npm run dev`: show the book in a browser while you write.
+- In the folder `book`, `npm run build`, then `npm run test:browser`: build the book and run its browser tests.
+- In the folder `book`, `npm run languages`: list the outdated and incorrect translations. After a change of an English page, read [Translate the book](docs/book-translation.md).
 - `mvn package`: build all Java modules and run their tests. This needs Java 25. `-pl components/NAME` selects one component.
-- `mvn test -pl book/jena`, then `npm run test:jena`: compare the examples of the book with Apache Jena.
+- `mvn test -pl book/jena`, then `npm run test:jena` in the folder `book`: compare the examples of the book with Apache Jena.
 - `mvn compile spotbugs:check`: examine the Java code.
 - `python -m unittest discover -s tools` and `python -m unittest discover -s book/tests`: run the tests of the Python programs.
 
@@ -39,29 +40,27 @@ You can update `resources/index.md` and the structure of `resources`, and downlo
 
 ## Rules for the system
 
-1. Follow the [ten rules](docs/rules.md) and keep the system simple. A new basic concept needs the agreement of the project owner. Examples are a new state of the data or a new word for users.
+1. Follow the [ten rules](docs/rules.md), the [words for users](docs/vision.md#the-five-words) and the [rules for components](docs/architecture.md#how-a-component-joins). Keep the system simple. A new basic concept needs the agreement of the project owner. Examples are a new state of the data or a new word for users.
 2. Do not invent a need. If a need is not clear, ask. An optional component comes back only if the project owner asks for it.
-3. A component uses only the small public interface of the core. It has its own tables, tests, configuration and pages, and a README of one page.
-4. You can delete each optional component, and the rest builds, passes its tests and runs. The core never contains the name of a component.
-5. Users see only these words for the basic concepts: master data, project, study, change, result.
-6. Each limit has a setting in a configuration file, with a default. Do not write a fixed limit into the code. Have few limits.
-7. Nobody uses the system at this time. Do not write code for the migration or the compatibility with the first system.
+3. Each limit has a setting in a configuration file, with a default. Do not write a fixed limit into the code. Have few limits.
+4. Only the project owner increases a number in `tools/budget.json`, in its own commit with the reason.
+5. Nobody uses the system at this time. Do not write code for the migration or the compatibility with the first system.
 
 ## Rules for `backup`
 
-8. The folder `backup` is only for reading. Do not change it.
-9. No build and no program uses a file from `backup`. Copy a good part, clean it, and delete what the new system does not need.
+6. The folder `backup` is only for reading. Do not change it.
+7. No build and no program uses a file from `backup`. Copy a good part, clean it, and delete what the new system does not need.
 
 ## Rules for the work
 
-10. Agents decide, and the project owner approves only basic rules. `docs/decisions.md` contains only basic decisions. Write the reasons for details into the commit.
-11. Each fact has one location. Link to the fact. Do not copy it.
-12. Change the documents, the code and the tests together.
-13. Write all documents in Simplified Technical English, and keep them short. Use the `asd-ste100` skill for difficult text.
-14. The folder `resources` is private. Do not commit or publish its files, and do not copy their text into files that Git tracks. Exceptions are the ReliCapGrid models and the ENTSO-E vocabularies. Their licenses permit this. Keep the license and the source with each copy.
+8. Agents decide, and the project owner approves only basic rules. `docs/decisions.md` contains only basic decisions. Write the reasons for details into the commit.
+9. Each fact has one location. Link to the fact. Do not copy it.
+10. Change the documents, the code and the tests together.
+11. Write all documents in Simplified Technical English, and keep them short. Use the `asd-ste100` skill for difficult text.
+12. The folder `resources` is private. Do not commit or publish its files, and do not copy their text into files that Git tracks. Exceptions are the ReliCapGrid models and the ENTSO-E vocabularies. Their licenses permit this. Keep the license and the source with each copy.
 
 ## Rules for the book
 
-15. Explain ideas in new words, and cite the official ENTSO-E publications. Do not include the project notes from `resources`, or the names of companies and partners from them.
-16. Keep the public addresses of the pages and of their headings.
-17. A translation must read as if an author wrote it in this language.
+13. Explain ideas in new words, and cite the official ENTSO-E publications. Do not include the project notes from `resources`, or the names of companies and partners from them.
+14. Keep the public addresses of the pages and of their headings.
+15. A translation must read as if an author wrote it in this language.

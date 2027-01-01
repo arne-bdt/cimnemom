@@ -12,6 +12,11 @@ Decided by: agents, from three independent designs. The project owner approves t
 | A version has a random identifier and belongs to no study or project | Copies, "undo" and results can name the same version | A hash of the content: it tells that a secret model equals a known one, and blank nodes change it |
 | The import decides the period of a version | Reading is only a search in a list | Calculate at each reading which files belong together |
 | Each way to write uses one draft and one merge with a given base | Edits, imports, projects, "undo" and corrections behave equally | Own ways for imports and projects, and a search for the common base |
+| Each entry of a project has its own base | "Undo" and a person without all rights cannot move the base without the data. A project can build on others | One base for each project: a later merge deletes changes of other people without a message |
+| The code of a component never operates during the lock of a save | A slow component cannot stop the work of other people | The last repetition of the checks under the lock |
+| A job can prepare an unsaved change for a person | Imports, moves and an assistant need no own state for proposals | A table of proposals in each component |
+| Each component has its own class loader and its own libraries for pages | A component cannot change the libraries of the others | One common set of libraries |
+| `tools/budget.json` limits the size of the core | The first system had only a sentence against growth, and it did not help | More rules for agents |
 | Data is saved before others see it | No other function must know unsaved data | Show first and save in the background |
 | A project is also the form for a small correction that needs an agreement. Its date is optional | One record and one page | A second record for reviews |
 | The grid at a later date is calculated and never saved | It cannot become outdated | A saved branch for each date |
@@ -40,4 +45,4 @@ Decided by: the project owner
 - The first system stays available for reading. We copy its good parts one at a time and clean them.
 - A component comes back only if the project owner asks for it. You can delete each component, and the rest operates without it.
 - The old process with items, traces and a long list of reviews ends. [AGENTS.md](../AGENTS.md) contains the new rules.
-- The [book](book.md) and the [converter](../components/converter/README.md) continue without a break, because they never depended on the first system.
+- The [book](book.md) and the converter in the folder `components` continue without a break, because they never depended on the first system.

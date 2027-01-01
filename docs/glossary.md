@@ -1,6 +1,6 @@
 # Glossary
 
-Users see only the [five words](vision.md#the-five-words) and usual words such as "save", "undo" and "agree". The documents and the code also use these words:
+Pages use the [five words](vision.md#the-five-words) and the usual words of grid engineers. The documents and the code also use these words:
 
 | Word | Meaning |
 |---|---|
@@ -14,9 +14,10 @@ Users see only the [five words](vision.md#the-five-words) and usual words such a
 | **Grid** | A list of entries: today, a later date, a project, a study, an earlier state or an unsaved change |
 | **History** | The sequence of the changes of the master data, of one project or of one study |
 | **Draft** | An unsaved change in the memory. Pages call it "unsaved change" |
-| **Base** | The state that a project started from, or that it took later. A merge needs it |
+| **Base** | The version of a part that a project started from, or that it took later. A merge needs it |
 | **Conflict** | Two changes of the same property of the same object with different values |
 | **Check** | A function that examines a grid before a save and returns findings |
+| **Required check** | A check that stops the save if it has a finding |
 | **Finding** | One message of a check, with the objects that it is about |
 | **Job** | Work that continues after the answer to the request, for example an import |
 | **Core** | The programs in the folder `core`. The system cannot operate without them |

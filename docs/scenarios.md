@@ -8,12 +8,12 @@ Ada and Ben are engineers, Rosa reviews, Ines is the administrator, and Carla ha
 
 - **Given** a study with EQ and SSH. Two lines supply the substation Hammarvattnet. Ada and Ben both started a change from the same state.
 - **When** Ada opens the breaker `FS50-ST3_L1-S` and saves. Then Ben opens the breaker `FS50-ST3_L2-S`.
-- **Then** Ben's preview shows no conflict. But it tells that Hammarvattnet loses its supply, and that Ada opened the other breaker, with the time. If Ines selected "stop" for this check, Ben cannot save.
+- **Then** Ben's preview shows no conflict. But it tells that Hammarvattnet loses its supply, and that Ada opened the other breaker, with the time. If Ines made this check a required one, Ben cannot save.
 - **Examines** `core` and the component `supply`.
 
 ## 2. Two people save at the same moment
 
-- **Given** scenario 1 with the effect "stop".
+- **Given** scenario 1 with the required check.
 - **When** both press "Save" at the same moment, 1,000 times in a test.
 - **Then** exactly one save succeeds each time. The other person sees the finding, and the unsaved change stays.
 - **Examines** `core/store`, `core/grid`.
@@ -27,7 +27,7 @@ Ada and Ben are engineers, Rosa reviews, Ines is the administrator, and Carla ha
 
 ## 4. Undo makes a result current again
 
-- **Given** a study with a result.
+- **Given** a study with a result of a calculation.
 - **When** Ada saves a change of the grid, and later she undoes it.
 - **Then** the result is outdated after the change and current after the undo. The history shows both steps. Later changes of other people stay.
 - **Examines** `core/store`, `core/grid`.
@@ -36,14 +36,14 @@ Ada and Ben are engineers, Rosa reviews, Ines is the administrator, and Carla ha
 
 - **Given** an import and a save operate.
 - **When** the test stops the process with `kill -9`, at random moments and directly after the commit of the database.
-- **Then** after the restart, each save is complete or absent. Each save that got a positive answer exists. A repeated request with the same key does not save two times. Only unsaved changes are lost.
+- **Then** after the restart, each save is complete or absent. Each save that got a positive answer exists. A repeated request with the same key does not save two times. Only unsaved changes are lost. No empty study stays.
 - **Examines** `core/store`, `core/server`.
 
 ## 6. The same export two times
 
 - **Given** a grid with imported and changed models.
 - **When** a program exports it two times, and then imports the export.
-- **Then** both exports are equal byte for byte. The import makes no new version. A full model and a difference model give the same grid.
+- **Then** both exports are equal byte for byte, also after a restart and for a later date. The import makes no new version. A full model and a difference model give the same grid. After a change, an export and "undo", the next export supersedes the last one.
 - **Examines** `core/exchange`.
 
 ## 7. An import replaces edits
@@ -55,7 +55,7 @@ Ada and Ben are engineers, Rosa reviews, Ines is the administrator, and Carla ha
 
 ## 8. A secret profile
 
-- **Given** two equal systems. Only the first one contains SSH, with its schema, changes, projects, results and errors.
+- **Given** two equal systems. Only the first one contains SSH, with its schema, changes, projects, results and errors. Also, one imported file contains EQ and a second secret profile.
 - **When** Carla calls each address and each page of both systems.
 - **Then** all answers are equal, except random identifiers and times. The test reads the list of addresses from the server, so it also examines new components.
 - **Examines** `core/grid`, `core/server` and all components.
@@ -70,15 +70,15 @@ Ada and Ben are engineers, Rosa reviews, Ines is the administrator, and Carla ha
 ## 10. A component is absent
 
 - **Given** the complete repository.
-- **When** the build deletes one component, and then all components.
-- **Then** the rest builds, passes its tests and starts. Menus and pages have no empty places. If Ines demanded a check of this component, a save tells that the check is not available. Ines can delete the demand.
+- **When** the build uses no component, each single component, and all of them. Then a component with saved data and a waiting job disappears.
+- **Then** the rest builds, passes its tests and starts with the same database. Menus and pages have no empty places. If Ines required a check of this component, a save tells that the check is not available. Ines can delete this requirement.
 - **Examines** each component.
 
 ## 11. A component is broken
 
 - **Given** a test component that fails at its start, answers never, throws errors in its check and breaks its page.
 - **When** Ada uses the pages of the core.
-- **Then** all pages of the core operate. The page of the component shows an error. The check ends after its time limit. Only a demanded check prevents a save.
+- **Then** all pages of the core operate. The page of the component shows an error. The check ends after its time limit. Only a required check prevents a save. Other people can save at the same time.
 - **Examines** `core/server`, `core/ui`.
 
 ## 12. A large day and many people
@@ -92,19 +92,19 @@ Ada and Ben are engineers, Rosa reviews, Ines is the administrator, and Carla ha
 
 - **Given** four agreed projects before May 2031, one later project and one without an agreement. Two of them change the same transformer.
 - **When** Ben opens the grid of 1 May 2031.
-- **Then** he sees which projects are in it, which are not, and why. The conflict names both projects. After Ben solves it in the later project, the grid is complete. Nothing in the master data changed.
+- **Then** he sees which projects are in it, which are not, and why. The conflict names both projects. The later project takes the grid at its date, and Ben decides. Then the grid is complete. Nothing in the master data changed.
 - **Examines** `core/grid`.
 
 ## 14. A change needs an agreement
 
 - **Given** Ada can change projects, but not the master data.
-- **When** she edits the grid of today and presses "Ask for an agreement". Rosa sends it back with a reason, Ada corrects it, and Rosa agrees and puts it into the grid.
-- **Then** the master data contains exactly the state that Rosa saw. If Ada changes the project after the agreement, this new change is not a part of it.
+- **When** she edits the grid of today and presses "Ask for an agreement". Rosa sends it back with a reason, Ada corrects it, and Rosa agrees and puts it into the grid. In a second test, Ada takes the grid of today into the project and then undoes this.
+- **Then** the master data contains exactly the changes that Rosa saw. No change of another person disappears, also in the second test. If Ada changes the project after the agreement, this new change is not a part of it.
 - **Examines** `core/grid`, `core/ui`.
 
 ## 15. A correction returns to the master data
 
-- **Given** Ada corrects a line impedance and a load in her study. Only EQ is in the master data.
+- **Given** Ada imports a corrected EQ into her study. Then she corrects a line impedance and a load. Only EQ is in the master data.
 - **When** she selects "Propose for the master data".
 - **Then** a project contains only the impedance. Changes in the master data since the start of the study stay.
 - **Examines** `core/grid`.
