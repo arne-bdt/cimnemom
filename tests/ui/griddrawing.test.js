@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readClasses } from '@cimnemom/cim'
+import { MAX_POINTS } from '@cimnemom/drawing'
 import * as drawing from '../../src/ui/lib/griddrawing.js'
 
 const NS = 'http://iec.ch/TC57/CIM100#'
@@ -62,6 +63,10 @@ describe('the source of the drawing', () => {
     expect(await find(context({ diagrams }))).toMatchObject({ kind: 'diagram', id: 'd2', title: 'Large', others: [{ id: 'd2' }, { id: 'd1' }] })
     expect(await find(context({ diagrams }), { wanted: 'd1' })).toMatchObject({ kind: 'diagram', id: 'd1' })
     expect(await find(context({ diagrams }), { wanted: 'gone' })).toMatchObject({ id: 'd2' })
+  })
+  it('is not a diagram with too many points', async () => {
+    const points = new Array(MAX_POINTS + 1).fill({})
+    expect(await find(context({ diagrams: [['d1', 'Large', '9']], points }))).toMatchObject({ kind: 'calculated' })
   })
   it('is a calculated drawing without a diagram and without a map', async () => {
     const found = await find(context())

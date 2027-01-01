@@ -489,9 +489,9 @@ The page "Results" reads the present data with usual queries when it opens. Ther
 - **Loading:** the function is the same as for the [drawing](web-interface-diagrams.md#loading-and-voltage). An end without a flow gives no loading. A limit for the current also needs the voltage in the results. The page does not calculate flows from voltages. In a test, a simple model of a transformer was incorrect by more than 10 percentage points.
 - **Voltage:** the lowest and the highest value of each voltage level, with the strictest limits. These come from the level itself and from single limits of its equipment. A node in a bay belongs to the voltage level of the bay. Nodes of a boundary and nodes without a voltage do not count. An old topology with its results can stay next to a newer one. If a newer SV contains a different node for the same terminal, the old node does not count.
 - **Losses:** the sum of the active power at all ends of the lines, transformers and series compensators. If an end has no flow, the object does not count, and the page tells the number of these objects. If no object has a flow at each end, the losses are not known.
-- **Not compared:** the number of objects with a limit that has no value in the results. A limit for the current needs a flow and a voltage at its end, but the flow zero is sufficient. A limit for the voltage needs a voltage at each terminal of the level. A limit whose type is not known also counts. A module does not always supply the voltage at the border. The page tells how many lines miss only this voltage.
+- **Not compared:** the number of objects with a limit that has no value in the results at one or more times of the period. A limit for the current needs a flow and a voltage at its end, but the flow zero is sufficient. A limit for the voltage needs a voltage at each terminal of the level. A limit whose type is not known also counts. A module does not always supply the voltage at the border. The page tells how many lines miss only this voltage. If the data of an authority is not in the context of a time, its objects also count at this time. Only the other times tell that they have a limit. The page cannot know if an object did not exist at a time. Thus such an object also counts.
 
-**No violated limit:** the page tells this only if the results contain a value for each limit. The user must also be able to read all data of the context. In all other cases, the page tells that it did not compare all limits. Such a time has a number of violated limits only if the page found one. Its number then has the sign "≥".
+**No violated limit:** the page tells this only if the results contain a value for each limit at each time with a result. The user must also be able to read all data of the context. In all other cases, the page tells that it did not compare all limits. Such a time has a number of violated limits only if the page found one. Its number then has the sign "≥".
 
 **Source:** the page names the authorities of the SV. If the user selects only one authority, the service can select its own older SV instead of a newer common one. The two agree with the inputs, but their values can be different.
 
@@ -502,7 +502,10 @@ The page "Results" reads the present data with usual queries when it opens. Ther
 | Some times have no usable results | Their number, their periods with the reason, and a link to a calculation |
 | The results of one authority are outdated | A text with the times |
 | The results contain no flows of lines and transformers, or only those of loads and generators | The voltages, a text that the loadings and the losses are not known, and a link to a calculation. The limits of the equipment count as not compared |
-| Some limits have no value in the results | The number of these objects, and no statement that all limits are satisfied |
+| The equipment is not in the context of a time | A text with the times and the missing model, and a link to the page "Context". A calculation does not correct this, thus the page does not recommend it |
+| The authorities have results at different times | The name of each authority and the number of times without its results. "Details" contains the periods. If a common SV contains the values at these times, nothing is absent |
+| Some times have no limits, but the others have | Their number, and no statement that all limits are satisfied |
+| Some limits have no value in the results | The number of these objects, and no statement that all limits are satisfied. "Details" contains each time with more of these objects than usual |
 | The user cannot read all data of the context | A text that the page is not complete |
 | The data contains no limits | "No limits to compare", and the voltages |
 
@@ -528,15 +531,16 @@ The page goes from the overview to the details. At 1440 × 900 pixels, the first
 |---|---|---|
 | Title line | The state with a sign and words, for example "✖ Limits violated for 18.5 of 24 h". Then the period and the button "Calculate …" | One line |
 | Figures | The highest loading with its object and its time. The number of objects above their limit and of voltage levels outside their limits. The highest losses with their time. A click goes to the value | Two lines |
-| Warning | One line in words. It names the times without a result, and the objects without a comparison or not in the losses. It also names data that the user cannot read. "Details" opens the periods and the reasons. Without a warning, the line tells the source of the results in a quiet color | One line. It is always there, thus the parts below it do not move |
-| Selected time | On the left, the [drawing](#drawing-of-the-results). On the right, the time with two buttons for the times next to it. Below it, the five worst objects. The last line has the number of loadings in each range and the losses | 16.5 rem high, the drawing is 24 rem wide |
+| Warning | One line in words. It names the times without a result, and the authorities without a result at some times. It names the objects without a comparison, and those that are not in the losses. It also names data that the user cannot read. "Details" opens the periods and the reasons. Without a warning, the line tells the source of the results in a quiet color | One line. It is always there, thus the parts below it do not move |
+| Selected time | On the left, the [drawing](#drawing-of-the-results). On the right, the time with two buttons for the times next to it. Below it, the five worst objects. The last line has the number of loadings in each range and the losses. It also has the number of objects without a comparison at this time. A click on this number shows them in the table | 16.5 rem high, the drawing is 24 rem wide |
 | Selection | On the left, which objects the table shows. On the right, "Hours" or "Quarter hours" | One line |
+| Periods | The object and its periods in words, for example "highest 112.0 % at 19:00, limit violated 16:45 to 20:00". Without a selected object, the first row applies. The tooltip contains the complete text | One line, also without a text. Four lines below 42 rem |
 | Curve and table | The [values over time](#table-of-the-results-over-time) | The curve is 5 rem high, each row 2 rem |
 | Legend | The signs of the cells | One line |
 
 **What stays small:** the definition of the loading and the rules for the duration rarely change. They are in the help. The time zone is only in the bar. A warning is never in a closed part.
 
-**Numbers that are not complete** have the sign "≥". This applies if a time has no result, or if the page did not compare an object.
+**Numbers that are not complete** have the sign "≥". This applies if a time has no result, if the page did not compare an object, and until the page read all times. The losses have this sign only if an element or the results of an authority are absent.
 
 **Without a violated limit**, the title line tells "No violated limit" only with the [conditions of the data](#results-of-a-power-flow). Otherwise, it tells "No violated limit found", and the warning names the cause.
 
@@ -544,9 +548,15 @@ The page goes from the overview to the details. At 1440 × 900 pixels, the first
 
 **One time:** there is no curve, no table over time and no buttons for the time. The list next to the drawing then has the selection of the objects and contains all of them.
 
-**The time of the bar:** a selected time on the page also becomes the time of the bar. A different time in the bar selects this time on the page. On the page of a calculation, only the page changes, because the bar there belongs to the next calculation.
+**The time of the bar:** a selected time on the page also becomes the time of the bar. A different time in the bar selects this time on the page. If the page opens without a selected time, the worst time becomes the time of the bar when all times are complete. This makes no new entry in the history of the browser. On the page of a calculation, only the page changes, because the bar there belongs to the next calculation.
 
-**While the page reads:** each part has its final size from the start. The figures and the list show the first time as soon as it is there. Until all times are complete, the title line tells their number in place of the state. The sequence of the rows changes only when all times are complete.
+**While the page reads:** each part has its final size from the start. The buttons of the selection show "…" in place of a number, because the numbers of some times are not correct for the period. The figures and the list show the first time as soon as it is there. Until all times are complete, the title line tells their number in place of the state. The sequence of the rows changes only when all times are complete.
+
+**New data:** if only the data changed, the page shows the values before the change until it read all new ones. The state line shows the progress. Thus the open hour, the focus and the position stay. Then the page also reads the names and the drawing again.
+
+**Errors:** if the page cannot read the names, it tries one more time, and then shows "name not read". The values stay.
+
+**Long names** use two lines in the table and in the list, and the tooltip contains the complete name. In a narrow window, a name in the figures has one line, and its space is there from the start.
 
 Covers:
 - `req~results-over-time~1`
@@ -565,22 +575,27 @@ Status: approved
 |---|---|
 | With a violated limit | Each object with a violated limit at one or more times of the period. This is the start |
 | Near the limit | Each object whose worst value is from 80 to 100 percent of its limit. This is the start if no limit is violated. A voltage has no such range |
-| Not compared | Each object with a limit that the page did not compare at one or more times that have a result. This selection is absent if there is no such object |
+| Not compared | Each object with a limit that the page did not compare at one or more times that have a result. If a time has no result for all objects, this does not count. The warning shows the same number |
 | All | All objects with a limit, and the voltage levels without one. These have no state, and the sequence uses the difference from the nominal voltage |
 
-If the first two are empty, the table starts with the five highest loadings. It shows 20 rows at first, and more after a click. Each button contains its number of objects. The selected object is always in the table.
+If the first two are empty, the table starts with the five highest loadings. It shows 20 rows at first, and more after a click. Each button contains its number of objects, also if it is zero. Thus no button changes its place. The selected object is always in the table.
 
-**Sequence:** the worst value of the period. The sequence thus stays when the user selects a different time. The user can also sort by name and by duration. The last column contains the duration with a violated limit in hours, with the [rules for the duration](#critical-times).
+A voltage level without a limit has no loading and no limit in the list next to the drawing. The list tells "no limit".
+
+**Sequence:** the worst value of the period. The sequence thus stays when the user selects a different time. The user can also sort by name and by duration. The last column contains the duration with a violated limit in hours, with the [rules for the duration](#critical-times). Its tooltip contains the periods in words.
 
 **Cell with a number:**
 
 | State | Sign |
 |---|---|
-| Violated | Bold number, a thick line at the bottom and a strong background. A voltage also has "▲" or "▼" |
+| Violated | Bold number, a thick line at the bottom and a strong background. A voltage also has "▲" or "▼" above the number. It has the two signs if it is too low at one node and too high at a different one |
 | Near the limit | Number, a thin line at the bottom and a light background |
 | Good | Only the number |
 | Not compared, or one time of the hour has no result | Hatched background and the sign "?". A known number stays next to it |
 | No result | Hatched background and the sign "–" |
+| Not read yet | Empty, without a sign and without a background |
+
+A sign is above its number. Thus the two have space in a narrow column.
 
 If a cell contains more than one time, the first applicable state of this sequence applies: violated, not known, near the limit, good. The state uses the exact value, and not the rounded number. Thus a loading of 100.4 percent has the number 100 and the signs of a violated limit.
 
@@ -595,15 +610,19 @@ With more than 31 columns, a cell has no number. A bar then shows the loading, a
 - If the times do not start at the full hour and there are fewer than 15 columns, the heading shows the hour and the minute.
 - The page starts with the hours only if there are more than 31 times. Fewer times have space for a number each.
 - If no hour contains more than one time, there is no button for hours. If the distance is not 15 minutes, the second button is "Each time".
-- A column is not narrower than 28 pixels for an hour and 7 pixels for a time, and not wider than 4.5 rem. Otherwise, the table scrolls, and the names stay visible.
+- A column is not narrower than 28 pixels with a number, 42 pixels with minutes in its heading, and 7 pixels with a bar. It is not wider than 4.5 rem. Otherwise, the table scrolls, and the names stay visible.
 
-**Curve:** it is directly above the table and has the same columns. It shows the highest loading at each time, also in the view of the hours. It has the limit of 100 percent as a dashed line. A time without a result is a grey area and not a line.
+**Curve:** it is directly above the table and has the same columns. It shows the highest loading at each time, also in the view of the hours. It has the limit of 100 percent as a dashed line. A time without a result is a grey area with the sign "–" and not a line. A time with more objects without a comparison than usual has a hatched area with the sign "?", because its highest loading is possibly higher.
 
-**Period:** with 100 times or fewer, the page starts with all times. With more, it starts with the day of the selected time, and two buttons go to the days next to it. If a day has more than 100 times, or if most days have only one, a part has 100 times and not one day. The user can also select all times. The figures, the curve and the drawing then apply to all of them, and the table shows the day of the selected time. A text tells this day.
+**Period:** with 100 times or fewer, the page starts with all times. With more, it starts with the day of the selected time, and two buttons go to the days next to it. If a day has more than 100 times, or if most days have only one, a part has 100 times and not one day. The user can also select all times. The figures, the drawing and the duration then apply to all of them, and the table shows the day of the selected time. A text tells this day.
+
+A second curve above the table then shows the complete period. The day of the table has a blue area in it. A click on the curve selects a time. Below the curve, each day has a button. It has the sign "✖" if a limit is violated on this day, and a click selects the time with its highest loading. With more than 31 parts, there are no such buttons.
 
 **Selection:** the address contains the selected time (`time`), the selected object (`chosen`), the day, the columns (`mode`), the objects (`state`) and the sequence (`sort`). Without them, the worst time applies, and no object. The time has a blue frame in the curve and in the table. The object has a blue line at its name and a blue area in the drawing, and it is the first one in the list.
 
-**Keyboard and screen reader:** the table is a grid with one stop for the Tab key. The arrow keys go to the next cell, Home and End to the first and last time. The name of a cell contains the object, the time, the value and the state in words.
+**Keyboard and screen reader:** the table is a grid with one stop for the Tab key. The arrow keys go to the next cell, Home and End to the first and last time. The name of the cell with the focus contains the object, the time, the value and the state in words. All other cells have the value and the state as their name, and each column has its time. A screen reader needs this, because a narrow cell contains no text.
+
+New values do not move the table to the side. Only a different selected time, a different width or different columns do this.
 
 The name of an object opens its page at the selected time.
 
@@ -623,16 +642,18 @@ The small drawing shows the selected time. The complete grid is one thin grey li
 - A transformer or a voltage level has a ring at its substation.
 - The three worst objects have their name and their value. A name does not cover a ring or a different name. Without a free place, the name is only in the list and in the tooltip.
 
+A selected object without a complete value has a dashed line or ring without a color, and its tooltip tells this. At a time without a result, the drawing has the text "No result at this time".
+
 A click on a colored object selects it. The link above the drawing opens the large diagram or the map with the same time, the same object and the colors of the loading. If the selected time does not contain the data of the drawing, the link opens a calculated diagram, because the large page would be empty.
 
-**Source:** the page uses the first of these that exists. The time does not change it, thus the picture stays the same when the user goes through the day. A diagram can apply only to some of the times. If the first time has none, the page shows the map or the calculated drawing, and changes to the diagram after it read all times.
+**Source:** the page uses the first of these that exists. The time does not change it, thus the picture stays the same when the user goes through the day. A diagram can apply only to some of the times. If the first time has none, the page shows the map or the calculated drawing, and changes to the diagram after it read all times. Without a diagram, the page then uses the time whose context contains the most data, because an authority can be absent at the other times.
 
 1. The diagram of the data that contains the largest number of objects with a limit.
 2. The map, if the data contains locations.
 3. A calculated drawing of the substations and their lines, if there are not more than `nmm.ui.max-substations`.
 4. For a larger grid, a calculated drawing of the substations with a problem in the period and of those next to them. The title tells this.
 
-Without a substation in the data, there is no drawing, and the list uses the complete width.
+Without a substation in the data, there is no drawing, and the list uses the complete width. After an error, the area shows the reason and a button to try again.
 
 If the user selects some authorities, the drawing contains only their data. A violated limit without a place in the drawing is in a line below it: "Not in this drawing", with the links to the objects. If there is more than one diagram, the user can select a different one.
 
@@ -666,6 +687,7 @@ The result for each time must be the same as with the complete tables. This also
 | One more time of this grid | 0.8 s, 16.8 MB | 0.3 s to 0.4 s, 2.9 MB |
 | 4 times of this grid in the browser | – | 1.6 s, with the drawing 2.1 s, 26 MB |
 | 96 times of this grid (calculated from one more time, without parallel queries) | 77 s, 1.6 GB | 30 s, 0.3 GB |
+| 672 times of the grid with 150 objects, in the browser | – | 24 s, 112 MB. The first values need 1.1 s |
 | Values of 5,000 objects in memory (calculated) | – | 4 MB for 96 times, 27 MB for 672 times |
 
 These are single measurements on one computer, without a network between the browser and the service.

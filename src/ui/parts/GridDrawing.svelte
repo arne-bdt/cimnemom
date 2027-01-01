@@ -2,8 +2,8 @@
   import { boxOf, labelsOf, loadColor } from '@cimnemom/drawing'
   import { partsOfDrawing, ringsOf } from '../lib/griddrawing.js'
   import './results.css'
-  /** A small drawing of the grid: one grey line, and a color only for the objects with a problem. The list "shown" has the worst object first, each with { object, name, percent, isOver, text }. */
-  let { drawing, shown, chosen = '', label, onselect } = $props()
+  /** A small drawing of the grid: one grey line, and a color only for the objects with a problem. The list "shown" has the worst object first, each with { object, name, kind, percent, isOver, text }. The text "notice" covers the drawing if the time has no result. */
+  let { drawing, shown, chosen = '', label, notice = '', onselect } = $props()
   // The tag of the design item is in the file griddrawing.js.
   const NAMED = 3
   let [width, height] = $state([380, 230])
@@ -13,7 +13,8 @@
   const parts = $derived(partsOfDrawing(drawing, shown, unit))
   const rings = $derived(ringsOf(parts.spots))
   const absent = $derived(parts.absent.filter(({ isOver }) => isOver))
-  const toneOf = ({ isOver, isVoltage, percent }) => isOver ? 'load4' : isVoltage ? 'plain' : loadColor(percent)
+  /** A value that is absent or not complete never has the color of a good value. */
+  const toneOf = ({ kind, isVoltage, percent }) => kind === 'over' ? 'load4' : kind === 'unknown' || kind === 'none' ? 'unknown' : isVoltage ? 'plain' : loadColor(percent)
   /** The names of the worst objects. They can cover a grey line, but never a ring. A value without its name does not help. */
   const labels = $derived.by(() => {
     const named = new Set(parts.spots.slice(0, NAMED).map(({ object }) => object))
@@ -36,4 +37,5 @@
   {#each rings.toReversed() as item (item.object)}{@render spot(item, ring)}{/each}
   {#each labels as item (item.id)}<text class="name" x={item.x} y={item.y} font-size={11 * unit}>{item.name}{' '}<tspan class="value">{item.value}</tspan></text>{/each}
 </svg>
+{#if notice}<p class="notice"><strong class="outdated"><span aria-hidden="true">–</span> {notice}</strong></p>{/if}
 {#if absent.length}<p class="absent"><strong class="outdated">Not in this drawing:</strong> {#each absent.slice(0, NAMED) as { object, name }, i (object)}{i ? ', ' : ''}<button type="button" class="plain" onclick={() => onselect(object)}>{name}</button>{/each}{absent.length > NAMED ? ` and ${absent.length - NAMED} more` : ''}</p>{/if}

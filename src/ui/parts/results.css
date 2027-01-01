@@ -3,14 +3,15 @@
 main .results-head :is(h1, h3) { margin: 0; }
 .results-head .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-left: auto; }
 .results-head .bx--select { width: auto; }
-.step { display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 0; background: none; color: var(--cds-text-primary); font: inherit; cursor: pointer; }
-.step:hover:not(:disabled) { background: var(--cds-layer-hover-01); }
-.step:focus-visible { outline: 2px solid var(--cds-focus); }
-.step:disabled { color: var(--cds-text-disabled); cursor: default; }
+.time-step { display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 0; background: none; color: var(--cds-text-primary); font: inherit; cursor: pointer; }
+.time-step:hover:not(:disabled) { background: var(--cds-layer-hover-01); }
+.time-step:focus-visible { outline: 2px solid var(--cds-focus); }
+.time-step:disabled { color: var(--cds-text-disabled); cursor: default; }
 .results-figures { display: flex; flex-wrap: wrap; gap: .5rem 2.5rem; min-height: 2.75rem; margin-bottom: .5rem; }
 .results-figures button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .results-figures strong { display: block; font-size: 1.25rem; line-height: 1.7rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .results-figures span { font-size: .75rem; color: var(--cds-text-secondary); }
+.results-figures .object { color: inherit; }
 .results-figures button:hover:not(:disabled) strong { text-decoration: underline; text-decoration-thickness: 1px; }
 .results-figures button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 2px; }
 .results-gaps { min-height: 1.25rem; margin-bottom: .75rem; }
@@ -19,13 +20,14 @@ main .results-gaps > p { font-size: .75rem; }
 .results-gaps details > :nth-child(2) { margin-top: .5rem; }
 .results-band { display: grid; grid-template-columns: 24rem minmax(0, 1fr); gap: 1.5rem; margin-bottom: 1rem; }
 .results-band.alone { grid-template-columns: minmax(0, 1fr); }
-.results-drawing { display: flex; flex-direction: column; height: 16.5rem; border: 1px solid var(--cds-border-subtle-01); }
+.results-drawing { position: relative; display: flex; flex-direction: column; height: 16.5rem; border: 1px solid var(--cds-border-subtle-01); }
 .results-drawing > div { display: flex; justify-content: space-between; gap: .5rem; min-height: 1.5rem; padding: .25rem .5rem 0; font-size: .75rem; }
 .results-drawing a { white-space: nowrap; }
 .results-drawing select { max-width: 9rem; border: 0; background: none; color: var(--cds-text-primary); font: inherit; }
 .results-drawing option { background: var(--cds-layer-01); }
 .results-drawing .absent, .results-drawing .empty { margin: 0; padding: 0 .5rem .25rem; font-size: .75rem; }
 .results-drawing .empty { margin: auto; }
+main .results-drawing .notice { position: absolute; inset: 50% auto auto 50%; margin: 0; padding: .25rem .5rem; transform: translate(-50%, -50%); background: var(--cds-background); border: 1px solid var(--cds-border-strong-01); font-size: .875rem; white-space: nowrap; }
 .drawing.small { flex: 1; min-height: 0; height: auto; border: 0; cursor: default; touch-action: auto; }
 .drawing.small > .route { stroke: var(--faint); stroke-width: 1.25px; }
 .drawing.small .stations { fill: var(--faint); stroke: none; }
@@ -34,6 +36,8 @@ main .results-gaps > p { font-size: .75rem; }
 .drawing.small .ring { fill: none; stroke-width: 2.5px; }
 .drawing.small .load4 .route { stroke-width: 6px; }
 .drawing.small .load4 .ring { stroke-width: 4.5px; }
+.drawing.small .unknown { stroke: var(--cds-text-primary); }
+.drawing.small .unknown :is(.route, .ring) { stroke: var(--cds-text-primary); stroke-dasharray: 4 3; }
 .drawing.small .reach { stroke: transparent; stroke-width: 14px; pointer-events: all; }
 .drawing.small .halo { stroke: var(--cds-interactive); opacity: .25; stroke-width: 14px; }
 .drawing.small circle.halo { fill: var(--cds-interactive); stroke: none; }
@@ -45,7 +49,8 @@ main .selected-values h2 { display: flex; flex-wrap: wrap; align-items: center; 
 .worst thead th { height: 1.5rem; border: 0; font-size: .75rem; color: var(--cds-text-secondary); }
 .worst .number { width: 5.25rem; text-align: right; font-variant-numeric: tabular-nums; }
 .worst .bar-column { width: 24%; }
-.worst th > .quiet { margin-left: .5rem; font-size: .75rem; }
+.worst th > div { display: flex; align-items: center; gap: .5rem; }
+.worst th .quiet { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; }
 .worst .chosen { box-shadow: inset 3px 0 var(--cds-interactive); }
 .worst .chosen > th { padding-left: .6rem; }
 .worst a:focus-visible { outline-offset: -2px; }
@@ -53,6 +58,7 @@ main .selected-values h2 { display: flex; flex-wrap: wrap; align-items: center; 
 .meter > span { display: block; height: 100%; background: var(--faint); }
 .meter.near > span { background: var(--load3); }
 .meter.over > span { background: var(--load4); }
+.meter.unknown > span { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--faint) 4px 6px); }
 .meter::after { content: ''; position: absolute; left: 66.67%; top: -.2rem; bottom: -.2rem; width: 2px; background: var(--cds-text-primary); }
 .meter:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: 1px; }
 .ranges { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; max-width: none; margin: auto 0 0; padding-top: .5rem; font-size: .75rem; font-variant-numeric: tabular-nums; }
@@ -68,8 +74,30 @@ main p.ranges { margin-bottom: 0; font-size: .75rem; }
 .segments button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -3px; }
 .segments button:not([aria-pressed='true']) .sign { color: var(--missing); }
 
+/* The highest loading over time, above the table and for a long period. */
+.over-time, .period-curve { --name: 10.5rem; --sum: 7rem; --over: color-mix(in srgb, var(--load4) 26%, var(--cds-background)); }
+.loading-curve { display: block; width: 100%; cursor: pointer; }
+.loading-curve .line { fill: none; stroke: var(--cds-text-primary); stroke-width: 1.75; }
+.loading-curve .limit { stroke: var(--cds-text-primary); stroke-dasharray: 5 4; }
+.loading-curve .excess { fill: var(--over); }
+.loading-curve .absent { fill: color-mix(in srgb, var(--cds-text-secondary) 26%, transparent); }
+.loading-curve pattern path { stroke: var(--cds-text-secondary); stroke-width: 1; opacity: .6; }
+.loading-curve text { font-size: .75rem; font-weight: 600; fill: var(--cds-text-primary); stroke: var(--cds-background); stroke-width: 3; paint-order: stroke; }
+.loading-curve .area { fill: color-mix(in srgb, var(--cds-interactive) 14%, transparent); }
+.loading-curve .cursor { fill: color-mix(in srgb, var(--cds-interactive) 12%, transparent); stroke: var(--cds-interactive); stroke-width: 2; }
+.period-curve { display: grid; grid-template-columns: var(--name) minmax(0, 1fr); margin: .5rem var(--sum) .5rem 0; }
+.period-curve > .name { padding-right: .5rem; font-size: .75rem; line-height: 1.1rem; color: var(--cds-text-secondary); }
+.period-curve > .name strong { color: var(--cds-text-primary); }
+.period-parts { display: flex; }
+.period-parts button { min-width: 0; min-height: 1.5rem; padding: 0 .2rem; border: 0; border-left: 1px solid var(--cds-border-strong-01); background: none; color: var(--cds-text-primary); font: inherit; font-size: .75rem; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; cursor: pointer; }
+.period-parts button:hover { background: var(--cds-layer-hover-01); }
+.period-parts button[aria-pressed='true'] { box-shadow: inset 0 -3px var(--cds-interactive); font-weight: 600; }
+.period-parts button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+/* A different object must not move the table. */
+main .object-story { height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: .25rem 0; max-width: none; font-size: .875rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+
 /* The table over time. All columns have the same width, and the names stay visible. */
-.over-time { --name: 10.5rem; --sum: 7rem; --over: color-mix(in srgb, var(--load4) 26%, var(--cds-background)); --near: color-mix(in srgb, var(--load3) 16%, var(--cds-background)); --hatched: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--cds-text-secondary) 34%, transparent) 4px 5px); position: relative; overflow-x: auto; }
+.over-time { --near: color-mix(in srgb, var(--load3) 16%, var(--cds-background)); --hatched: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--cds-text-secondary) 34%, transparent) 4px 5px); position: relative; overflow-x: auto; }
 .over-time table { table-layout: fixed; border-collapse: separate; border-spacing: 0; width: 100%; min-width: calc(var(--name) + var(--columns) * var(--least) + var(--gaps) + var(--sum)); font-size: .75rem; }
 .over-time table:not(.wide) { max-width: calc(var(--name) + var(--columns) * 4.5rem + var(--gaps) + var(--sum)); }
 .over-time col.name { width: var(--name); }
@@ -80,16 +108,10 @@ main p.ranges { margin-bottom: 0; font-size: .75rem; }
 .over-time thead :is(th, td) { height: 1.5rem; font-size: .75rem; color: var(--cds-text-secondary); font-variant-numeric: tabular-nums; }
 .over-time .curve .name { vertical-align: bottom; white-space: normal; line-height: 1.1rem; }
 .over-time .curve strong { color: var(--cds-text-primary); }
-.over-time .curve > td { height: 5rem; cursor: pointer; }
-.over-time .curve svg { display: block; width: 100%; height: 5rem; }
-.over-time .curve path { fill: none; stroke: var(--cds-text-primary); stroke-width: 1.75; vector-effect: non-scaling-stroke; }
-.over-time .curve .limit { stroke: var(--cds-text-primary); stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
-.over-time .curve .excess { fill: var(--over); }
-.over-time .curve .absent { fill: color-mix(in srgb, var(--cds-text-secondary) 26%, transparent); }
-.over-time .curve .cursor { fill: color-mix(in srgb, var(--cds-interactive) 12%, transparent); stroke: var(--cds-interactive); stroke-width: 2; }
+.over-time .curve > td { height: 5rem; }
 .over-time .dates th { overflow: hidden; text-align: left; white-space: nowrap; border-left: 1px solid var(--cds-border-strong-01); padding-left: .2rem; }
 .over-time .dates .name { border: 0; }
-.over-time th[data-c] { text-align: center; cursor: pointer; }
+.over-time th[data-c] { white-space: nowrap; text-align: center; cursor: pointer; }
 .over-time .small th[data-c] { text-align: left; overflow: visible; white-space: nowrap; }
 .over-time .small th[data-c] .clock { display: inline-block; width: 0; }
 .over-time th.at { background: var(--cds-interactive); color: var(--cds-background); font-weight: 600; }
@@ -105,7 +127,10 @@ main p.ranges { margin-bottom: 0; font-size: .75rem; }
 .over-time :is(.unknown, .none) { background: var(--hatched); color: var(--cds-text-primary); }
 .over-time .cell.both { outline: 2px solid var(--cds-interactive); outline-offset: -1px; z-index: 1; }
 .over-time .cell:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; z-index: 1; }
-.over-time sup { position: absolute; left: 1px; top: 0; font-size: .75rem; line-height: .75rem; }
+.over-time .marked { line-height: .8rem; }
+.over-time .over.marked { padding-bottom: 5px; }
+.over-time .marked .mark { display: block; line-height: .7rem; }
+.over-time tbody .name a, .worst th a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; line-height: 1rem; }
 .over-time .gap { background: none; }
 /* Without a number, a bar shows the loading. The dashed line of the curve has the same scale. */
 .over-time .small .cell { border-width: 1px 0; }
@@ -133,15 +158,22 @@ main p.ranges { margin-bottom: 0; font-size: .75rem; }
 .result-signs .unknown { background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--cds-text-secondary) 45%, transparent) 4px 5px); }
 @media (max-width: 66rem) {
   .results-band { grid-template-columns: 20rem minmax(0, 1fr); }
-  .worst th > .quiet { display: none; }
+  .worst th .quiet { display: none; }
 }
 @media (max-width: 42rem) {
   .results-head .actions { margin-left: 0; }
   .results-figures { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: .75rem 1rem; }
+  main .object-story { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; height: 5rem; white-space: normal; }
+  /* The name of an object arrives late, and it must not move the buttons below it. */
+  .results-figures button > span { display: block; min-height: 2rem; line-height: 1rem; }
+  .results-figures.many-days button > span { min-height: 3rem; }
+  .results-figures .object { display: inline-block; max-width: calc(100% - 3rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   .results-band { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .worst .bar-column { display: none; }
   .worst .number { width: 4.4rem; }
   .selected-values h2 > .quiet { flex-basis: 100%; margin: 0; }
-  .over-time { --name: 7rem; --sum: 5rem; }
+  .over-time, .period-curve { --name: 7rem; --sum: 5rem; }
+  .period-curve { margin-right: 0; }
+  .period-parts button { padding: 0 .1rem; }
   .over-time .open-hour button { min-width: 0; width: 3.5rem; padding: .4rem .3rem; }
 }

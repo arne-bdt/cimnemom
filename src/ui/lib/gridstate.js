@@ -75,7 +75,8 @@ export function makeReader(data, selection, signal, open = openContext) {
     ])
     await pause()
     signal?.throwIfAborted()
-    return { time, problem: '', isPartial: Boolean(report.limited), sources: valid.map(({ mas }) => mas), leftOut: report.leftOut.filter(({ data: name }) => /^cgmes:model:SV:/.test(name)), ...evaluate(equipment, { flows, voltages, nodes: nodes.flatMap(([own]) => own), usedNodes: nodes.flatMap(([, used]) => used), containers, changed }, results) }
+    // Without the equipment, nobody knows a limit. The flows can be there, thus a calculation does not help.
+    return { time, problem: '', hasEquipment: owners.length > 0, missing: (report.missing ?? []).map(({ model }) => model), isPartial: Boolean(report.limited), sources: valid.map(({ mas }) => mas), leftOut: report.leftOut.filter(({ data: name }) => /^cgmes:model:SV:/.test(name)), ...evaluate(equipment, { flows, voltages, nodes: nodes.flatMap(([own]) => own), usedNodes: nodes.flatMap(([, used]) => used), containers, changed }, results) }
   }
   // A short break of the network must not look like a time without results.
   return (time) => readTime(time).catch((error) => { if (error.name === 'AbortError' || !canRetry(error)) throw error; return readTime(time) })

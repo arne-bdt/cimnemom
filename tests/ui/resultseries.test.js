@@ -6,7 +6,7 @@ const ZONE = 'Europe/Brussels'
 const from = (start, count, minutes) => Array.from({ length: count }, (_, i) => new Date(Date.parse(start) + i * minutes * 60e3).toISOString().replace('.000', ''))
 /** The answer of the reader for one time: a line, a transformer, and a voltage level of 380 kV. */
 const found = (line = 40, { trafo = 20, voltage = 400, more = [], ...change } = {}) => ({ problem: '', loadings: [['line', line, 'A', 1000], ['trafo', trafo, 'MVA', 200], ...more].filter(([, percent]) => percent !== null).map(([object, percent, unit, limit]) => ({ object, percent, unit, limit, value: percent * limit / 100 })),
-  voltages: [{ object: 'level', nominal: 380, low: 370, high: 410, lowest: voltage, highest: voltage }], losses: line / 10, withoutFlow: 0, hasFlows: true, leftOut: [], limited: new Set(['line', 'trafo', 'level']), limitedLevels: new Set(['level']), notCompared: new Map(), atBorder: 0, isPartial: false, sources: ['a'], ...change })
+  voltages: [{ object: 'level', nominal: 380, low: 370, high: 410, lowest: voltage, highest: voltage }], losses: line / 10, withoutFlow: 0, hasFlows: true, leftOut: [], limited: new Set(['line', 'trafo', 'level']), limitedLevels: new Set(['level']), notCompared: new Map(), atBorder: 0, isPartial: false, hasEquipment: true, missing: [], sources: ['a'], ...change })
 const NONE = { problem: 'There are no results of a power flow (SV).' }
 function seriesOf(times, answers) {
   const series = results.makeSeries(times)
@@ -67,11 +67,41 @@ describe('the summary of a period', () => {
     const textOf = (...answers) => results.verdictOf(summary(seriesOf(quarters.slice(0, answers.length), answers)), answers.length > 1).text
     expect(textOf(found())).toBe('No violated limit')
     expect(textOf(found(101))).toBe('Limits violated')
-    for (const change of [{ isPartial: true }, { leftOut: ['x'] }, { notCompared: new Map([['line', false]]) }]) expect(textOf(found(40, change))).toBe('No violated limit found')
+    for (const change of [{ isPartial: true }, { leftOut: [{ data: 'x' }] }, { notCompared: new Map([['line', false]]) }]) expect(textOf(found(40, change))).toBe('No violated limit found')
     expect(textOf(found(), NONE)).toBe('No violated limit found')
     expect(textOf(NONE, NONE)).toBe('No usable results')
     expect(textOf(found(40, { limited: new Set() }))).toBe('No limits to compare')
     expect(textOf(found(101), NONE)).toBe('Limits violated for ≥ 0.25 of 0.25 h')
+  })
+  it('knows nothing about an object at a time without the data of its authority', () => {
+    // The second authority has a result only each hour. At the other times, its equipment is not in the context at all.
+    const both = found(40, { sources: ['a', 'b'] })
+    const one = found(40, { trafo: null, limited: new Set(['line', 'level']) })
+    const all = summary(seriesOf(quarters.slice(0, 8), [both, one, one, one, both, one, one, one]))
+    expect(all).toMatchObject({ isComplete: false, unknownCount: 1, limitedCount: 3, absent: [{ authority: 'b', times: [1, 2, 3, 5, 6, 7] }], unusual: [1, 2, 3, 5, 6, 7], uncertain: [1, 2, 3, 5, 6, 7] })
+    expect(results.verdictOf(all, true).text).toBe('No violated limit found')
+    expect(results.groupsOf(all).unknown.map(({ object }) => object)).toEqual(['trafo'])
+  })
+  it('does not miss an authority if a common result contains its values', () => {
+    const all = summary(seriesOf(quarters.slice(0, 2), [found(40, { sources: ['a', 'b'] }), found(40, { sources: ['common'] })]))
+    expect(all).toMatchObject({ isComplete: true, absent: [], unusual: [] })
+    // The page already tells the times with results that are not up to date.
+    const old = summary(seriesOf(quarters.slice(0, 2), [found(40, { sources: ['a', 'b'] }), found(40, { trafo: null, notCompared: new Set(['trafo']), leftOut: [{ data: 'cgmes:model:SV:b:t' }] })]))
+    expect(old).toMatchObject({ isComplete: false, absent: [], leftOut: [1] })
+  })
+  it('never tells that all limits are satisfied if one of the times has no limits or no equipment', () => {
+    const none = { loadings: [], voltages: [], limited: new Set(), limitedLevels: new Set() }
+    const all = summary(seriesOf(quarters.slice(0, 3), [found(), found(40, none), found(40, { ...none, hasFlows: false, hasEquipment: false, missing: ['urn:eq'] })]))
+    expect(all).toMatchObject({ isComplete: false, withoutLimits: [1], withoutEquipment: [2], withoutFlows: [], uncertain: [1, 2] })
+    expect(results.verdictOf(all, true).text).toBe('No violated limit found')
+    // A grid without any limit has a text of its own.
+    expect(summary(seriesOf(quarters.slice(0, 1), [found(40, none)])).withoutLimits).toEqual([])
+  })
+  it('names only the times with more unknown objects than usual', () => {
+    const without = (...names) => found(40, { notCompared: new Set(names) })
+    const all = summary(seriesOf(quarters.slice(0, 4), [without('level'), without('level', 'trafo'), without('level'), without('level', 'line')]))
+    expect(all).toMatchObject({ unusual: [1, 3], unknownCount: 3, limitedCount: 3 })
+    expect([...all.unknownAt.values()]).toEqual([1, 2, 1, 2])
   })
   it('finds the worst time: the highest overload, then the number of violations', () => {
     const worst = (...answers) => summary(seriesOf(quarters.slice(0, answers.length), answers)).worst
@@ -102,6 +132,12 @@ describe('the rows of the table', () => {
     expect(names(results.sortedRows(groups, 'over', 'name', (object) => object))).toEqual(['b 9', 'b 10', 'level'])
     expect(names(results.sortedRows(groups, 'over', 'duration'))).toEqual(['b 9', 'b 10', 'level'])
     expect(names(results.sortedRows(groups, ''))).toEqual(['b 10', 'b 9', 'line', 'trafo'])
+  })
+  it('do not call a voltage level without a limit "not compared"', () => {
+    const free = found(50, { voltages: [{ object: 'level', nominal: 380, lowest: 400, highest: 400 }], limited: new Set(['line', 'trafo']), limitedLevels: new Set() })
+    const levels = summary(seriesOf(times, [free, found(50, { voltages: [], limited: new Set(['line', 'trafo']), limitedLevels: new Set() })]))
+    expect(levels.isComplete).toBe(true)
+    expect(rowOf(levels, 'level')).toMatchObject({ isFree: true, hasLimit: false, unknown: 0 })
   })
   it('have the objects without a value at the end, after the voltages', () => {
     const all = results.groupsOf(summary(seriesOf(times, [found(50, { trafo: null, notCompared: new Map([['trafo', false]]) }), NONE])))
@@ -177,14 +213,47 @@ describe('a cell of the table', () => {
     const [high, low] = [cell([found(1, { voltage: 421 })], 'level'), cell([found(1, { voltage: 350 })], 'level')]
     expect([high, low].map((item) => [item.text, results.wordOf(item), results.longText(item)])).toEqual([['421', 'voltage too high', '421.0 kV'], ['350', 'voltage too low', '350.0 kV']])
   })
+  it('tells a time that the page did not read yet from a time without a result', () => {
+    expect(cell([found(50), null, found(50)])).toMatchObject({ kind: 'pending', text: '' })
+    expect(results.wordOf(cell([null, found(50)], 'line', [0]))).toBe('not read yet')
+    expect(cell([found(120), null])).toMatchObject({ kind: 'over', text: '120' })
+  })
+  it('tells if a voltage is too low at one node and too high at a different one', () => {
+    const level = (lowest, highest) => cell([found(1, { voltages: [{ object: 'level', nominal: 380, low: 370, high: 410, lowest, highest }] })], 'level')
+    expect([level(340, 420), level(369, 460), level(340, 400)].map((item) => [results.wordOf(item), results.arrowOf(item)])).toEqual([['voltage too low, and too high at a different node', '▼▲'], ['voltage too high, and too low at a different node', '▲▼'], ['voltage too low', '▼']])
+  })
+  it('tells that a known value is not complete', () => {
+    expect(results.wordOf(cell([found(50, { notCompared: new Set(['line']) })]))).toBe('not completely compared')
+  })
   it('shows a violation above 100 as a violation, also if the number is rounded', () => {
     const almost = cell([found(100.04)])
     expect([almost.kind, almost.text, results.longText(almost)]).toEqual(['over', '100', '100.0 %'])
   })
 })
 
+// [utest->dsn~ui-results-table~1]
+describe('the periods of an object', () => {
+  const times = from('2030-01-15T15:00:00Z', 20, 15)
+  const story = (answers, name = 'line') => { const series = seriesOf(times, answers); return results.storyOf(series, axisOf(times), rowOf(summary(series), name), '2030-01-15', ZONE) }
+  it('tell the start, the end and the worst value', () => {
+    expect(story(times.map((_, i) => found(i === 9 ? 112 : i >= 3 && i < 16 ? 103 : 60)))).toBe('highest 112.0 % at 18:15, limit violated 16:45 to 20:00')
+    expect(story(times.map((_, i) => i === 2 ? NONE : found(i % 4 ? 60 : 105, { voltage: 360 })), 'line')).toBe('highest 105.0 % at 16:00, limit violated 16:00 to 16:15, 17:00 to 17:15, 18:00 to 18:15 and in 2 more periods, not known at 1 time')
+    expect(story(times.map(() => found(60, { voltage: 360 })), 'level')).toBe('lowest 360.0 kV at 16:00, limit violated 16:00 to 21:00')
+  })
+  it('never tell that a limit is satisfied if a time is unknown', () => {
+    expect(story(times.map(() => found(60)))).toBe('highest 60.0 % at 16:00, no violated limit')
+    expect(story(times.map((_, i) => i ? found(60) : NONE))).toBe('highest 60.0 % at 16:15, no violated limit found, not known at 1 time')
+  })
+})
+
 // [utest->dsn~ui-results-layout~1]
 describe('one time', () => {
+  it('has the objects without a complete value in a count of their own', () => {
+    const series = seriesOf(['t', 'u'], [found(85, { trafo: 30, notCompared: new Set(['line', 'trafo']), more: [['b', 105, 'A', 1]] }), NONE])
+    expect(results.unknownCountAt(series, 0)).toBe(2)
+    expect(results.unknownCountAt(series, 1)).toBe(0)
+    expect(results.rangesAt(series, 0).map(({ count }) => count)).toEqual([0, 0, 0, 1])
+  })
   it('has the violations first, and a count for each range', () => {
     const series = seriesOf(['t'], [found(85, { voltage: 415, more: [['b', 100, 'A', 1], ['c', 105, 'A', 1]] })])
     expect(results.problemsAt(series, 0).map(({ object }) => object)).toEqual(['c', 'level', 'b', 'line', 'trafo'])

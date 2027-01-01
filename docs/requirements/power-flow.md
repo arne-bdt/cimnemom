@@ -332,6 +332,8 @@ The user must see the loading and the voltage of many objects at many times in o
 
 - The user must be able to select one column for each hour or one column for each time. An hour must show the worst of its values. The user must be able to open all values of an hour.
 - These states must look different, also without color: violated, near the limit, good, no result, and not compared.
+- The user must see when the limit of the selected object is violated: the start and the end of each period, and the worst value.
+- The authorities can have results at different times. The user must see at which times the results of an authority are absent.
 - The table must be clear for 24 hours and for 96 quarter hours. It must also operate for one time, for irregular times, for gaps, and for days of 23 or 25 hours. With times for one week, the user must be able to select a part.
 - The figures, the curve, the drawing and the table must show the same selected time and the same selected object.
 

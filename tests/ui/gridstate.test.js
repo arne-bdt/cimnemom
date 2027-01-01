@@ -96,6 +96,15 @@ describe('the state of the grid', () => {
     expect(all.voltages.map(({ object }) => object)).toContain('far')
     expect(state(small, more)).toEqual(all)
   })
+  it('needs all nodes with a terminal to find a level without a voltage', () => {
+    // The load has no limit, but the results have no voltage at its node. Thus nobody knows if the limits of this level are satisfied.
+    const complete = { nodes: [...NODES, ['load1', 'n4']], containers: [...TABLES.containers, ['n4', 'low']] }
+    const isNeeded = ([terminal]) => terminal !== 'load1'
+    const small = { ...complete, nodes: complete.nodes.filter(isNeeded), usedNodes: [...new Set(complete.nodes.map(([, node]) => node))].map((node) => [node]) }
+    expect([...state(complete).notCompared]).toEqual(['low'])
+    expect(state(small)).toEqual(state(complete))
+    expect(state({ ...small, usedNodes: [] }).notCompared.size).toBe(0)
+  })
   it('tells if only the voltage at the border is absent', () => {
     const limit = [['z', 'CurrentLimit.normalValue', 5], ['z', 'OperationalLimit.OperationalLimitSet', 'zs'], ['z', 'OperationalLimit.OperationalLimitType', 'patl'], ['zs', 'OperationalLimitSet.Terminal', 'edge']]
     const flows = [...TABLES.flows, ['edge', '1', '0']]
@@ -131,16 +140,58 @@ const uri = (value) => ({ value })
 const classes = readClasses([['EQ', 'OperationalLimitSet'], ['EQ', 'Terminal'], ['TP', 'TopologicalNode'], ['SV', 'SvPowerFlow'], ['SV', 'SvVoltage']].map(([profile, name]) => ({ graph: uri(`cgmes:schema:${profile}`), class: uri(CIM + name), concrete: uri('true'), described: uri('false') })))
 const item = (profile, revision = '1', change = {}) => ({ graph: `cgmes:model:${profile}`, data: `cgmes:model:${profile}:a:${change.time ?? 't'}`, revision, outdated: false, ...change })
 /** A service that counts the queries. */
-function service(models, leftOut = [], limited = false) {
+function service(models, leftOut = [], limited = false, signal = undefined, missing = []) {
   const asked = []
   let failures = 0
   const table = async (sparql) => { asked.push(sparql); if (failures-- > 0) throw new Error('No answer'); return [] }
-  const open = async (_, { scenarioTime }) => { const report = { models: models(scenarioTime), leftOut, limited }; return { report, classes, graphs: [...new Set(report.models.map(({ graph }) => graph))], table, tableOfFiles: table } }
-  return { asked, fail: (value) => { failures = value }, read: grid.makeReader({ entries: [] }, { mas: [], scenarioTime: '' }, undefined, open) }
+  const open = async (_, { scenarioTime }) => { const report = { models: models(scenarioTime), leftOut, limited, missing }; return { report, classes, graphs: [...new Set(report.models.map(({ graph }) => graph))], table, tableOfFiles: table } }
+  return { asked, fail: (value) => { failures = value }, read: grid.makeReader({ entries: [] }, { mas: [], scenarioTime: '' }, signal, open) }
 }
 
 // [utest->dsn~ui-results-data~1]
 describe('the reader of the times', () => {
+  it('reads the complete topology if a terminal has an old and a new node', async () => {
+    // The old node of the load has no limited terminal. Only the complete table shows that a newer node replaces it.
+    const nodes = [...NODES, ['l1', 'before1'], ['load1', 'n4'], ['load1', 'before4']]
+    const isNeeded = ([terminal]) => terminal !== 'load1'
+    const containers = [...TABLES.containers, ['before1', 'one'], ['n4', 'low'], ['before4', 'low']]
+    const flows = TABLES.flows.map((row) => [...row, 'cgmes:file:SV:a:y'])
+    const voltages = [...text([...TABLES.voltages, ['n4', 96]]).map((row) => [...row, 'cgmes:file:SV:a:y']), ['before1', '430', 'cgmes:file:SV:a:x'], ['before4', '125', 'cgmes:file:SV:a:x']]
+    const asked = []
+    const answer = (sparql) => {
+      asked.push(sparql)
+      if (sparql.includes('SvPowerFlow.p')) return flows
+      if (sparql.includes('SvVoltage.v')) return voltages
+      if (sparql.includes('FILTER(?b != ?c)')) return [['l1']]
+      if (sparql.includes('ConnectivityNodeContainer') && sparql.includes('TopologicalNode')) return containers
+      if (/SELECT DISTINCT \?b/.test(sparql)) return [...new Set(nodes.map(([, node]) => node))].map((node) => [node])
+      if (sparql.includes('Terminal.TopologicalNode')) return sparql.includes('OperationalLimitSet') ? nodes.filter(isNeeded) : nodes
+      if (sparql.includes('BaseVoltage.nominalVoltage')) return facts(FACTS)
+      if (sparql.includes('Terminal.ConductingEquipment')) return TERMINALS
+      return []
+    }
+    const models = [item('EQ'), item('TP', '1', { time: 'x' }), item('TP', '2', { time: 'y' }), item('SV', '1', { time: 'x' }), item('SV', '2', { time: 'y' })]
+    const graphs = ['cgmes:model:EQ', 'cgmes:model:TP', 'cgmes:model:SV']
+    const open = async () => ({ report: { models, leftOut: [] }, classes, graphs, table: async (sparql) => answer(sparql), tableOfFiles: async (sparql) => answer(sparql) })
+    const found = await grid.makeReader({ entries: [] }, { mas: [] }, undefined, open)('t1')
+    const expected = evaluate(readEquipment({ facts: facts(FACTS), terminals: TERMINALS, border: [] }), { flows, voltages, nodes, containers, changed: [] }, ['cgmes:file:SV:a:y', 'cgmes:file:SV:a:x'])
+    expect(found.voltages).toEqual(expected.voltages)
+    expect(found.voltages.find(({ object }) => object === 'low')).toMatchObject({ lowest: 95, highest: 96 })
+    expect(found).toMatchObject({ loadings: expected.loadings, notCompared: expected.notCompared })
+  })
+  it('stops after a change of the selection', async () => {
+    const stop = new AbortController()
+    const { asked, read } = service(() => [item('EQ'), item('SV')], [], false, stop.signal)
+    const reading = read('t1')
+    stop.abort()
+    await expect(reading).rejects.toThrow()
+    expect(asked.length).toBeGreaterThan(0)
+  })
+  it('tells if the equipment is not in the context, and which model is missing', async () => {
+    const without = service(() => [item('SSH'), item('TP'), item('SV')], [], false, undefined, [{ model: 'urn:uuid:eq', neededBy: 'cgmes:model:SSH:a:t' }])
+    expect(await without.read('t1')).toMatchObject({ problem: '', hasEquipment: false, missing: ['urn:uuid:eq'] })
+    expect(await service(() => [item('EQ'), item('SV')]).read('t1')).toMatchObject({ hasEquipment: true, missing: [] })
+  })
   it('tells that a result is absent or outdated, and asks nothing more', async () => {
     const absent = service(() => [item('EQ')])
     expect(await absent.read('t1')).toEqual({ time: 't1', problem: 'There are no results of a power flow (SV).' })

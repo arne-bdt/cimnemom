@@ -50,6 +50,12 @@ function start(page, name) {
 }
 /** No part is wider than the window. */
 const isInWindow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+/** The cells whose number or sign is not completely visible */
+const cutCells = (page) => page.evaluate(() => [...document.querySelectorAll('.over-time tbody .cell')].filter((cell) => cell.textContent).flatMap((cell) => {
+  const [range, outside] = [document.createRange(), cell.getBoundingClientRect()]
+  range.selectNodeContents(cell)
+  return [...range.getClientRects()].some((box) => box.left < outside.left - 0.5 || box.right > outside.right + 0.5 || box.top < outside.top - 1 || box.bottom > outside.bottom + 1) ? [cell.textContent] : []
+}))
 
 // [utest->dsn~ui-results-layout~1]
 // [utest->dsn~ui-results-table~1]
@@ -75,6 +81,9 @@ test('a user goes from the state of a day in quarter hours to the object with th
     await expect(page.getByText(/2 of 96 times without results/)).toBeVisible()
     await expect(heads).toHaveCount(24)
     await expect(rows.first()).toContainText('ST5_T1')
+    await expect(page.locator('.object-story')).toHaveText(/^ST5_T1: highest 1\d\d\.\d % at 1[78]:\d\d, limit violated 17:15 to 18:45, not known at 2 times$/)
+    // The bar has the same time as the page.
+    await expect.poll(() => { const { searchParams } = new URL(page.url()); return [searchParams.get('scenarioTime') === searchParams.get('time'), /T1[67]:/.test(searchParams.get('time'))] }).toEqual([true, true])
     // The first screen contains the overview and the start of the table.
     expect((await rows.first().boundingBox()).y).toBeLessThan(900)
   })
@@ -97,6 +106,12 @@ test('a user goes from the state of a day in quarter hours to the object with th
     const noon = rows.first().locator('[data-c]').nth(12)
     await expect(noon).toHaveClass(/unknown/)
     await expect(noon).toContainText('?')
+  })
+  await test.step('a time without a result does not look safe in the drawing', async () => {
+    await rows.first().locator('[data-c]').nth(12).click()
+    await grid.getByRole('group', { name: /^ST5_T1/ }).getByRole('button').nth(2).click()
+    await expect(page.locator('.results-drawing .notice')).toHaveText('– No result at this time')
+    await page.keyboard.press('Escape')
   })
   await test.step('use the keyboard', async () => {
     await grid.locator('[data-c][tabindex="0"]').focus()
@@ -149,9 +164,17 @@ test('a user goes from the state of a day in quarter hours to the object with th
       await page.setViewportSize({ width, height: 800 })
       expect(await isInWindow(page), `${width}`).toBe(true)
     }
+    // Each number and each sign is visible, also those of a voltage.
+    await page.getByRole('button', { name: 'Hours', exact: true }).click()
+    for (const name of [/with a violated limit$/, /not compared$/, /in all$/]) {
+      await page.getByRole('button', { name }).click()
+      for (const width of [1440, 1024, 375]) {
+        await page.setViewportSize({ width, height: 800 })
+        await expect.poll(() => cutCells(page), { message: `${name} ${width}` }).toEqual([])
+      }
+    }
     // The selected time is visible without a movement of the table.
     await page.setViewportSize({ width: 375, height: 800 })
-    await page.getByRole('button', { name: 'Hours', exact: true }).click()
     await page.locator('.results-figures button').first().click()
     const [area, head] = [await page.locator('.over-time').boundingBox(), await grid.locator('th.at').boundingBox()]
     expect(head.x).toBeGreaterThan(area.x)
@@ -199,6 +222,79 @@ test('nine times with gaps have nine columns', async ({ page, browserName }) => 
   // Without a diagram in the data, the page calculates a drawing.
   await expect(page.locator('.results-drawing')).toContainText('Grid')
   await expect(page.locator('.drawing.small .load4').first()).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+// [utest->dsn~ui-results-layout~1]
+// [utest->dsn~ui-results-table~1]
+test('two authorities with different times do not give a false safety', async ({ page, browserName }) => {
+  test.setTimeout(180_000)
+  const { problems, load, send, open, grid, heads, dataset, state } = start(page, `two-${browserName}`)
+  const times = quarters('2030-01-15T00:00:00Z', 8)
+  /** The same results at more times. Each file refers to the files of its own time. */
+  const add = async (name, own) => {
+    await send('POST', `/${dataset}/cimxml`, unzip(demo('grids'), `${name}_EQ`).replace(/(Model\.scenarioTime>)[^<]*/, `$1${times[0]}`), 'application/xml')
+    const files = ['SSH', 'TP', 'SV'].map((profile) => unzip(demo('grids'), `${name}_${profile}`))
+    const ids = files.map((text) => text.match(/FullModel rdf:about="urn:uuid:([^"]*)/)[1])
+    for (const time of own) for (const text of files) {
+      const moved = ids.reduce((all, id) => all.replaceAll(id, `${id.slice(0, -4)}${String(times.indexOf(time)).padStart(4, '0')}`), text)
+      await send('POST', `/${dataset}/cimxml`, moved.replace(/(Model\.scenarioTime>)[^<]*/, `$1${time}`), 'application/xml')
+    }
+  }
+  await load()
+  await add('Belgovia', times)
+  await add('Svedala', [times[0], times[4]])
+  await test.step('the page names the authority and its times', async () => {
+    await open('', '')
+    await expect(state).toHaveText('✖ Limits violated for ≥ 0.5 of 2 h')
+    await expect(page.getByText(/svedala\.sd\/CGMES has no results at 6 of 8 times/)).toBeVisible()
+    await expect(page.locator('.over-time .loading-curve text')).toHaveText(['?', '?'])
+    // The drawing contains the two grids, also if the first time has only one of them.
+    await expect(page.locator('.drawing.small .load4').first()).toBeVisible()
+    await expect(page.getByText('Not in this drawing')).toHaveCount(0)
+    // The warning and the button tell the same number.
+    const number = (await page.locator('.gaps summary').textContent()).match(/(\d+) of 172 objects not compared/)[1]
+    await expect(page.getByRole('button', { name: `${number} not compared`, exact: true })).toBeVisible()
+    await page.locator('.gaps summary').click()
+    await expect(page.getByText(/^No results of svedala\.sd\/CGMES: 01:15 to 02:00/)).toBeVisible()
+  })
+  await test.step('a user looks at other hours while the page reads', async () => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    let isSlow = true
+    await page.route('**/sparql?**', async (route) => { if (isSlow) await new Promise((next) => { setTimeout(next, 900) }); await route.continue().catch(() => {}) })
+    await page.goto(`/?dataset=${dataset}&view=results&time=${times[0]}&scenarioTime=${times[0]}`)
+    const area = page.locator('.over-time')
+    await expect(grid.locator('.cell:not(.pending)').first()).toBeVisible()
+    await expect(heads).toHaveCount(8)
+    // The heading of the selected time is bold, and it must also have one line.
+    expect(await heads.evaluateAll((list) => list.filter((head) => head.scrollWidth > head.clientWidth || head.offsetHeight > 30).length)).toBe(0)
+    await area.evaluate((element) => { element.scrollLeft = 60 })
+    await expect(page.getByRole('progressbar')).toHaveCount(0, { timeout: 60_000 })
+    expect(await area.evaluate((element) => element.scrollLeft)).toBe(60)
+    isSlow = false
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+  await test.step('new data does not empty the page, and the open hour and the focus stay', async () => {
+    await page.setViewportSize({ width: 375, height: 700 })
+    await page.getByRole('button', { name: 'Hours', exact: true }).click()
+    const cell = grid.locator('tr[data-object] [data-c]').first()
+    await cell.click()
+    await expect(grid.getByRole('group')).toHaveCount(1)
+    await cell.focus()
+    // A newer result of the selected time, with one different value
+    const time = new URL(page.url()).searchParams.get('time')
+    await send('POST', `/${dataset}/cimxml`, unzip(demo('grids'), 'Belgovia_SV').replace(/(FullModel rdf:about=")[^"]*/, '$1urn:uuid:60000000-0000-4000-8000-000000000009').replace(/(DependentOn rdf:resource="urn:uuid:[^"]*)[0-9a-f]{4}"/, (_, tag) => `${tag}${String(times.indexOf(time)).padStart(4, '0')}"`).replace(/(Model\.version>)[^<]*/, '$12')
+      .replace(/(Model\.scenarioTime>)[^<]*/, `$1${time}`).replace(/(<cim:SvVoltage\.v>)([^<]*)/, (_, tag, value) => `${tag}${Number(value) + 1}`), 'application/xml')
+    const reload = page.getByRole('button', { name: 'Reload', exact: true })
+    await expect(reload).toBeVisible({ timeout: 30_000 })
+    await grid.getByRole('group').evaluate((element) => { window.opened = element })
+    await reload.evaluate((element) => element.click())
+    await expect(reload).toHaveCount(0)
+    await expect(page.getByRole('progressbar')).toHaveCount(0)
+    await expect(grid.getByRole('group')).toHaveCount(1)
+    // The same elements are still there, thus the page was never empty.
+    expect(await page.evaluate(() => [window.opened.isConnected, document.activeElement.matches('.over-time .cell')])).toEqual([true, true])
+  })
   expect(problems).toEqual([])
 })
 
