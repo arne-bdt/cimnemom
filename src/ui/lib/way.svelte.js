@@ -46,10 +46,12 @@ function withoutContext(name) {
   for (const part of CONTEXT) parameters.delete(part)
   return `${start}?${parameters}`
 }
-/** An element has the same name after the page shows it again: its identifier, its address or its text. */
+/** An element has the same name after the page shows it again: its identifier, its address, its label or its text. Without them, the name is empty. */
 function nameOf(element) {
   if (element.id && !/^ccs-/.test(element.id)) return `#${element.id}`
-  return `${element.localName} ${element.getAttribute('href') ?? element.getAttribute('aria-label') ?? (element.localName === 'summary' ? element.textContent.replace(digits, ' ') : element.textContent).trim()}`
+  // Carbon gives a new identifier to a field at each load. The label stays the same.
+  const text = element.getAttribute('href') ?? element.getAttribute('aria-label') ?? (element.labels?.[0] ?? element).textContent.trim()
+  return text && `${element.localName} ${element.localName === 'summary' ? text.replace(digits, ' ').trim() : text}`
 }
 const allOf = (tag, name, main, change = (text) => text) => [...main.querySelectorAll(tag)].filter((element) => change(nameOf(element)) === name)
 /** The name of an element, and its number between the elements with the same name: first the complete name, then the name without the context */
@@ -73,7 +75,7 @@ export function leaveStep(element = document.activeElement) {
   const main = root()
   // While the page goes back to a place, this place is still the correct one.
   if (!id || !main || stop) return
-  const line = element && element !== main && main.contains(element) ? { ...signOf(element, main), top: element.getBoundingClientRect().top } : null
+  const line = element && element !== main && main.contains(element) && nameOf(element) ? { ...signOf(element, main), top: element.getBoundingClientRect().top } : null
   set({ place: { y: scrollY, line, open: [...main.querySelectorAll('details > summary')].filter((summary) => touched.has(summary)).map((summary) => ({ ...signOf(summary, main), isOpen: summary.parentElement.open })),
     areas: [...main.querySelectorAll(AREAS)].flatMap((area, number) => area.scrollLeft || area.scrollTop ? [[number, area.scrollLeft, area.scrollTop]] : []) } })
 }
@@ -87,6 +89,7 @@ const INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown']
 async function showPlace(isBusy) {
   stop?.()
   const { place } = current
+  const before = document.activeElement
   if (!place) { scrollTo(0, 0); return }
   let isActive = true
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- no part of the page reads it
@@ -123,6 +126,9 @@ async function showPlace(isBusy) {
   const line = show()
   end()
   if (!line) return
+  // The user or the page possibly selected a different element during the load. Its focus stays there.
+  const active = document.activeElement
+  if (active !== before && active !== line && root().contains(active)) return
   line.focus({ preventScroll: true })
   mark(line)
 }

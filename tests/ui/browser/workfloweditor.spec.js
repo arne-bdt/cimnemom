@@ -298,11 +298,14 @@ test('two short names never become one', async ({ page, browserName }) => {
 
 // [utest->dsn~ui-workflow-editor~1]
 test('the draft does not change during a save, and it stays after the end of the session', async ({ page, browserName }) => {
+  const examined = page.waitForResponse('**/examination')
   const { button, field, box, good, read, end } = await start(page, browserName, [small], '&group=small')
   const questions = []
   page.on('dialog', (dialog) => { questions.push(dialog.type()); dialog.dismiss() })
   await box(/^Third/).click()
   await expect(page.getByText('There are no changes.')).toBeVisible()
+  // The end of the session must come after the first examination. Without an input, the page itself opens the login.
+  await examined
   await page.route('**/examination', (route) => route.fulfill({ status: 401, json: {} }))
   await field('Title').fill('One')
   const bar = page.getByRole('region', { name: 'Save the workflow' })

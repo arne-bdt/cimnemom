@@ -170,6 +170,42 @@ describe('the steps', () => {
     await vi.waitFor(() => expect(document.activeElement.textContent).toBe('T2'))
     end()
   })
+  it('find a field again by its label, because its identifier is new after a reload', async () => {
+    const fields = (number) => ['Start', '', 'Attempts'].map((label, i) => `<p><input id="ccs-${number}${i}" name="${label}">${label && `<label for="ccs-${number}${i}">${label}</label>`}</p>`).join('')
+    for (const [name, isFound] of [['Attempts', true], ['', false]]) {
+      page(fields('a'))
+      const end = start(list)
+      const first = here()
+      document.querySelector(`input[name="${name}"]`).focus()
+      pushStep('?view=rules')
+      history.replaceState(first.state, '', first.address)
+      const show = enterStep(() => false)
+      page(fields('b'))
+      show()
+      await new Promise((next) => { setTimeout(next, 120) })
+      // Without a name, no field is better than a wrong one.
+      expect(document.activeElement.name ?? 'none').toBe(isFound ? name : 'none')
+      end()
+      forgetWay()
+    }
+  })
+  it('leave the focus at an element that got it during the load', async () => {
+    const content = '<p><a href="?view=object&object=urn%3A1">T1</a></p><p><button type="button">Other</button></p>'
+    page(content)
+    const end = start(list)
+    const first = here()
+    pushStep('?view=object&object=urn%3A1', document.querySelector('a'))
+    history.replaceState(first.state, '', first.address)
+    let isBusy = true
+    const show = enterStep(() => isBusy)
+    page(content)
+    show()
+    document.querySelector('button').focus()
+    isBusy = false
+    await new Promise((next) => { setTimeout(next, 120) })
+    expect(document.activeElement.textContent).toBe('Other')
+    end()
+  })
   it('go to the position, also if the user leaves the page again before its data is there', async () => {
     const moved = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     const height = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(700)

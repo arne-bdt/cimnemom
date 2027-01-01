@@ -975,6 +975,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1415 | 2026-12-31 | The way back finds the same list and the same line in a different version and at a different time. The agent approved `dsn~ui-way-back~2`. | The first change of an object makes a new version. Then the link to the list did not go back to the line. | [Web interface](design/web-interface.md) |
 | R1416 | 2026-12-31 | The result of a calculation always shows its data, authorities and times, and tells if the bar is different. The limit of the free capacity is always visible. The diagram over time tells that it contains no voltages. The agent approved `dsn~ui-calculation~13` and `dsn~ui-critical-times~3`. | These facts decide if the user can use a result. They were only in closed parts. | [Calculations](design/web-interface-data.md) |
 | R1417 | 2026-12-31 | A choice in the menu before the settings load stays, and the page saves it later. The agent approved `dsn~ui-menu~7`. | The group closed again without an action of the user. | [Web interface](design/web-interface.md) |
+| R1418 | 2026-12-31 | After a reload, the focus goes only to an element that the page can find by its label or its text. An element that got the focus during the load keeps it. The agent kept `dsn~ui-way-back~2`, because this branch introduced the item. | A field of Carbon has a new identifier at each load. The focus went to a wrong field, and an input of the first moment was lost. | [Web interface](design/web-interface.md) |
 
 ## Questions
 
