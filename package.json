@@ -7,17 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "vitest run --dir tests --exclude \"**/browser/**\" --exclude \"**/jena/**\"",
-    "test:coverage": "npm test -- --coverage",
-    "book:dev": "vitepress dev src/book",
-    "book:build": "vitepress build src/book",
-    "book:languages": "node tools/book-languages.js",
-    "book:preview": "node tests/book/preview.js",
-    "test:browser": "playwright test --config tests/book/playwright.config.js",
-    "ui:build": "npm --prefix src/ui ci && npm --prefix src/ui run build",
-    "ui:dev": "npm --prefix src/ui run dev",
-    "test:ui": "playwright test --config tests/ui/playwright.config.js",
-    "test:jena": "vitest run --config tests/book/jena/vitest.config.js",
+    "test": "vitest run --config book/tests/vitest.config.js",
+    "test:browser": "playwright test --config book/tests/playwright.config.js",
+    "test:jena": "vitest run --config book/tests/jena/vitest.config.js",
+    "book:dev": "vitepress dev book",
+    "book:build": "vitepress build book",
+    "book:preview": "node book/tests/preview.js",
+    "book:languages": "node book/tools/languages.js",
     "lint": "eslint . --max-warnings 0"
   },
   "dependencies": {
@@ -32,12 +28,9 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
-    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
-    "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.1",
     "happy-dom": "^21.0.4",
-    "svelte": "^5.63.0",
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2"
   },

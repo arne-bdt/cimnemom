@@ -1,16 +1,16 @@
 # Translate the Book
 
-These instructions are for the writers of the German, Dutch and French pages of the book. The [design](design/book-examples.md#pages-in-each-language) tells how the languages operate.
+These instructions are for the writers of the German, Dutch and French pages of the book. [The book](book.md#pages-in-each-language) tells how the languages operate.
 
 ## The files
 
 | Content | File |
 |---|---|
-| English page, the original | `src/book/PAGE.md` |
-| Translated page | `src/book/LANGUAGE/PAGE.md`, with `de`, `nl` or `fr` as the language |
-| Titles in the sidebar, buttons, messages, texts of the diagrams, note | `src/book/lib/texts/LANGUAGE.js` |
-| Terms in four languages | `src/book/terms.json` |
-| Queries, shapes and data | `src/book/public`. All languages use the same files. |
+| English page, the original | `book/PAGE.md` |
+| Translated page | `book/LANGUAGE/PAGE.md`, with `de`, `nl` or `fr` as the language |
+| Titles in the sidebar, buttons, messages, texts of the diagrams, note | `book/lib/texts/LANGUAGE.js` |
+| Terms in four languages | `book/terms.json` |
+| Queries, shapes and data | `book/public`. All languages use the same files. |
 
 The start page is `index.md`. Its title is the same as `site.title` in the file with the texts. A language does not need all pages. Links to a missing page go to the English one.
 
@@ -27,7 +27,7 @@ The start page is `index.md`. Its title is the same as `site.title` in the file 
 
 ## Rules for the text
 
-- Write in the way of a grid operator who explains something to a colleague, and not word for word. [Simplified Technical English](../AGENTS.md#rules) applies only to English documents.
+- Write in the way of a grid operator who explains something to a colleague, and not word for word. [Simplified Technical English](../AGENTS.md#rules-for-the-work) applies only to English documents.
 - Use "Sie" in German, "je" in Dutch and "vous" in French. The buttons and messages use the same form.
 - Use the numbers of the language in the text, for example `3.536` in German for the English `3,536`. The numbers in a result of an example do not change.
 - The results, the names of the variables, the comments and the messages in the example files are in English. If a reader needs such a word to understand the page, explain it in the text.
@@ -61,7 +61,7 @@ Do not change a sentence only because a different one is also possible. If a wor
 |---|---|
 | `npm run book:languages -- de` | List the missing and the outdated pages of one language, and all problems |
 | `npm run book:languages` | Show a summary of all languages |
-| `npm test -- tests/book/languages.test.js` | Run the same check as a test, and compare the files with the texts |
+| `npm test -- languages` | Run the same check as a test, and compare the files with the texts |
 | `npm run book:dev` | Show the book. Start it again after you add a page: the sidebar reads the folders only at the start. |
 | `npm run book:build` | Build the book and find links to pages that do not exist |
 
