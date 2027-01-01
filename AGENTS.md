@@ -22,7 +22,13 @@ Read only the file that you need for the task.
 
 | Question | File |
 |---|---|
-| Which basic decisions apply? | `docs/decisions.md` |
+| What is the system for, and what is it not? | `docs/vision.md` |
+| Which rules always apply? | `docs/rules.md` |
+| What must operate, and how do we test it? | `docs/scenarios.md` |
+| What are the modules, types, tables and addresses? | `docs/architecture.md` |
+| What comes next, and when do we stop? | `docs/plan.md` |
+| What does a word mean? | `docs/glossary.md` |
+| Why did we decide this? | `docs/decisions.md` |
 | How does the book operate, and how do I translate it? | `docs/book.md`, `docs/book-translation.md` |
 | How does a component operate? | `README.md` in its folder in `components` |
 | Which errors do the files of ENTSO-E contain? | `docs/entsoe-findings.md` |
@@ -33,7 +39,7 @@ You can update `resources/index.md` and the structure of `resources`, and downlo
 
 ## Rules for the system
 
-1. Keep the system simple. A new basic concept needs the agreement of the project owner. Examples are a new state of the data or a new word for users.
+1. Follow the [ten rules](docs/rules.md) and keep the system simple. A new basic concept needs the agreement of the project owner. Examples are a new state of the data or a new word for users.
 2. Do not invent a need. If a need is not clear, ask. An optional component comes back only if the project owner asks for it.
 3. A component uses only the small public interface of the core. It has its own tables, tests, configuration and pages, and a README of one page.
 4. You can delete each optional component, and the rest builds, passes its tests and runs. The core never contains the name of a component.

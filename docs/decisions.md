@@ -2,6 +2,25 @@
 
 This file contains only the basic decisions. The newest one is at the top. The reasons for details are in the commits. The [decisions about the first system](../backup/docs/arc42/09-decisions.md) do not apply to the new one.
 
+## 2027-01-01: Basic decisions of the new architecture
+
+Decided by: agents, from three independent designs. The project owner approves the [rules](rules.md). The [architecture](architecture.md) contains the details.
+
+| Decision | Reason | Rejected alternative |
+|---|---|---|
+| One process contains the core and the components. The store is a library | One action of a user is one transaction | A store with its own server: two transactions and repairs |
+| A version has a random identifier and belongs to no study or project | Copies, "undo" and results can name the same version | A hash of the content: it tells that a secret model equals a known one, and blank nodes change it |
+| The import decides the period of a version | Reading is only a search in a list | Calculate at each reading which files belong together |
+| Each way to write uses one draft and one merge with a given base | Edits, imports, projects, "undo" and corrections behave equally | Own ways for imports and projects, and a search for the common base |
+| Data is saved before others see it | No other function must know unsaved data | Show first and save in the background |
+| A project is also the form for a small correction that needs an agreement. Its date is optional | One record and one page | A second record for reviews |
+| The grid at a later date is calculated and never saved | It cannot become outdated | A saved branch for each date |
+| Import and export of CIMXML belong to the core | Without them, the system is not useful, and the exchange log must be in the transaction of the save | An optional component: it would need a larger interface |
+| A component finds its change with a key | The interface stays small, and the core stays safe | A component that writes into the transaction of the core |
+| One job table with five states | One form of waiting, progress and stopping | An engine for each solution |
+| Filter permissions when a grid opens | One place, and hidden data is the same as absent data | Filters in each function |
+| One master data for each installation | No address, permission or page needs the name of a dataset | Several datasets. A test environment is a second installation |
+
 ## 2027-01-01: Make a fresh start
 
 Decided by: the project owner

@@ -9,7 +9,7 @@ This repository contains two projects about CIM (Common Information Model) and C
 
 ## State: a fresh start
 
-We build cimnemom again from the start, with a small core and optional components. There is no new server at this time. The [decisions](docs/decisions.md) give the reasons.
+We build cimnemom again from the start, with a small core and optional components. There is no new server at this time. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
 
 The first system is complete and stays in the folder [backup](backup/README.md). You can still start it, but nobody extends it.
 
