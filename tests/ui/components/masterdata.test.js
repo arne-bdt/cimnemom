@@ -28,7 +28,7 @@ async function choose(...names) {
 beforeEach(() => { localStorage.clear(); access.setSession(session); imports.files = [] })
 afterEach(() => { close(); vi.unstubAllGlobals(); access.setSession(null); imports.files = [] })
 
-// [utest->dsn~master-data-later-file~2]
+// [utest->dsn~master-data-later-file~3]
 describe('a file for a later date', () => {
   const inDays = (days) => new Date(Date.now() + days * 86_400_000).toISOString()
   const rejectLate = (time) => (line) => parametersOf(line).has('later') ? json({ detail: 'too early', code: 'later_time', problems: [{ file: 'late.xml', message: 'too early', scenarioTime: time }], problemCount: 1 }, { status: 409 }) : json({ id: 'c1', message: 'done' }, { status: 201 })
@@ -38,11 +38,12 @@ describe('a file for a later date', () => {
     await choose('late.xml', 'next.xml')
     await vi.waitFor(() => expect(button('Import the files now')).toBeTruthy())
     expect(importsOf(requests)).toHaveLength(1)
-    // One explanation is sufficient. For the grid of tomorrow, the import is the usual answer.
+    // One explanation is sufficient. Master data has no times, thus the project is the usual answer.
     expect(text()).toContain('Select below what to do.')
     expect(text()).not.toContain('Correct the problem')
     expect(document.querySelectorAll('.bx--inline-notification, [role=alert]')).toHaveLength(0)
-    expect(button('Import the files now').dataset.kind).toBe('primary')
+    expect(button('Import the files into a project').dataset.kind).toBe('primary')
+    expect(button('Import the files now').dataset.kind).toBe('tertiary')
     await press('Import the files into a project')
     expect(page.props.navigate).toHaveBeenCalledWith(expect.objectContaining({ view: 'projects', mode: 'new' }))
     // The page for the new project gets the files.
@@ -52,13 +53,14 @@ describe('a file for a later date', () => {
     expect(importsOf(requests).slice(1).every((line) => !parametersOf(line).has('later'))).toBe(true)
     await vi.waitFor(() => expect(button('Import the files now')).toBeUndefined())
   })
-  it('goes to an open project, and this is the usual answer for a far date', async () => {
-    const requests = service(rejectLate(inDays(400)))
+  it('goes to an open project, and this is the usual answer also for tomorrow', async () => {
+    const requests = service(rejectLate(inDays(1)))
     const projects = [{ project: { id: 'p', title: 'Wind park', target: '2031-01-01', status: 'PLANNED', branch: 'wind' } }]
     const known = { ...data, projects, refs: [...data.refs, { type: 'branch', name: 'wind', loaded: true }] }
     const page = show(Files, { search: '?view=files&at=branch%3Dmain', data: known })
     await choose('late.xml')
     await vi.waitFor(() => expect(button('Import the file into a project')?.dataset.kind).toBe('primary'))
+    expect(button('Import the file now').dataset.kind).toBe('tertiary')
     const list = [...document.querySelectorAll('.wrong select')].at(-1)
     list.value = 'wind'
     list.dispatchEvent(new Event('change', { bubbles: true }))

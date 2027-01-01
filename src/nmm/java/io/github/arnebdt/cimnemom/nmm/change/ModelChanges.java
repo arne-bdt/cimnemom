@@ -392,7 +392,7 @@ public class ModelChanges {
     }
 
     /** Tell if the branch contains the changes of a project. */
-    // [impl->dsn~master-data-later-file~2]
+    // [impl->dsn~master-data-later-file~3]
     public boolean hasProject(String dataset, String branch) {
         return guard.hasProject(dataset, branch);
     }

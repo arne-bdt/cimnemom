@@ -303,7 +303,7 @@ public final class CimXml {
     }
 
     /** The scenario time in the header of a document. A difference model without a time has the time of the model that it changes. The result is then null. */
-    // [impl->dsn~master-data-later-file~2]
+    // [impl->dsn~master-data-later-file~3]
     public static Optional<Instant> time(CimDatasetGraph document) {
         return Stream.of(CimHeaderForm.values()).map(form -> time(document.getModelHeader(), document.getModelHeader().getModel(), form)).filter(Objects::nonNull).findFirst();
     }

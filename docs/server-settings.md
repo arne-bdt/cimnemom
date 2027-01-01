@@ -148,7 +148,6 @@ Write these settings into `config/postgresql.conf`. There are no environment var
 | `nmm.ui.max-columns` | NMM | The number of times in the table of the page "Results". With more times, the page starts with one part of them, usually a day. | `100` | 1 to 1000 |
 | `nmm.ui.max-values` | NMM | The number of values, objects multiplied by times, that the page "Results" keeps in the memory of the browser. One value needs 10 bytes. | `5000000` | 1 to 100000000 |
 | `nmm.ui.max-substations` | NMM | The number of substations in a calculated drawing on the page "Results". A larger grid shows only the substations with a problem and those next to them. | `1000` | 1 to 10000 |
-| `nmm.ui.near-days` | NMM | For a file of master data with a time in the next days, the page proposes the import. For a later time, it proposes a [project](design/master-data.md#files-for-a-later-time-in-master-data). | `7` | 1 to 3650 |
 | `nmm.ui.grid-check-seconds` | NMM | The time in seconds between two questions of a page if somebody changed the [future grid](design/web-interface.md#date-of-the-grid-in-master-data) | `60` | 5 to 86400 |
 | `nmm.validation-threads` | NMM | The number of validations at the same time | a quarter of the processors, but not less than 2 | 1 to 10000 |
 | `nmm.workflow-threads` | NMM | The number of steps of [workflows](design/workflows.md) at the same time | half of the processors, but not less than 8 | 1 to 10000 |

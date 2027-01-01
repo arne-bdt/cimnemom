@@ -135,7 +135,7 @@ Covers:
 Needs: impl, utest
 
 ### Files for a Later Time in Master Data
-`dsn~master-data-later-file~2`
+`dsn~master-data-later-file~3`
 
 Status: approved
 
@@ -149,7 +149,7 @@ The web interface always sends this parameter for master data. After the error, 
 - "Import … into a project". A list contains a new project, which is the default, and the open projects. For a new project, the page "Projects" opens with its form, and the import starts after the user makes the project. For an open project, the import starts immediately in its branch. The user does not select the files again.
 - "Cancel"
 
-The setting [`nmm.ui.near-days`](operation.md#limits-of-the-pages) decides which button is the main one. For a near time, this is the import, because a delivery for tomorrow is usual. For a later time, it is the project. The page does not name a project for the user, because only the user knows the plan.
+The project is the main button for each time in the future, because master data has no times. The page does not name a project for the user, because only the user knows the plan.
 
 Tests: a file for tomorrow with and without the parameter, and the same file in the branch of a project.
 
