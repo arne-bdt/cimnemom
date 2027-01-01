@@ -6,7 +6,7 @@ out="$PWD/dist/sbom"
 rm -rf "$out"
 mkdir -p "$out"
 # Each Java program contains its own list. To delete a component needs no change here.
-for program in components/*/target/*-app.jar; do
+for program in core/server/target/*-app.jar components/*/target/*-app.jar; do
   [ -e "$program" ] || continue
   name="$(basename "$program" -app.jar)"
   unzip -p "$program" META-INF/sbom/application.cdx.json > "$out/$name.cdx.json" || { echo "$program contains no parts list." >&2; exit 1; }

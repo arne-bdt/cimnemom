@@ -42,6 +42,13 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(isolation.selections(["a"]), [[], ["a"]])
         self.assertEqual(isolation.selections(["a", "b"]), [[], ["a"], ["b"], ["a", "b"]])
 
+    def test_the_shares_contain_each_build_one_time(self):
+        builds = isolation.selections(["a", "b", "c"])
+        self.assertEqual(sorted(sum((isolation.share(builds, f"{number}/4") for number in range(1, 5)), [])), sorted(builds))
+        self.assertEqual(isolation.share(builds, "1/1"), builds)
+        with self.assertRaises(ValueError):
+            isolation.share(builds, "5/4")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -82,6 +82,11 @@
         </configuration>
       </plugin>
       <plugin>
+        <!-- The list of the libraries in the program, for the comparison with the known vulnerabilities -->
+        <groupId>org.cyclonedx</groupId>
+        <artifactId>cyclonedx-maven-plugin</artifactId>
+      </plugin>
+      <plugin>
         <!-- The component tests start the program with the helpers of the tests here. -->
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>

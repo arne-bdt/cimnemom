@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Prove that each component is optional. Python standard library only.
 
-  python tools/isolation.py [OPTION..]   the options go to Maven, for example: -o
+  python tools/isolation.py [--share=1/4] [OPTION..]   the other options go to Maven, for example: -o
+
+With a share, it does only some of the builds. Thus computers can do them at the same time, and nobody must write the names of the components.
 
 1. Nothing outside of a component contains its address, its user, its package or the name of its jobs.
 2. The repository builds and passes its tests without a component, with each single component, and with all of them.
@@ -76,13 +78,23 @@ def selections(names):
     return [kept for i, kept in enumerate(found) if kept not in found[:i]]
 
 
-def main(options):
+def share(all_builds, text):
+    """The builds of one computer. "2/4" is the second one of four."""
+    number, count = map(int, text.split("/"))
+    if not 1 <= number <= count:
+        raise ValueError(f"There is no share {text}")
+    return all_builds[number - 1::count]
+
+
+def main(arguments):
+    shares = [text.removeprefix("--share=") for text in arguments if text.startswith("--share=")]
+    options = [text for text in arguments if not text.startswith("--share=")]
     files = tracked(ROOT)
     found = check_traces(ROOT, files)
     if found:
         print("The core or a different component knows a component:\n" + "\n".join(found))
         return 1
-    for kept in selections(components(files)):
+    for kept in share(selections(components(files)), shares[-1] if shares else "1/1"):
         print(f"== With {', '.join(kept) or 'no component'}", flush=True)
         with tempfile.TemporaryDirectory(prefix="isolation-") as folder:
             copy(ROOT, files, Path(folder), kept)
