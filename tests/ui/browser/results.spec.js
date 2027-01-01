@@ -22,10 +22,11 @@ function start(page, name) {
     for (const archive of archives) await send('POST', `/${dataset}/cimxml`, demo(archive), 'application/zip')
   }
   const state = unzip(demo('grids'), 'Svedala_SSH')
-  /** Only the equipment and the diagram, without the results of the demo. They get the first time, thus the data has no other time. */
-  const loadGrid = async (time, { diagram = false } = {}) => {
+  /** Only the equipment, without the results of the demo. It keeps its own time in 2022, and this is not a time of the page. A diagram gets the time in the parameter. */
+  const loadGrid = async (diagramTime = '') => {
     await load()
-    for (const text of [unzip(demo('grids'), 'Svedala_EQ'), ...diagram ? [unzip(demo('diagrams'), 'Svedala_DL')] : []]) await send('POST', `/${dataset}/cimxml`, text.replace(/(Model\.scenarioTime>)[^<]*/, `$1${time}`), 'application/xml')
+    await send('POST', `/${dataset}/cimxml`, unzip(demo('grids'), 'Svedala_EQ'), 'application/xml')
+    if (diagramTime) await send('POST', `/${dataset}/cimxml`, unzip(demo('diagrams'), 'Svedala_DL').replace(/(Model\.scenarioTime>)[^<]*/, `$1${diagramTime}`), 'application/xml')
   }
   /** One SSH for each time. The loads and the limits of the currents can have a factor. */
   const addTimes = async (times, { load: factor = () => 1, limit = () => 1 } = {}) => {
@@ -66,7 +67,7 @@ test('a user goes from the state of a day in quarter hours to the object with th
   const times = quarters('2030-01-14T23:00:00Z', 96)
   let branch = ''
   await test.step('calculate the day, with a peak in the evening and two times without a solution', async () => {
-    await loadGrid(times[0], { diagram: true })
+    await loadGrid(times[0])
     // The limits are low only from 17:15 to 18:45. At 12:30 and 12:45, the load is too high for a solution.
     await addTimes(times, { load: (i) => i === 50 || i === 51 ? 9 : 1, limit: (i) => i >= 69 && i < 75 ? 0.8 : 2 })
     const calculation = await calculate(times)
@@ -188,7 +189,7 @@ test('a day with 25 hours has each hour one time', async ({ page, browserName })
   test.setTimeout(300_000)
   const { problems, loadGrid, addTimes, calculate, open, heads, rows, state, at } = start(page, `long-${browserName}`)
   const times = quarters('2030-10-26T22:00:00Z', 100)
-  await loadGrid(times[0])
+  await loadGrid()
   await addTimes(times, { limit: () => 2 })
   const { branch, runs } = await calculate(times)
   expect(runs.every(({ status }) => status === 'DONE')).toBe(true)
@@ -210,7 +211,7 @@ test('nine times with gaps have nine columns', async ({ page, browserName }) => 
   test.setTimeout(180_000)
   const { problems, loadGrid, addTimes, calculate, open, grid, heads, rows, at } = start(page, `gaps-${browserName}`)
   const times = ['00:00', '01:00', '02:00', '06:00', '06:15', '06:30', '12:00', '18:00', '19:00'].map((clock) => `2030-01-15T${clock}:00Z`)
-  await loadGrid(times[0])
+  await loadGrid()
   await addTimes(times, { limit: (i) => i === 4 ? 0.8 : 2 })
   const { branch } = await calculate(times)
   await open(at(branch))
@@ -298,7 +299,7 @@ test('two authorities with different times do not give a false safety', async ({
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-state~2]
+// [utest->dsn~ui-state~3]
 // [utest->dsn~ui-results-layout~1]
 test('a user sees the loadings and voltages of an imported result', async ({ page, browserName }) => {
   test.setTimeout(120_000)
@@ -364,13 +365,11 @@ test('a user sees the loadings and voltages of an imported result', async ({ pag
 
 // [utest->dsn~ui-results-layout~1]
 test('a study without results tells the next step', async ({ page, browserName }) => {
-  const { problems, dataset, send, loadGrid, addTimes } = start(page, `master-${browserName}`)
-  const study = `${dataset}-study`
+  const { problems, dataset, loadGrid, addTimes } = start(page, `empty-${browserName}`)
   const times = quarters('2030-01-14T23:00:00Z', 4)
-  await loadGrid(times[0])
+  await loadGrid()
   await addTimes(times)
-  await send('POST', `/${dataset}/studies?branch=main`, JSON.stringify({ name: study, start: '2030-01-14T23:00:00Z', end: '2030-01-15T00:00:00Z', mas: [SVEDALA] }), 'application/json')
-  await page.goto(`/?dataset=${study}&view=results`)
+  await page.goto(`/?dataset=${dataset}&view=results`)
   await expect(page.getByText('Times without usable results: 4 of 4.')).toBeVisible()
   await expect(page.getByText('This does not mean that all limits are satisfied.')).toBeVisible()
   await expect(page.getByText(/^No result: 00:00 to 01:00\. There are no results of a power flow \(SV\)\.$/)).toBeVisible()

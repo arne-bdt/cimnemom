@@ -150,7 +150,12 @@ const dayOf = (time) => showTime(time).slice(0, 10)
 export function timeChoices(selection, data) {
   return choicesOfTimes(timesOf(selection, data.entries), withTime(selection, data).scenarioTime)
 }
-export const timesOf = (selection, entries) => scenarioTimes(entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas)))
+/** The times of the operating data. A study can contain an EQ with a time of its own, and a power flow has no result at this time. */
+export function timesOf(selection, entries) {
+  const own = entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas))
+  const times = scenarioTimes(own.filter(({ operating }) => operating))
+  return times.length ? times : scenarioTimes(own)
+}
 export function choicesOfTimes(all, selected) {
   if (all.length < 2) return []
   const days = Object.entries(Object.groupBy(all, dayOf)).filter(([, times]) => times.length > 1 && times.length < all.length)

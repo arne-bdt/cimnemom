@@ -61,6 +61,12 @@ describe('the calculations', () => {
     expect(calculations.timeChoices(selection, { entries }).map(({ times }) => times.length)).toEqual([0, 2, 3])
     expect(calculations.timeChoices({ ...selection, mas: ['b'] }, { entries })).toEqual([])
   })
+  it('use only the times of the operating data, if there is some', () => {
+    const grid = (scenarioTime, operating) => ({ kind: 'grid', operating, data: { scenarioTime, mas: 'a' } })
+    const equipment = grid('2026-01-01T00:00:00Z', false)
+    expect(calculations.timesOf({ mas: [] }, [equipment, grid('2026-01-01T10:30:00Z', true)])).toEqual(['2026-01-01T10:30:00Z'])
+    expect(calculations.timesOf({ mas: [] }, [equipment])).toEqual(['2026-01-01T00:00:00Z'])
+  })
   it('show the progress and the values of many times', () => {
     const runs = [{ status: 'DONE', result: { values: [{ name: 'Status', value: 'Converged' }, { name: 'Balance', value: '-3.1', unit: 'MW' }] } }, { status: 'FAILED' }, { status: 'WAITING' }]
     expect(calculations.progressOf({ runs })).toEqual({ all: 3, done: 2, failed: 1, text: '2 of 3 times complete, 1 without a result' })

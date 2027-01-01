@@ -58,10 +58,10 @@ describe('the scenario time of a page', () => {
   })
   it('comes from data with a period only if there is no other data', () => {
     const period = entry('a', at('12:00'), { from: at('12:00'), until: at('18:00') }, { period: true })
-    const always = entry('a', at('01:00'), {}, { period: true })
+    const always = entry('a', undefined, {})
     expect(scenarioTimes([period, always, entry('a', at('13:00'))])).toEqual([at('13:00')])
     expect(scenarioTimes([period, always])).toEqual([at('12:00')])
-    expect(scenarioTimes([always])).toEqual([at('01:00')])
+    expect(scenarioTimes([always])).toEqual([])
     expect(timeOfNow([period, always], [], now)).toBe(at('12:00'))
   })
   it('has the name "Now" in the selection, with the real time, and an unknown time stays visible', () => {

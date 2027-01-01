@@ -310,11 +310,11 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Contexts
-`dsn~context-interface~5`
+`dsn~context-interface~6`
 
 Status: approved
 
-`GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The member `scenarioTime` of an exchanged model is the scenario time or the start in its header. The value `period` is true if the data is valid for a period. In [master data](master-data.md#names-and-information-in-master-data), it is always false. The list `missing` contains the unknown models. If a valid boundary or common data takes the place of an unknown model, it is in the list `notes` and not in `missing`.
+`GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The member `scenarioTime` of an exchanged model is the scenario time or the start in its header. The value `operating` is true for [operating data](studies.md#types-of-the-profiles). The value `period` is true if the data is valid for a period. In [master data](master-data.md#names-and-information-in-master-data), it is always false. The list `missing` contains the unknown models. If a valid boundary or common data takes the place of an unknown model, it is in the list `notes` and not in `missing`.
 
 The member `applies` of each entry tells the times to which the data applies. It has the members `from` and `until` in UTC, from the period of the data or from its [time slot](studies.md#time-slots). The end is not a part of it. Without `from` there is no start, and without `until` there is no end. Boundaries and common data apply to all times after their start. If the two are equal, the data applies only to this time. A client cannot calculate the end itself, because the length of a day depends on the time zone of the dataset.
 

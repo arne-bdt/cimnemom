@@ -6,7 +6,7 @@ import { fileOf, openContext, resultModels } from './view.js'
 
 /** Read the loadings, the voltages and the losses at many times. The page reads them from the present data each time, thus nobody stores a report. */
 
-// [impl->dsn~ui-state~2]
+// [impl->dsn~ui-state~3]
 /**
  * Why a time has no usable results, or an empty text. No rows do not mean that no limit is violated.
  * @param models the results in the context

@@ -5,13 +5,12 @@ const isGrid = (entry) => entry.kind === 'grid'
 const startsOf = (entries) => [...new Set(entries.map((entry) => entry.data.scenarioTime).filter(Boolean))].sort()
 
 /**
- * The scenario times of the grids from old to new. As in the service, data with a period only gives a time if there is no other data,
- * and data for all times only if there is nothing else.
+ * The scenario times of the grids from old to new. As in the service, data with a period only gives a time if there is no other data.
  */
 export function scenarioTimes(entries) {
   const grids = entries.filter(isGrid)
-  for (const list of [grids.filter((entry) => !entry.period), grids.filter((entry) => entry.applies?.from)]) if (startsOf(list).length) return startsOf(list)
-  return startsOf(grids)
+  const exact = startsOf(grids.filter((entry) => !entry.period))
+  return exact.length ? exact : startsOf(grids)
 }
 const ownOf = (entries, mas) => entries.filter((entry) => isGrid(entry) && (!mas.length || mas.includes(entry.data.mas)))
 /** The times of the selected authorities. If they have none, the times of the dataset. */

@@ -202,7 +202,7 @@ Status: approved
 
 The time line shows a shape and a color for the most important finding, and the table contains the same information as text. The page of a project tells to which grid the results of the rules apply. If a result is not complete, the page reads it again after 3 seconds.
 
-If the parent has newer data, the page of the project shows each conflict with a selection of the correct side. The button "Use the newest data of the parent" sends the decisions. A merge into `main` uses the [review page](web-interface-editing.md#review-page).
+If the parent has newer data, the page of the project shows each conflict with a selection of the correct side. The button "Update from" with the name of the parent sends the decisions. A merge into `main` uses the [review page](web-interface-editing.md#review-page).
 
 If two projects are in conflict, the service does not select a side. The page names the responsible persons of the two projects, and shows these solutions:
 

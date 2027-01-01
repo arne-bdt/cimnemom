@@ -6,7 +6,7 @@ import { FLOW_LIMITS, limitsOf, loadingOf, number, readFacts, readLimits, readSt
  * quicker than a join in the store. A program can keep the tables of the equipment, because they are usually the same for all times.
  */
 
-// [impl->dsn~ui-state~2]
+// [impl->dsn~ui-state~3]
 const LIMIT_CLASSES = [...FLOW_LIMITS, 'VoltageLimit']
 const EQUIPMENT = [...LIMIT_CLASSES.flatMap((name) => [`${name}.normalValue`, `${name}.value`]), 'OperationalLimit.OperationalLimitSet', 'OperationalLimit.OperationalLimitType', 'OperationalLimitSet.Terminal', 'OperationalLimitSet.Equipment',
   'OperationalLimitType.isInfiniteDuration', 'OperationalLimitType.kind', 'OperationalLimitType.limitType', 'VoltageLevel.lowVoltageLimit', 'VoltageLevel.highVoltageLimit', 'VoltageLevel.BaseVoltage', 'Bay.VoltageLevel', 'BaseVoltage.nominalVoltage',

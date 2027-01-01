@@ -467,13 +467,15 @@ Covers:
 Needs: impl, utest
 
 ### Results of a Power Flow
-`dsn~ui-state~2`
+`dsn~ui-state~3`
 
 Status: approved
 
 The page "Results" reads the present data with usual queries when it opens. There is no report function and no stored report. The page does not use the memory of the service for calculations.
 
-**Times:** the [table over time](#table-of-the-results-over-time) tells with which times the page starts. The page shows the values while it reads the other times.
+**Times:** the page shows the times of the [operating data](studies.md#types-of-the-profiles). An EQ can have a different time, and a power flow has no result at this time. Only without operating data, all times of the data apply. The same times are in the form for a calculation. The [table over time](#table-of-the-results-over-time) tells with which times the page starts. The page shows the values while it reads the other times.
+
+**Master data:** it has no results. The page shows one sentence and a link to a new study.
 
 **Steps for each time:**
 

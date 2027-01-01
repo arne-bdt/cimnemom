@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as access from '../../../src/ui/lib/access.js'
 import Calculation from '../../../src/ui/pages/Calculation.svelte'
+import Results from '../../../src/ui/pages/Results.svelte'
 import Review from '../../../src/ui/pages/Review.svelte'
 import Capacities from '../../../src/ui/parts/Capacities.svelte'
 import Reports from '../../../src/ui/parts/Reports.svelte'
@@ -24,6 +25,17 @@ describe('the list of the reports', () => {
     await vi.waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(2))
     expect([...document.querySelectorAll('tbody tr')].map((row) => row.cells[1].textContent)).toEqual(['○ Not examined: SSH', '✔ No violations'])
     expect(text()).not.toContain('Passed')
+  })
+})
+
+// [utest->dsn~ui-state~3]
+describe('the page "Results"', () => {
+  it('leads from master data to a study, and reads nothing', () => {
+    const requests = serve(() => undefined)
+    show(Results, { search: '?dataset=grid&view=results', data: { ...data, session: { ...session, type: 'MASTER_DATA' } } })
+    expect(text()).toContain('A power flow needs a study.')
+    expect(document.querySelector('a').getAttribute('href')).toContain('view=studies')
+    expect(requests).toEqual([])
   })
 })
 

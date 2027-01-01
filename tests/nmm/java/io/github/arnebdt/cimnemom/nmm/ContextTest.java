@@ -345,7 +345,7 @@ class ContextTest extends GridTestBase {
         assertThat(context("scenarioTime=" + T1).get("models").toString()).contains(shared);
     }
 
-    // [utest->dsn~context-interface~5]
+    // [utest->dsn~context-interface~6]
     @Test
     void listsAllDataWithItsExchangedModels() throws Exception {
         loadNorth();
@@ -354,7 +354,9 @@ class ContextTest extends GridTestBase {
         var models = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/models", null).body());
         assertThat(models).hasSize(5);
         for (var model : models) {
-            boolean isSsh = model.get("data").get("profile").asString().equals("SSH");
+            var profile = model.get("data").get("profile").asString();
+            boolean isSsh = profile.equals("SSH");
+            assertThat(model.get("operating").asBoolean()).as(profile).isEqualTo(model.get("kind").asString().equals("grid") && !profile.equals("EQ"));
             assertThat(model.get("exchanged")).hasSize(isSsh ? 2 : 1);
             if (isSsh) {
                 assertThat(model.get("exchanged").get(0).get("model").asString()).isEqualTo("urn:uuid:" + SSH2);

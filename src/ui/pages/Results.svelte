@@ -1,5 +1,6 @@
 <script>
   import { timesOf } from '../lib/calculations.js'
+  import { NO_DETAILS, writeSelection } from '../lib/model.js'
   import GridState from '../parts/GridState.svelte'
   let { selection, data, navigate } = $props()
   const all = $derived(timesOf(selection, data.entries))
@@ -18,4 +19,9 @@
 </script>
 
 <svelte:head><title>Results – {selection.dataset} – cimnemom</title></svelte:head>
-{#key key}<GridState {data} {selection} place={selection} {times} onplace={place} />{/key}
+{#if data.session.type === 'MASTER_DATA'}
+  <h1>Results</h1>
+  <p>A power flow needs a study. <a href={writeSelection({ ...selection, ...NO_DETAILS, view: 'studies' })}>Make a study</a></p>
+{:else}
+  {#key key}<GridState {data} {selection} place={selection} {times} onplace={place} />{/key}
+{/if}

@@ -45,7 +45,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The report of a context, and the list of all working data. */
-// [impl->dsn~context-interface~5]
+// [impl->dsn~context-interface~6]
 @RestController
 class ContextController {
 
@@ -150,13 +150,14 @@ class ContextController {
      *
      * @param kind      grid, boundary or common
      * @param result    true if a calculation makes this data
+     * @param operating true if the data describes the operation at a time, and not the grid
      * @param period    true if the data is valid for a period, and not only for one time slot
      * @param applies   the times to which the data applies
      * @param missing   the models that this data needs and that the server does not know
      * @param notes     the unknown models in whose place a boundary or common data is valid
      * @param exchanged all exchanged models, from new to old
      */
-    record Entry(Context.Item data, String kind, boolean result, boolean period, Instant end, TimeSlots.Applies applies, List<String> missing, List<Unknown> notes, List<Exchanged> exchanged) {
+    record Entry(Context.Item data, String kind, boolean result, boolean operating, boolean period, Instant end, TimeSlots.Applies applies, List<String> missing, List<Unknown> notes, List<Exchanged> exchanged) {
     }
 
     @Needs(Right.READ)
@@ -191,7 +192,7 @@ class ContextController {
             var notes = dependencies.unknown(data).stream().map(id -> new Unknown(id, shared.inPlaceOf(data, id, data.start()).stream().map(item -> item.part().model()).filter(access::canRead)
                     .map(Node::getURI).toList())).filter(item -> !shared.missing(data, data.start()).contains(item.named())).toList();
             result.add(new Entry(Context.item(data, null, model, Context.Links.of(dependencies, data, model, all).visible(access)), data.part().kind().name().toLowerCase(Locale.ROOT),
-                    roles.isResult(dataset, commit, data), data.hasPeriod(), data.end(), slots.applies(data), shared.missing(data, data.start()), notes, exchanged.stream()
+                    roles.isResult(dataset, commit, data), !slots.isStructure(data), data.hasPeriod(), data.end(), slots.applies(data), shared.missing(data, data.start()), notes, exchanged.stream()
                             .map(entry -> Exchanged.of(entry, data.start())).toList()));
         });
         return ResponseEntity.ok().eTag("\"" + commit + "\"").body(result);

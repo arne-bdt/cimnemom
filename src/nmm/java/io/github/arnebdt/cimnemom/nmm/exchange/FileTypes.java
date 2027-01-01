@@ -82,7 +82,7 @@ final class FileTypes {
     }
 
     private static String text(Omitted file) {
-        return file.type() == null ? "The profile " + file.profile() + " has no type, and master data needs it. An administrator can add its schema on the page \"Datasets and branches\"."
+        return file.type() == null ? "The profile " + file.profile() + " has no type, and master data needs it. An administrator can add its schema on the page \"Datasets\"."
                 : "Master data contains only structural data. The type of the profile " + file.profile() + " is " + file.type() + ". Use a study for it.";
     }
 

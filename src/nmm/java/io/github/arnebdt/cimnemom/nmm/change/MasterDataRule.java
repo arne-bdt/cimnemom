@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 public class MasterDataRule {
 
     private static final String STUDY = " Use a study for it.";
-    private static final String ADD = " An administrator can add its schema on the page \"Datasets and branches\".";
+    private static final String ADD = " An administrator can add its schema on the page \"Datasets\".";
 
     private final DatasetTypes types;
 
