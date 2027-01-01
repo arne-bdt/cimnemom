@@ -525,6 +525,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
     for (const [user, path, name] of [[admin, 'schemas', 'nmm/resources/schemas/small/test-equipment.rdf'], [max, 'cimxml', 'containers/model.xml']]) {
       const answer = await user.request.post(`/${dataset}/${path}`, { data: readFileSync(new URL(`../../${name}`, import.meta.url)), headers: { 'Content-Type': 'application/rdf+xml' } })
       expect(answer.ok(), await answer.text()).toBe(true)
+      if (path === 'schemas') await decide(admin.request, dataset)
     }
     await max.goto(`/?view=studies&dataset=${dataset}`)
     await max.getByRole('button', { name: 'New study …' }).click()
