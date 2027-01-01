@@ -40,6 +40,7 @@ class Errors {
 
     @ExceptionHandler
     ResponseEntity<Answer> absent(NoSuchElementException e) {
+        LOG.log(System.Logger.Level.DEBUG, "Not found", e);
         return answer(HttpStatus.NOT_FOUND, "not-found", Map.of());
     }
 

@@ -25,7 +25,7 @@ public final class TestServer implements AutoCloseable {
 
     /** @param folder the files of the server. A component is in the folder "components" of the repository */
     public static TestServer start(Path folder, Path components) {
-        return new TestServer(Program.start(arguments(0, newDatabase(), folder, components)));
+        return new TestServer(Program.start(arguments(newDatabase(), folder, components)));
     }
 
     static String newDatabase() {
@@ -42,8 +42,8 @@ public final class TestServer implements AutoCloseable {
     }
 
     /** The settings of the program in its command. */
-    static String[] arguments(int port, String database, Path folder, Path components) {
-        return List.of("--server.port=" + port, "--database.url=" + database, "--database.user=test", "--database.password=test", "--folder=" + folder,
+    static String[] arguments(String database, Path folder, Path components) {
+        return List.of("--server.port=0", "--database.url=" + database, "--database.user=test", "--database.password=test", "--folder=" + folder,
                 "--components=" + components, "--threads=4", "--login.test=Ada,Ben,Ines", "--logging.level.root=warn").toArray(String[]::new);
     }
 

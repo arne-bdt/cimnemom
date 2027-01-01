@@ -193,3 +193,7 @@ The reasons are `conflicts`, `required-check`, `new-preview` (the grid changed, 
 | `internal` | | An error of the program. The log of the server contains the details |
 
 An error of an import also has the value `file`.
+
+## Texts of a component
+
+The file `texts.json` in the resources of a component contains a sentence for each code and language. `{limit}` is a value of the finding. `{at, time}` is a time in UTC, and the page shows it in the time zone of the study.

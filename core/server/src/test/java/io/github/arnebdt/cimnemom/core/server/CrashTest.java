@@ -2,11 +2,8 @@ package io.github.arnebdt.cimnemom.core.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.lang.ProcessBuilder.Redirect;
-import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
@@ -14,6 +11,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,40 +23,31 @@ class CrashTest {
     private static final String GENERATOR = "HAMMARVATTNET_G1";
     private static final String POWER = "RotatingMachine.p";
 
-    /** One running program. */
-    private record Running(Process process, int port) {
+    private static final Pattern STARTED = Pattern.compile("Tomcat started on port (\\d+)");
+
+    /** One running program. It selects its port itself, and the log contains it. */
+    private record Running(Process process, int port, Path log) {
 
         static Running start(String database, Path folder) throws Exception {
-            int port;
-            try (var free = new ServerSocket(0)) {
-                port = free.getLocalPort();
-            }
-            var log = Files.createDirectories(folder).resolve("log.txt").toFile();
+            var log = Files.createTempFile(Files.createDirectories(folder), "log", ".txt");
             var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx500m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-cp",
-                    System.getProperty("java.class.path"), Program.class.getName()));
-            command.addAll(List.of(TestServer.arguments(port, database, folder, folder)));
-            var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(Redirect.appendTo(log)).start();
-            var running = new Running(process, port);
-            while (!running.answers()) {
+                    System.getProperty("java.class.path"), Program.class.getName(), "--logging.level.org.springframework.boot.tomcat=info", "--logging.level." + Errors.class.getName() + "=debug"));
+            command.addAll(List.of(TestServer.arguments(database, folder, folder)));
+            var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            var started = STARTED.matcher("");
+            while (!started.find()) {
                 assertThat(process.isAlive()).as(() -> text(log)).isTrue();
                 Thread.sleep(50);
+                started = STARTED.matcher(text(log));
             }
-            return running;
+            return new Running(process, Integer.parseInt(started.group(1)), log);
         }
 
-        private static String text(File log) {
+        private static String text(Path log) {
             try {
-                return Files.readString(log.toPath());
+                return Files.readString(log);
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
-            }
-        }
-
-        private boolean answers() {
-            try {
-                return ada().ask("GET", "/api/me", null).status() == 200;
-            } catch (UncheckedIOException e) {
-                return false;
             }
         }
 
@@ -147,8 +136,12 @@ class CrashTest {
             running.kill();
             thread.join();
             running = Running.start(database, folder);
-            assertComplete(running.ada(), study, saver);
-            assertOneImport(running.ada(), title);
+            try {
+                assertComplete(running.ada(), study, saver);
+                assertOneImport(running.ada(), title);
+            } catch (AssertionError e) {
+                throw new AssertionError("After kill " + kill + ", the program told: " + Running.text(running.log()), e);
+            }
         }
         running.kill();
     }
