@@ -1101,6 +1101,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1581 | 2027-01-01 | "Today" is the calendar day of the user. Late projects stay in the list of the dates, at the next day. | The day in UTC hid projects of tomorrow west of UTC. Late projects are a part of each later date. | `dsn~ui-later-date~3` |
 | R1582 | 2027-01-01 | A later date has no undo, and it compares with today. Its start page does not show edited or outdated models. | Nobody can change a calculated grid. All users of a date share it. | `dsn~ui-undo~2`, `dsn~ui-differences~3`, `dsn~ui-start~6` |
 | R1583 | 2027-01-01 | The agent approved the changed items of this step together with their code. | The project owner agreed to this step, and the changes correct errors in it. | `dsn~ui-studies~4`, `dsn~ui-projects~6`, `dsn~ui-validation~5`, `dsn~missing-inputs~2`, and the items above |
+| R1584 | 2027-01-01 | The project owner agrees to R1513. A model for a later time that comes through a branch gets a new identifier at its next export after the merge. | The service handles such a model as a plan. A direct import keeps its identifier. | `dsn~master-data-export~3` |
 
 ## Questions
 
