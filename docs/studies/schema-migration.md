@@ -2,9 +2,9 @@
 
 Date: 2026-12-28
 
-This document describes how cimnemom can change its data to new versions of the profiles. "Scenario" is the old name of a [study](../glossary.md) in this document. An agent wrote it. It is not a specification, and nothing of it is in the code.
+This document describes how cimnemom can change its data to new versions of the profiles. An agent wrote it. It is not a specification, and nothing of it is in the code.
 
-**Not planned now.** The project owner decided on 2026-12-31 that there is no migration for now, because nobody uses the NMM yet. This document stays for a later time.
+**For later.** The project owner decided on 2026-12-31 that there is no migration for now, because nobody uses the NMM yet. But the profiles will change, and the system must support this later. Thus this concept stays valid. It applies to the two types of datasets, and the section [Master data and studies](#master-data-and-studies) contains the differences.
 
 - **Facts** about the present state name a file.
 - **Decisions of the project owner** are only in the [next table](#decisions-of-the-project-owner).
@@ -178,11 +178,11 @@ The example omits the hash values.
 
 The table is separate from SPARQL because the service can also apply it to TSM and to settings. It cannot reliably read a rename from a SPARQL text.
 
-The **cut of a large profile** into smaller ones is also a migration package. Its table names the new profile of each property. Thus it applies to branches, projects and old scenarios. The [move of objects](frames-and-conversion.md#the-smallest-useful-function-move-objects) to a different authority is not a migration. The two use the same internal function.
+The **cut of a large profile** into smaller ones is also a migration package. Its table names the new profile of each property. Thus it applies to branches, projects and old studies. The [move of objects](frames-and-conversion.md#the-smallest-useful-function-move-objects) to a different authority is not a migration. The two use the same internal function.
 
 The service itself changes the schemas, the version IRIs in the information about the data, and the links between the models. A step cannot forget them.
 
-- **Links are critical.** A result such as SV names the exact commit of its inputs. After a migration, all inputs have a new commit. Without a correction, the context then leaves out all old results. The [copy of a scenario](../design/studies.md#copy-of-the-data) already solves the same problem. We use this method again.
+- **Links are critical.** A result such as SV names the exact commit of its inputs. After a migration, all inputs have a new commit. Without a correction, the context then leaves out all old results. The [copy for a study](../design/studies.md#copy-of-the-data) already solves the same problem. We use this method again.
 - **Exchanged models stay in the register.** The next export makes a new model with the new profile. A difference from a model with old versions is not possible, thus this export contains a full model.
 
 | Alternative for Java programs | Advantage | Disadvantage |
@@ -223,15 +223,17 @@ The activation sets the **active versions** for the installation.
 |---|---|
 | Unloaded branch | Nothing. The package runs at the next load, and the page shows the progress |
 | Branch that is loaded already | It becomes read-only, and the package runs. `main` is first |
-| Scenario | As a branch. A complete scenario that nobody loads stays old |
-| New scenario from an old commit | The package runs as the last part of the copy |
+| Master data | `main` first, then the projects. See [Branches](#branches-merges-and-projects) |
+| Study | Each study migrates alone, independent of its master data. A study that nobody loads stays old |
+| New study from an old commit or tag | The package runs as the last part of the copy |
+| Operating data from a [different study](../design/studies.md#operating-data-from-a-different-study) | The package also runs on the copied data, if the other study is old |
 | Restored backup | As each other branch |
 | On request | An administrator can start it for selected datasets, for example at night |
 
 | Alternative | Advantage | Disadvantage |
 |---|---|---|
 | **At load (decision of the owner)** | No work for data that nobody uses. All data that users change has one version | The first user waits. A failure occurs possibly months later, when nobody knows the package |
-| All data at the activation | Failures are visible immediately | Long duration, and many old scenarios change without a need |
+| All data at the activation | Failures are visible immediately | Long duration, and many old studies change without a need |
 | Translation of names for each query | No commit | It cannot handle new structures. Each query becomes slower. Two versions stay for ever |
 
 We reduce the disadvantage of the first way: the activation page first tries the package on all loaded branches. It also lists the versions of all unloaded datasets.
@@ -292,7 +294,7 @@ The source is read-only, thus no other change can cause a conflict. The correcti
 
 - An activation first waits for active [runs](workflows-and-modules.md), and no new run starts. At a time that the administrator selects, it stops the other runs with the reason "New profile versions".
 - If a target needs a migration, a step waits for its end. The code `needs_migration` is not a failure of the step. If the migration fails, the step fails with the link to the report.
-- The step that copies a scenario ends only after the migration of the copy.
+- The step that copies the master data into a study ends only after the migration of the copy.
 
 **More than one server.** The database contains the activation, and each [scenario server](size-and-scenario-servers.md) reads it each second:
 
@@ -333,7 +335,26 @@ gitGraph
   merge main id: "migrated edit"
 ```
 
-The parent always migrates first. Real conflicts appear in the usual form, and the user decides. Until then, the branch is only readable. An agreement of a project stays valid if there was no decision, as today. Scenarios have no parent, thus they migrate alone.
+The parent always migrates first. Real conflicts appear in the usual form, and the user decides. Until then, the branch is only readable. An agreement of a project stays valid if there was no decision, as today. Only master data has projects. A study has no parent, and its own branches follow the same rules.
+
+## Master data and studies
+
+A dataset is [master data or a study](../design/studies.md#type-of-a-dataset), and its type never changes. The package is the same for the two types. A step runs only on the profiles that the dataset contains. Thus a package for SSH has no step to do in master data.
+
+| Subject | Master data | Study |
+|---|---|---|
+| Names of graphs | No time. One graph for each authority and profile | Structural data without a time, operating data with its time. A step runs on the graph of each time |
+| New profile in the new version | The package names its [type](../design/studies.md#types-of-the-profiles). Without it, the proposal of the service applies | A study migrates with the same package, thus it gets the same type |
+| Profile that exists | It keeps its type | It keeps its type |
+| Property that moves from a structural profile to operating data | Master data cannot contain the new place. The statement is a loss, and the package must name it | The statement moves to the graph of each time |
+| Property that moves from operating data to a structural profile | The value comes from a correction step or from a person, because master data never had it | The times can have different values. Then the package needs a rule, for example the first time |
+| Projects | They migrate together with an update from `main` | None |
+
+**The rule for each change stays.** Master data accepts [no operating data](../design/master-data.md#rule-for-each-change), also from a step of a package. An incorrect package thus fails in the trial, and not in the data.
+
+**A study and its master data can have different versions.** This is no error, because a study never reads its source after the copy. But two functions compare them: the proposed correction [from a study to the master data](master-data-and-scenarios.md#from-a-study-back-to-the-master-data), and the comparison of two studies. They need the same versions on the two sides. If a side is old, the page tells this and offers the migration. The correction compares with the first commit of the study. Thus the service applies the package also to this commit, as for the common commit of a project.
+
+**The register** contains versions that [only the source has](../design/studies.md#versions-that-only-the-source-has). They have no content in the study, thus a migration does not change them. An SSH that names such an EQ stays out of date, as before.
 
 ## History
 
@@ -377,7 +398,7 @@ Three facts of the present code need work before such a size:
 
 - One update has a time limit of 60 seconds. A migration needs its own limit.
 - A graph with a new namespace shares almost no statement with the old one. Thus the old and the new graph are in memory at the same time. In the test, one graph of this size needed approximately 2.2 GB. Thus we estimate more than 4 GB for the two, plus the changes.
-- A scenario with 35 authorities and 24 times contains many similar graphs. Each one migrates. The store then searches for a [similar base](../design/versions.md#similar-graphs) again.
+- A study with 35 authorities and 24 times contains many similar graphs. Each one migrates. The store then searches for a [similar base](../design/versions.md#similar-graphs) again.
 
 Thus the service migrates one graph after the other and releases each one. Graphs without an affected name need no step. A server migrates only one large branch at a time. An administrator can omit results such as SV, because a new calculation can replace them.
 
@@ -411,7 +432,7 @@ The size is relative: S is small, M is medium, L is large.
 | MI1. Compare | See the differences of two versions and the affected data, shapes, mappings and workflows before the upload of a schema. The gap with an equal version IRI closes | M | – |
 | MI2. Package by hand | Run a package with correction steps, names, SPARQL and the two rule sets in a temporary branch. See the preview, and save one commit | L | MI1 |
 | MI3. Activation | Approve and activate a package. It runs at each load. Failed data is readable, and a correction branch is possible | L | MI2 |
-| MI4. Branches and projects | Continue open work after the change, without false conflicts | M | MI3 |
+| MI4. Branches and projects | Continue open work in the master data and in studies after the change, without false conflicts | M | MI3 |
 | MI5. Module steps | Use an external program as a step | S | MI2, WF4 of the [workflows](workflows-and-modules.md#steps) |
 | MI6. Old files | Convert files of partners who still use the old version | M | MI3 |
 | MI7. Large models and several servers | Migrate 800 MB in a known time, also with several scenario servers. Measure the time already after MI2 | M | MI3, SZ2 and SZ6 of the [sizes](size-and-scenario-servers.md#steps) |
@@ -428,7 +449,7 @@ After MI2, an administrator can already migrate each dataset without branches. B
 | Must a second person always approve a package? | No. The rule for own changes applies: an administrator can demand it with `approveOwn` |
 | Must files with an old version convert at import? | Not by default. An option for each dataset, and only for packages without losses |
 
-These points are only defaults, and we change them if you do not agree. Unsaved work becomes a branch at the activation. Scenarios stay old until somebody loads them. There is no export in the old version.
+These points are only defaults, and we change them if you do not agree. Unsaved work becomes a branch at the activation. Studies stay old until somebody loads them. There is no export in the old version.
 
 ## Proposed terms
 

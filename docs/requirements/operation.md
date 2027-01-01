@@ -195,15 +195,17 @@ Covers:
 Needs: dsn
 
 ### Demo
-`req~demo~1`
+`req~demo~2`
 
 Status: approved
 
-One command must start a complete system with a login, one user for each role, and sample data with a diagram and rules. It must not need a preparation, and it must not change the data of a different installation.
+One command must start a complete system with a login, one user for each role, and sample data. It must not need a preparation. It must not change the data of a different installation.
+
+The sample data must be one dataset with master data and one study of it. The master data must contain projects, a diagram and rules. The study must contain the results of a power flow.
 
 Because the passwords are public, only the same computer can connect to the demo.
 
-Rationale: A person can then try the roles, the reviews and the permissions in some minutes.
+Rationale: A person can then try the roles, the reviews and the permissions in some minutes. The person also sees the difference between master data and a study.
 
 Covers:
 - `feat~operation~1`

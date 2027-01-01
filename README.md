@@ -22,7 +22,7 @@ npm run book:dev
 
 ## Try the demo
 
-You need Docker with Compose and a copy of this repository. One command starts cimnemom with a login, users and two sample grids:
+You need Docker with Compose and a copy of this repository. One command starts cimnemom with a login, users and sample data:
 
 ```text
 docker compose -f compose.demo.yaml up --build --wait
@@ -30,12 +30,14 @@ docker compose -f compose.demo.yaml up --build --wait
 
 Does a different program use the port 8080 or 8180? Then set the environment variables `CIMNEMOM_PORT` and `CIMNEMOM_LOGIN_PORT` before the first start.
 
+The dataset `demo` contains master data: two grids without times, and three projects. The dataset `demo-study` is a study of it, with the loads and the power flow of one hour.
+
 Open `http://localhost:8080`. The password of each user is `cimnemom-demo`:
 
 | User | Role | Examples |
 |---|---|---|
-| `uma` | model user | Open Data and go through the structure of the grid. See the diagram of Svedala |
-| `mona` | modeler | Validate the data. Change the resistance of a line, save it into a new branch, and ask for a review. Open "Projects", and compare the two projects with a conflict |
+| `uma` | model user | Open "Data" and go through the structure of the grid. See the diagram of Svedala. Open "Results" in `demo-study` |
+| `mona` | modeler | Validate the data. Change the resistance of a line, save it into a new branch, and ask for a review. Open "Projects", and compare the two projects with a conflict. Make a study of the project with the second transformer, and calculate |
 | `max` | model manager | Approve or reject the change of Mona |
 | `ada` | model administrator | Change the permissions, and select the default settings for all users |
 

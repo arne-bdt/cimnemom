@@ -2,9 +2,9 @@
 
 Date: 2026-12-28
 
-This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification. The [renaming](#renaming) and the steps TY1 and TY2 are in the code. For them, the [design](../design/studies.md#type-of-a-dataset) applies.
+This concept describes two types of datasets: master data without times, and studies with times. An agent wrote it. It is not a specification. The [renaming](#renaming) and the steps TY1 to TY4 are in the code. For them, the [design](../design/studies.md#type-of-a-dataset) applies. TY5, TY6a and a part of TY6b are open.
 
-**No old data.** The project owner decided on 2026-12-31 that nobody uses the service yet. Thus there is no dataset without a type, no migration and no code for old data. The step TY7 is cancelled.
+**No old data.** The project owner decided on 2026-12-31 that nobody uses the service yet. Thus there is no dataset without a type, no migration and no code for old data. New versions of the profiles are a different subject. Their [concept](schema-migration.md) stays valid for later.
 
 - **"Study" is the new name of a scenario.** Since the [renaming](#renaming), only older documents use the old word. "Scenario time" stays, because it is a term of CIM.
 - **Rules of the project owner** are only in the [next section](#rules-of-the-project-owner).
@@ -189,11 +189,11 @@ The new study shows what is missing for a calculation, and not only the table of
 A planner calculates a project in a study:
 
 1. The page of the project tells if the parent has newer data, and offers the [update](../design/projects.md#update-of-a-project).
-2. "Make a study to calculate" starts a study from the branch of the project. The user selects the origin of the operating data. This can be a small study with typical hours that the installation keeps for this purpose.
+2. "Make a study …" starts a study from the branch of the project. The user selects the origin of the operating data. This can be a small study with typical hours that the installation keeps for this purpose.
 3. The page lists the objects without values, for example a new load without power. The planner completes them. The product invents no values.
 4. The planner calculates. A change of EQ goes [back to the project](#from-a-study-back-to-the-master-data).
 
-A future grid stays in the master data for its rules. "Make a study from this grid" is the function to keep its data. The study copies its content and records its projects.
+A future grid stays in the master data for its rules. "Make a study …" is also the function to keep its data. The study copies its content and records its projects.
 
 In master data, the page "Calculations" stays in the menu. It contains one sentence and the button for a study. In CGMES 3.0, EQ contains only the normal values of the limits. The values for the operation are in SSH. Thus tables and rules in master data show only normal values.
 
@@ -262,18 +262,18 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | TY0 | Complete: [renaming](#renaming) from scenario to study | Read one clear word | L | – |
 | TY1 | [Complete](../design/studies.md#selection-of-a-type): type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No projects in a study | See if a dataset is a study | M | – |
 | TY2 | [Complete](../design/master-data.md): master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
-| TY3 | The services are [complete](../design/studies.md#copy-of-the-data): study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values. The pages come with TY4 | Calculate a project | L | TY2 |
-| TY4 | Pages without a time in master data, demo with two datasets, and new text in the book | Learn the two types with the demo | M | TY3 |
+| TY3 | [Complete](../design/studies.md#copy-of-the-data): study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
+| TY4 | Complete: [pages](../design/web-interface.md#date-of-the-grid-in-master-data) without a time in master data, with later dates and a dialogue for a new study. [Demo](../design/operation.md#demo-system) with two datasets, and new text in the book | Learn the two types with the demo | M | TY3 |
 | TY5 | "Propose for the master data" | Bring a correction back | M | TY3 |
 | TY6a | Gate with profiles that are necessary only for some grids | See that a bus-branch grid has no TP | S | – |
 | TY6b | Gates for each type are [complete](../design/validation.md#rule-sets). Coverage without operating data is open | Trust the status in the two types | S | TY1 |
 
-[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. All parts of TY2 are in the code. The code for TY3 is different from this concept in these points:
+[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. The code for TY3 and TY4 is different from this concept in these points:
 
 - Structural data of an authority without a copy keeps its time in a study, also if there is only one EQ for all hours.
 - A project that does not agree with a future grid stops the study. The text names the project.
-- The page for a new study does not have the new functions, and its default period is not tomorrow.
-- The page "Calculations" in master data has no button for a study.
+- The dialogue for a new study does not offer time series, because the service cannot import their values into a study yet.
+- The default period is tomorrow in the time zone of the user, and not of the dataset. For files with known times, it is the days of the files.
 - A delivery is not a direct source. The user makes the study, and then imports the files. The steps D2 and D3 of the [archive](delivery-archive.md#steps) add this.
 
 ## Renaming

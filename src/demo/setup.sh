@@ -1,6 +1,6 @@
 #!/bin/sh
 # Make the users of the demo and load the sample data. A second start changes nothing.
-# [impl->dsn~demo~4]
+# [impl->dsn~demo~5]
 set -eu
 keycloak="http://login:8080"
 service="http://nmm:8080"
@@ -41,21 +41,45 @@ account="$(admin "$realm/clients/$client/service-account-user" | identifier)"
 give_role "$account" model-manager
 give_role "$account" model-administrator
 program="$(token cimnemom client_secret 'grant_type=client_credentials&client_id=demo-data')"
-# The grids are the last step, and each import is complete or not visible. Thus an interrupted start continues.
-if ! nmm "$service/datasets" | grep -q '"demo"'; then nmm -o /dev/null -X PUT "$service/datasets/demo?type=STUDY"; fi
-if ! nmm "$service/demo/models" | grep -q '"cgmes:model:EQ:svedala'; then
-  echo "Load the sample data."
-  for file in /demo/schemas/*.rdf; do nmm -o /dev/null -H "Content-Type: application/rdf+xml" --data-binary "@$file" "$service/demo/schemas"; done
-  nmm -o /dev/null -H "Content-Type: application/zip" -H "SPARQL-VC-Message: Import%20the%20common%20data%20of%20both%20grids" --data-binary @/demo/common.zip "$service/demo/cimxml?kind=common"
-  nmm -o /dev/null -H "Content-Type: application/zip" -H "SPARQL-VC-Message: Import%20the%20grids%20Svedala%20and%20Belgovia" --data-binary @/demo/grids.zip "$service/demo/cimxml"
-fi
-if ! nmm "$service/demo/models" | grep -q '"cgmes:model:DL:svedala'; then
-  nmm -o /dev/null -H "Content-Type: application/zip" -H "SPARQL-VC-Message: Import%20the%20diagrams%20of%20Svedala" --data-binary @/demo/diagrams.zip "$service/demo/cimxml"
-fi
-# The projects of projects.sh need a dataset with master data. The demo has only a study.
-# If the rules exist, the user can already have different ones.
-if ! nmm "$service/demo/profiles" | grep -q '"cgmes:shapes:'; then
-  nmm -o /dev/null -X PUT -H "Content-Type: text/turtle" -H "SPARQL-VC-Message: Add%20the%20rules%20of%20the%20demo" --data-binary @/demo/rules.ttl "$service/demo/data?branch=main&graph=cgmes:shapes:demo"
+master="$service/demo"
+study="$service/demo-study"
+contains() { case $1 in *"$2"*) ;; *) return 1 ;; esac; }
+# Send a file to a dataset. The parameters are the method, the address, the type of the content, the message and the file.
+load() { nmm -o /dev/null -X "$1" -H "Content-Type: $3" -H "SPARQL-VC-Message: $(echo "$4" | sed 's/ /%20/g')" --data-binary "@$5" "$2"; }
+
+# The study with its operating data is the last step. After it, a start changes nothing, also if a user deleted a part of the data.
+# Before it, each step looks for its result, and each import is complete or not visible. Thus an interrupted start continues.
+# An answer goes into a variable first. Thus an error of the service stops this script, and does not look like absent data.
+datasets="$(nmm "$service/datasets")"
+hours=""
+if contains "$datasets" '"demo-study"'; then hours="$(nmm "$study/models")"; fi
+if ! contains "$hours" '"cgmes:model:SSH:'; then
+  if ! contains "$datasets" '"demo"'; then nmm -o /dev/null -X PUT "$service/datasets/demo?type=MASTER_DATA"; fi
+  models="$(nmm "$master/models")"
+  if ! contains "$models" '"cgmes:model:EQ:svedala'; then
+    echo "Load the master data."
+    for file in /demo/schemas/*.rdf; do nmm -o /dev/null -H "Content-Type: application/rdf+xml" --data-binary "@$file" "$master/schemas"; done
+    load POST "$master/cimxml?kind=common" application/zip "Import the common data of both grids" /demo/common.zip
+    # The rules are there before the grids. Thus the import starts their validation.
+    load PUT "$master/data?branch=main&graph=cgmes:shapes:demo" text/turtle "Add the rules for the structure of a grid" /demo/rules.ttl
+    load PUT "$master/data?branch=main&graph=cgmes:shapes:demo-power-flow" text/turtle "Add the rules for a power flow" /demo/power-flow-rules.ttl
+    load PUT "$master/rule-sets" application/json "Add a quality gate for each type of dataset" /demo/rule-sets.json
+    # Master data contains only the structure of the grids. The other files of the archive are for the study.
+    load POST "$master/cimxml?omit=operating" application/zip "Import the grids Svedala and Belgovia" /demo/grids.zip
+  fi
+  if ! contains "$models" '"cgmes:model:DL:svedala'; then load POST "$master/cimxml" application/zip "Import the diagrams of Svedala" /demo/diagrams.zip; fi
+  . /demo/projects.sh
+  echo "Make the study."
+  if contains "$datasets" '"demo-study"'; then
+    # An interrupted copy leaves a study without an origin and without data.
+    origin="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $program" -H "Host: localhost" "$study/study")"
+    if [ "$origin" = 404 ]; then nmm -o /dev/null -X DELETE "$service/datasets/demo-study"; datasets=""; fi
+  fi
+  if ! contains "$datasets" '"demo-study"'; then
+    nmm -o /dev/null -H "Content-Type: application/json" "$master/studies" -d '{"name":"demo-study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}'
+  fi
+  # These files also contain the results of a power flow.
+  load POST "$study/cimxml" application/zip "Import the operating data and the results" /demo/grids.zip
 fi
 remove_program
 trap - EXIT

@@ -299,7 +299,7 @@ Covers:
 Needs: impl
 
 ### Demo System
-`dsn~demo~4`
+`dsn~demo~5`
 
 Status: approved
 
@@ -309,15 +309,25 @@ The container `demo` uses the image from the target `demo` in the `Dockerfile`. 
 
 1. It makes one user for each role in Keycloak.
 2. It makes a program with a login of its own. The history shows the author of its data as "Sample data".
-3. It makes the dataset `demo`, and loads the schemas of CGMES 3.0, two grids from ReliCapGrid, two diagrams, three [projects](projects.md) and some rules.
-4. It then ends the access of this program, because this program has all rights.
+3. It makes the dataset `demo` with the [master data](master-data.md): schemas, rules, two grids from ReliCapGrid without operating data, two diagrams, and three [projects](projects.md).
+4. It makes the study `demo-study` from this master data, for one day. It imports the operating data and the supplied results of the same grids into it.
+5. It then ends the access of this program, because this program has all rights.
 
-A second start does only the steps that are not complete. The container then continues without work, because `docker compose up --wait` needs a container that operates.
+| Sample | What it shows |
+|---|---|
+| Two projects for the same substation | A conflict between projects |
+| A project with a second transformer next to CT31_T401 | In `demo-study`, this transformer carries too much. A study of the project has a power flow without a violated limit. Its new objects have no operating data, thus the page also shows [missing data](studies.md#missing-data-for-a-calculation). |
+| [Quality gate](validation.md#quality-gates) "Structure of the grid" | It applies to master data and to open projects |
+| Quality gate "Ready for power flow" | It applies to studies. It finds loads and machines without power. |
 
-`tools/demo_data.py` makes the archives with the grids. The diagrams come from the web interface, because ReliCapGrid contains none. The rules in `src/demo/rules.ttl` are only examples. The license of the data is in `src/demo/LICENSE.txt`.
+The rule set `profiles` is the same as in a dataset without rule sets, because the supplied [workflow](supplied-workflows.md#basic-study) uses it.
+
+The operating data in the study is the last step. After it, a start of the container changes nothing, also if a project is absent or a rule is different. Before it, a start does the steps that are not complete. An interrupted copy leaves a study without an origin. The script makes this study again. If the study is absent, the next start makes it again, together with the absent projects. The container then continues without work, because `docker compose up --wait` needs a container that operates.
+
+`tools/demo_data.py` makes the archives with the grids. The diagrams come from the web interface, because ReliCapGrid contains none. The rules in `src/demo/rules.ttl` and `src/demo/power-flow-rules.ttl` are only examples. The license of the data is in `src/demo/LICENSE.txt`.
 
 Covers:
-- `req~demo~1`
+- `req~demo~2`
 
 Needs: impl, utest
 

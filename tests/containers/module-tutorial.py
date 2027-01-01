@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import time
+import zipfile
 
 from modules import ROOT, URL, call, make_dataset, svedala
 
@@ -49,7 +50,8 @@ def change_steps(file, commands, after):
     assert steps["powerflow"]["task"] == "powsybl/POWER_FLOW"
     file.write_text(json.dumps(definition | {"steps": list(steps.values())}), encoding="utf-8")
     shell(commands[1])
-    study = {"name": "reduced", "start": "2022-06-16T00:00:00Z", "end": "2022-06-18T00:00:00Z", "workflow": "basic-study", "inputs": {"authority": "http://svedala.sd/CGMES"}}
+    study = {"name": "reduced", "start": "2022-06-16T00:00:00Z", "end": "2022-06-18T00:00:00Z", "operating": {"study": "tomorrow"},
+             "workflow": "basic-study", "inputs": {"authority": "http://svedala.sd/CGMES"}}
     run, text = wait(json.load(call("POST", "/grid/studies", json.dumps(study).encode(), "application/json")))
     assert [step["id"] for step in run["steps"]] == ["copy", "cgmes", "solution", "powerflow"] and not run.get("reason"), text
     print("The workflow without a validation operates correctly.")
@@ -61,14 +63,21 @@ def main():
     question, compose = [next(text for kind, text in blocks if kind == name) for name in ("python", "yaml")]
     expected, definition, after = [json.loads(text if text.startswith("{") else "{" + text + "}") for kind, text in blocks if kind == "json"]
     assert len(commands) == 11, "The tutorial has other commands now. Examine the sequence in this test."
-    names = ["loads.py", "compose.loads.yaml", "loads.json", "basic-study.json"]
+    names = ["loads.py", "compose.loads.yaml", "loads.json", "basic-study.json", "models.zip"]
     files = [ROOT / name for name in names]
     assert not any(file.exists() for file in files), "The files of the tutorial exist."
     # The end of the test deletes these datasets. Thus nobody can have them before.
     existing = json.load(call("GET", "/datasets"))
     assert not {"grid", "tomorrow", "reduced"} & set(existing), "The datasets of the tutorial exist."
     try:
-        make_dataset("grid", svedala())
+        contents = svedala()
+        # SSH is the only operating data, and master data cannot contain it.
+        make_dataset("grid", [(kind, content) for kind, content in contents if b"SteadyStateHypothesis" not in content[:5000]], "MASTER_DATA")
+        # The common data has an archive of its own, and the master data already contains it.
+        with zipfile.ZipFile(files[4], "w", zipfile.ZIP_DEFLATED) as archive:
+            for number, (kind, content) in enumerate(contents):
+                if kind == "grid":
+                    archive.writestr(f"{number}.xml", content)
         output = shell("\n".join(commands[:5]))
         assert expected["answer"] in output and expected["text"] in output and '"functions": ["CHECK"]' in output, output
         shell(commands[5])

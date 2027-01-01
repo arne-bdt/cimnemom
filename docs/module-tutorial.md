@@ -4,12 +4,13 @@ A workflow can ask your own program a question about the data, and then select i
 
 ## Before you start
 
-You need a system without a login, and this repository. The [README](../README.md#start-cimnemom) tells how to start the system. It must contain a dataset `grid` with the schemas and a grid. The [guide for clients](client-guide.md) tells how to load them. You also need Python 3 and `curl` on the same computer. The commands are for a Linux shell. On Windows, use WSL, for example.
+You need a system without a login, and this repository. The [README](../README.md#start-cimnemom) tells how to start the system. It must contain a dataset `grid` with the master data: the schemas and the structure of a grid. The [guide for clients](client-guide.md#first-steps) tells how to load them. The archive `models.zip` contains the files of your grid, also the loads and the generation (SSH). You also need Python 3 and `curl` on the same computer. The commands are for a Linux shell. On Windows, use WSL, for example.
 
-Make a study that contains one hour or more of your grid. Use your own period:
+Master data has no loads for an hour. Thus make a study, and import the files into it. Use your own period:
 
 ```sh
 curl -fsS -H "Content-Type: application/json" -d '{"name":"tomorrow","start":"2022-06-16T00:00:00Z","end":"2022-06-18T00:00:00Z"}' http://localhost:8080/grid/studies
+curl -fsS -H "Content-Type: application/zip" --data-binary @models.zip http://localhost:8080/tomorrow/cimxml
 ```
 
 ## Try a supplied module

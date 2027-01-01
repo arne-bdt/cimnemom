@@ -4,36 +4,42 @@ This guide shows how to use the HTTP interfaces of cimnemom. The [web interface]
 
 ## First steps
 
-These examples use the dataset `grid`. In PowerShell, write `curl.exe`.
+These examples use the dataset `grid` with the master data, and the dataset `study` with the operating data. In PowerShell, write `curl.exe`.
 
 First, get the RDFS files of your profiles. ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP). For CGMES 3.0, put the files from `CGMES/RDFS` with the ending `RDFS2020.rdf` into the archive `schemas.zip`. For the network codes, use the files from `NCP/RDFS`.
 
 ```text
-curl -X PUT "http://localhost:8080/datasets/grid?type=STUDY"
+curl -X PUT "http://localhost:8080/datasets/grid?type=MASTER_DATA"
 curl -X POST -H "Content-Type: application/zip" --data-binary @schemas.zip http://localhost:8080/grid/schemas
-curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip http://localhost:8080/grid/cimxml
+curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip "http://localhost:8080/grid/cimxml?omit=operating"
 curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { ?s a ?class } } GROUP BY ?class" http://localhost:8080/grid/sparql
 curl http://localhost:8080/grid/version/history
 ```
 
-The parameter `type` is mandatory. A [study](design/studies.md#selection-of-a-type) can contain models with times, for example SSH. With `type=MASTER_DATA`, the dataset contains only the structure of the grid, and it can have projects.
+The parameter `type` is mandatory. [Master data](design/studies.md#selection-of-a-type) contains only the structure of the grid, without times, and it can have projects. Thus `omit=operating` leaves out the other files of the archive, for example SSH.
 
-The equipment is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the schema in `cgmes:schema:EQ`. EQ is the keyword in the RDFS file. The other profiles have the same form, for example `cgmes:model:SSH`.
+A study is a new dataset with a copy of the master data for a period. It can contain models with times, and only a study can have a power flow. Send the complete archive to it:
 
-A dataset can contain many grids and many hours. The query stays the same, and the parameters of the address select its [context](design/contexts.md):
+```sh
+curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/studies
+curl -X POST -H "Content-Type: application/zip" --data-binary @models.zip http://localhost:8080/study/cimxml
+```
+
+In the two datasets, the equipment is in the graph `cgmes:model:EQ`, its header in `cgmes:header:EQ` and the schema in `cgmes:schema:EQ`. EQ is the keyword in the RDFS file. The other profiles have the same form, for example `cgmes:model:SSH`.
+
+A dataset can contain many grids, and a study also many hours. The query stays the same, and the parameters of the address select its [context](design/contexts.md):
 
 | Parameter | Meaning |
 |---|---|
 | `mas=http://belgovia.bo/CGMES` | The authority. You can repeat it. Without it, the context contains all authorities. |
-| `scenarioTime=2022-06-16T23:30:00Z` | The scenario time. It is mandatory if the data has more than one. |
+| `scenarioTime=2022-06-16T23:30:00Z` | The scenario time, only in a study. It is mandatory if the data has more than one. |
 | `start=SV` | The newest SV and exactly the inputs that it used. Without `start`, the newest EQ and SSH apply. |
 | `version=1` or `model=...` | The exchanged models with this version or this identifier |
 
-With a [time resolution](design/studies.md) for each profile, a request for 10:15 also finds the hourly data for 10:00. A study is a new dataset with a copy of the data for a period:
+With a [time resolution](design/studies.md#time-slots) for a profile, a request for 10:15 also finds the hourly data for 10:00. A new study gets the settings of its master data:
 
 ```sh
-curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"EQ":"daily","SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
-curl -H "Content-Type: application/json" -d '{"name":"study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}' http://localhost:8080/grid/studies
+curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
 ```
 
 The start page `http://localhost:8080/` is the web interface. On the page "Datasets", you can make a dataset and add schemas. On the page "Import and export", you can import and export models. There, you can also load the names of the objects in other systems. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. With "Cut for a move", you [move objects](design/web-interface-moves.md) to a different authority, a boundary or the common data. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Studies", you make and compare studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.

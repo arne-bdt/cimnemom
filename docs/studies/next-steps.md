@@ -48,7 +48,7 @@ The project owner decided this order on 2026-12-30 and changed it on 2026-12-31.
 | 1 | Basic workflow for studies with two small modules | Part of WF1 and WF4 |
 | 2 | Move objects and substations. At the same time, the names test after the quicker test suite, and the versions of boundaries | F1a, F1c, SD1, BV1 |
 | 3 | Diagram of a workflow and of its progress and the editor for workflows. Complete. | WF2, WF5 |
-| 4 | Master data without times | TY1, TY2, TY3 |
+| 4 | Master data without times. Complete, with the pages, the demo and the book | TY1, TY2, TY3, TY4 |
 | 5 | Archive: get deliveries automatically and delete old files | D2 |
 | 6 | Converter in the import and export, prepared deliveries, studies from deliveries | C2, D8, D3 |
 | 7 | Test use cases of ReliCapGrid | UC1, UC2 |
@@ -114,7 +114,7 @@ The project owner decided this order on 2026-12-30 and changed it on 2026-12-31.
 
 ### D. New versions of profiles
 
-The steps MI1 to MI8 are [not planned now](schema-migration.md).
+The steps MI1 to MI8 are [for later](schema-migration.md). The profiles will change, thus the concept stays valid.
 
 | Step | Content | Size | Needs | Benefit for the user |
 |---|---|:-:|---|---|
@@ -164,12 +164,12 @@ The [concept](master-data-and-scenarios.md#steps) contains the steps TY0 to TY6,
 | TY0 | Complete | The project owner decided this. New functions start with the new word |
 | TY6a | At any time | It closes a gap of the present quality gates |
 | TY1 | Complete | It is the base of the other steps |
-| TY2, TY3 (services complete) | After SZ7, at the same time as D1, D2 and D8. Before D3, D5, TS10 and WF1 | The last four steps make or fill a study. Without the types, we build them for mixed datasets and then change them |
-| TY6b (gates complete) | With TY2 | A gate for a power flow can never pass in master data |
-| TY4 | After TY3 | The demo needs the two types |
-| TY5 | After TY4 | Users first need studies from their master data |
+| TY2, TY3 | Complete | D3, D5 and TS10 make or fill a study, and they can now use the types |
+| TY4 | Complete | The pages, the [demo](../design/operation.md#demo-system) and the book show the two types |
+| TY6b | The gates are complete. The coverage without operating data is open | It concerns the mapping of time series in master data |
+| TY5 | Next step of this block | Users now have studies from their master data |
 
-**First usable result:** TY3. Its services are complete: a program can make a study from typed master data and calculate it. The pages come with TY4.
+**First usable result:** TY3 with TY4. A user makes a study from the master data, a project or a later date, and calculates it. A delivery as a direct source of a study comes with D2 and D3, and time series come with TS10.
 
 ### H. Views over time
 

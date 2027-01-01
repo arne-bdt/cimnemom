@@ -1,0 +1,7 @@
+{"rules": [
+  {"name": "structure", "title": "Structure of the grid", "shapes": ["demo"], "gate": true, "needs": ["EQ"], "appliesTo": "MASTER_DATA",
+   "commit": "BACKGROUND", "project": "BACKGROUND"},
+  {"name": "power-flow", "title": "Ready for power flow", "shapes": ["demo", "demo-power-flow"], "gate": true, "needs": ["EQ", "SSH"], "appliesTo": "STUDY",
+   "commit": "BACKGROUND"},
+  {"name": "profiles", "title": "All shapes for the profiles of the data", "profiles": true}
+]}

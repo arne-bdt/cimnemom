@@ -1,0 +1,31 @@
+# Example rules of the demo for a study. They are not from ENTSO-E. They find the operating data that a power flow needs and that is absent.
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix cim: <http://iec.ch/TC57/CIM100#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix : <http://example.org/demo-power-flow-rules#> .
+
+<http://example.org/demo-power-flow-rules> a owl:Ontology ; dcterms:title "Example rules of the demo for a power flow"@en ; owl:versionInfo "1.0" .
+
+:Load a sh:NodeShape ;
+  sh:targetClass cim:EnergyConsumer ;
+  sh:property :LoadPower, :LoadReactivePower .
+
+:LoadPower a sh:PropertyShape ;
+  sh:path cim:EnergyConsumer.p ;
+  sh:minCount 1 ;
+  sh:message "The load has no active power." .
+
+:LoadReactivePower a sh:PropertyShape ;
+  sh:path cim:EnergyConsumer.q ;
+  sh:minCount 1 ;
+  sh:message "The load has no reactive power." .
+
+:Machine a sh:NodeShape ;
+  sh:targetClass cim:RotatingMachine ;
+  sh:property :MachinePower .
+
+:MachinePower a sh:PropertyShape ;
+  sh:path cim:RotatingMachine.p ;
+  sh:minCount 1 ;
+  sh:message "The machine has no active power." .
