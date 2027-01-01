@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.2.1</version>
+    <relativePath/>
+  </parent>
+  <groupId>io.github.arne-bdt</groupId>
+  <artifactId>cimnemom</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <description>CIM-based Network Model Management</description>
+
+  <modules>
+    <module>src/core</module>
+    <module>src/store</module>
+    <module>src/nmm</module>
+    <module>src/powsybl</module>
+  </modules>
+
+  <properties>
+    <java.version>25</java.version>
+    <jena.version>6.4.0</jena.version>
+    <!-- A build with changes that OpenCGMES has not published. lib/README.md contains its source. -->
+    <opencgmes.version>1.5.0-cimnemom.3</opencgmes.version>
+    <jelly.version>4.1.0</jelly.version>
+    <powsybl.version>7.5.1</powsybl.version>
+    <powsybl.loadflow.version>3.0.2</powsybl.loadflow.version>
+    <jacoco.version>0.8.16</jacoco.version>
+    <zstd.version>1.6.0-3</zstd.version>
+    <!-- The number of processes for the tests of a module, and the heap of each one. "C" is the number of processors. tools/stage.py selects a number that also agrees with the memory. -->
+    <test.processes>0.5C</test.processes>
+    <test.memory>1500m</test.memory>
+    <!-- The tests of the complete stage. Only the heavy stage executes a test with the tag "heavy". It also executes the long form of the tests with the tag "long". -->
+    <test.groups/>
+    <test.excluded>heavy</test.excluded>
+    <!-- With the value true, Maven compiles the module, but not its tests: -Dwithout.store=true. GitHub tests the modules in different jobs with it. -->
+    <without.core>false</without.core>
+    <without.store>false</without.store>
+    <without.nmm>false</without.nmm>
+    <without.powsybl>false</without.powsybl>
+    <!-- More options for the tests of one module. -->
+    <test.options/>
+    <!-- The processes share the processors, thus threads for the garbage collection do not help. -->
+    <test.collector>-XX:+UseSerialGC</test.collector>
+    <!-- The profile "coverage" adds its agent. -->
+    <argLine>-Xmx${test.memory} ${test.collector} ${test.options}</argLine>
+    <!-- Each module has its sources in src/MODULE and its tests in tests/MODULE. -->
+    <root>${maven.multiModuleProjectDirectory}</root>
+  </properties>
+
+  <repositories>
+    <repository>
+      <id>cimnemom-lib</id>
+      <url>file://${maven.multiModuleProjectDirectory}/lib/maven</url>
+      <releases><checksumPolicy>fail</checksumPolicy></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.github.arne-bdt</groupId>
+        <artifactId>cimnemom-core</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.github.arne-bdt</groupId>
+        <artifactId>cimnemom-store</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.jena</groupId>
+        <artifactId>jena-arq</artifactId>
+        <version>${jena.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.jena</groupId>
+        <artifactId>jena-core</artifactId>
+        <version>${jena.version}</version>
+        <classifier>tests</classifier>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-csv</artifactId>
+        <!-- The same version as in Apache Jena. -->
+        <version>1.14.1</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-compress</artifactId>
+        <!-- The same version as in Apache Jena. -->
+        <version>1.28.0</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.jena</groupId>
+        <artifactId>jena-shacl</artifactId>
+        <version>${jena.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.jena</groupId>
+        <artifactId>jena-rdfpatch</artifactId>
+        <version>${jena.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>de.soptim.opencgmes</groupId>
+        <artifactId>cimxml</artifactId>
+        <version>${opencgmes.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>de.soptim.opencgmes</groupId>
+        <artifactId>cimvocabcheck-core</artifactId>
+        <version>${opencgmes.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>eu.neverblink.jelly</groupId>
+        <artifactId>jelly-jena</artifactId>
+        <version>${jelly.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>eu.neverblink.jelly</groupId>
+        <artifactId>jelly-jena-sparql</artifactId>
+        <version>${jelly.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.github.luben</groupId>
+        <artifactId>zstd-jni</artifactId>
+        <version>${zstd.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <!-- The documentation tools read all files in src and tests. Thus the output is in dist. -->
+    <directory>${root}/dist/${module}</directory>
+    <sourceDirectory>${root}/src/${module}/java</sourceDirectory>
+    <testSourceDirectory>${root}/tests/${module}/java</testSourceDirectory>
+    <resources>
+      <resource><directory>${root}/src/${module}/resources</directory></resource>
+    </resources>
+    <testResources>
+      <testResource><directory>${root}/tests/${module}/resources</directory></testResource>
+      <testResource><directory>${root}/tests/core/resources</directory></testResource>
+    </testResources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <compilerArgs>
+            <!-- Serialization is not used. A new version of a library can cause the warnings of the other excluded groups without a change of this code. -->
+            <arg>-Xlint:all,-serial,-processing,-classfile,-removal</arg>
+            <arg>-Werror</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+      <!-- It has no execution, thus the usual build and the images do not become slower: mvn compile spotbugs:check -->
+      <plugin>
+        <groupId>com.github.spotbugs</groupId>
+        <artifactId>spotbugs-maven-plugin</artifactId>
+        <version>4.10.5.0</version>
+        <configuration>
+          <effort>Max</effort>
+          <threshold>Low</threshold>
+          <excludeFilterFile>${root}/tools/java/spotbugs-exclude.xml</excludeFilterFile>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <workingDirectory>${root}</workingDirectory>
+          <forkCount>${test.processes}</forkCount>
+          <!-- With this order, the longest classes are not the last ones. Otherwise the other processes wait for them at the end. -->
+          <runOrder>reversealphabetical</runOrder>
+          <groups>${test.groups}</groups>
+          <excludedGroups>${test.excluded}</excludedGroups>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <!-- tools/stage.py uses it and selects the number of repetitions. -->
+      <id>heavy</id>
+      <properties>
+        <test.groups>long | heavy</test.groups>
+        <test.excluded/>
+      </properties>
+    </profile>
+    <profile>
+      <!-- "mvn test -Pcoverage" also measures the test coverage. The normal build does not need this. -->
+      <id>coverage</id>
+      <modules>
+        <module>coverage-pom.xml</module>
+      </modules>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.jacoco</groupId>
+            <artifactId>jacoco-maven-plugin</artifactId>
+            <version>${jacoco.version}</version>
+            <executions>
+              <execution>
+                <!-- It sets the property argLine, which Surefire uses. -->
+                <goals><goal>prepare-agent</goal></goals>
+                <configuration>
+                  <!-- Flyway finds the updates of the database in the package db. -->
+                  <includes><include>io.github.arnebdt.*</include><include>db.*</include></includes>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

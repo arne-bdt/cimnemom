@@ -1,0 +1,67 @@
+# Publish the book with GitHub Pages after each push to main.
+# This needs one manual step: select "GitHub Actions" as the source in the repository settings, below "Pages".
+# Before this step, the workflow does nothing and ends without an error.
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+jobs:
+  enabled:
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    outputs:
+      pages: ${{ steps.check.outputs.pages }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl -s -o site.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          case "$status" in
+            200) pages=$(jq -r '.build_type == "workflow"' site.json) ;;
+            404) pages=false ;;
+            *) echo "::error::GitHub answered with status $status"; exit 1 ;;
+          esac
+          echo "pages=$pages" >> "$GITHUB_OUTPUT"
+          if [ "$pages" != true ]; then
+            echo "::notice::The book is not published. Select GitHub Actions as the source of GitHub Pages in the repository settings."
+          fi
+  build:
+    needs: enabled
+    if: needs.enabled.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      # A unit test compares the colors with the style of Carbon, which is a library of the web interface.
+      - run: npm ci --prefix src/ui --ignore-scripts
+      - run: npm test
+      - run: npm run book:build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist/book
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

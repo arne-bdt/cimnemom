@@ -1,0 +1,12 @@
+tools/.cache/
+__pycache__/
+CLAUDE.local.md
+docs/architecture/workspace.json
+docs/architecture/.structurizr/
+/resources/
+node_modules/
+dist/
+test-results/
+.env
+/secrets/
+/backups/

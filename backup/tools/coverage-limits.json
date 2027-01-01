@@ -1,0 +1,21 @@
+{
+  "java": {
+    "src/core": {"lines": 96, "branches": 92},
+    "src/store": {"lines": 97, "branches": 90},
+    "src/nmm": {"lines": 96, "branches": 86},
+    "src/powsybl": {"lines": 94, "branches": 85}
+  },
+  "javascript": {
+    "src/ui/lib": {"lines": 98, "branches": 89},
+    "src/ui/packages": {"lines": 97, "branches": 85},
+    "src/checks": {"lines": 95, "branches": 95}
+  },
+  "python": {
+    "tools": {"lines": 88, "branches": 90},
+    "src/security": {"lines": 95, "branches": 82},
+    "src/checks": {"lines": 97, "branches": 92}
+  },
+  "julia": {
+    "src/sparlectra": {"lines": 94}
+  }
+}

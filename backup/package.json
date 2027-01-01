@@ -1,0 +1,47 @@
+{
+  "name": "cimnemom-first-system",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run --dir tests --exclude \"**/browser/**\" --exclude \"**/jena/**\"",
+    "test:coverage": "npm test -- --coverage",
+    "ui:build": "npm --prefix src/ui ci && npm --prefix src/ui run build",
+    "ui:dev": "npm --prefix src/ui run dev",
+    "test:ui": "playwright test --config tests/ui/playwright.config.js",
+    "lint": "eslint . --max-warnings 0"
+  },
+  "dependencies": {
+    "@comunica/query-sparql-rdfjs-lite": "^5.6.1",
+    "@rdfjs/data-model": "^2.1.2",
+    "@rdfjs/dataset": "^2.0.3",
+    "@traqula/parser-sparql-1-2": "^1.8.0",
+    "@traqula/rules-sparql-1-2": "^1.8.0",
+    "n3": "^2.13.12",
+    "shacl-engine": "^1.1.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-svelte": "^3.24.1",
+    "globals": "^17.15.1",
+    "happy-dom": "^21.0.4",
+    "svelte": "^5.63.0",
+    "vitepress": "^1.6.4",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "vitepress": {
+      "vite": "^6.4.6"
+    },
+    "domutils": "^4.1.2"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
+  }
+}
