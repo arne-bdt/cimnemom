@@ -1,0 +1,5 @@
+# Accepted exceptions of the vulnerability check. Each one needs a reason and an end date:
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-01-31
+# reason = "Why this vulnerability has no effect on cimnemom"

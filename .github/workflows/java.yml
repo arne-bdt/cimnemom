@@ -1,0 +1,27 @@
+# The Java modules with their tests. The compiler also stops at a warning.
+name: java
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No module can use a part of the first system.
+      - run: rm -rf backup
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: |
+            pom.xml
+            book/jena/pom.xml
+            components/*/pom.xml
+      # The workflow "book" operates the module of the book.
+      - run: mvn -B -ntp package -pl '!book/jena'

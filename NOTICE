@@ -1,12 +1,11 @@
 cimnemom
 The license of this project is the Apache License 2.0. Refer to the file LICENSE.
 
-The web interface contains libraries of other projects. The build writes their licenses into the file "licenses.md"
-next to the program. The licenses of the parts for the map are in "src/ui/public/map-licenses.txt".
-The service supplies the two files at the addresses /licenses.md and /map-licenses.txt.
+These parts come from other projects and have their own licenses:
 
-The optional image "cimnemom-sparlectra" contains Julia and its libraries, also UMFPACK (GPL 2.0 or later) and KLU (LGPL 2.1
-or later). The licenses are in the directory /licenses of the image.
+- The sample data of the book comes from ENTSO-E: book/public/data/LICENSE.txt
+- The test data of the converter comes from ENTSO-E. The licenses are beside the files in components/converter/src/test/resources
+- The folder lib contains a changed build of OpenCGMES, Apache License 2.0: lib/README.md
+- The folder .claude/skills/asd-ste100 is a copy of https://github.com/danyuchn/asd-ste100-skill, version 0.4.1, commit d0840dc, MIT license
 
-An operator can add a map file. This repository and the images do not contain one. The data of the map is
-(c) OpenStreetMap contributors, with the Open Database License (ODbL) 1.0: https://www.openstreetmap.org/copyright
+The folder backup contains the first system. It has its own file NOTICE.
