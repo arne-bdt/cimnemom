@@ -65,6 +65,7 @@ class EndpointTest extends PermissionTestBase {
             umMa GET    /{d}/cimxml
             umMa GET    /{d}/cimxml/log
             umMa GET    /{d}/study
+            umMa GET    /{d}/study/missing
             umMa GET    /{d}/study/cimxml
             mM   POST   /{d}/studies                        application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z"}
             umMa GET    /{d}/names/scada?mas=http%3A%2F%2Fexample.org%2Fnorth

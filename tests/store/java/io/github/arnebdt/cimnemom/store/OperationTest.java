@@ -15,6 +15,7 @@ import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.jena.graph.Node;
@@ -146,7 +147,7 @@ class OperationTest {
         datasets.create("copy", attempt(2));
 
         var commit = datasets.get("grid").commit("main", null, INFO, state -> change("a")).orElseThrow();
-        var copies = new GraphCopies("grid", Map.of(G, commit.id()), new Changes());
+        var copies = new GraphCopies(List.of(new GraphCopies.Source("grid", Map.of(G, commit.id()))), new Changes());
         var copied = datasets.copy("copy", "main", null, null, INFO, attempt(2), copies);
         assertThat(datasets.openOperation("copy", attempt(3))).contains(copied.id());
         assertCode(() -> datasets.create("copy", attempt(3)), Code.OLD_ATTEMPT);

@@ -1,6 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
-import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
@@ -143,8 +143,8 @@ public class Workflows {
      * @param message  the message for the commit, or an empty text
      */
     // [impl->dsn~workflow-start~2]
-    // [impl->dsn~study-copy~6]
-    public Run startWithStudy(String source, Start request, StudyCopy.Request study, Selector selector, Commit.Info info) {
+    // [impl->dsn~study-copy~7]
+    public Run startWithStudy(String source, Start request, StudyCopy.Request wanted, Selector selector, Commit.Info info) {
         runs.database();
         var known = known(source, request.key());
         if (known.isPresent()) {
@@ -160,6 +160,7 @@ public class Workflows {
         requireReadable(source, commit, definition, inputs);
         rights.require(source, definition, found.hash(), inputs);
         // This gives all errors that the request has without a workflow.
+        var study = copy.resolved(source, wanted);
         var prepared = copy.prepare(source, selector, commit, study, info.author());
         var name = prepared.study().name();
         datasets.requireFree(name);

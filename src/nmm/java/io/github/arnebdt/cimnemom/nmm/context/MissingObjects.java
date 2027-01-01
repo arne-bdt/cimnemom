@@ -12,7 +12,6 @@ import io.github.arnebdt.cimnemom.nmm.store.ObjectReader;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import java.util.ArrayDeque;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -67,12 +66,8 @@ public class MissingObjects {
     private record Known(String dataset, UUID commit, SchemaCache.Key key) {
     }
 
-    private static final String CIMS = "http://iec.ch/TC57/1999/rdf-schema-extensions-19990926#";
     /** The property of a schema that only a link to a different object has. */
-    private static final Node INVERSE = NodeFactory.createURI(CIMS + "inverseRoleName");
-    private static final Node STEREOTYPE = NodeFactory.createURI(CIMS + "stereotype");
-    /** The stereotype of a class whose objects a different profile creates. */
-    private static final String DESCRIPTION = "Description";
+    private static final Node INVERSE = NodeFactory.createURI(DescribedClasses.CIMS + "inverseRoleName");
 
     private final StoreClient store;
     private final SchemaCache schemas;
@@ -231,7 +226,7 @@ public class MissingObjects {
         var graph = "GRAPH <" + user.data().part().file() + ">";
         var shared = files(places.stream().filter(data -> data.part().kind() != Kind.GRID));
         var found = "{ SELECT DISTINCT ?o { VALUES ?p { " + ObjectReader.values(links) + " } " + graph + " { ?s ?p ?o } } }";
-        var described = described(schemas(search), user.data().part().profile());
+        var described = DescribedClasses.of(schemas(search), user.data().part().profile());
         if (!described.isEmpty()) {
             found = "{ " + found + " UNION { SELECT DISTINCT ?o { { SELECT DISTINCT ?c { VALUES ?c { " + ObjectReader.values(described) + " } VALUES ?b { " + shared + " } GRAPH ?b { ?x a ?c } } } "
                     + graph + " { ?o a ?c } } } }";
@@ -244,7 +239,7 @@ public class MissingObjects {
     /** Patterns for the places that create an object ?o. A place that only describes the object, for example a topology a connectivity node, does not count. */
     private List<String> created(Search search, List<WorkingData> places) {
         var all = schemas(search);
-        return places.stream().collect(Collectors.groupingBy(data -> described(all, data.part().profile()), LinkedHashMap::new, Collectors.toList())).entrySet().stream()
+        return places.stream().collect(Collectors.groupingBy(data -> DescribedClasses.of(all, data.part().profile()), LinkedHashMap::new, Collectors.toList())).entrySet().stream()
                 .map(group -> "VALUES ?g { " + files(group.getValue().stream()) + " } GRAPH ?g { ?o a ?t }" + (group.getKey().isEmpty() ? ""
                         : " FILTER(?t NOT IN (" + group.getKey().stream().map(type -> "<" + type + ">").collect(Collectors.joining(", ")) + "))")).toList();
     }
@@ -255,12 +250,5 @@ public class MissingObjects {
 
     private Schemas schemas(Search search) {
         return schemas.of(new RemoteState(store, search.dataset(), search.context().commit())).schemas();
-    }
-
-    /** The classes that a profile only describes. A different profile creates their objects. */
-    private static List<Node> described(Schemas schemas, String name) {
-        var profile = schemas.profile(name);
-        return profile == null ? List.of() : profile.find(Node.ANY, STEREOTYPE, Node.ANY).filterKeep(t -> t.getObject().isLiteral() && t.getObject().getLiteralLexicalForm().equals(DESCRIPTION))
-                .mapWith(Triple::getSubject).toList().stream().distinct().sorted(Comparator.comparing(Node::toString)).toList();
     }
 }

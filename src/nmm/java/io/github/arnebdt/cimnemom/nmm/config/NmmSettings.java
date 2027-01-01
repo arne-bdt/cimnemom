@@ -43,6 +43,7 @@ import org.springframework.util.unit.DataSize;
  * @param maxCheckSize       the size of a query for the vocabulary check
  * @param calculationEntries the number of entries in the reports of all calculations together
  * @param missingObjects    the largest number of missing objects of a boundary that one answer names for each data and version
+ * @param objectsWithoutValues the largest number of objects without values that one answer names for each class
  * @param projectReferences the largest number of objects for which the service examines the links of a project
  * @param maxQueries        the number of queries and validations of one user at the same time
  * @param workflowThreads   the number of steps of workflows that this server does at the same time
@@ -97,6 +98,7 @@ public record NmmSettings(
         @DefaultValue("100KB") DataSize maxCheckSize,
         @DefaultValue("200000") int calculationEntries,
         @DefaultValue("100") int missingObjects,
+        @DefaultValue("100") int objectsWithoutValues,
         @DefaultValue("20000") int projectReferences,
         @DefaultValue("16") int maxQueries,
         Integer workflowThreads,
@@ -149,6 +151,7 @@ public record NmmSettings(
         Range.size("nmm.max-check-size", maxCheckSize, Range.BYTE, DataSize.ofMegabytes(1));
         Range.number("nmm.calculation-entries", calculationEntries, 1000, 100_000_000);
         Range.number("nmm.missing-objects", missingObjects, 1, 1_000_000);
+        Range.number("nmm.objects-without-values", objectsWithoutValues, 1, 1_000_000);
         Range.number("nmm.project-references", projectReferences, 1, 10_000_000);
         Range.number("nmm.max-queries", maxQueries, 1, Range.MANY);
         workflowThreads = Range.number("nmm.workflow-threads", workflowThreads, Math.max(8, processors / 2), 1, Range.MANY);

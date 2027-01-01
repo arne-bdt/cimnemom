@@ -2,40 +2,45 @@ package io.github.arnebdt.cimnemom.nmm.study;
 
 import io.github.arnebdt.cimnemom.data.GraphCopies;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
-import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
+import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.context.Contexts;
+import io.github.arnebdt.cimnemom.nmm.context.Roles;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
-import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
+import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
+import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
-import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.saving.SavingImports;
+import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Operation;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.Uuid7;
-import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
+import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.function.Consumer;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
@@ -43,7 +48,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.springframework.stereotype.Component;
 
 /** Copies the data of a period into a new dataset. It uses the permissions of the present user. */
-// [impl->dsn~study-copy~6]
+// [impl->dsn~study-copy~7]
 // [impl->dsn~study-permissions~2]
 @Component
 public class StudyCopy {
@@ -51,13 +56,25 @@ public class StudyCopy {
     /**
      * What a user selects for a study.
      *
-     * @param name  the name of the new dataset
-     * @param start the start of the period
-     * @param end   the end of the period. It is not a part of the period.
-     * @param mas   the authorities, or null for all
-     * @param omit  the short names of profiles that the study does not get, or null
+     * @param name      the name of the new dataset
+     * @param start     the start of the period
+     * @param end       the end of the period. It is not a part of the period.
+     * @param mas       the authorities, or null for all
+     * @param omit      the short names of profiles that the study does not get, or null
+     * @param operating the study with the operating data, or null. Then the operating data comes from the source, and master data has none.
+     * @param projects  the projects in the selected version, if it is a future grid, or null
      */
-    public record Request(String name, String start, String end, List<String> mas, List<String> omit) {
+    public record Request(String name, String start, String end, List<String> mas, List<String> omit, Operating operating, List<UUID> projects) {
+    }
+
+    /**
+     * The version of a study with operating data.
+     *
+     * @param branch the branch, or null for main
+     * @param commit the commit, or null for the newest one of the branch
+     */
+    // [impl->dsn~study-operating-data~1]
+    public record Operating(String study, String branch, UUID commit) {
     }
 
     /**
@@ -79,8 +96,15 @@ public class StudyCopy {
     private final SchemaCache schemas;
     private final Datasets datasets;
     private final SavingImports imports;
+    private final WorkingDataCache workingData;
+    private final Roles roles;
+    private final OperatingSource operatingData;
 
-    StudyCopy(StoreClient store, Contexts contexts, Register register, SchemaCache schemas, Datasets datasets, Users users, SavingImports imports) {
+    StudyCopy(StoreClient store, Contexts contexts, Register register, SchemaCache schemas, Datasets datasets, Users users, SavingImports imports, WorkingDataCache workingData,
+              Roles roles, OperatingSource operatingData) {
+        this.workingData = workingData;
+        this.roles = roles;
+        this.operatingData = operatingData;
         this.imports = imports;
         this.users = users;
         this.datasets = datasets;
@@ -90,11 +114,31 @@ public class StudyCopy {
         this.schemas = schemas;
     }
 
+    /** Replace the branch with the operating data by its newest commit. Thus each later calculation of the copy gives the same study. */
+    // [impl->dsn~study-operating-data~1]
+    public Request resolved(String dataset, Request request) {
+        var operating = request.operating();
+        if (operating == null) {
+            return request;
+        }
+        if (operating.study() == null || operating.branch() != null && operating.commit() != null) {
+            throw new VersionException(Code.INVALID, "The member operating needs the member study, and it can have one of the members branch and commit.");
+        }
+        // Each study has the permissions of its first source. With a different one, the user could read more in the copy.
+        var source = users.source(operating.study());
+        if (source == null || !source.equalsIgnoreCase(users.source(dataset)) || operating.study().equalsIgnoreCase(dataset)) {
+            throw new VersionException(Code.INVALID, "The operating data must come from a different study of the same master data. This is no such study: " + operating.study());
+        }
+        var commit = store.resolve(operating.study(), new Selector(operating.branch() == null && operating.commit() == null ? Selector.MAIN : operating.branch(), operating.commit(), null, null));
+        return new Request(request.name(), request.start(), request.end(), request.mas(), request.omit(), new Operating(operating.study(), null, commit), request.projects());
+    }
+
     /**
      * Examine the request, and calculate the complete selection.
      *
      * @param selector the version of the source
      * @param commit   the commit of this version
+     * @param request  a request without the name of a branch, see {@link #resolved}
      * @param author   the name of the user who makes the study
      */
     public Prepared prepare(String dataset, Selector selector, UUID commit, Request request, String author) {
@@ -109,8 +153,10 @@ public class StudyCopy {
         requireValues("mas", request.mas());
         requireValues("omit", request.omit());
         imports.requireSaved(commit);
+        var from = request.operating();
         var study = new Study(request.name(), dataset, commit, Part.parseTime(request.start()), Part.parseTime(request.end()),
-                request.mas() == null ? List.of() : request.mas().stream().map(String::strip).distinct().sorted().toList());
+                request.mas() == null ? List.of() : request.mas().stream().map(String::strip).distinct().sorted().toList(),
+                request.projects() == null ? List.of() : request.projects(), from == null ? null : new Study.Operating(from.study(), from.commit()));
         if (!study.start().isBefore(study.end())) {
             throw new VersionException(Code.INVALID, "The end of the study must be after its start.");
         }
@@ -122,18 +168,46 @@ public class StudyCopy {
 
         var selected = contexts.between(dataset, selector, commit, study.mas(), study.start(), study.end());
         selected.data().values().removeIf(data -> omit.contains(data.part().profile()));
-        var content = copy(dataset, commit, selected, study.mas(), id);
+        OperatingSource.Selected operating = null;
+        if (from != null) {
+            var slots = workingData.slots(dataset, commit);
+            selected.data().values().removeIf(data -> !slots.isStructure(data));
+            operating = operatingData.select(study, selected, slots, omit, known, id);
+        }
+        var content = copy(dataset, commit, selected, study.mas(), id, operating);
         put(content.changes(), Study.GRAPH, study.graph(author));
-        var graphs = selected.data().keySet().stream().map(Node::getURI).toList();
-        var models = register.graphs(dataset, graphs).stream()
-                .filter(entry -> entry.revision().equals(selected.data().get(Dependencies.link(entry).graph()).revision()))
-                .map(entry -> new Register.Entry(entry.model(), entry.graph(), id, entry.version(), entry.time(), entry.type(), entry.header()))
-                .toList().reversed();
         var source = users.source(dataset);
         if (source == null) {
             throw new VersionException(Code.INVALID, "The source of the study " + dataset + " is not known.");
         }
-        return new Prepared(study, id, new DatasetSources.Entry(source, DatasetType.STUDY, author), content, models);
+        var models = entries(register, imports, dataset, selected.data(), selector.asOf(), id);
+        if (operating != null) {
+            models.addAll(operating.models());
+        }
+        return new Prepared(study, id, new DatasetSources.Entry(source, DatasetType.STUDY, author), content, models.reversed());
+    }
+
+    /**
+     * The entries of the register for the study, from new to old. Other data can name a version that the study does not contain. Without an entry, this
+     * version would be a missing model.
+     *
+     * @param asOf the study contains no later knowledge, or null
+     */
+    // [impl->dsn~study-known-versions~1]
+    static List<Register.Entry> entries(Register register, SavingImports imports, String dataset, Map<Node, WorkingData> selected, Instant asOf, UUID id) {
+        var found = new ArrayList<Register.Entry>();
+        for (var entry : register.graphs(dataset, selected.keySet().stream().map(Node::getURI).toList())) {
+            if (entry.revision().equals(selected.get(Dependencies.link(entry).graph()).revision())) {
+                found.add(new Register.Entry(entry.model(), entry.graph(), id, entry.version(), entry.time(), entry.type(), entry.header()));
+            } else if (!imports.isUnsaved(entry.revision()) && !imports.isLost(entry.revision()) && (asOf == null || !entry.time().isAfter(asOf))) {
+                found.add(onlyInSource(entry));
+            }
+        }
+        return found;
+    }
+
+    static Register.Entry onlyInSource(Register.Entry entry) {
+        return new Register.Entry(entry.model(), entry.graph(), entry.revision(), entry.version(), entry.time(), ExchangeLog.Type.SOURCE, entry.header());
     }
 
     private static void requireValues(String member, List<String> values) {
@@ -166,8 +240,8 @@ public class StudyCopy {
     }
 
     /** The store copies the data. This service makes only the information about the data. */
-    // [impl->dsn~study-copy~6]
-    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id) {
+    // [impl->dsn~study-copy~7]
+    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id, OperatingSource.Selected operating) {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();
         newest.stream().filter(name -> name.equals(TimeSlots.GRAPH) || name.equals(ProfileTypes.GRAPH) || name.toString().startsWith(Schemas.START)
@@ -186,26 +260,43 @@ public class StudyCopy {
                 // A model can contain only a header. Then its data has no graph.
                 graphs.put(name, commit);
             }
-            put(infos, data.part().info(), info(data, selected, id));
+            put(infos, data.part().info(), info(data, selected, id, roles.isResult(dataset, commit, data)));
         });
-        return new GraphCopies(dataset, graphs, infos);
+        var sources = new ArrayList<>(List.of(new GraphCopies.Source(dataset, graphs)));
+        if (operating != null) {
+            sources.add(operating.graphs());
+            operating.infos().forEach((name, info) -> put(infos, name, info));
+        }
+        return new GraphCopies(sources, infos);
     }
 
-    /** The commits of the source do not exist in the study. Thus all links refer to the first commit of the study. */
-    private static Graph info(WorkingData data, Contexts.Selection selected, UUID id) {
+    /**
+     * The commits of the source do not exist in the study. Thus a link to copied data refers to the first commit of the study.
+     *
+     * @param isResult true for the result of a calculation. All data that it uses agrees with it, also if a link names an older commit with the same content.
+     */
+    private static Graph info(WorkingData data, Contexts.Selection selected, UUID id, boolean isResult) {
+        var exact = Dependencies.exact(data, Map.of());
+        // Data that the study does not contain keeps its old commit. The contexts of the study show it as missing. The same applies to a link to a
+        // different content. Thus the study can tell that somebody made the data for a different version.
+        var links = selected.dependencies().links(data).stream().map(link -> {
+            var used = selected.data().get(link.graph());
+            boolean isSame = used != null && (isResult && used.part().kind() == Part.Kind.GRID || selected.dependencies().isForGrids(used)
+                    || used.revision().equals(Dependencies.exact(link, exact).revision()));
+            return isSame ? new WorkingData.Link(link.graph(), id) : link;
+        }).toList();
+        return info(data, id, links, selected.dependencies().unknown(data));
+    }
+
+    /** The information about some data for the first commit of a study. */
+    static Graph info(WorkingData data, UUID id, List<WorkingData.Link> links, List<String> missing) {
         var subject = data.part().model();
         var replaced = Set.of(WorkingData.REVISION, WorkingData.USES, WorkingData.INDIRECT, WorkingData.MISSING);
         var info = GraphFactory.createDefaultGraph();
         data.info().find().filterDrop(t -> t.getSubject().equals(subject) && replaced.contains(t.getPredicate())).forEach(info::add);
         info.add(subject, WorkingData.REVISION, WorkingData.commit(id));
-        // Data that the study does not contain keeps its old commit. The contexts of the study show it as missing. A boundary with a new
-        // content also keeps it. Thus the study can tell that somebody made the data for a different content.
-        selected.dependencies().links(data).forEach(link -> {
-            var used = selected.data().get(link.graph());
-            boolean isOld = used == null || used.part().kind() != Part.Kind.GRID && !selected.dependencies().isForGrids(used) && !used.revision().equals(link.revision());
-            info.add(subject, WorkingData.USES, (isOld ? link : new WorkingData.Link(link.graph(), id)).node());
-        });
-        selected.dependencies().unknown(data).forEach(model -> info.add(subject, WorkingData.MISSING, NodeFactory.createURI(model)));
+        links.forEach(link -> info.add(subject, WorkingData.USES, link.node()));
+        missing.forEach(model -> info.add(subject, WorkingData.MISSING, NodeFactory.createURI(model)));
         return info;
     }
 

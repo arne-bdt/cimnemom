@@ -4,7 +4,7 @@ import io.github.arnebdt.cimnemom.data.Database;
 import io.github.arnebdt.cimnemom.nmm.access.AutomaticMerges;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources.Entry;
-import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;

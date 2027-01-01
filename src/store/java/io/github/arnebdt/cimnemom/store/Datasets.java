@@ -270,11 +270,11 @@ public class Datasets {
     }
 
     /**
-     * Copy complete graphs of a dataset into a different dataset, and make other changes in the same commit.
+     * Copy complete graphs of other datasets into a different dataset, and make other changes in the same commit.
      *
      * @param id the identifier of the new commit, or null if the store selects it
      */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     public Commit copy(String target, String branch, UUID expected, UUID id, Commit.Info info, GraphCopies request) {
         return copy(target, branch, expected, id, info, null, request);
     }
@@ -282,10 +282,12 @@ public class Datasets {
     /** @param operation the operation of the client, or null */
     public Commit copy(String target, String branch, UUID expected, UUID id, Commit.Info info, Operation operation, GraphCopies request) {
         for (int attempt = 1; ; attempt++) {
-            var source = get(request.source());
             var copies = new HashMap<Node, VersionStore.Copy>();
-            request.graphs().entrySet().stream().collect(Collectors.groupingBy(Map.Entry::getValue, Collectors.mapping(Map.Entry::getKey, Collectors.toList())))
-                    .forEach((commit, names) -> copies.putAll(source.copies(commit, names)));
+            for (var item : request.sources()) {
+                var source = get(item.dataset());
+                item.graphs().entrySet().stream().collect(Collectors.groupingBy(Map.Entry::getValue, Collectors.mapping(Map.Entry::getKey, Collectors.toList())))
+                        .forEach((commit, names) -> copies.putAll(source.copies(commit, names)));
+            }
             try {
                 return get(target).commitCopies(branch, expected, id, info, operation, copies, request.changes());
             } catch (EventLog.MissingCopyException e) {

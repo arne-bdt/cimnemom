@@ -3,7 +3,7 @@ package io.github.arnebdt.cimnemom.nmm.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.config.EngineLimits;
 import io.github.arnebdt.cimnemom.nmm.config.TestSettings;
 import io.github.arnebdt.cimnemom.nmm.workflow.Definition.Problem;

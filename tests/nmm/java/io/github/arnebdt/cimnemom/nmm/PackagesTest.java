@@ -29,7 +29,7 @@ class PackagesTest {
             Map.entry("cache", List.of("config", "model", "store")),
             Map.entry("calculation", List.of("access", "config", "saving", "store")),
             Map.entry("context", List.of("access", "cache", "config", "model", "register", "store")),
-            Map.entry("validation", List.of("cache", "config", "context", "model", "store")),
+            Map.entry("validation", List.of("access", "cache", "config", "context", "model", "store")),
             Map.entry("change", List.of("access", "cache", "context", "model", "saving", "store", "validation")),
             Map.entry("study", List.of("access", "cache", "calculation", "change", "config", "context", "model", "register", "saving", "store", "validation")),
             Map.entry("workflow", List.of("access", "calculation", "change", "config", "context", "model", "register", "saving", "store", "study", "validation")),
@@ -69,7 +69,7 @@ class PackagesTest {
                     users.add(file.getFileName().toString());
                 }
             }
-            assertThat(users).containsExactlyInAnyOrder("DatasetTypes.java", "StudyCopy.java", "ModelExport.java", "StepData.java", "Studies.java");
+            assertThat(users).containsExactlyInAnyOrder("DatasetTypes.java", "StudyCopy.java", "ModelExport.java", "OperatingSource.java", "StepData.java", "Studies.java");
         }
     }
 

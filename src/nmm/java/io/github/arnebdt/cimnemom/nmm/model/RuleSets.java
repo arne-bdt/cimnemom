@@ -27,7 +27,7 @@ import org.apache.jena.sparql.graph.GraphFactory;
 import org.apache.jena.vocabulary.RDF;
 
 /** The rule sets of a dataset, and also its quality gates. A user with the right RULES defines them, and they have versions, the same as the models. */
-// [impl->dsn~rule-sets~3]
+// [impl->dsn~rule-sets~4]
 public record RuleSets(List<RuleSet> rules) {
 
     public static final Node GRAPH = NodeFactory.createURI("cgmes:rule-sets");
@@ -44,6 +44,7 @@ public record RuleSets(List<RuleSet> rules) {
     private static final Node SEVERITY = WorkingData.property("severity");
     private static final Node GATE = WorkingData.property("isQualityGate");
     private static final Node NEEDS = WorkingData.property("needsProfile");
+    private static final Node APPLIES_TO = WorkingData.property("appliesTo");
     /** The type of an entry with the own severity of one rule. It refers to its rule set, thus two new entries are no conflict in a merge. */
     private static final Node ENTRY = WorkingData.property("OwnSeverity");
     private static final Node RULE_SET = WorkingData.property("ruleSet");
@@ -118,9 +119,10 @@ public record RuleSets(List<RuleSet> rules) {
      * @param severities the own severities of single rules
      * @param gate       true for a quality gate
      * @param needs      the profiles whose data must exist for the quality gate
+     * @param appliesTo  the type of the datasets in which the set operates, or null for the two types. The rule sets of a study come from its source.
      * @param onlyNew    if true, only results that the old data does not have stop an action
      */
-    public record RuleSet(String name, String title, Boolean profiles, List<String> shapes, List<OwnSeverity> severities, Boolean gate, List<String> needs, Mode edit, Mode commit, Mode branch,
+    public record RuleSet(String name, String title, Boolean profiles, List<String> shapes, List<OwnSeverity> severities, Boolean gate, List<String> needs, DatasetType appliesTo, Mode edit, Mode commit, Mode branch,
                    Mode merge, Mode project, Boolean onlyNew, Severity severity) {
 
         public RuleSet {
@@ -137,6 +139,11 @@ public record RuleSets(List<RuleSet> rules) {
             project = Objects.requireNonNullElse(project, Mode.OFF);
             onlyNew = onlyNew == null || onlyNew;
             severity = Objects.requireNonNullElse(severity, Severity.VIOLATION);
+        }
+
+        // [impl->dsn~rule-sets~4]
+        public boolean appliesTo(DatasetType type) {
+            return appliesTo == null || appliesTo == type;
         }
 
         public Mode mode(Trigger trigger) {
@@ -175,12 +182,12 @@ public record RuleSets(List<RuleSet> rules) {
         }
 
         private RuleSet with(List<OwnSeverity> entries) {
-            return new RuleSet(name, title, profiles, shapes, entries, gate, needs, edit, commit, branch, merge, project, onlyNew, severity);
+            return new RuleSet(name, title, profiles, shapes, entries, gate, needs, appliesTo, edit, commit, branch, merge, project, onlyNew, severity);
         }
     }
 
     /** Without a decision of an administrator, the server validates each commit and the open projects in the background with all shapes that apply. */
-    static final RuleSets DEFAULT = new RuleSets(List.of(new RuleSet("profiles", "All shapes for the profiles of the data", true, null, null, false, null,
+    static final RuleSets DEFAULT = new RuleSets(List.of(new RuleSet("profiles", "All shapes for the profiles of the data", true, null, null, false, null, null,
             Mode.OFF, Mode.BACKGROUND, Mode.OFF, Mode.OFF, Mode.BACKGROUND, true, Severity.VIOLATION)));
 
     public RuleSets {
@@ -257,6 +264,12 @@ public record RuleSets(List<RuleSet> rules) {
         return result;
     }
 
+    /** The sets that operate in a dataset of this type. */
+    // [impl->dsn~rule-sets~4]
+    public RuleSets in(DatasetType type) {
+        return new RuleSets(rules.stream().filter(rule -> rule.appliesTo(type)).toList());
+    }
+
     public RuleSet get(String name) {
         return rules.stream().filter(rule -> rule.name().equals(name)).findFirst()
                 .orElseThrow(() -> new VersionException(Code.NOT_FOUND, "There is no rule set " + name + "."));
@@ -277,7 +290,7 @@ public record RuleSets(List<RuleSet> rules) {
                             "true".equals(WorkingData.value(graph, node, ALL)),
                             WorkingData.values(graph, node, SHAPES).stream().map(iri -> iri.replaceFirst("^" + ProfileCatalog.SHAPES, "")).toList(),
                             entries.getOrDefault(node, List.of()), "true".equals(WorkingData.value(graph, node, GATE)),
-                            WorkingData.values(graph, node, NEEDS), modes.get(Trigger.EDIT), modes.get(Trigger.COMMIT), modes.get(Trigger.BRANCH),
+                            WorkingData.values(graph, node, NEEDS), value(DatasetType.class, graph, node, APPLIES_TO), modes.get(Trigger.EDIT), modes.get(Trigger.COMMIT), modes.get(Trigger.BRANCH),
                             modes.get(Trigger.MERGE), modes.get(Trigger.PROJECT), !"false".equals(WorkingData.value(graph, node, ONLY_NEW)), value(Severity.class, graph, node, SEVERITY));
                 }).toList());
     }
@@ -324,6 +337,9 @@ public record RuleSets(List<RuleSet> rules) {
             rule.shapes().forEach(name -> graph.add(node, SHAPES, NodeFactory.createURI(ProfileCatalog.SHAPES + name)));
             graph.add(node, GATE, NodeFactory.createLiteralByValue(rule.gate()));
             rule.needs().forEach(profile -> graph.add(node, NEEDS, NodeFactory.createLiteralString(profile)));
+            if (rule.appliesTo() != null) {
+                graph.add(node, APPLIES_TO, text(rule.appliesTo()));
+            }
             rule.severities().forEach(item -> add(graph, node, item));
             Map.of(Trigger.EDIT, rule.edit(), Trigger.COMMIT, rule.commit(), Trigger.BRANCH, rule.branch(), Trigger.MERGE, rule.merge(),
                             Trigger.PROJECT, rule.project())

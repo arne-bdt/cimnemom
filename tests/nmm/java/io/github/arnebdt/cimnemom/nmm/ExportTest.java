@@ -127,7 +127,7 @@ class ExportTest extends GridTestBase {
         assertThat(hour(T3)).contains("ssh hour 3").doesNotContain("ssh hour 2");
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void aStudyBecomesAnArchiveOfFullModels() throws Exception {
         assertProblem(send("GET", "/" + dataset + "/study/cimxml", null), 404, "not_found");
@@ -199,7 +199,7 @@ class ExportTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/cimxml/log", null).body()).contains("FAILED");
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void theHoursOfAStudyBecomeDifferenceModels() throws Exception {
         study();
@@ -222,7 +222,7 @@ class ExportTest extends GridTestBase {
         assertThat(send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:SSH&scenarioTime=" + T2 + mas(NORTH), null).body()).contains("urn:uuid:" + second.getKey());
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void aBlankNodeNeedsAFullModel() throws Exception {
         study();
@@ -289,7 +289,7 @@ class ExportTest extends GridTestBase {
         dataset = name;
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void eachDifferenceCanStartFromTheFirstTime() throws Exception {
         study();
@@ -351,7 +351,7 @@ class ExportTest extends GridTestBase {
     }
 
     // [utest->dsn~difference-model-import~10]
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @ParameterizedTest
     @ValueSource(strings = {"", T1, T2, T3})
     void aReceiverCanImportANewerArchiveInEachForm(String edited) throws Exception {
@@ -442,7 +442,7 @@ class ExportTest extends GridTestBase {
         assertThat(hour(T3)).contains("changed");
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void theStartOfADifferenceMustBeCorrect() throws Exception {
         assertProblem(send("GET", "/" + dataset + "/study/cimxml?from=first", null), 400, "invalid");
@@ -450,7 +450,7 @@ class ExportTest extends GridTestBase {
         assertProblem(send("GET", "/" + dataset + "/study/cimxml?difference=true&from=last", null), 400, "invalid");
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void anAuthorityCanStartLaterAndMissHours() throws Exception {
         var t4 = "2026-01-01T03:30:00Z";
@@ -481,7 +481,7 @@ class ExportTest extends GridTestBase {
         return CimXmlTest.dataset(id, "SSH", name).replace("http://example.org/border", NORTH).replace("2026-01-01T00:00:00Z", time);
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void eachFormOfTheHeaderHasItsOwnFirstModel() throws Exception {
         var t4 = "2026-01-01T03:30:00Z";
@@ -560,7 +560,7 @@ class ExportTest extends GridTestBase {
         assertThat(profiles("2026-01-01T05:30:00Z")).containsExactlyInAnyOrder("EQ", "SSH");
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void oldResultsAreNotInTheArchive() throws Exception {
         study();

@@ -1,7 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.workflow;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;
 import io.github.arnebdt.cimnemom.nmm.access.Users;

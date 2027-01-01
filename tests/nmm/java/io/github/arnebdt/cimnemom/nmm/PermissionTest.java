@@ -175,6 +175,8 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/validations/{id}/report", List.of());
         paths.put("/{dataset}/study", List.of());
         paths.put("/{dataset}/study/cimxml", List.of());
+        // StudyFromMasterDataTest examines this path, because master data has no such answer.
+        paths.put("/{dataset}/study/missing", List.of());
         paths.put("/datasets", List.of());
         paths.put("/modules", List.of());
         paths.put("/limits", List.of());
@@ -270,7 +272,7 @@ class PermissionTest extends PermissionTestBase {
     }
 
     // [utest->dsn~permission-enforcement~1]
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void theArchiveOfAStudyContainsOnlyReadableData() throws Exception {
         loadSecret();
@@ -679,6 +681,10 @@ class PermissionTest extends PermissionTestBase {
             assertThat(as(ANNA, "GET", "/datasets", null).body()).contains("\"" + study + "\"");
             var context = as(ANNA, "GET", "/" + study + "/context", null).body();
             assertThat(context).contains("cgmes:model:EQ").doesNotContain("cgmes:model:SSH");
+            var missing = as(ANNA, "GET", "/" + study + "/study/missing", null);
+            assertThat(missing.statusCode()).isEqualTo(200);
+            assertThat(missing.body()).contains("\"limited\":true").doesNotContain("SSH:example", SSH1);
+            assertProblem(as(READER, "GET", "/" + study + "/study/missing", null), 404, "not_found");
             // The name of a study gives nobody a permission, because its creator selects the name.
             assertProblem(as(READER, "GET", "/" + study + "/context", null), 404, "not_found");
         }

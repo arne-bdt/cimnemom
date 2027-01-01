@@ -406,7 +406,7 @@ class GateTest extends ValidationTestBase {
     }
 
     // [utest->dsn~quality-gates~3]
-    // [utest->dsn~study-copy~6]
+    // [utest->dsn~study-copy~7]
     @Test
     void aStudyHasItsOwnGates() throws Exception {
         putShapes("mixed", MIXED);
@@ -436,7 +436,7 @@ class GateTest extends ValidationTestBase {
         assertThat(gate().get("scopes")).isEmpty();
     }
 
-    // [utest->dsn~rule-sets~3]
+    // [utest->dsn~rule-sets~4]
     @Test
     void noChangeCanBreakTheRuleSets() throws Exception {
         load(eq("good"));
@@ -460,7 +460,7 @@ class GateTest extends ValidationTestBase {
         return send("POST", "/" + dataset + "/update", form + " { GRAPH <cgmes:rule-sets> { " + INCOMPLETE + " } }", "Content-Type", "application/sparql-update");
     }
 
-    // [utest->dsn~rule-sets~3]
+    // [utest->dsn~rule-sets~4]
     // [utest->dsn~rules-right~2]
     @Test
     void aDeletedSetOfShapesStopsNoOtherRuleSet() throws Exception {

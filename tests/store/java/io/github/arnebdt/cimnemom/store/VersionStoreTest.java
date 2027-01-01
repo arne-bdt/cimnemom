@@ -936,14 +936,14 @@ class VersionStoreTest {
         }
         var changes = new Changes();
         changes.in(NodeFactory.createURI("http://example.org/info")).add(Triple.create(G, G, G));
-        return new GraphCopies(source, graphs, changes);
+        return new GraphCopies(List.of(new GraphCopies.Source(source, graphs)), changes);
     }
 
     static Datasets datasets(EventLogs logs) {
         return new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, null, 10_000, null, null, Duration.ZERO, null, null));
     }
 
-    // [utest->dsn~graph-copies~1]
+    // [utest->dsn~graph-copies~2]
     @Test
     void copiesGraphsToADifferentDataset() {
         var datasets = datasets(logs);
@@ -982,7 +982,7 @@ class VersionStoreTest {
         assertThat(contents(0)).isZero();
     }
 
-    // [utest->dsn~graph-copies~1]
+    // [utest->dsn~graph-copies~2]
     @Test
     void rejectsIncorrectCopies() {
         var datasets = datasets(logs);
@@ -1007,9 +1007,50 @@ class VersionStoreTest {
         var bytes = new java.io.ByteArrayOutputStream();
         request.write(bytes);
         var read = GraphCopies.read(new java.io.ByteArrayInputStream(bytes.toByteArray()));
-        assertThat(read.graphs()).isEqualTo(request.graphs());
+        assertThat(read.sources()).isEqualTo(request.sources());
         assertThat(read.changes().additions()).isEqualTo(1);
         assertCode(() -> GraphCopies.read(new java.io.ByteArrayInputStream(bytes.toByteArray(), 0, 20)), Code.INVALID);
+    }
+
+    // [utest->dsn~graph-copies~2]
+    @Test
+    void copiesGraphsOfTwoDatasetsWithOneCommit() {
+        var datasets = datasets(logs);
+        store = datasets.get("grid");
+        var one = put(MAIN, ":a :p 1").orElseThrow().id();
+        datasets.create("hours");
+        var hour = NodeFactory.createURI("http://example.org/hour");
+        var two = datasets.get("hours").commit(MAIN, null, INFO, state -> Changes.replace(state, hour, graph(":a :p 2"))).orElseThrow().id();
+        datasets.create("copy");
+        var sources = List.of(new GraphCopies.Source("grid", java.util.Map.of(G, one)), new GraphCopies.Source("hours", java.util.Map.of(hour, two)));
+        var commit = datasets.copy("copy", MAIN, null, null, INFO, new GraphCopies(sources, new Changes()));
+        assertThat(commit.graphs()).containsExactlyInAnyOrder(G.getURI(), hour.getURI());
+        assertThat(datasets(logs).get("copy").state(Selector.DEFAULT).graph(hour).isIsomorphicWith(graph(":a :p 2"))).isTrue();
+        assertCode(() -> new GraphCopies(List.of(sources.getFirst(), new GraphCopies.Source("hours", java.util.Map.of(G, two))), new Changes()), Code.INVALID);
+    }
+
+    // [utest->dsn~kept-commits~1]
+    @Test
+    void keepsACommitOfATemporaryBranch() {
+        var datasets = datasets(logs);
+        store = datasets.get("grid");
+        put(MAIN, ":a :p 1");
+        var name = store.createTemporaryBranch(Selector.DEFAULT);
+        put(name, ":a :p 2");
+        var kept = put(name, ":a :p 3").orElseThrow().id();
+        var later = put(name, ":a :p 4").orElseThrow().id();
+        store.keep(kept);
+        store.keep(kept);
+        datasets.create("copy");
+        datasets.copy("copy", MAIN, null, null, INFO, copyOf("grid", kept, G));
+        store.deleteBranch(name, false, "test");
+        for (var server : List.of(datasets, datasets(logs))) {
+            assertThat(server.get("grid").state(kept).graph(G).isIsomorphicWith(graph(":a :p 3"))).isTrue();
+            assertThat(server.get("grid").state(Selector.DEFAULT).graph(G).isIsomorphicWith(graph(":a :p 1"))).isTrue();
+            assertCode(() -> server.get("grid").commit(later), Code.NOT_FOUND);
+            assertCode(() -> server.get("grid").keep(later), Code.NOT_FOUND);
+        }
+        assertThat(datasets.get("copy").state(Selector.DEFAULT).graph(G).isIsomorphicWith(graph(":a :p 3"))).isTrue();
     }
 
     /** A server that does not use the graphs of the test. */

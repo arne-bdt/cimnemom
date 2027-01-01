@@ -1,7 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
 import de.soptim.opencgmes.cimxml.graph.CimProfile;
-import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.Needs;
 import io.github.arnebdt.cimnemom.nmm.access.Right;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;

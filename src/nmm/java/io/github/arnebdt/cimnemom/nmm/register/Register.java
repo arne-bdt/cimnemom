@@ -54,6 +54,12 @@ public interface Register {
                     out.toString(StandardCharsets.UTF_8));
         }
 
+        /** Tell if only the source of this study contains this version. Then the service knows the header, but not the content. */
+        // [impl->dsn~study-known-versions~1]
+        public boolean isOnlyInSource() {
+            return type == ExchangeLog.Type.SOURCE;
+        }
+
         public Graph headerGraph() {
             var graph = GraphMemFactory.createDefaultGraphSameTerm();
             RDFParser.fromString(header, Lang.NTRIPLES).parse(graph);
@@ -87,7 +93,7 @@ public interface Register {
     }
 
     /**
-     * Add entries. An identifier that is in the register does not change.
+     * Add entries. An identifier that is in the register does not change, unless only the source of the study contained the model.
      *
      * @throws Database.DatabaseException if a different server exported the same version of the same data
      */
@@ -138,7 +144,7 @@ public interface Register {
                     throw new Database.DatabaseException(new SQLException("The version exists: " + entry.version(), "23505"));
                 }
             }
-            entries.forEach(entry -> models.putIfAbsent(entry.model(), entry));
+            entries.forEach(entry -> models.merge(entry.model(), entry, (old, other) -> old.isOnlyInSource() ? other : old));
         }
 
         @Override
@@ -188,7 +194,8 @@ public interface Register {
         static int insert(Connection connection, String dataset, List<Entry> entries) throws SQLException {
             int count = 0;
             try (var statement = connection.prepareStatement("INSERT INTO model (dataset, model, graph, revision, version, time, type, header) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dataset, model) DO NOTHING")) {
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dataset, model) DO UPDATE SET graph = excluded.graph, revision = excluded.revision, "
+                    + "version = excluded.version, time = excluded.time, type = excluded.type, header = excluded.header WHERE model.type = 'SOURCE'")) {
                 for (var entry : entries) {
                     statement.setString(1, dataset.toLowerCase(Locale.ROOT));
                     statement.setString(2, entry.model());

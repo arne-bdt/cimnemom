@@ -137,7 +137,7 @@ public class Contexts {
      *
      * @param end the first time after the period
      */
-    // [impl->dsn~study-copy~6]
+    // [impl->dsn~study-copy~7]
     public Selection between(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         return between(dataset, selector, commit, authorities, start, end, context -> { });
     }
@@ -220,7 +220,7 @@ public class Contexts {
     }
 
     /** All data of a period as one context. It can contain the same data for more than one time. */
-    // [impl->dsn~study-export~3]
+    // [impl->dsn~study-export~4]
     public Context period(String dataset, Selector selector, UUID commit, List<String> authorities, Instant start, Instant end) {
         // The versions of a boundary for all times. Different times can use different ones.
         var used = new LinkedHashMap<Context.Note, Set<WorkingData>>();

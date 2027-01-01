@@ -181,7 +181,7 @@ Covers:
 Needs: impl, utest
 
 ### Rule Sets
-`dsn~rule-sets~3`
+`dsn~rule-sets~4`
 
 Status: approved
 
@@ -195,19 +195,20 @@ The graph `cgmes:rule-sets` contains the rule sets of a dataset. `GET` and `PUT 
 | `severities` | The [own severities](#own-severities) of single rules |
 | `gate` | The rule set is a [quality gate](#quality-gates). The default is `false`. |
 | `needs` | For a quality gate: the profiles whose data must exist, for example `SSH` |
+| `appliesTo` | The [type of the datasets](studies.md#type-of-a-dataset) in which the rule set operates: `MASTER_DATA` or `STUDY`. Without it, the rule set operates in the two types. |
 | `edit`, `commit`, `branch`, `merge` | `OFF`, `BACKGROUND` or `REQUIRED` |
 | `project` | `OFF` or `BACKGROUND`, for the [open projects](projects.md#rules-for-the-future-grids) |
 | `onlyNew` | Only new results stop an action. This is the default. |
 | `severity` | The lowest severity that stops an action: `VIOLATION`, `WARNING` or `INFO` |
 
-`edit` applies to temporary branches, and `commit` to all other branches. Without a configuration, the service validates each commit and the open projects in the background with all sets that apply. A study gets a copy. The version before a change contains the applicable rules, thus a change cannot disable its own validation.
+`edit` applies to temporary branches, and `commit` to all other branches. Without a configuration, the service validates each commit and the open projects in the background with all sets that apply. A study gets a copy of all rule sets, and only this copy applies to it. A rule set for the other type starts no validation, stops no action and is not in the list of the gates. A gate for a power flow thus applies only to studies. `GET /{dataset}/rule-sets` returns all rule sets, and a user can start each one. The version before a change contains the applicable rules, thus a change cannot disable its own validation.
 
 **Deleted sets of shapes:** `PUT` rejects a name in `shapes` that the dataset does not contain. It accepts the name if one of the present rule sets already has it. Otherwise one deleted set would stop each change of all rule sets.
 
 **Incorrect graph:** a client can change the graph with SPARQL Update, or with a merge. The service examines the result before the commit, and rejects a graph that it cannot read. The reason is that nobody knows the applicable rules after such a commit, and that each later change of the data must stop. A program can write such a graph directly into the store. Then the service accepts only a change that corrects the graph, and the new rule sets apply to this change.
 
 Covers:
-- `req~rule-sets~1`
+- `req~rule-sets~2`
 - `req~rule-triggers~1`
 
 Needs: impl, utest
@@ -247,7 +248,7 @@ The own severities do not apply to `POST /{dataset}/shacl` and to the [validatio
 Covers:
 - `req~own-severities~1`
 - `req~severity-reason~1`
-- `req~rule-sets~1`
+- `req~rule-sets~2`
 
 Needs: impl, utest
 

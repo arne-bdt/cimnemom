@@ -185,7 +185,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         var datasets = new Datasets(logs, Clock.systemUTC(), new StoreSettings(null, null, null, Duration.ZERO, Duration.ofHours(1), "", null, TestSettings.temporaryData(), 32, null, null, null, 10_000, null, null, Duration.ZERO, null, null));
         datasets.create("two");
         var last = NodeFactory.createURI("urn:SSH:20260101T190000Z");
-        datasets.copy("two", "main", null, null, info, new GraphCopies("one", Map.of(last, one.branches().get("main")), new Changes()));
+        datasets.copy("two", "main", null, null, info, new GraphCopies(List.of(new GraphCopies.Source("one", Map.of(last, one.branches().get("main")))), new Changes()));
         datasets.delete("one");
         assertThat(sizes().subList(0, 2)).containsExactly(1L, 1L);
         var copy = new VersionStore(newLogs().open("two"), Clock.systemUTC()).state(Selector.DEFAULT);
@@ -265,7 +265,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
     }
 
     /** A different server uses a content at the same moment in which this server deletes it. */
-    // [utest->dsn~graph-copies~1]
+    // [utest->dsn~graph-copies~2]
     // [utest->dsn~delete-data~3]
     @Test
     void aDeletionKeepsAContentThatADifferentTransactionStartsToUse() throws Exception {
@@ -295,7 +295,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
     }
 
     /** A cleanup deletes the snapshot of the source after the store selected it for the copy. */
-    // [utest->dsn~graph-copies~1]
+    // [utest->dsn~graph-copies~2]
     @Test
     void aCopyTriesAgainIfItsSourceDisappears() {
         var failures = new AtomicInteger();
@@ -309,7 +309,7 @@ class PostgresVersionStoreTest extends VersionStoreTest {
         datasets.get("one").commit("main", null, INFO, state -> one(1));
         var source = datasets.get("one").commit("main", null, INFO, state -> one(2)).orElseThrow();
         var start = datasets.get("two").branches().get("main");
-        var request = new GraphCopies("one", Map.of(NAME, source.id()), new Changes());
+        var request = new GraphCopies(List.of(new GraphCopies.Source("one", Map.of(NAME, source.id()))), new Changes());
 
         failures.set(100);
         assertThatThrownBy(() -> datasets.copy("two", "main", null, null, INFO, request)).isInstanceOf(EventLog.MissingCopyException.class);

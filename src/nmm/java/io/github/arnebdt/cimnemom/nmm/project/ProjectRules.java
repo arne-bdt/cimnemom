@@ -260,7 +260,7 @@ class ProjectRules {
 
         /** @return false if somebody changed a project in the meantime */
         boolean examine() throws InterruptedException {
-            var rules = validations.rules(dataset, start).rules().stream().filter(rule -> rule.mode(Trigger.PROJECT) == Mode.BACKGROUND).toList();
+            var rules = validations.applicable(dataset, start).rules().stream().filter(rule -> rule.mode(Trigger.PROJECT) == Mode.BACKGROUND).toList();
             var state = new RemoteState(store, dataset, start);
             if (rules.isEmpty() || !ProfileCache.hasShapes(state)) {
                 all.stream().filter(this::isHere).forEach(project -> put(project.id(), new State(Status.OFF, null, false, null), List.of()));

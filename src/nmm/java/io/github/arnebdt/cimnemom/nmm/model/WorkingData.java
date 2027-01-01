@@ -112,7 +112,7 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
      *
      * @param header   the header. Its subject is the identifier of the model.
      * @param isExchanged false if the header is not from an exchanged model
-     * @param target   what the client tells about the file, and if the dataset keeps no times
+     * @param target   what the client tells about the file, and if the dataset keeps no time of it
      */
     public static Graph create(Part part, Graph header, Node model, boolean isExchanged, Part.Target target, UUID revision, Collection<Link> links, Collection<Link> indirect,
                         Collection<String> missing) {
@@ -126,7 +126,7 @@ public record WorkingData(Part part, Graph info, CimHeaderForm form, String auth
         var blanks = new HashMap<Node, Node>();
         // The received header keeps its time. It is not a time of the data.
         // [impl->dsn~master-data-names~1]
-        header.find().filterDrop(t -> t.getSubject().equals(model) && (form.isOnlyForOneVersion(t.getPredicate()) || target.hasNoTimes() && TIMES.contains(t.getPredicate())))
+        header.find().filterDrop(t -> t.getSubject().equals(model) && (form.isOnlyForOneVersion(t.getPredicate()) || target.hasNoTime(part) && TIMES.contains(t.getPredicate())))
                 .forEach(t -> info.add(copy(t, model, subject, blanks)));
         if (target.authority() != null && !info.contains(subject, form.identity(), Node.ANY)) {
             info.add(subject, form.identity(), NodeFactory.createLiteralString(target.authority()));

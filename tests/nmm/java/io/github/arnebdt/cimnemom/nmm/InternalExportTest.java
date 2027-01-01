@@ -116,7 +116,7 @@ class InternalExportTest extends GridTestBase {
         assertThat(export("/context/data?format=jelly").text()).contains("eq").doesNotContain("top secret", "cgmes:model:OP", OP);
     }
 
-    // [utest->dsn~study-export~3]
+    // [utest->dsn~study-export~4]
     @Test
     void anArchiveLeavesInternalDataOut() throws Exception {
         var name = "study-" + UUID.randomUUID();

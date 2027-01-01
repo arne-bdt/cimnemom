@@ -249,7 +249,7 @@ class CimXmlController {
      * @param from       previous or first: the time from which each difference starts. Without it, this is the time before.
      * @param internal   the internal profiles that the archive contains also, or null
      */
-    // [impl->dsn~study-export~3]
+    // [impl->dsn~study-export~4]
     @Needs(Right.READ)
     @GetMapping("/{dataset}/study/cimxml")
     void exportStudy(@PathVariable String dataset, @RequestParam(defaultValue = "false") boolean difference, @RequestParam(required = false) String from,

@@ -317,6 +317,16 @@ public class StoreClient {
         return get(path(dataset, "/version/commits/" + id), Commit.class);
     }
 
+    public boolean exists(String dataset, UUID id) {
+        return contains(dataset, id, id);
+    }
+
+    /** Make a commit of a temporary branch permanent, also if the branch disappears. */
+    // [impl->dsn~kept-commits~1]
+    public void keep(String dataset, UUID id) {
+        send(HttpMethod.POST, path(dataset, "/version/commits/" + id + "/keep"), new HttpHeaders(), new byte[0]).close();
+    }
+
     private record Origin(String branch) {
     }
 
@@ -405,11 +415,7 @@ public class StoreClient {
 
     /** @param view the names of the graphs in the query as a {@link ViewHeader}, or null */
     public Graph construct(String dataset, UUID commit, String view, String query) {
-        var headers = new HttpHeaders();
-        if (view != null) {
-            headers.set(ViewHeader.NAME, view);
-        }
-        try (var answer = query(dataset, commit, headers, JellyLanguage.JELLY, query)) {
+        try (var answer = query(dataset, commit, headers(view), JellyLanguage.JELLY, query)) {
             return graph(answer.body());
         }
     }
@@ -420,9 +426,22 @@ public class StoreClient {
      * @param action gets each row. A blank node in it has a different name than in the graphs of the commit.
      */
     public void select(String dataset, UUID commit, String query, Consumer<Binding> action) {
-        try (var answer = query(dataset, commit, new HttpHeaders(), JellySparqlLanguage.JELLY_SPARQL, query)) {
+        select(dataset, commit, null, query, action);
+    }
+
+    /** @param view the names of the graphs in the query as a {@link ViewHeader}, or null */
+    public void select(String dataset, UUID commit, String view, String query, Consumer<Binding> action) {
+        try (var answer = query(dataset, commit, headers(view), JellySparqlLanguage.JELLY_SPARQL, query)) {
             RowSet.adapt(ResultSetMgr.read(answer.body(), JellySparqlLanguage.JELLY_SPARQL)).forEachRemaining(action);
         }
+    }
+
+    private static HttpHeaders headers(String view) {
+        var headers = new HttpHeaders();
+        if (view != null) {
+            headers.set(ViewHeader.NAME, view);
+        }
+        return headers;
     }
 
     private Answer query(String dataset, UUID commit, HttpHeaders headers, Lang format, String query) {

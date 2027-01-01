@@ -180,7 +180,7 @@ The present moment is not suitable as the scenario time: each export would make 
 
 **All structural profiles come from one version.** ER, CO and RA refer to EQ. Profiles from different versions can refer to objects that do not exist. To combine them, a user makes a branch in the master data and starts the study from it.
 
-**The study must know the older versions of EQ.** An SSH names the EQ to which it belongs. After a change in a project, or after a newer delivery, this is an older version. The present copy takes only the register entries of the selected content. The service then reports a missing model, and the calculation modules stop. Thus the copy must also contain the entries of the older versions, and the page gives a warning in place of an error.
+**The study must know the older versions of EQ.** An SSH names the EQ to which it belongs. After a change in a project, or after a newer delivery, this is an older version. Thus the copy also contains the entries of the older versions, and the user gets a warning in place of an error.
 
 The new study shows what is missing for a calculation, and not only the table of the models. The page uses the [quality gates](#quality-gates-and-validation) for this.
 
@@ -193,7 +193,7 @@ A planner calculates a project in a study:
 3. The page lists the objects without values, for example a new load without power. The planner completes them. The product invents no values.
 4. The planner calculates. A change of EQ goes [back to the project](#from-a-study-back-to-the-master-data).
 
-A future grid stays in the master data for its rules. "Make a study from this grid" is the function to keep its data. A future grid is a temporary branch, and the service rejects it as a source today. The study must copy its content and record its projects with their commits.
+A future grid stays in the master data for its rules. "Make a study from this grid" is the function to keep its data. The study copies its content and records its projects.
 
 In master data, the page "Calculations" stays in the menu. It contains one sentence and the button for a study. In CGMES 3.0, EQ contains only the normal values of the limits. The values for the operation are in SSH. Thus tables and rules in master data show only normal values.
 
@@ -262,13 +262,19 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | TY0 | Complete: [renaming](#renaming) from scenario to study | Read one clear word | L | – |
 | TY1 | [Complete](../design/studies.md#selection-of-a-type): type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No projects in a study | See if a dataset is a study | M | – |
 | TY2 | [Complete](../design/master-data.md): master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
-| TY3 | Study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
+| TY3 | The services are [complete](../design/studies.md#copy-of-the-data): study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values. The pages come with TY4 | Calculate a project | L | TY2 |
 | TY4 | Pages without a time in master data, demo with two datasets, and new text in the book | Learn the two types with the demo | M | TY3 |
 | TY5 | "Propose for the master data" | Bring a correction back | M | TY3 |
 | TY6a | Gate with profiles that are necessary only for some grids | See that a bus-branch grid has no TP | S | – |
-| TY6b | Gates for each type, and coverage without operating data | Trust the status in the two types | S | TY1 |
+| TY6b | Gates for each type are [complete](../design/validation.md#rule-sets). Coverage without operating data is open | Trust the status in the two types | S | TY1 |
 
-[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. All parts of TY2 are in the code. Until TY3 is complete, a planner cannot calculate a project of the master data.
+[ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. All parts of TY2 are in the code. The code for TY3 is different from this concept in these points:
+
+- Structural data of an authority without a copy keeps its time in a study, also if there is only one EQ for all hours.
+- A project that does not agree with a future grid stops the study. The text names the project.
+- The page for a new study does not have the new functions, and its default period is not tomorrow.
+- The page "Calculations" in master data has no button for a study.
+- A delivery is not a direct source. The user makes the study, and then imports the files. The steps D2 and D3 of the [archive](delivery-archive.md#steps) add this.
 
 ## Renaming
 
@@ -294,6 +300,6 @@ The word "study" is decided. The other terms are proposals:
 
 ## Not tested
 
-- The size of a study from an EQ without a time. A small trial copied it and imported an SSH. If the SSH names an older EQ, the service reports a missing model, as this concept tells
+- The size of a study from an EQ without a time. The tests use small models
 - The effect on grids in CGMES 2.4.15. Their limits can be in a different profile
 - The sizes of the steps, and the number of tests that contain times in graph names

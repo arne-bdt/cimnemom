@@ -28,7 +28,14 @@ public interface ExchangeLog {
     record Entry(long id, Instant time, Type type, Result result, String author, UUID commit, List<String> models, String detail, String receiver) {
     }
 
-    enum Type { IMPORT, EXPORT }
+    enum Type {
+        IMPORT, EXPORT,
+        /**
+         * Only for an entry of the {@link Register} in a study: the source of the study knows this model, but the study does not contain this version. The
+         * commit of the entry is in the source.
+         */
+        SOURCE
+    }
 
     /** With the result SAVING, the store has the import, but the database does not. The row then changes to DONE or FAILED. */
     enum Result { DONE, NO_CHANGE, FAILED, SAVING }

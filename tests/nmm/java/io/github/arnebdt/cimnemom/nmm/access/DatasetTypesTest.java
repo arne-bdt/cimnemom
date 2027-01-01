@@ -1,5 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.access;
 
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources.Entry;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import org.junit.jupiter.api.Test;

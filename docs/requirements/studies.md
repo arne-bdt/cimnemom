@@ -77,13 +77,29 @@ Covers:
 Needs: dsn
 
 ### Make a Study
-`req~study~1`
+`req~study~2`
 
 Status: approved
 
-The server must make a study from the data of the selected version, authorities and period.
+The server must make a study from the data of the selected version, authorities and period. The version can be a branch, a tag, a commit, the branch of a project or a future grid. The operating data can come from a different study of the same master data.
+
+If operating data belongs to an older version of the structural data, the server must give a warning and not an error.
 
 Rationale: A user needs data that nobody changes during the work.
+
+Covers:
+- `feat~studies~1`
+
+Needs: dsn
+
+### Missing Data for a Calculation
+`req~missing-inputs~1`
+
+Status: approved
+
+The server must tell which data a calculation in a study needs and does not find. This includes the profiles, the models, and the objects without values.
+
+Rationale: A project can add a load, and no file contains its power. The user must find and complete it before the power flow.
 
 Covers:
 - `feat~studies~1`

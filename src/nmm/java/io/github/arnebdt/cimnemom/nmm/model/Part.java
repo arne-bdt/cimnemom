@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -86,17 +87,27 @@ public record Part(Kind kind, String profile, String owner, String time) {
      *
      * @param authority the authority of a file whose header contains none, or null
      * @param kind      the purpose of the file, or null if the header gives it
-     * @param hasNoTimes true if the dataset keeps no times. This comes from the type of the dataset, and not from the client.
+     * @param withoutTime tells for which data the dataset keeps no time. This comes from the dataset, and not from the client.
      */
-    public record Target(String authority, Kind kind, boolean hasNoTimes) {
+    public record Target(String authority, Kind kind, Predicate<Part> withoutTime) {
         public static final Target DEFAULT = new Target(null, null);
 
         public Target(String authority, Kind kind) {
-            this(authority, kind, false);
+            this(authority, kind, part -> false);
         }
 
         public Target with(Kind other) {
-            return new Target(authority, other, hasNoTimes);
+            return new Target(authority, other, withoutTime);
+        }
+
+        public Target withoutTime(Predicate<Part> other) {
+            return new Target(authority, kind, other);
+        }
+
+        /** Tell if the dataset keeps no time of this data. */
+        // [impl->dsn~master-data-names~1]
+        public boolean hasNoTime(Part part) {
+            return withoutTime.test(part);
         }
     }
 

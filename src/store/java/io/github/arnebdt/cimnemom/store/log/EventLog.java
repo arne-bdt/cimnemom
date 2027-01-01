@@ -46,7 +46,7 @@ public interface EventLog {
      * @param log        the log of its dataset
      * @param isSnapshot if true, it is the snapshot at the commit. If not, it is the first version, and the commit added all its triples.
      */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     record Stored(EventLog log, UUID commit, boolean isSnapshot) {
     }
 

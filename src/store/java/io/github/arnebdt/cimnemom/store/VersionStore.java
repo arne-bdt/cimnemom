@@ -406,26 +406,56 @@ public final class VersionStore {
     }
 
     private void append(Event event, Changes changes, Map<Node, GraphState> created, Map<Node, Copy> copies, Collection<UUID> deleted) {
-        var entries = new ArrayList<EventLog.Entry>();
-        for (var id : unsavedBefore(event)) {
-            var commit = commits.get(id);
-            var earlier = unsaved.get(id).changes();
-            // The database contains the large graphs already, thus it gets only references to them.
-            var known = earlier.contents().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> GraphState.of(entry.getValue())));
-            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, event.time(), commit.author()), earlier, known, Map.of(), stored(earlier)));
-        }
+        var entries = unsavedEntries(unsavedBefore(event), event.time());
         var stored = new HashMap<Node, Stored>();
         copies.forEach((name, copy) -> stored.put(name, copy.stored()));
         entries.add(new EventLog.Entry(event, changes, created, stored, stored(changes)));
+        append(entries, deleted);
+        if (event.commit() == null) {
+            readLoaded();
+        }
+    }
+
+    /** The commits that are only in memory, each without a name. */
+    private List<EventLog.Entry> unsavedEntries(List<UUID> ids, Instant time) {
+        var entries = new ArrayList<EventLog.Entry>();
+        for (var id : ids) {
+            var commit = commits.get(id);
+            var changes = unsaved.get(id).changes();
+            // The database contains the large graphs already, thus it gets only references to them.
+            var known = changes.contents().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> GraphState.of(entry.getValue())));
+            entries.add(new EventLog.Entry(new Event(Event.Type.COMMIT, "", id, commit, time, commit.author()), changes, known, Map.of(), stored(changes)));
+        }
+        return entries;
+    }
+
+    private void append(List<EventLog.Entry> entries, Collection<UUID> deleted) {
         log.append(() -> lastEvent + 1, entries, deleted, operation);
         for (var entry : entries) {
             lastEvent++;
             publish(entry.event());
             unsaved.remove(entry.event().target() == null ? new UUID(0, 0) : entry.event().target());
         }
-        if (event.commit() == null) {
-            readLoaded();
-        }
+    }
+
+    /**
+     * Make a commit of a temporary branch permanent, together with the commits before it. No branch gets it. Thus the data of a calculated grid stays
+     * available after its temporary branch disappeared. For a saved commit, this has no effect.
+     */
+    // [impl->dsn~kept-commits~1]
+    public void keep(UUID id) {
+        write(() -> {
+            refresh();
+            if (commits.containsKey(id)) {
+                saves.awaitEnd(id);
+            }
+        }, () -> {
+            var ids = unsavedBefore(new Event(Event.Type.COMMIT, "", commit(id).id(), null, now(), null));
+            if (!ids.isEmpty()) {
+                append(unsavedEntries(ids, now()), Set.of());
+            }
+            return null;
+        });
     }
 
     /** The new contents of replaced graphs that the database contains already. A snapshot then needs no space. */
@@ -1165,7 +1195,7 @@ public final class VersionStore {
      * @param state  a state that contains the graph
      * @param stored its complete copy in the database
      */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     record Copy(DatasetState state, Stored stored) {
     }
 
@@ -1184,7 +1214,7 @@ public final class VersionStore {
     }
 
     /** Prepare graphs of one commit for a different dataset. */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     Map<Node, Copy> copies(UUID id, Collection<Node> names) {
         if (saves.entry(id) != null) {
             lock.lock();
@@ -1208,7 +1238,7 @@ public final class VersionStore {
     }
 
     /** Make a commit that adds graphs of other datasets. The database does not store their content again. */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     Commit commitCopies(String branch, UUID expected, UUID id, Commit.Info info, Operation operation, Map<Node, Copy> copies, Changes changes) {
         return write(operation, branch, () -> awaitSaves(branch, expected), () -> {
             var head = head(branch, expected);

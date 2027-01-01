@@ -156,7 +156,7 @@ Needs: impl, utest
 
 Status: approved
 
-The table `model` of the NMM service has one row for each exchanged model. A row contains the identifier, the name of the working data, the commit, the version, the time and the header. A row never changes. Two exports cannot have the same version of the same working data.
+The table `model` of the NMM service has one row for each exchanged model. A row contains the identifier, the name of the working data, the commit, the version, the time and the header. A row never changes, with one exception: in a study, an import replaces an entry with the type [`SOURCE`](studies.md#versions-that-only-the-source-has). Two exports cannot have the same version of the same working data.
 
 If a client imports a known identifier, the service compares the header and the content with the register. It ignores the datatypes in the header, because a new schema can change them. It also ignores the previous version, because a [difference](#export-of-a-difference-model) can start from any earlier version. If they are different, the import is an error. If the history of the branch contains the model, the import has no effect. Otherwise, the model follows the same rules as a new model, and the branch gets its registered content.
 
@@ -192,7 +192,7 @@ If the register contains a model with the same commit and the same dependencies,
 - The previous version is the model with the highest version. In master data, it is the [last exchanged model of the branch](master-data.md#export-from-master-data).
 - A model does not count if its commit was in a temporary branch that disappeared. A difference model of a [series](studies.md#archive-of-a-study) also does not count, because a receiver of usual exports does not know it. But its version number counts. A receiver that got only the series names what it has, with the parameter `base` or `exchange`.
 - The dependencies are the models of the used data in this context. For a boundary and common data, these are the versions in the context, and not the version that the received header names. An export of a period can contain more than one version. Then the start of the data selects it, also if the archive contains the version that the received header names. The same rule applies to a valid boundary that takes the place of an unknown model. Thus an export of a period and an export of one time find the same model. A model never names an internal model, unless it is internal itself.
-- In master data, the scenario time is [the time of the content, or the time from the user](master-data.md#export-from-master-data).
+- In a study, data without a time gets [the start of the period](studies.md#archive-of-a-study). In master data, the scenario time is [the time of the content, or the time from the user](master-data.md#export-from-master-data).
 - All other properties come from the information about the working data.
 
 If the client selects only one graph and its new model depends on other new models, the export also contains them. The receiver does not know them.

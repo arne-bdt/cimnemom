@@ -736,7 +736,7 @@ class BackgroundSaveTest {
         datasets.create("source");
         datasets.create("target");
         var commit = datasets.get("source").commitLater(MAIN, null, new VersionStore.NewCommit(null, null, false), INFO, add(1), state -> { }).orElseThrow();
-        datasets.copy("target", MAIN, null, null, INFO, new GraphCopies("source", Map.of(G, commit.id()), new Changes()));
+        datasets.copy("target", MAIN, null, null, INFO, new GraphCopies(List.of(new GraphCopies.Source("source", Map.of(G, commit.id()))), new Changes()));
         assertThat(datasets.get("target").state(Selector.DEFAULT).graph(G).contains(value(1))).isTrue();
         datasets.stop();
     }

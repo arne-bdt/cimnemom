@@ -14,7 +14,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Finds the last exchanged version of some master data in a branch. The data of a project has the same name as the data of its parent. Thus the models that
+ * Finds the last exchanged version of some data without a time in a branch. The data of a project has the same name as the data of its parent. Thus the models that
  * came with a merge do not count: a planned model for a later year must not decide about the deliveries before this year.
  */
 // [impl->dsn~master-data-sequence~2]
@@ -54,7 +54,8 @@ final class LastExchanged {
         }
         var last = commits.getFirst();
         if (!last.equals(present) && (imported == null || !last.equals(imported.revision()))) {
-            var line = changes.apply(commits.getLast()).stream().map(Commit::id).collect(Collectors.toSet());
+            var first = known.stream().filter(entry -> !entry.isOnlyInSource()).map(Register.Entry::revision).min(Comparator.comparing(UUID::toString)).orElseThrow();
+            var line = changes.apply(first).stream().map(Commit::id).collect(Collectors.toSet());
             last = commits.stream().filter(commit -> commit.equals(present) || line.contains(commit) || imported != null && commit.equals(imported.revision())).findFirst().orElse(null);
         }
         var found = last;

@@ -2,7 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.study;
 
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources.Entry;
-import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.OfficialDatasets;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.calculation.Calculations;

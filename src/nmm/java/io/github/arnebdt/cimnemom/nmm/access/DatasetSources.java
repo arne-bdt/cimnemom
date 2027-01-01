@@ -1,10 +1,11 @@
 package io.github.arnebdt.cimnemom.nmm.access;
 
 import io.github.arnebdt.cimnemom.data.Database;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Remembers the type of each dataset, and from which dataset a study comes. The answer must not depend on data in the store, because an operator can unload it,

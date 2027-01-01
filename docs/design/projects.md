@@ -181,7 +181,7 @@ The request contains `date` or a list of `projects`. The member `planned` includ
 
 The service sorts the projects by their relations and then by their target dates. On the same date, agreed projects are first. It [transfers](#transfer-of-changes) the changes of one project after the other, as a [merge into the parent](master-data.md#projects-in-master-data) does. An agreed project supplies the version with the agreement. If a project has a conflict, or if a necessary project is not in the grid, the service leaves it out.
 
-The result is a [temporary branch](versions.md#temporary-branches). Thus queries, tables, diagrams and rule sets operate on it. The answer also contains the included projects, and the reason for each project that is not in the grid.
+The result is a [temporary branch](versions.md#temporary-branches). Thus queries, tables, diagrams and rule sets operate on it. A user can make a [study of a future grid](studies.md#study-of-a-future-grid). The answer also contains the included projects, and the reason for each project that is not in the grid.
 
 If no input changed, the service supplies the same branch again. The setting [`nmm.projects.future-grids`](../server-settings.md#comparisons-projects-and-events) contains the number of results that it keeps. With 80 projects in the grid and 120 projects with a conflict, the calculation needed 3 s for the model above.
 

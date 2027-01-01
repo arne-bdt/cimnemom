@@ -1,0 +1,291 @@
+package io.github.arnebdt.cimnemom.nmm;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+
+/** Studies from master data, from the branch of a project and from a future grid. */
+@SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm", "nmm.objects-without-values=2",
+        "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class StudyFromMasterDataTest extends MasterDataTestBase {
+
+    private static final String START = "2026-01-01T00:00:00Z";
+    private static final String PERIOD = "\"start\":\"" + START + "\",\"end\":\"2026-01-02T00:00:00Z\"";
+    private static final String LOAD = "<urn:uuid:aaaaaaaa-0000-4000-8000-00000000000%s>";
+    private static final String SSH = "cgmes:model:SSH:example.org_north:20260101T003000Z";
+    private static final ResultModule MODULE = new ResultModule();
+
+    @DynamicPropertySource
+    static void module(DynamicPropertyRegistry registry) {
+        registry.add("nmm.modules.test", MODULE::address);
+    }
+
+    @BeforeEach
+    void prepare() {
+        MODULE.reset();
+        MODULE.service = "http://localhost:" + port;
+    }
+
+    private HttpResponse<String> create(String name, String more, String parameters) throws Exception {
+        return post("/studies" + parameters, "{\"name\":\"" + name + "\"," + PERIOD + more + "}");
+    }
+
+    /** Make a study of the present dataset. */
+    private String study(String more, String parameters) throws Exception {
+        var name = "study-" + UUID.randomUUID();
+        var response = create(name, more, parameters);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return name;
+    }
+
+    private String project(String branch) throws Exception {
+        return made("/projects", "{\"title\":\"" + branch + "\",\"branch\":\"" + branch + "\",\"target\":\"2031-01-01\"}").get("id").asString();
+    }
+
+    private void insert(String graph, String statements, String parameters) throws Exception {
+        var response = send("POST", "/" + dataset + "/update" + parameters, "PREFIX cim: <http://iec.ch/TC57/CIM100#> INSERT DATA { GRAPH <" + graph + "> { " + statements + " } }",
+                "Content-Type", "application/sparql-update");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+    }
+
+    private static String ssh(char id, String needs) {
+        return model(id(id), "SteadyStateHypothesis", NORTH, T1, 1, "ssh", needs);
+    }
+
+    /** The classes without values, for example "Breaker 1". */
+    private static List<String> withoutValues(JsonNode report) {
+        return report.get("withoutValues").valueStream().map(item -> item.get("type").asString().replaceFirst(".*#", "") + " " + item.get("count").asInt()).toList();
+    }
+
+    private List<String> graphs() throws Exception {
+        return get("/models").valueStream().map(item -> item.get("data").get("data").asString()).sorted().toList();
+    }
+
+    private boolean isOutdated(String graph) throws Exception {
+        return get("/models").valueStream().map(item -> item.get("data")).filter(item -> item.get("data").asString().equals(graph)).findFirst().orElseThrow().get("outdated").asBoolean();
+    }
+
+    private static String value(String file, String property) {
+        var found = Pattern.compile("<md:Model\\." + property + "(?: rdf:resource=\"([^\"]*)\"/>|[^>]*>([^<]*)<)").matcher(file);
+        return !found.find() ? null : found.group(1) != null ? found.group(1) : found.group(2);
+    }
+
+    /** The file with the equipment in the archive of the study. */
+    private String equipment() throws Exception {
+        var response = client.send(request("GET", "/" + dataset + "/study/cimxml", new byte[0]), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        var found = Pattern.compile("(?s)<\\?xml.*?</rdf:RDF>").matcher(textOf(response.body())).results().map(result -> result.group()).filter(text -> text.contains("CoreEquipment")).toList();
+        return found.stream().filter(text -> value(text, "profile").contains("CoreEquipment")).findFirst().orElseThrow();
+    }
+
+    /** From a project until its power flow. */
+    // [utest->dsn~study-copy~7]
+    // [utest->dsn~study-known-versions~1]
+    // [utest->dsn~missing-inputs~1]
+    // [utest->dsn~study-export~4]
+    @Test
+    void aPlannerCalculatesAProject() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        project("wind");
+        insert(GRAPH, LOAD.formatted(1) + " a cim:EnergyConsumer ; cim:IdentifiedObject.name 'New load' . <urn:uuid:aaaaaaaa-0000-4000-8000-00000000000a> a cim:Substation", "?branch=wind");
+        assertProblem(send("GET", "/" + dataset + "/study/missing", null), "invalid", "study");
+        dataset = study("", "?branch=wind");
+        assertThat(graphs()).containsExactly(GRAPH);
+
+        // The study has no operating data.
+        var missing = get("/study/missing");
+        assertThat(missing.get("isComplete").asBoolean()).isFalse();
+        assertThat(missing.get("scenarioTime").asString()).isEqualTo(START);
+        assertThat(missing.get("profiles").toString()).isEqualTo("[{\"mas\":\"" + NORTH + "\",\"profile\":\"SSH\"}]");
+        assertThat(withoutValues(missing)).containsExactly("Breaker 1", "EnergyConsumer 1");
+
+        // The file names the equipment before the project.
+        load(ssh('5', id('1')));
+        missing = get("/study/missing");
+        assertThat(missing.get("scenarioTime").asString()).isEqualTo(T1);
+        assertThat(missing.get("profiles")).isEmpty();
+        assertThat(missing.get("models")).isEmpty();
+        assertThat(missing.get("outdated").toString()).isEqualTo("[{\"data\":\"" + SSH + "\",\"uses\":[\"" + GRAPH + "\"]}]");
+        assertThat(missing.get("withoutValues").toString()).contains("aaaaaaaa-0000-4000-8000-000000000001", "\"profile\":\"SSH\"");
+        assertThat(withoutValues(missing)).containsExactly("EnergyConsumer 1");
+        for (var start : List.of("", "&start=SSH")) {
+            var context = context("scenarioTime=" + T1 + start);
+            assertThat(context.get("missing")).as(start).isEmpty();
+            assertThat(context.get("models")).as(start).hasSize(2);
+        }
+
+        insert(SSH, LOAD.formatted(1) + " a cim:EnergyConsumer ; cim:EnergyConsumer.p 10 ; cim:EnergyConsumer.q 1", "");
+        missing = get("/study/missing");
+        assertThat(missing.get("isComplete").asBoolean()).isTrue();
+        assertThat(missing.get("withoutValues")).isEmpty();
+
+        var calculation = made("/calculations?scenarioTime=" + T1 + mas(NORTH), "{\"module\":\"test\",\"parameters\":{}}");
+        var path = "/calculations/" + calculation.get("id").asString();
+        for (int i = 0; get(path).get("status").asString().matches("WAITING|QUEUED|CALCULATING"); i++) {
+            assertThat(i).isLessThan(200);
+            Thread.sleep(50);
+        }
+        assertThat(get(path).get("status").asString()).isEqualTo("DONE");
+        assertThat(get("/context?branch=" + calculation.get("branch").asString() + "&scenarioTime=" + T1).get("models").toString()).contains("cgmes:model:SV");
+
+        // The equipment has no time of its own, and nobody exported this content before.
+        var file = equipment();
+        assertThat(Instant.parse(value(file, "scenarioTime"))).isEqualTo(Instant.parse(START));
+        assertThat(Instant.parse(value(file, "created"))).isAfter(Instant.parse("2026-06-01T00:00:00Z"));
+        assertThat(value(file, "Supersedes")).isEqualTo("urn:uuid:" + id('1'));
+        assertThat(value(file, "version")).isEqualTo("2");
+        assertThat(equipment()).isEqualTo(file);
+    }
+
+    // [utest->dsn~missing-inputs~1]
+    @Test
+    void theListOfTheObjectsHasALimit() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        insert(GRAPH, LOAD.formatted(1) + " a cim:EnergyConsumer . " + LOAD.formatted(2) + " a cim:EnergyConsumer . " + LOAD.formatted(3) + " a cim:EnergyConsumer", "");
+        dataset = study("", "");
+        var loads = get("/study/missing?mas=" + encode(NORTH)).get("withoutValues").get(1);
+        assertThat(loads.get("count").asInt()).isEqualTo(3);
+        assertThat(loads.get("objects")).hasSize(2);
+        assertProblem(send("GET", "/" + dataset + "/study/missing?start=SSH", null), "invalid", "mas and scenarioTime");
+    }
+
+    // [utest->dsn~study-structure~1]
+    // [utest->dsn~study-known-versions~1]
+    @Test
+    void structuralDataIsANewVersionOfTheCopy() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        load(eq('2', T2, 2, "two"));
+        dataset = study("", "");
+        assertThat(value(equipment(), "scenarioTime")).isEqualTo(T2);
+
+        // The register of the source knows this version, but the study does not contain it.
+        assertThat(models(answer("", eq('1', T1, 1, "one")), "notNewest")).containsExactly("1");
+        assertThat(names("")).isEqualTo("two");
+        load(ssh('5', id('1')));
+        assertThat(isOutdated(SSH)).isTrue();
+        answer("newest=" + encode("urn:uuid:" + id('1')), eq('1', T1, 1, "one"));
+        assertThat(names("")).isEqualTo("one");
+        assertThat(isOutdated(SSH)).isFalse();
+
+        load(eq('3', T3, 3, "three"), model(EQ, "CoreEquipment", SOUTH, T1, 1, "south"));
+        assertThat(names("")).isEqualTo("three");
+        assertThat(graphs()).containsExactly(GRAPH, "cgmes:model:EQ:example.org_south:20260101T003000Z", SSH);
+        assertProblem(deliver("newest=" + encode("urn:uuid:" + id('4')), model(id('4'), "CoreEquipment", SOUTH, T1, 2, "south 2")), "invalid", "without a time");
+        answer("", diff('6', '3', T3, 4, "three", "four"));
+        assertThat(names("")).isEqualTo("four");
+    }
+
+    /** The source contains a change after its last import. The same file must not delete this change in the study. */
+    // [utest->dsn~study-known-versions~1]
+    @Test
+    void theSameFileDoesNotReplaceAChange() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        rename("hand");
+        dataset = study("", "");
+        assertThat(models(answer("", eq('1', T1, 1, "one")), "notNewest")).containsExactly("1");
+        assertThat(names("")).isEqualTo("hand");
+        assertProblem(deliver("", eq('1', T1, 9, "one")), 409, "model_conflict");
+        // Only the source has the content of the base.
+        dataset = study("", "");
+        assertThat(deliver("", diff('6', '1', T3, 4, "one", "four")).statusCode()).isBetween(400, 409);
+    }
+
+    // [utest->dsn~study-future-grid~1]
+    // [utest->dsn~kept-commits~1]
+    @Test
+    void aStudyOfAFutureGrid() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        var wind = project("wind");
+        insert(GRAPH, LOAD.formatted(1) + " a cim:EnergyConsumer ; cim:IdentifiedObject.name 'Wind'", "?branch=wind");
+        project("hidden");
+        insert(GRAPH, LOAD.formatted(2) + " a cim:EnergyConsumer ; cim:IdentifiedObject.name 'Other'", "?branch=hidden");
+        var source = dataset;
+        var grid = ",\"grid\":{\"projects\":[\"" + wind + "\"]}";
+        assertProblem(create("x", grid, "?branch=main"), "invalid", "grid");
+        dataset = study(grid, "");
+        assertThat(names("")).isEqualTo("Wind one");
+        var study = get("/study");
+        assertThat(study.get("projects").toString()).isEqualTo("[\"" + wind + "\"]");
+        assertThat(study.has("operating")).isFalse();
+        // The origin stays after the temporary branch with the calculated grid.
+        dataset = source;
+        var branch = made("/projects/grid", grid.replaceFirst(",\"grid\":", "")).get("branch").asString();
+        discardInStore(branch);
+        assertThat(names("&commit=" + study.get("sourceCommit").asString())).isEqualTo("Wind one");
+
+        // Two projects change the same value.
+        for (var name : List.of("a", "b")) {
+            project(name);
+            var changed = send("POST", "/" + dataset + "/update?branch=" + name, "PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH ?g { ?s cim:IdentifiedObject.name 'one' } } INSERT { GRAPH ?g { ?s cim:IdentifiedObject.name '"
+                    + name + "' } } WHERE { GRAPH ?g { ?s cim:IdentifiedObject.name 'one' } }", "Content-Type", "application/sparql-update");
+            assertThat(changed.statusCode()).as(changed.body()).isEqualTo(201);
+        }
+        assertProblem(create("x", ",\"grid\":{\"date\":\"2031-06-01\",\"planned\":true}", ""), 409, "model_conflict");
+    }
+
+    // [utest->dsn~study-operating-data~1]
+    @Test
+    void operatingDataComesFromADifferentStudy() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        rename("hand");
+        var source = dataset;
+        project("wind");
+        insert(GRAPH, LOAD.formatted(1) + " a cim:EnergyConsumer ; cim:IdentifiedObject.name 'Wind'", "?branch=wind");
+        var hours = study("", "");
+        dataset = hours;
+        // A program makes the data for exactly the equipment of this study. Nobody exchanged this equipment.
+        load(ssh('5', "x").replace("urn:uuid:x\"", GRAPH + "#" + get("/version/branches/main").get("commit").asString() + "\""));
+        load(model(SV, "StateVariables", NORTH, T1, 1, "sv", id('5')));
+        assertThat(isOutdated(SSH)).isFalse();
+
+        dataset = source;
+        var operating = ",\"operating\":{\"study\":\"" + hours + "\"}";
+        var same = study(operating, "");
+        var planned = study(operating, "?branch=wind");
+        assertProblem(create("x", ",\"operating\":{\"study\":\"" + source + "\"}", ""), "invalid", "different study");
+        assertProblem(create("x", ",\"operating\":{\"study\":\"none\"}", ""), "invalid", "none");
+        assertProblem(create("x", operating.replace("}", ",\"branch\":\"main\",\"commit\":\"" + UUID.randomUUID() + "\"}"), ""), "invalid", "branch and commit");
+        assertProblem(post("/studies", "{\"name\":\"x\",\"start\":\"2026-02-01T00:00:00Z\",\"end\":\"2026-02-02T00:00:00Z\"" + operating + "}"), 404, "not_found");
+
+        dataset = same;
+        assertThat(graphs()).containsExactly(GRAPH, SSH);
+        assertThat(isOutdated(SSH)).isFalse();
+        assertThat(get("/study/missing").get("isComplete").asBoolean()).isTrue();
+        assertThat(get("/study").get("operating").get("study").asString()).isEqualTo(hours);
+        dataset = planned;
+        assertThat(names("")).isEqualTo("Wind hand");
+        assertThat(isOutdated(SSH)).isTrue();
+        assertThat(get("/study/missing").get("models")).isEmpty();
+        // The entry of the register came with the data.
+        assertThat(deliver("", ssh('5', "x").replace("urn:uuid:x\"", GRAPH + "#" + get("/version/branches/main").get("commit").asString() + "\"")).statusCode()).isBetween(200, 409);
+    }
+
+    // [utest->dsn~rule-sets~4]
+    @Test
+    void aGateTellsTheTypeOfItsDatasets() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        var gate = "{\"name\":\"%s\",\"title\":\"%s\",\"gate\":true,\"profiles\":true%s}";
+        var rules = "{\"rules\":[" + gate.formatted("grid", "Grid", ",\"appliesTo\":\"MASTER_DATA\"") + "," + gate.formatted("flow", "Flow", ",\"appliesTo\":\"STUDY\",\"needs\":[\"SSH\"]")
+                + "," + gate.formatted("all", "All", "") + "]}";
+        assertThat(send("PUT", "/" + dataset + "/rule-sets", rules, "Content-Type", JSON).statusCode()).isEqualTo(201);
+        assertThat(get("/gates").get("gates").findValuesAsString("name")).containsExactly("all", "grid");
+        assertProblem(send("PUT", "/" + dataset + "/rule-sets", rules.replace("STUDY", "OTHER"), "Content-Type", JSON), 400, "invalid");
+        dataset = study("", "");
+        // The study contains all sets. Thus a user can see and change them.
+        assertThat(get("/rule-sets").get("rules").valueStream().map(rule -> rule.get("name").asString() + " " + rule.get("appliesTo").asString("-")).toList()).containsExactly("all -", "flow STUDY", "grid MASTER_DATA");
+        var gates = get("/gates").get("gates");
+        assertThat(gates.valueStream().map(item -> item.get("name").asString()).toList()).containsExactly("all", "flow");
+        assertThat(gates.toString()).contains("\"missing\":[\"SSH\"]");
+    }
+
+}

@@ -8,7 +8,7 @@ Accepted
 
 ## Context
 
-Master data stays the same for days or longer. A study needs this data together with values for each hour or quarter of an hour (`req~study~1`). These values often come from a time series database. The content of a study can be different from the master data: a value replaces the header of a time series (`req~study-isolation~1`).
+Master data stays the same for days or longer. A study needs this data together with values for each hour or quarter of an hour (`req~study~2`). These values often come from a time series database. The content of a study can be different from the master data: a value replaces the header of a time series (`req~study-isolation~1`).
 
 The ENTSO-E guide separates structural data from data that depends on the scenario. The requirements list asks for operating data from time series (WS-23). Neither document gives a time resolution for each profile. This is an addition of cimnemom.
 

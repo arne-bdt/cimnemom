@@ -71,7 +71,7 @@ public final class GraphState {
     }
 
     /** The same content for a different dataset. The database has a complete copy of it. */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     GraphState copied() {
         return of(content);
     }

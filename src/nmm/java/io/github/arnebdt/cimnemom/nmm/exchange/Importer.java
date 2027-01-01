@@ -109,7 +109,7 @@ public final class Importer {
      * @param entries the new entries of the register
      * @param data    the working data that the client sent, for a validation
      * @param sent    all models in the request, also without a change
-     * @param notNewest the models that are not the newest version of master data. It is empty for all other datasets.
+     * @param notNewest the models that are not the newest version of data without a time
      */
     public record Plan(List<Step> beside, Step main, List<Register.Entry> entries, Set<Node> data, List<Model> sent, List<Model> notNewest) {
 
@@ -159,7 +159,7 @@ public final class Importer {
     private final Map<String, String> bases = new HashMap<>();
     /** The models that the user selected as the newest version. */
     private final Set<String> selected;
-    /** The exchanged models of the changed graphs in master data, by the names of the graphs. */
+    /** The exchanged models of the changed graphs without a time, by the names of the graphs. */
     private final Map<String, List<Register.Entry>> exchanged = new HashMap<>();
     private final List<Model> notNewest = new ArrayList<>();
     /** The difference models whose base is other working data, for example the data of an earlier hour. */
@@ -175,7 +175,7 @@ public final class Importer {
         this(state, newest, cimXml, reader, target, now, Set.of());
     }
 
-    /** @param selected the identifiers of the models that the user selected as the newest version. This is possible only in master data. */
+    /** @param selected the identifiers of the models that the user selected as the newest version. This is possible only for data without a time. */
     Importer(State state, Map<Node, WorkingData> newest, CimXml cimXml, Reader reader, Part.Target target, Instant now, Set<String> selected) {
         this.selected = selected;
         this.state = state;
@@ -231,8 +231,8 @@ public final class Importer {
         var unchanged = newest.values().stream().filter(data -> !data.isChanged()).toList();
         // In master data, the time of the last imported model is important, and after a change only the register contains it.
         // [impl->dsn~master-data-sequence~2]
-        var last = target.hasNoTimes() ? newest.values().stream().filter(data -> data.imported() != null).toList() : unchanged;
-        register.models(Stream.concat(identifiers(documents).stream(), last.stream().map(WorkingData::imported)).toList());
+        var last = newest.values().stream().filter(data -> data.imported() != null && (!data.isChanged() || target.hasNoTime(data.part()))).map(WorkingData::imported);
+        register.models(Stream.concat(identifiers(documents).stream(), last).toList());
         // The commit contains the received header. It is sufficient if the register does not have the entry.
         for (var data : unchanged) {
             register.addIfUnknown(data.imported(), () -> Register.Entry.of(NodeFactory.createURI(data.imported()), data.part(), data.revision(), now, ExchangeLog.Type.IMPORT,
@@ -250,7 +250,8 @@ public final class Importer {
                         requireSame(model, entry);
                     }
                 });
-                candidates.put(model.model().toString(), new Candidate(model, entry));
+                // Without the content, the model is new for this dataset.
+                candidates.put(model.model().toString(), new Candidate(model, entry == null || entry.isOnlyInSource() ? null : entry));
             }
         }
         // A file in the format Jelly can contain many models.
@@ -364,7 +365,7 @@ public final class Importer {
 
     /** The result contains the content of the model. For hidden data, the answer is the same as for an unknown model. */
     private Optional<Register.Entry> readable(String id) {
-        return Optional.ofNullable(register.model(id)).filter(entry -> reader.access().canRead(entry.graph()));
+        return Optional.ofNullable(register.model(id)).filter(entry -> !entry.isOnlyInSource() && reader.access().canRead(entry.graph()));
     }
 
     /** Get the model that a difference model changes. */
@@ -426,7 +427,9 @@ public final class Importer {
 
     // [impl->dsn~model-register~3]
     private void requireSame(Model model, Register.Entry entry) {
-        if (!reader.access().canRead(entry.graph()) || !isEqual(model, entry.headerGraph(), content(entry))) {
+        // For a version that only the source contains, nobody can compare the content.
+        if (!reader.access().canRead(entry.graph()) || !(entry.isOnlyInSource() ? CimXml.isEqualHeader(model.header(), entry.headerGraph(), new WorkTime(texts))
+                : isEqual(model, entry.headerGraph(), content(entry)))) {
             throw differentContent(model.model());
         }
     }
@@ -448,7 +451,11 @@ public final class Importer {
                 || candidate.entry.model().equals(current.imported()) || reader.contains(candidate.entry.revision()))) {
             return false;
         }
-        return target.hasNoTimes() ? isNewerThanLast(candidate.model, current) : isNewer(candidate.model, current);
+        if (!target.hasNoTime(candidate.part)) {
+            return isNewer(candidate.model, current);
+        }
+        // The source of a study can have a change after this import. The same file must not delete it.
+        return !candidate.model.model().toString().equals(current.imported()) && isNewerThanLast(candidate.model, current);
     }
 
     // The sequence in master data
@@ -520,7 +527,7 @@ public final class Importer {
     /** Read the exchanged models of all graphs with one request. A long history then needs no request for each version. */
     // [impl->dsn~master-data-sequence~2]
     private void readExchanged(Map<Part, List<Candidate>> groups) {
-        var graphs = groups.entrySet().stream().filter(item -> item.getValue().size() > 1 || newest.containsKey(item.getKey().model())).map(item -> item.getKey().model()).toList();
+        var graphs = groups.entrySet().stream().filter(item -> target.hasNoTime(item.getKey())).filter(item -> item.getValue().size() > 1 || newest.containsKey(item.getKey().model())).map(item -> item.getKey().model()).toList();
         if (graphs.isEmpty()) {
             return;
         }
@@ -536,6 +543,9 @@ public final class Importer {
             var candidate = candidates.get(id);
             if (candidate == null) {
                 throw new VersionException(Code.INVALID, "The request does not contain the model of the parameter newest: " + id);
+            }
+            if (!target.hasNoTime(candidate.part)) {
+                throw new VersionException(Code.INVALID, "The parameter newest is only for data without a time. This dataset keeps the data of each time of the model " + id + ".");
             }
             var other = graphs.putIfAbsent(candidate.part, id);
             if (other != null) {
@@ -649,9 +659,7 @@ public final class Importer {
         for (var candidate : candidates.values()) {
             groups.computeIfAbsent(candidate.part, part -> new ArrayList<>()).add(candidate);
         }
-        if (target.hasNoTimes()) {
-            readExchanged(groups);
-        }
+        readExchanged(groups);
         groups.replaceAll((part, group) -> {
             var sorted = new ArrayList<>(sort(group));
             // The decision of the user is more important than all others.
@@ -668,7 +676,7 @@ public final class Importer {
             if (isNewest && !isSelected) {
                 requireNothingLost(last, group, current);
             }
-            if (target.hasNoTimes()) {
+            if (target.hasNoTime(part)) {
                 group.stream().filter(candidate -> isNewest ? candidate != last : !isPresent(candidate, current)).forEach(candidate -> notNewest.add(candidate.model));
             }
             int position = 0;
@@ -716,7 +724,7 @@ public final class Importer {
                 .filter(other -> !Collections.disjoint(previousVersions(other), before)).findFirst().ifPresent(other -> {
                     throw combinable("The difference model " + id + " changes the model " + bases.get(id) + ". The model " + other
                             + " also comes from an earlier version, and its changes would disappear. If the sender knows this model, ask for the differences from it. Otherwise make a branch at the commit of the earlier version, import the difference model there, and merge the branches."
-                            + (target.hasNoTimes() ? " If the other changes can disappear, select the model with the parameter newest." : ""),
+                            + (target.hasNoTime(last.part) ? " If the other changes can disappear, select the model with the parameter newest." : ""),
                             present.contains(other) ? start() : null);
                 });
     }
@@ -912,7 +920,7 @@ public final class Importer {
                     var entry = register.model(id);
                     if (other != null && other.isNew()) {
                         links.add(new Link(other.part.model(), other.commit));
-                    } else if (entry != null) {
+                    } else if (entry != null && !entry.isOnlyInSource()) {
                         links.add(Dependencies.link(entry));
                         exported.add(entry);
                     } else {
@@ -953,8 +961,12 @@ public final class Importer {
 
     private Collection<Node> links(Part part, Changes changes) {
         var change = changes.graphs().get(part.info());
-        var links = change == null || change.isEmpty() ? newest.containsKey(part.model()) ? newest.get(part.model()).links() : List.<Link>of()
-                : change.additions().stream().filter(t -> t.getPredicate().equals(WorkingData.USES)).map(t -> Link.of(t.getObject())).toList();
-        return links.stream().map(Link::graph).toList();
+        var info = newest.get(part.model());
+        if (change == null || change.isEmpty()) {
+            return info == null ? List.of() : register.links(info).stream().map(Link::graph).toList();
+        }
+        var unknown = change.additions().stream().filter(t -> t.getPredicate().equals(WorkingData.MISSING)).map(t -> t.getObject().toString()).toList();
+        return Stream.concat(change.additions().stream().filter(t -> t.getPredicate().equals(WorkingData.USES)).map(t -> Link.of(t.getObject())),
+                register.models(unknown).values().stream().map(Dependencies::link)).map(Link::graph).toList();
     }
 }

@@ -53,7 +53,7 @@ class ValidationTest extends ValidationTestBase {
     }
 
     // [utest->dsn~validation-interface~2]
-    // [utest->dsn~rule-sets~3]
+    // [utest->dsn~rule-sets~4]
     @Test
     void validatesForOneTask() throws Exception {
         putSshShapes();
@@ -182,7 +182,7 @@ class ValidationTest extends ValidationTestBase {
         assertThat(edit()).isNotEmpty();
     }
 
-    // [utest->dsn~rule-sets~3]
+    // [utest->dsn~rule-sets~4]
     @Test
     void keepsTheRuleSetsWithTheVersions() throws Exception {
         assertThat(send("GET", "/" + dataset + "/rule-sets", null).body()).contains("\"name\":\"profiles\"", "\"commit\":\"BACKGROUND\"");

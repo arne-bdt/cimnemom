@@ -1,6 +1,6 @@
 package io.github.arnebdt.cimnemom.nmm.web;
 
-import io.github.arnebdt.cimnemom.nmm.access.DatasetType;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.GrantLog;
 import io.github.arnebdt.cimnemom.nmm.access.Grants;

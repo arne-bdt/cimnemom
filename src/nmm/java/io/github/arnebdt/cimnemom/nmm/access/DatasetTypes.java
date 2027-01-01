@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.access;
 
 import io.github.arnebdt.cimnemom.nmm.access.DatasetSources.Entry;
+import io.github.arnebdt.cimnemom.nmm.model.DatasetType;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;

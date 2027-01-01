@@ -59,6 +59,18 @@ Covers:
 
 Needs: impl, utest
 
+### Kept Commits
+`dsn~kept-commits~1`
+
+Status: approved
+
+`POST /{dataset}/version/commits/{id}/keep` stores a commit of a temporary branch with all commits before it. The commit gets no name, and the temporary branch does not change. A client uses it if other data refers to the commit, for example a [study of a future grid](studies.md#study-of-a-future-grid). For a permanent commit, the request has no effect. The status is 204.
+
+Covers:
+- `req~temporary-branches~1`
+
+Needs: impl, utest
+
 ### Graphs of Unsaved Work
 `dsn~unsaved-contents~2`
 
@@ -433,11 +445,11 @@ Covers:
 Needs: impl, utest
 
 ### Graph Copies
-`dsn~graph-copies~1`
+`dsn~graph-copies~2`
 
 Status: approved
 
-`POST /{dataset}/version/copies` makes one commit with graphs of a different dataset and with other changes. The request contains the name and the source commit of each graph, but not its triples.
+`POST /{dataset}/version/copies` makes one commit with graphs of one or more other datasets and with other changes. Two sources cannot supply the same graph. The request contains the name and the source commit of each graph, but not its triples.
 
 The table `content` contains all blobs, and the changes and the snapshots refer to it. The new commit refers to the same content as the source:
 
@@ -447,7 +459,7 @@ The table `content` contains all blobs, and the changes and the snapshots refer 
 
 A cleanup or a client can delete the source. The content stays in the database until no graph uses it. A foreign key guarantees this also for transactions at the same time. If a content disappears before the commit, the store tries again.
 
-In memory, the two datasets share the same graphs. A change in one dataset makes a new state, thus it has no effect on the other dataset. The new graphs must not exist in the target. A commit of a temporary branch cannot be the source.
+In memory, the datasets share the same graphs. A change in one dataset makes a new state, thus it has no effect on the other datasets. The new graphs must not exist in the target. A commit of a temporary branch cannot be the source.
 
 Covers:
 - `req~copy-graphs~1`
@@ -830,7 +842,7 @@ Needs: impl, utest
 
 Status: approved
 
-The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `reverts`, `copies`, `history`, `contains`, `operations`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `reverts` returns the [reverted commits](#reverted-commit). `branches/{name}/commits/{id}` permits only the [deletion of steps](#deletion-of-steps). `revert` accepts [choices](#choices-for-a-revert). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. With `anyBranch=true`, it examines the histories of all branches together, but not of the temporary branches. Thus a client needs only one request. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit, also with [short names](#names-in-a-patch). The NMM service uses `copies` to [copy graphs](#graph-copies). It uses `operations` to [save a change only one time](#named-operations). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
+`commits/{id}/keep` [keeps a commit](#kept-commits). The paths below `/{dataset}/version` are `refs`, `branches`, `tags`, `commits`, `reverts`, `copies`, `history`, `contains`, `operations`, `merge` and `revert`. With the parameter `since`, `commits` returns the [new commits](#commits-since-a-version). `reverts` returns the [reverted commits](#reverted-commit). `branches/{name}/commits/{id}` permits only the [deletion of steps](#deletion-of-steps). `revert` accepts [choices](#choices-for-a-revert). `history` can select the commits that changed one of the graphs in the parameter `graph`. `contains` tells if the history of the selected version contains the commit in the parameter `id`. With `anyBranch=true`, it examines the histories of all branches together, but not of the temporary branches. Thus a client needs only one request. `commits/{id}/changes` returns the changes as RDF Patch. `commits/{id}/graphs` returns the names and the sizes of the graphs. A client can send RDF Patch to `commits` to make a commit, also with [short names](#names-in-a-patch). The NMM service uses `copies` to [copy graphs](#graph-copies). It uses `operations` to [save a change only one time](#named-operations). With the parameters `shapes`, `graph` and `disable`, the store validates the new state first.
 
 Covers:
 - `req~branches~1`

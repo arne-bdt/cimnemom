@@ -288,6 +288,14 @@ class VersionController {
         return datasets.get(dataset).saving(id, Duration.ofSeconds(wait));
     }
 
+    /** Make a commit of a temporary branch permanent. */
+    // [impl->dsn~kept-commits~1]
+    @PostMapping("/commits/{id}/keep")
+    ResponseEntity<Void> keep(@PathVariable String dataset, @PathVariable UUID id) {
+        datasets.get(dataset).keep(id);
+        return ResponseEntity.noContent().build();
+    }
+
     /** The graphs of a commit and the number of their triples. The default graph has the name "default". */
     @GetMapping("/commits/{id}/graphs")
     List<GraphSize> graphs(@PathVariable String dataset, @PathVariable UUID id, HttpServletRequest request) {
@@ -424,12 +432,12 @@ class VersionController {
     }
 
     /** Make a commit with graphs of a different dataset. The parameters are the same as for a usual commit. */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     @PostMapping(path = "/copies", consumes = VersionHeaders.COPIES)
     ResponseEntity<Commit> copy(@PathVariable String dataset, @RequestParam(required = false) UUID id, HttpServletRequest request) throws IOException {
         var version = Version.of(dataset, request);
         var copies = GraphCopies.read(request.getInputStream());
-        var commit = datasets.copy(dataset, version.branch(), version.expected(), id, version.info("Copy graphs from " + copies.source()), Version.operation(request), copies);
+        var commit = datasets.copy(dataset, version.branch(), version.expected(), id, version.info("Copy graphs from " + String.join(", ", copies.names())), Version.operation(request), copies);
         return ResponseEntity.status(201).eTag(Version.etag(commit)).body(commit);
     }
 

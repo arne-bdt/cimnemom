@@ -321,7 +321,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
     record Use(String data, UUID revision, boolean outdated) {
     }
 
-    record MissingItem(String model, String neededBy) {
+    public record MissingItem(String model, String neededBy) {
     }
 
     /** @param used the names of the data that the context contains */

@@ -168,7 +168,7 @@ class ContextController {
         var slots = workingData.slots(dataset, commit);
         var asOf = parameters.selector().asOf();
         var entries = register.graphs(dataset, all.keySet().stream().map(Node::toString).toList()).stream()
-                .filter(entry -> asOf == null || !entry.time().isAfter(asOf))
+                .filter(entry -> !entry.isOnlyInSource() && (asOf == null || !entry.time().isAfter(asOf)))
                 .collect(Collectors.groupingBy(Register.Entry::graph));
         // One request to the register is quicker than one for each entry.
         var dependencies = new Dependencies(ids -> {

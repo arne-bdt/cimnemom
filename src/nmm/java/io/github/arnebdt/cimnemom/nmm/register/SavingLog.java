@@ -88,7 +88,7 @@ public interface SavingLog {
 
         @Override
         public synchronized void start(Saving saving, List<String> models, List<Register.Entry> entries, String detail) {
-            if (!register.models(saving.dataset(), entries.stream().map(Register.Entry::model).toList()).isEmpty()) {
+            if (register.models(saving.dataset(), entries.stream().map(Register.Entry::model).toList()).values().stream().anyMatch(known -> !known.isOnlyInSource())) {
                 throw new KnownModelException();
             }
             log.insert(saving.dataset(), row(saving, models, detail));

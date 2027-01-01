@@ -83,7 +83,7 @@ final class Loader {
      * @param state   the state that contains the graphs
      * @param commits all commits up to this state, from new to old
      */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     Map<Node, Stored> stored(DatasetState state, List<Commit> commits, Collection<Node> names) {
         var plans = plans(commits, log.snapshots());
         var stored = new ConcurrentHashMap<Node, Stored>();

@@ -19,7 +19,7 @@ class ValidationResultsTest {
     }
 
     private static RuleSet rule(Severity severity) {
-        return new RuleSet("a", null, true, null, null, null, null, null, null, null, null, null, null, severity);
+        return new RuleSet("a", null, true, null, null, null, null, null, null, null, null, null, null, null, severity);
     }
 
     @Test

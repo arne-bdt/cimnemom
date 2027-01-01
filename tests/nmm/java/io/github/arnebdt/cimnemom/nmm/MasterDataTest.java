@@ -44,7 +44,7 @@ class MasterDataTest extends MasterDataTestBase {
         load(CimXmlTest.dataset(id('6'), "BD", "border"));
         assertThat(get("/models").toString()).contains("\"data\":\"cgmes:boundary:EQ:example.org_border:20260101T000000Z\"", "\"period\":true");
         assertThat(answer("later=reject", eq('7', LATE, 2, "late")).has("later")).isFalse();
-        assertProblem(deliver("newest=" + encode("urn:uuid:" + id('8')), eq('8', T2, 1, "x")), "invalid", "only for master data");
+        assertProblem(deliver("newest=" + encode("urn:uuid:" + id('8')), eq('8', T2, 1, "x")), "invalid", "only for data without a time");
         assertThat(described("cgmes:model:EQ:example.org_north:20300101T000000Z", "").statusCode()).isEqualTo(201);
     }
 

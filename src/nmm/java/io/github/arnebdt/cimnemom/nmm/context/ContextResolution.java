@@ -322,7 +322,7 @@ final class ContextResolution {
     private void exchangedVersion(List<WorkingData> candidates) {
         var graphs = candidates.stream().filter(this::canRead).map(data -> data.part().model().getURI()).toList();
         var entries = new LinkedHashMap<String, Register.Entry>();
-        sources.register().graphs(dataset, graphs).stream().filter(entry -> request.version().equals(entry.version())).filter(this::isKnown)
+        sources.register().graphs(dataset, graphs).stream().filter(entry -> request.version().equals(entry.version()) && !entry.isOnlyInSource()).filter(this::isKnown)
                 .forEach(entry -> entries.putIfAbsent(entry.graph(), entry));
         if (entries.isEmpty()) {
             throw new VersionException(Code.NOT_FOUND, "No exchanged model of the authorities has the version " + request.version() + ".");
@@ -424,7 +424,9 @@ final class ContextResolution {
                 }
                 continue;
             }
-            var target = isExact ? content.apply(link) : newest(link);
+            var exactly = isExact ? content.apply(link) : null;
+            // Only the source of a study has an older version. The copy takes its place, and the report tells that the link is outdated.
+            var target = exactly != null ? exactly : isExact && !isInSource(link) ? null : newest(link);
             if (target != null && !isExact && isResult(target)) {
                 usedResults.putIfAbsent(target.part().model(), target);
             } else if (target == null) {
@@ -548,6 +550,11 @@ final class ContextResolution {
     /** The newest content. If somebody deleted the data, its old content still tells which equipment it used. */
     private WorkingData content(Link link) {
         return newest.containsKey(link.graph()) ? newest.get(link.graph()) : at(link);
+    }
+
+    // [impl->dsn~study-known-versions~1]
+    private boolean isInSource(Link link) {
+        return link.revision() != null && newest.containsKey(link.graph()) && !sources.store().exists(dataset, link.revision());
     }
 
     private WorkingData at(Link link) {

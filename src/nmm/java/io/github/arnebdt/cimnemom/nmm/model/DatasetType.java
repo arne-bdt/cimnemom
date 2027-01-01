@@ -1,10 +1,10 @@
-package io.github.arnebdt.cimnemom.nmm.access;
+package io.github.arnebdt.cimnemom.nmm.model;
 
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
 import io.github.arnebdt.cimnemom.version.VersionException;
 import java.util.stream.Stream;
 
-/** The type of a dataset. Only {@link DatasetTypes} decides it. */
+/** The type of a dataset. Only the class DatasetTypes decides it. */
 public enum DatasetType {
     /** The data has no times, and the dataset can have projects. */
     MASTER_DATA,

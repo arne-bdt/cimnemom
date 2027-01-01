@@ -150,7 +150,7 @@ Covers:
 Needs: impl, utest
 
 ### Copy of the Data
-`dsn~study-copy~6`
+`dsn~study-copy~7`
 
 Status: approved
 
@@ -162,23 +162,126 @@ Status: approved
 | `start`, `end` | The period. The end is not a part of it. |
 | `mas` | The authorities. Without it, the study contains all authorities. |
 | `omit` | The short names of the profiles that the service does not copy |
+| `grid` | Optional: a [future grid](#study-of-a-future-grid) as the source, in place of the parameters |
+| `operating` | Optional: a [different study with the operating data](#operating-data-from-a-different-study) |
 | `workflow`, `inputs`, `key` | Optional: the [workflow](workflows.md#start-of-a-run) that makes the study in the background |
 
-The study contains the data of all [contexts](contexts.md#resolution-of-a-context) in the period. The service calculates a context for each time at which the selection can change. Thus results that do not agree with their inputs are not in the study. The service also copies the schemas, the [sets of shapes](web-interface-validation.md#sets-of-shapes-on-the-rules-page), the time resolutions and the [types of the profiles](#types-of-the-profiles). It copies the [workflows](workflows.md#definitions-of-workflows) and the entries of the [register](model-exchange.md#register-of-the-exchanged-models) for this content. It also copies the [external names](external-names.md) of the selected authorities, if the user can read them. It does not copy other graphs.
+The source is master data or a study, and the version can be a branch, a tag, a commit or the branch of a project. Data without a time applies to the complete period, and its names get no time in the study.
 
-The commits of the source do not exist in the study. Thus the first commit of the study becomes the revision of all data, and all links refer to it. One exception is a link to a boundary or to common data that got a new content later. It keeps its commit, because the study can then find [missing objects](contexts.md#missing-objects-of-a-boundary). If a client omits data that other data uses, the contexts of the study show it as missing.
+The study contains the data of all [contexts](contexts.md#resolution-of-a-context) in the period. The service calculates a context for each time at which the selection can change. Thus results that do not agree with their inputs are not in the study. The service also copies the schemas, the [sets of shapes](web-interface-validation.md#sets-of-shapes-on-the-rules-page), the time resolutions and the [types of the profiles](#types-of-the-profiles). It copies the [workflows](workflows.md#definitions-of-workflows) and the [entries of the register](#versions-that-only-the-source-has). It also copies the [external names](external-names.md) of the selected authorities, if the user can read them. It does not copy other graphs.
 
-The graph `cgmes:study` contains the origin, and `GET /{dataset}/study` returns it. After this, the study is a usual dataset with branches and merges. The service does not transfer changes between a study and its source.
+The commits of the source do not exist in the study. Thus the first commit of the study becomes the revision of all data, and a link to copied data refers to it. A link to a different content keeps its commit. Thus an SSH that is [out of date](contexts.md#report) in the source is also out of date in the study. The study can also find [missing objects](contexts.md#missing-objects-of-a-boundary) of a boundary. All links from a result to grids refer to the first commit, because the service copies only results that agree with their inputs. If a client omits data that other data uses, the contexts of the study show it as missing.
+
+The graph `cgmes:study` contains the origin, and `GET /{dataset}/study` returns it. For a future grid, this includes the projects, and for operating data the other study with its commit. After this, the study is a usual dataset with branches and merges. The service does not transfer changes between a study and its source.
 
 The service sends only the names of the graphs and the new information about the models. The store then [copies the graphs](versions.md#graph-copies) without a transfer of the triples.
 
 The service calculates the full selection before it makes the dataset. If the store then rejects the data, an empty dataset stays. It is a [study](#type-of-a-dataset), but `GET /{dataset}/study` gives the status 404, because its period is absent.
 
 Covers:
-- `req~study~1`
+- `req~study~2`
 - `req~study-isolation~1`
 - `req~study-omit~1`
 - `req~study-origin~1`
+
+Needs: impl, utest
+
+### Versions That Only the Source Has
+`dsn~study-known-versions~1`
+
+Status: approved
+
+An SSH names the EQ to which it belongs. After a change in a project or after a newer delivery, this is an older version, and the study does not contain it. Thus the copy contains the entries of the [register](model-exchange.md#register-of-the-exchanged-models) for all versions of the copied data. An entry for the copied content gets the first commit of the study. Each other entry keeps the commit of the source and gets the type `SOURCE`. With the parameter `asOf`, later entries are absent.
+
+| Function in the study | Behavior for an entry with the type `SOURCE` |
+|---|---|
+| [Context](contexts.md#report) | Data that names this model is out of date. The model is not missing, and the copy takes its place. |
+| Import of the same model | The model is new. The server compares its header with the entry. The entry then gets the commit and the type of the import. |
+| Import of a difference from this model | An error, because the study does not have the content |
+| Previous version and version number of an export | The entry counts |
+| List of the exchanged models | The entry is absent, because the study did not exchange it |
+
+The model that the copied data had last stays in its information. An import of this model does not replace the data. Otherwise, the same file would delete the changes that the source made after it.
+
+Covers:
+- `req~study~2`
+
+Needs: impl, utest
+
+### Structural Data in a Study
+`dsn~study-structure~1`
+
+Status: approved
+
+A study can contain structural data without a time for an authority. A file with [structural data](#types-of-the-profiles) for this authority then also gets no time, and becomes a new version of the copy. The source does not change. The [sequence of the versions](master-data.md#sequence-of-the-versions-in-master-data) and the parameter `newest` operate as in master data.
+
+An authority without such data keeps the times of its files. Thus a study can contain two EQs of an authority for two hours. One authority never has the two forms, because data with a time would hide the data without one. Files with operating data always keep their times.
+
+Covers:
+- `req~study~2`
+
+Needs: impl, utest
+
+### Operating Data from a Different Study
+`dsn~study-operating-data~1`
+
+Status: approved
+
+The member `operating` contains the name of a study in `study`, and optionally a `branch` or a `commit`. The default is the newest version of `main`. For example, an installation keeps a small study with typical hours, and each study of a project uses it.
+
+- The two studies must have the same source in the table [`dataset_source`](login.md#permissions-for-datasets). Thus they have the same permissions. All other names give the same error.
+- The structural data comes only from the version in the request. The operating data comes only from the other study, for the same period and for the authorities with structural data. Without such data, the status is 404.
+- The results of the other study are not copied, because they belong to its grid.
+- A link agrees with the new study if the exchanged model is the same, or if the two studies are copies of the same version. All other links are out of date. The data stays usable.
+- The entries of the register come from the two sources. An entry for structural data of the other study has the type [`SOURCE`](#versions-that-only-the-source-has).
+
+The service resolves the branch to a commit at the start. Thus a [workflow](workflows.md) that starts again makes the same study. For files, [deliveries](delivery-archive.md) and [time series](../studies/time-series.md), the user makes the study first and then imports the data.
+
+Covers:
+- `req~study~2`
+
+Needs: impl, utest
+
+### Study of a Future Grid
+`dsn~study-future-grid~1`
+
+Status: approved
+
+The member `grid` has the members of the [calculation of a future grid](projects.md#calculation-of-the-future-grid). A request with this member has no parameter for a version. The study records the projects that the grid contains.
+
+If the grid does not contain a selected project, the status is 409, and the text names these projects. Otherwise, the user would calculate a different grid than the selected one.
+
+A future grid is in a temporary branch, and its commits disappear. The origin of the study must stay. Thus the service [keeps the commit](versions.md#kept-commits) in the source.
+
+Covers:
+- `req~study~2`
+- `req~study-origin~1`
+
+Needs: impl, utest
+
+### Missing Data for a Calculation
+`dsn~missing-inputs~1`
+
+Status: approved
+
+`GET /{dataset}/study/missing` tells what a calculation in a study needs and does not find. The parameters `mas` and `scenarioTime` and the parameters for a version select the context. Without a time, the first time of the period with operating data applies, or the start of the period. In master data, the status is 400, and the text names a study.
+
+| Member | Content |
+|---|---|
+| `commit`, `scenarioTime` | The version and the time of the answer |
+| `isComplete` | True if the lists `profiles`, `models` and `withoutValues` are empty |
+| `profiles` | The authorities without data for one of the profiles in the setting [`nmm.input-profiles`](../server-settings.md#nmm-service). An authority that has none of them is not in the list, if the request does not name it. |
+| `models` | The models that other data names and that the server does not know |
+| `outdated` | Data that belongs to an older version of other data. This is only a warning. |
+| `withoutValues` | The objects without values: the class, the profile, their number, and the first objects |
+| `limited` | True if the user cannot read all data of the context. The lists can then name data that exists. |
+
+**Objects without values.** An input profile with operating data describes objects that the structural data creates. In the schema, their classes have the stereotype "Description". The service examines each such class that has a mandatory property, also from a class above it. All other classes are absent, because their objects can correctly have no values. An object of the structural data is in the list if the data of the profile does not contain it. An example is a new load without its power. The names of the classes come only from the schemas.
+
+The store counts the objects with queries, thus the service reads no complete graph. The setting [`nmm.objects-without-values`](../server-settings.md#comparisons-projects-and-events) limits the number of the objects in the answer, for each class. The product invents no values: the user completes them with a file, a form or SPARQL Update.
+
+Covers:
+- `req~missing-inputs~1`
 
 Needs: impl, utest
 
@@ -200,7 +303,7 @@ Needs: impl, utest
 
 Status: approved
 
-Clients of the NMM service can also use [temporary branches](versions.md#temporary-branches). The service calculates the headers of the models for each change and for the merge. An export and a new study need permanent data, thus the service rejects a temporary branch for them.
+Clients of the NMM service can also use [temporary branches](versions.md#temporary-branches). The service calculates the headers of the models for each change and for the merge. An export and a new study need permanent data, thus the service rejects a temporary branch for them. Only for a [future grid](#study-of-a-future-grid), the service keeps the commit itself.
 
 An import into a temporary branch adds the models to the register. The commits of these models can disappear. Thus each import first deletes the register entries of its models whose commits do not exist. A client can then import these models again.
 
@@ -210,11 +313,21 @@ Covers:
 Needs: impl, utest
 
 ### Archive of a Study
-`dsn~study-export~3`
+`dsn~study-export~4`
 
 Status: approved
 
 `GET /{dataset}/study/cimxml` returns an archive with the models of all [contexts](contexts.md#resolution-of-a-context) in the period of the study. Thus results that do not agree with their inputs are not in it. The response header `Cimnemom-Left-Out` and the exchange log contain the number of the other models in the dataset that the user can read.
+
+**Times in the headers.** These rules apply to each export from a study:
+
+| Case | Header |
+|---|---|
+| The register contains a model with the same commit and the same dependencies | The registered header |
+| The data has a time | The time of the data |
+| All others, thus changed data without a time | The start of the period of the study |
+
+The time of creation is the time of the export. In a study, the parameter `scenarioTime` of `GET /{dataset}/cimxml` only selects the data, because the data of a study can have times. Data of [independent profiles](schemas.md#independent-profiles) gets no time. The previous version can be a model that [only the source has](#versions-that-only-the-source-has).
 
 For [internal profiles](login.md#internal-profiles), the parameter `internal` and the header `Cimnemom-Left-Out-Internal` operate as in the [export of models](model-exchange.md#cimxml-interface).
 

@@ -58,7 +58,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
 | `/{dataset}/time-resolutions` | Read and set the time resolutions of the profiles |
 | `/{dataset}/profile-types` | Read and set the [types of the profiles](design/studies.md#types-of-the-profiles) |
-| `/{dataset}/studies` | Make a study. `GET /{dataset}/study` shows the origin of a study. |
+| `/{dataset}/studies` | Make a study. `GET /{dataset}/study` shows the origin of a study, and `GET /{dataset}/study/missing` the [data that a calculation needs](design/studies.md#missing-data-for-a-calculation). |
 | `/{dataset}/study/cimxml` | Export all models of a study. With `difference=true`, only the first time has full models. The parameter `from` selects the [start of the differences](design/studies.md#archive-of-a-study): `previous` or `first` |
 | `/{dataset}/models` | List all working data with its exchanged models |
 | `/{dataset}/context/differences` | [Compare](design/contexts.md#differences-between-two-contexts) two contexts |

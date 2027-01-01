@@ -172,7 +172,7 @@ public final class DatasetState implements State {
     }
 
     /** Make the state with graphs from other states. The states share the graphs, thus this needs almost no memory. */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     public DatasetState withCopies(Map<Node, DatasetState> sources) {
         var next = new HashMap<>(graphs);
         sources.forEach((name, source) -> next.put(name, source.state(name).copied()));

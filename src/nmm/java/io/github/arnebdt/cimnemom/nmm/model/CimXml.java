@@ -383,7 +383,7 @@ public final class CimXml {
                 : Part.of(schemas, WorkingData.values(header, iri, ModelHeaders.PROFILE), authority, start, target.kind());
         // The header keeps the time, and only the sequence of the versions uses it.
         // [impl->dsn~master-data-names~1]
-        return new Model(target.hasNoTimes() ? part.withoutTime() : part, iri, form, header, content);
+        return new Model(target.hasNoTime(part) ? part.withoutTime() : part, iri, form, header, content);
     }
 
     /** Make sure that new schemas contain the profile of all working data that the old schemas contain. */

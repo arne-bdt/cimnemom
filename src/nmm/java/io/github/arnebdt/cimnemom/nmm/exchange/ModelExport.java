@@ -122,7 +122,7 @@ public class ModelExport {
     }
 
     /** Prepare all models of the period of a study. */
-    // [impl->dsn~study-export~3]
+    // [impl->dsn~study-export~4]
     public Prepared study(String dataset, Selector selector, Differences differences, Set<String> selected, Exchange record) {
         var access = internal.access(dataset, selected);
         var commit = store.resolve(dataset, selector);
@@ -136,7 +136,7 @@ public class ModelExport {
             record.detail = "The archive does not contain " + others + " models of the dataset. They are outside the period, or they do not agree with the other data.";
         }
         var cimXml = schemas.of(new RemoteState(store, dataset, commit));
-        var files = exporter.export(dataset, context, cimXml.schemas(), null, null, differences, models -> check(dataset, context, models.stream().map(model -> new File(model, null, null)).toList())).stream()
+        var files = exporter.export(dataset, context, cimXml.schemas(), new Exporter.Times(null, study.start()), null, differences, models -> check(dataset, context, models.stream().map(model -> new File(model, null, null)).toList())).stream()
                 .map(model -> new File(model, model.before() == null ? null : model.before().entry(),
                         model.before() == null ? null : model.before().item().source(commit))).toList();
         files.forEach(file -> record.models.add(file.model().entry().model()));
@@ -252,7 +252,7 @@ public class ModelExport {
         // The last examination is the one of the models that the register contains afterwards.
         var checked = new AtomicReference<List<File>>();
         // Find a problem before the register changes and before the client gets the first model.
-        exporter.export(dataset, context, cimXml.schemas(), time, graphs == null ? null : new HashSet<>(graphs), Differences.NONE, models -> {
+        exporter.export(dataset, context, cimXml.schemas(), times(dataset, context.commit(), time), graphs == null ? null : new HashSet<>(graphs), Differences.NONE, models -> {
             var starts = isFromLog ? received(dataset, content, models.stream().map(model -> model.entry().graph()).toList()) : bases;
             checked.set(check(dataset, context, models.stream().map(model -> {
                 var previous = !content.isDifference() ? null : bases.isEmpty() && !isFromLog ? exporter.previous(dataset, model.entry()) : starts.get(model.entry().graph());
@@ -266,6 +266,16 @@ public class ModelExport {
         }
         files.forEach(file -> record.models.add(file.model().entry().model()));
         return new Prepared(dataset, context, cimXml, files, others, exported.leftOut());
+    }
+
+    /** In a study, the scenario time of the request only selects data. The period tells when data without a time is valid. */
+    // [impl->dsn~study-export~4]
+    private Exporter.Times times(String dataset, UUID commit, Instant wanted) {
+        if (types.hasNoTimes(dataset)) {
+            return new Exporter.Times(wanted, null);
+        }
+        var origin = store.graphOrEmpty(dataset, commit, Study.GRAPH);
+        return new Exporter.Times(null, origin.isEmpty() ? null : Study.of(dataset, origin).start());
     }
 
     private static boolean isKnown(File file) {

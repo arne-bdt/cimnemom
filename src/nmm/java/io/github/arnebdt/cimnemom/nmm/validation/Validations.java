@@ -1,6 +1,7 @@
 package io.github.arnebdt.cimnemom.nmm.validation;
 
 import de.soptim.opencgmes.cimvocabcheck.core.prof.ValidationPlan;
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.cache.ProfileCache;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Context;
@@ -129,7 +130,10 @@ public class Validations implements DisposableBean {
     /** After the start of the service, the open validations of the log do not operate until this is true. */
     private volatile boolean isContinued;
 
-    public Validations(StoreClient store, Contexts contexts, ValidationScopes scopes, ProfileCache profiles, ValidationLog log, NmmSettings settings) {
+    private final DatasetTypes types;
+
+    public Validations(StoreClient store, Contexts contexts, ValidationScopes scopes, ProfileCache profiles, ValidationLog log, NmmSettings settings, DatasetTypes types) {
+        this.types = types;
         this.maximum = settings.cache().ruleSets();
         this.maxOpen = settings.maxValidations();
         this.store = store;
@@ -197,6 +201,12 @@ public class Validations implements DisposableBean {
             }
         }
         return found;
+    }
+
+    /** The rule sets that operate in this dataset. A user can start a validation with each other set. */
+    // [impl->dsn~rule-sets~4]
+    public RuleSets applicable(String dataset, UUID commit) {
+        return rules(dataset, commit).in(types.of(dataset));
     }
 
     /** Test if a validation used the same sets of shapes and the same rules as a different rule set needs. */
@@ -367,7 +377,7 @@ public class Validations implements DisposableBean {
             if (!ProfileCache.hasShapes(state)) {
                 return;
             }
-            var rules = rules(dataset, before).rules().stream().filter(rule -> rule.mode(triggers) == Mode.BACKGROUND).toList();
+            var rules = applicable(dataset, before).rules().stream().filter(rule -> rule.mode(triggers) == Mode.BACKGROUND).toList();
             var parts = rules.isEmpty() ? List.<Scope>of() : scopes.changed(dataset, before, commit);
             var replaced = triggers.contains(Trigger.EDIT) ? replaceWaiting(dataset, branch) : List.<Job>of();
             for (var rule : rules) {
@@ -390,7 +400,7 @@ public class Validations implements DisposableBean {
             if (new Selector(branch, null, null, null).isTemporary()) {
                 return;
             }
-            var rules = rules(dataset, commit).rules().stream().filter(rule -> rule.mode(Trigger.BRANCH) == Mode.BACKGROUND).toList();
+            var rules = applicable(dataset, commit).rules().stream().filter(rule -> rule.mode(Trigger.BRANCH) == Mode.BACKGROUND).toList();
             if (!rules.isEmpty() && ProfileCache.hasShapes(new RemoteState(store, dataset, commit))) {
                 var parts = scopes.all(dataset, commit);
                 rules.forEach(rule -> parts.forEach(scope -> start(dataset, commit, branch, scope, rule, commit, Trigger.BRANCH, author)));
@@ -402,7 +412,7 @@ public class Validations implements DisposableBean {
 
     /** The rule sets that an action must pass. */
     public List<RuleSet> required(String dataset, UUID before, List<Trigger> triggers) {
-        return required(rules(dataset, before), triggers);
+        return required(applicable(dataset, before), triggers);
     }
 
     /**
@@ -412,7 +422,7 @@ public class Validations implements DisposableBean {
      *
      * @throws VersionException if the rule sets are not correct after the change
      */
-    // [impl->dsn~rule-sets~3]
+    // [impl->dsn~rule-sets~4]
     public List<RuleSet> required(String dataset, UUID before, Changes changes, List<Trigger> triggers) {
         var change = changes.graphs().get(RuleSets.GRAPH);
         if (change == null || change.isEmpty()) {
@@ -426,7 +436,7 @@ public class Validations implements DisposableBean {
     }
 
     /** The same for a branch that moves to a different commit. */
-    // [impl->dsn~rule-sets~3]
+    // [impl->dsn~rule-sets~4]
     public List<RuleSet> required(String dataset, UUID before, UUID after, List<Trigger> triggers) {
         try {
             return required(applicable(dataset, before, rules(dataset, after)), triggers);
@@ -438,9 +448,9 @@ public class Validations implements DisposableBean {
     /** The rule sets before a change. If they have an error, the ones after the change apply, because the change repairs them. */
     private RuleSets applicable(String dataset, UUID before, RuleSets after) {
         try {
-            return rules(dataset, before);
+            return applicable(dataset, before);
         } catch (VersionException e) {
-            return after;
+            return after.in(types.of(dataset));
         }
     }
 

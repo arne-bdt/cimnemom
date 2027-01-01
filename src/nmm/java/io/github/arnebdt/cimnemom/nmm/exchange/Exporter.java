@@ -59,6 +59,17 @@ class Exporter {
     record Exported(Chosen item, Register.Entry entry, Set<Node> uses, boolean isNew, Exported before) {
     }
 
+    /**
+     * The scenario times for the headers of data without a time.
+     *
+     * @param wanted the time from the user, for the grids of master data, or null
+     * @param start  the start of the period of a study, or null in master data
+     */
+    // [impl->dsn~master-data-export~2]
+    // [impl->dsn~study-export~4]
+    record Times(Instant wanted, Instant start) {
+    }
+
     private final Register register;
     private final StoreClient store;
     private final SavingImports imports;
@@ -77,14 +88,14 @@ class Exporter {
      * Select the models of an export, and register new models.
      *
      * @param schemas the schemas of the dataset. They supply the datatype of the version.
-     * @param time    the scenario time that the user gives for the headers of master data, or null. It has no effect in a study.
+     * @param times   the scenario times for the headers of data without a time
      * @param graphs  the names of the graphs in the context that the client wants, or null for all
      * @param differences which model for an earlier time each model supersedes
      * @param check   examines the models. If it fails, the register does not change.
      */
-    List<Exported> export(String dataset, Context context, Schemas schemas, Instant time, Set<String> graphs, Differences differences, Consumer<List<Exported>> check) {
+    List<Exported> export(String dataset, Context context, Schemas schemas, Times times, Set<String> graphs, Differences differences, Consumer<List<Exported>> check) {
         for (int attempt = 1; ; attempt++) {
-            var models = prepare(dataset, context, schemas, time, differences);
+            var models = prepare(dataset, context, schemas, times, differences);
             var selected = select(models, graphs);
             check.accept(selected);
             var entries = selected.stream().filter(Exported::isNew).map(Exported::entry).toList();
@@ -103,7 +114,7 @@ class Exporter {
     }
 
     /** The context contains the data that others use first. Thus the identifiers of the dependencies are always known. */
-    private Map<Node, Exported> prepare(String dataset, Context context, Schemas schemas, Instant time, Differences differences) {
+    private Map<Node, Exported> prepare(String dataset, Context context, Schemas schemas, Times times, Differences differences) {
         var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         var history = new HashMap<String, List<Register.Entry>>();
         register.graphs(dataset, context.chosen().stream().map(item -> item.data().part().model().getURI()).toList())
@@ -137,8 +148,8 @@ class Exporter {
             var before = differences == Differences.NONE ? null : starts.get(series);
             var base = before == null || before.item().data().form() != data.form() ? null : before;
             // A different organization is responsible for the time of a boundary and of common data. An independent profile has no time.
-            boolean hasTime = hasNoTimes && !schemas.isIndependent(data.part().profile());
-            var wanted = hasTime && data.part().kind() == Part.Kind.GRID ? time : null;
+            boolean hasTime = data.start() == null && !schemas.isIndependent(data.part().profile());
+            var wanted = hasTime && data.part().kind() == Part.Kind.GRID ? times.wanted() : null;
             // The first header of a content stays the usual one, also after an export with a time of a user.
             var same = old.reversed().stream().filter(entry -> entry.revision().equals(data.revision())).filter(entry -> wanted == null || wanted.equals(entry.scenarioTime()))
                     .filter(entry -> base == null ? !inSeries.contains(entry.model())
@@ -149,7 +160,7 @@ class Exporter {
             models.put(graph, same.map(entry -> new Exported(item, entry, uses, false, base))
                     .orElseGet(() -> {
                         var line = hasNoTimes ? last(dataset, context.commit(), data, old) : null;
-                        var validity = !hasTime ? null : wanted != null ? wanted : timeOf(data, line);
+                        var validity = !hasTime ? null : wanted != null ? wanted : times.start() != null ? times.start() : timeOf(data, line == null ? List.of() : line);
                         return new Exported(item, create(data, schemas, dependencies, old, inSeries, base, line, validity, entry -> exists(dataset, entry), now), uses, true, base);
                     }));
             if (!isFromFirst || before == null) {
@@ -204,7 +215,7 @@ class Exporter {
     }
 
     /** The exported models that supersede a model for a different time. Only a series of differences can use them again. */
-    // [impl->dsn~study-export~3]
+    // [impl->dsn~study-export~4]
     private Set<String> inSeries(String dataset, Map<String, List<Register.Entry>> history) {
         var previous = new HashMap<Register.Entry, List<String>>();
         history.values().stream().flatMap(List::stream).filter(entry -> entry.type() == ExchangeLog.Type.EXPORT)
@@ -216,7 +227,7 @@ class Exporter {
 
     /**
      * @param line the last exchanged version of the branch, or null in a study. There, all exports of the same time are one sequence.
-     * @param time the scenario time for the header of master data, or null. The header of a study has its time already.
+     * @param time the scenario time for the header of data without a time, or null
      */
     // [impl->dsn~header-forms~1]
     private static Register.Entry create(WorkingData data, Schemas schemas, Collection<String> dependencies, List<Register.Entry> old, Set<String> inSeries,
@@ -231,11 +242,14 @@ class Exporter {
         var ordered = Stream.of(old.stream().filter(entry -> ModelHeaders.isNumber(entry.version())).sorted((one, other) -> ModelHeaders.compareVersions(other.version(), one.version())),
                 old.stream().filter(entry -> entry.version() != null), old.stream()).flatMap(Function.identity()).distinct().toList();
         var newest = ordered.stream().filter(exists).findFirst().orElse(null);
+        // A study can contain changed data whose last exchanged version is only in the source. The receiver possibly has this version.
+        var inSource = old.stream().filter(entry -> entry.isOnlyInSource() && entry.model().equals(data.imported())).findFirst().orElse(null);
         // Only a receiver of an archive with differences between times knows a model of a series.
-        var previous = line != null ? line.isEmpty() ? null : line.getLast() : newest == null || !inSeries.contains(newest.model()) ? newest
+        var previous = line != null ? line.isEmpty() ? null : line.getLast() : newest == null ? inSource : !inSeries.contains(newest.model()) ? newest
                 : ordered.stream().filter(entry -> !inSeries.contains(entry.model())).filter(exists).findFirst().orElse(null);
         boolean isDataset = form == CimHeaderForm.DATASET;
-        var version = newest == null || newest.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(newest.version());
+        var last = newest == null ? inSource : newest;
+        var version = last == null || last.version() == null ? isDataset ? "1.0.0" : "1" : ModelHeaders.nextVersion(last.version());
         while (versions.contains(version)) {
             version = ModelHeaders.nextVersion(version);
         }
@@ -285,7 +299,7 @@ class Exporter {
      */
     // [impl->dsn~import-saving~3]
     private boolean exists(String dataset, Register.Entry entry) {
-        return !imports.isUnsaved(entry.revision()) && store.contains(dataset, entry.revision(), entry.revision());
+        return !entry.isOnlyInSource() && !imports.isUnsaved(entry.revision()) && store.contains(dataset, entry.revision(), entry.revision());
     }
 
     /** All exchanged versions of some working data. */

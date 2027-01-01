@@ -104,7 +104,11 @@ public record TimeSlots(ZoneId zone, Map<String, Resolution> profiles, ProfileTy
      * The result of a calculation is never such data, but this class does not know the results.
      */
     public boolean isStructure(WorkingData data) {
-        return data.part().kind() != Part.Kind.GRID || types.of(data.part().profile()) == ProfileType.STRUCTURAL;
+        return isStructure(data.part());
+    }
+
+    public boolean isStructure(Part part) {
+        return part.kind() != Part.Kind.GRID || types.of(part.profile()) == ProfileType.STRUCTURAL;
     }
 
     /** Without a resolution, such data can apply to one time only, for example SSH. An EQ can need a different EQ. */

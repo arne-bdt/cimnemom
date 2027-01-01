@@ -157,11 +157,11 @@ Covers:
 Needs: dsn
 
 ### Define Rule Sets
-`req~rule-sets~1`
+`req~rule-sets~2`
 
 Status: approved
 
-A client can define rule sets for different tasks, for example for a power flow or for a short-circuit calculation.
+A client can define rule sets for different tasks, for example for a power flow or for a short-circuit calculation. A rule set can apply to master data, to studies or to both. This includes quality gates.
 
 Covers:
 - `feat~validation~1`

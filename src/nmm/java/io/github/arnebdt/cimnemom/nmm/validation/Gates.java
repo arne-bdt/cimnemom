@@ -203,7 +203,7 @@ public class Gates {
     }
 
     private Overview overview(String dataset, Selector selector, UUID commit, Reader reader, Selection selection) {
-        var gates = validations.rules(dataset, commit).rules().stream().filter(rule -> rule.gate() || reader.isAllRuleSets()).toList();
+        var gates = validations.applicable(dataset, commit).rules().stream().filter(rule -> rule.gate() || reader.isAllRuleSets()).toList();
         if (gates.isEmpty()) {
             return new Overview(commit, selection.isLimited(), selection.next(), List.of());
         }

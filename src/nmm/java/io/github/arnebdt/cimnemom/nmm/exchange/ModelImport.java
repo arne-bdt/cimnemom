@@ -10,6 +10,7 @@ import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Result;
 import io.github.arnebdt.cimnemom.nmm.register.ExchangeLog.Type;
@@ -55,7 +56,7 @@ import org.springframework.stereotype.Component;
 public class ModelImport {
 
     /**
-     * How a client wants to import into master data.
+     * How a client wants to import data without a time.
      *
      * @param newest       the identifiers of the models that the user selected as the newest version
      * @param rejectsLater true if the server must reject a file with a time in the future
@@ -159,10 +160,8 @@ public class ModelImport {
             if (shapes == null && disable != null) {
                 throw new VersionException(Code.INVALID, "The parameter disable needs the parameter shapes.");
             }
-            var target = new Part.Target(mas, Part.Kind.parse(kind), types.hasNoTimes(dataset));
-            if (!target.hasNoTimes() && !choices.newest().isEmpty()) {
-                throw new VersionException(Code.INVALID, "The parameter newest is only for master data. This dataset keeps the data of each time.");
-            }
+            boolean isMasterData = types.hasNoTimes(dataset);
+            var target = new Part.Target(mas, Part.Kind.parse(kind));
             var known = version.start(store, dataset);
             var schemasKey = schemas.key(known);
             var cimXml = schemas.of(known);
@@ -175,10 +174,10 @@ public class ModelImport {
                     links = links(dataset, version.branch(), version.start(store, dataset), headers);
                 }
                 // A file with the wrong type is the more important problem, and the import can omit it. The importer examines the links again.
-                return target.hasNoTimes() ? new ModelLinks(List.of(), id -> false) : links;
+                return isMasterData ? new ModelLinks(List.of(), id -> false) : links;
             });
             all.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
-            var selected = target.hasNoTimes() ? FileTypes.select(all, cimXml, target.kind(), workingData.slots(dataset, known.commit()).types(), choices.omitsOperating(),
+            var selected = isMasterData ? FileTypes.select(all, cimXml, target.kind(), workingData.slots(dataset, known.commit()).types(), choices.omitsOperating(),
                     ids -> readable(dataset, version.branch(), ids)) : new FileTypes.Selected(all, List.of());
             var received = selected.received();
             if (!selected.omitted().isEmpty()) {
@@ -186,7 +185,7 @@ public class ModelImport {
                 record.detail = "The import omitted these files, because master data contains only structural data: " + selected.omitted().stream()
                         .map(file -> (file.file() == null ? file.model() : file.file()) + " (" + file.profile() + ")").collect(Collectors.joining(", ")) + ".";
             }
-            var later = target.hasNoTimes() && !changes.hasProject(dataset, version.branch()) ? later(received) : List.<Told>of();
+            var later = isMasterData && !changes.hasProject(dataset, version.branch()) ? later(received) : List.<Told>of();
             if (choices.rejectsLater() && !later.isEmpty()) {
                 throw laterError(later, received.models().size());
             }
@@ -250,14 +249,33 @@ public class ModelImport {
         }
         var access = users.forChange(dataset, branch);
         var entries = register.models(dataset, headers.stream().flatMap(header -> header.supersedes().stream()).distinct().toList());
-        var links = new ModelLinks(headers, id -> entries.containsKey(id) && access.canRead(entries.get(id).graph()));
+        var links = new ModelLinks(headers, id -> isContentKnown(entries.get(id), access));
         if (links.problems().isEmpty()) {
             return links;
         }
         // Possibly, only the branch knows the model, because an import stopped before it changed the register.
         var present = workingData.of(dataset, head.commit()).values().stream().filter(data -> data.imported() != null && access.canRead(data.part().model()))
                 .map(WorkingData::imported).collect(Collectors.toSet());
-        return new ModelLinks(headers, id -> present.contains(id) || entries.containsKey(id) && access.canRead(entries.get(id).graph()));
+        return new ModelLinks(headers, id -> present.contains(id) || isContentKnown(entries.get(id), access));
+    }
+
+    private static boolean isContentKnown(Register.Entry entry, Access access) {
+        return entry != null && !entry.isOnlyInSource() && access.canRead(entry.graph());
+    }
+
+    /**
+     * Master data keeps no times. If a study contains structural data of an authority without a time, a file with structural data of this authority is a new
+     * version of it. Otherwise, the two would apply at the same time.
+     */
+    // [impl->dsn~study-structure~1]
+    private Predicate<Part> withoutTime(String dataset, UUID commit, Map<Node, WorkingData> newest, Schemas schemas) {
+        if (types.hasNoTimes(dataset)) {
+            return part -> true;
+        }
+        var slots = workingData.slots(dataset, commit);
+        var owners = newest.values().stream().filter(data -> data.start() == null && slots.isStructure(data) && !schemas.isIndependent(data.part().profile()))
+                .map(data -> data.part().kind() + " " + data.part().owner()).collect(Collectors.toSet());
+        return part -> owners.contains(part.kind() + " " + part.owner()) && slots.isStructure(part);
     }
 
     /**
@@ -352,7 +370,7 @@ public class ModelImport {
     // [impl->dsn~edit-session~1]
     private void forgetDiscarded(String dataset, List<CimDatasetGraph> models, Collection<WorkingData> present) {
         var known = present.stream().map(WorkingData::revision).collect(Collectors.toSet());
-        var discarded = register.models(dataset, Importer.identifiers(models)).values().stream().map(Register.Entry::revision).distinct().filter(revision -> !known.contains(revision))
+        var discarded = register.models(dataset, Importer.identifiers(models)).values().stream().filter(entry -> !entry.isOnlyInSource()).map(Register.Entry::revision).distinct().filter(revision -> !known.contains(revision))
                 // The store possibly does not have the commit of an import in the background now.
                 .filter(revision -> !imports.isUnsaved(revision))
                 .filter(revision -> !store.contains(dataset, revision, revision)).toList();
@@ -375,7 +393,7 @@ public class ModelImport {
         }
         var newest = workingData.of(dataset, head);
         forgetDiscarded(dataset, models, newest.values());
-        var plan = new Importer(start, newest, cimXml, reader(start, users.forChange(dataset, version.branch())), target,
+        var plan = new Importer(start, newest, cimXml, reader(start, users.forChange(dataset, version.branch())), target.withoutTime(withoutTime(dataset, head, newest, cimXml.schemas())),
                 Instant.now().truncatedTo(ChronoUnit.MILLIS), selected).plan(received);
         var notNewest = notNewest(plan, received);
         users.requireAnyChange(dataset, version.branch(), plan.names());

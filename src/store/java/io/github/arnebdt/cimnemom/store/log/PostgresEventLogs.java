@@ -321,7 +321,7 @@ public final class PostgresEventLogs implements EventLogs {
     }
 
     /** Delete contents, but keep each content that a different graph uses. */
-    // [impl->dsn~graph-copies~1]
+    // [impl->dsn~graph-copies~2]
     static void deleteContents(Connection connection, List<Long> contents) throws SQLException {
         // After the deletion of a content, possibly nobody uses its base.
         for (var ids = contents; !ids.isEmpty(); ) {
@@ -670,7 +670,7 @@ public final class PostgresEventLogs implements EventLogs {
         }
 
         /** Only the reference to the content is new. */
-        // [impl->dsn~graph-copies~1]
+        // [impl->dsn~graph-copies~2]
         private void copy(Connection connection, UUID commit, List<Map.Entry<Node, Stored>> copies) throws SQLException {
             try (var statement = connection.prepareStatement(COPY)) {
                 set(statement, dataset, commit, connection.createArrayOf("text", copies.stream().map(copy -> name(copy.getKey())).toArray()),
