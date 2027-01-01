@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { decide } from './choices.js'
 
 const file = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url))
 const schema = (name) => file(`tests/nmm/resources/schemas/cgmes-3.0/61970-600-2_${name}-AP-Voc-RDFS2020.rdf`)
@@ -21,7 +22,7 @@ test('a user can examine master data and prepare a study with workflows', async 
   test.setTimeout(240_000)
   const { problems, table, button, heading, area, row, diagram } = start(page)
   const dataset = `workflow-${browserName}-${Date.now()}`
-  /** Master data with only the structural part, and a study with the operating data of the same files */
+  /** Master data with only a part of the files, and a study with the data of all times */
   const [source, hours] = [`${dataset}-grid`, `${dataset}-hours`]
   const study = `${dataset}-s`
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
@@ -32,9 +33,9 @@ test('a user can examine master data and prepare a study with workflows', async 
       await send('PUT', `/datasets/${name}?type=MASTER_DATA`, '', 'text/plain')
       for (const profile of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${name}/schemas`, schema(profile), 'application/rdf+xml')
       // The files contain all profiles. The first master data gets them as one fixed state of the grid.
-      if (name === dataset) await send('PUT', `/${name}/profile-types`, JSON.stringify({ profiles: { SSH: 'structural', SV: 'structural', TP: 'structural' } }), 'application/json')
+      await decide(page.request, name, name === dataset ? Object.fromEntries(['SSH', 'SV', 'TP'].map((profile) => [profile, { inMasterData: true }])) : {})
       await send('POST', `/${name}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
-      await send('POST', `/${name}/cimxml${name === dataset ? '' : '?omit=operating'}`, file('src/demo/grids.zip'), 'application/zip')
+      await send('POST', `/${name}/cimxml${name === dataset ? '' : '?omit=only-in-studies'}`, file('src/demo/grids.zip'), 'application/zip')
       await send('PUT', `/${name}/data?branch=main&graph=cgmes:shapes:demo`, file('src/demo/rules.ttl'), 'text/turtle')
     }
     await send('POST', `/${source}/studies`, JSON.stringify({ name: hours, start: '2022-06-16T22:00:00Z', end: '2022-06-17T22:00:00Z' }), 'application/json')
@@ -123,10 +124,10 @@ test('a user can examine master data and prepare a study with workflows', async 
     await expect(page.locator('.bx--inline-notification--success')).toHaveCount(1)
     await area('Studies')
     await button('New study …').click()
-    // Without operating data, a power flow is not possible.
+    // Without data with times, a power flow is usually not possible.
     await expect(page.getByLabel('After the copy')).toHaveValue('')
-    await page.getByLabel('Operating data', { exact: true }).selectOption('study')
-    await page.getByLabel('Study with the operating data').selectOption(hours)
+    await page.getByLabel('Data with times', { exact: true }).selectOption('study')
+    await page.getByLabel('Study with the data').selectOption(hours)
     // The source has only one own workflow for this. Thus the page selects it, and not the supplied one.
     await expect(page.getByLabel('After the copy')).toHaveValue('prepare-study')
     await page.getByLabel('Name of the study').fill(study)
@@ -206,20 +207,22 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
   await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
   for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, schema(name), 'application/rdf+xml')
+  await decide(page.request, dataset)
   await send('POST', `/${dataset}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
   await send('POST', `/${dataset}/cimxml`, file('src/demo/grids.zip'), 'application/zip')
   /** The page makes studies only from master data. This master data is small, because the test only needs the dialogue. */
   const [grid, hours] = [`${dataset}-grid`, `${dataset}-hours`]
   await send('PUT', `/datasets/${grid}?type=MASTER_DATA`, '', 'text/plain')
   for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${grid}/schemas`, schema(name), 'application/rdf+xml')
+  await decide(page.request, grid)
   await send('POST', `/${grid}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
-  await send('POST', `/${grid}/cimxml?omit=operating`, file('src/demo/grids.zip'), 'application/zip')
+  await send('POST', `/${grid}/cimxml?omit=only-in-studies`, file('src/demo/grids.zip'), 'application/zip')
   await send('POST', `/${grid}/studies`, JSON.stringify({ name: hours, start: '2022-06-16T22:00:00Z', end: '2022-06-17T22:00:00Z' }), 'application/json')
   const choose = async () => {
     await page.goto(`/?dataset=${grid}&view=studies`)
     await button('New study …').click()
-    await page.getByLabel('Operating data', { exact: true }).selectOption('study')
-    await page.getByLabel('Study with the operating data').selectOption(hours)
+    await page.getByLabel('Data with times', { exact: true }).selectOption('study')
+    await page.getByLabel('Study with the data').selectOption(hours)
   }
   await test.step('without its modules, the page does not select the workflow', async () => {
     await page.route(new RegExp(`/${grid}/workflows$`), async (route) => {
@@ -240,10 +243,10 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
     await page.unroute(new RegExp(`/${grid}/workflows$`))
   })
   // [utest->dsn~ui-studies~4]
-  await test.step('make a study with the operating data from files', async () => {
+  await test.step('make a study with the data from files', async () => {
     await page.goto(`/?dataset=${grid}&view=studies`)
     await button('New study …').click()
-    await page.getByLabel('Operating data', { exact: true }).selectOption('files')
+    await page.getByLabel('Data with times', { exact: true }).selectOption('files')
     await expect(page.getByText('Select the files.')).toBeVisible()
     await page.locator('#study-files').setInputFiles({ name: 'grids.zip', mimeType: 'application/zip', buffer: file('src/demo/grids.zip') })
     await page.getByLabel('Start', { exact: true }).fill('2022-06-16T00:00')

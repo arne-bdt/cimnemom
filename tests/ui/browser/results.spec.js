@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { decide } from './choices.js'
 import { unzip } from './archives.js'
 
 /** The results of power flows with the PowSyBl module. The times are one day in quarter hours, a day with 25 hours, times with gaps, one time, and none. */
@@ -18,6 +19,7 @@ function start(page, name) {
   const load = async (...archives) => {
     await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
     for (const schema of SCHEMAS) await send('POST', `/${dataset}/schemas`, file(`tests/nmm/resources/schemas/cgmes-3.0/61970-600-2_${schema}-AP-Voc-RDFS2020.rdf`), 'application/rdf+xml')
+    await decide(page.request, dataset)
     await send('POST', `/${dataset}/cimxml?kind=common`, demo('common'), 'application/zip')
     for (const archive of archives) await send('POST', `/${dataset}/cimxml`, demo(archive), 'application/zip')
   }

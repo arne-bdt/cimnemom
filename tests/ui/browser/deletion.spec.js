@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { crc32 } from 'node:zlib'
 import { expect, test } from '@playwright/test'
+import { decide } from './choices.js'
 
 /** The deletion of an object in a study, with 1, 2 and 168 times. One EQ applies to all times, and each hour has its own SSH. */
 const data = (name) => readFileSync(new URL(`data/${name}`, import.meta.url), 'utf8')
@@ -50,8 +51,8 @@ async function prepare(page, name, hours, more = [], schemas = []) {
   const send = async (method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type }, timeout: 120_000 }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
   await send('PUT', `/datasets/${name}?type=STUDY`, '', 'text/plain')
   for (const part of ['Equipment', 'SteadyStateHypothesis', ...schemas]) await send('POST', `/${name}/schemas`, schema(part), 'application/rdf+xml')
+  await decide(page.request, name, { SSH: { appliesTo: 'hourly' } })
   await send('POST', `/${name}/cimxml`, archiveOf([['eq.xml', equipment], ...Array.from({ length: hours }, (_, hour) => [`ssh-${hour}.xml`, operation(hour)]), ...more]), 'application/zip')
-  await send('PUT', `/${name}/time-resolutions`, JSON.stringify({ profiles: { SSH: 'hourly' } }), 'application/json')
   const study = `${name}-study`
   await send('POST', `/${name}/studies`, JSON.stringify({ name: study, start: '2026-01-01T00:00:00Z', end: timeOf(hours).replace(':30:', ':00:') }), 'application/json')
   return study

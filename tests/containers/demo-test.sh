@@ -29,7 +29,7 @@ for dataset in demo demo-study; do
   for name in common:EQ boundary:EQ model:EQ:svedala model:EQ:belgovia model:DL:svedala; do models $dataset | grep -q "cgmes:$name" || fail "The dataset $dataset does not contain $name."; done
   if get "/$dataset/models" | grep -q '"missing":\["'; then fail "The data in $dataset refers to unknown models."; fi
 done
-# The master data has no times and no operating data.
+# The master data has no times, and it does not contain SSH, TP and SV.
 if models demo | grep -E 'model:(SSH|TP|SV)|:[0-9]{8}T'; then fail "The master data contains data with a time."; fi
 for name in SSH TP SV; do for grid in svedala belgovia; do models demo-study | grep -q "cgmes:model:$name:$grid.*:20220616T233000Z" || fail "The study does not contain $name of $grid."; done; done
 get /demo-study/study | grep -q '"source":"demo"' || fail "The study does not come from the master data."
@@ -61,10 +61,10 @@ power_flow() {
   case $answer in *'"status":"DONE"'*"{\"name\":\"Violated limits\",\"value\":\"$2\""*) ;; *) fail "The calculation in $1 does not have $2 violated limits: $answer" ;; esac
 }
 power_flow demo-study 1
-# The project with the second transformer solves the problem. The new objects have no operating data yet.
-send -o /dev/null -H "Content-Type: application/json" --data '{"name":"demo-project","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z","operating":{"study":"demo-study"}}' "$app/demo/studies?branch=second-transformer" || fail "There is no study of the project."
+# The project with the second transformer solves the problem. The new objects have no values for a time yet.
+send -o /dev/null -H "Content-Type: application/json" --data '{"name":"demo-project","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z","timedData":{"study":"demo-study"}}' "$app/demo/studies?branch=second-transformer" || fail "There is no study of the project."
 get /demo-project/study/missing | grep -q '"isComplete":false' || fail "The study of the project does not name the objects without values."
-# The gate finds these objects too, although no file with operating data names them.
+# The gate finds these objects too, although no file with times names them.
 for mas in http://svedala.sd/CGMES http://belgovia.bo/CGMES; do send -o /dev/null -X POST "$app/demo-project/validations?rules=power-flow&mas=$mas&scenarioTime=2022-06-16T23:30:00Z" || fail "The validation of $mas does not start."; done
 gate demo-project power-flow structure NOT_PASSED
 power_flow demo-project 0

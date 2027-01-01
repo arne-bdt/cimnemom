@@ -10,7 +10,7 @@ const DESCRIPTION = { title: 'Result of a power flow', version: '1', functions: 
 
 // The graph "cgmes:context" tells which data of a scenario time agrees. An SV of old inputs is not a part of it.
 // The query finds the reasons why a time is not solved:
-// "missing": there is no operating data (SSH) or no result (SV), or no SV used an SSH, directly or through a TP.
+// "missing": there is no data for the load and the generation (SSH) or no result (SV), or no SV used an SSH, directly or through a TP.
 // "unnamed": there is an SV, but its header names no SSH. It names the same equipment (EQ) as the SSH, or it names no model.
 const QUERY = `
 PREFIX nmm: <https://arne-bdt.github.io/cimnemom/vocabulary#>

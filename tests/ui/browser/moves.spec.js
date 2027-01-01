@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { decide } from './choices.js'
 import { BORDER, EAST, NORTH, SOUTH, STATION, SECOND, WEST, borderGrids, moveGrids } from './moves.js'
 
 /** The move of objects to a different authority: select, cut, preview, move, undo. */
@@ -9,6 +10,7 @@ async function prepare(page, name, files = moveGrids(), profiles = ['Equipment']
   const send = async (method, path, body, type) => { const answer = await page.request.fetch(path, { method, data: body, headers: { 'Content-Type': type }, timeout: 120_000 }); expect(answer.ok(), await answer.text()).toBe(true); return answer }
   await send('PUT', `/datasets/${name}?type=MASTER_DATA`, '', 'text/plain')
   for (const profile of profiles) await send('POST', `/${name}/schemas`, schema(profile), 'application/rdf+xml')
+  await decide(page.request, name, Object.fromEntries(['SSH', 'SV', 'TP'].map((profile) => [profile, { inMasterData: true }])))
   for (const file of files) await send('POST', `/${name}/cimxml`, file, 'application/rdf+xml')
 }
 const isLocal = async (page) => !(await (await page.request.get('/session')).json()).login

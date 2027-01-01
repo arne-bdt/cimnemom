@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { decide } from './choices.js'
 import { hourOf, modelOf } from './archives.js'
 import { NORTH, SOUTH, STATION, moveGrids } from './moves.js'
 
@@ -74,12 +75,15 @@ test('users with different roles work on the same data', async ({ browser, baseU
     await makeMasterData(admin, dataset)
     await admin.locator('#schemas').setInputFiles([schema('Equipment'), schema('SteadyStateHypothesis')])
     await done(admin, 'SteadyStateHypothesis')
-    // The test needs a secret profile in master data. With this type, its data is there without a time.
+    // The test needs a secret profile in master data.
     await admin.goto(`/?view=datasets&dataset=${dataset}`)
-    await admin.getByLabel('Type of SSH').selectOption('structural')
-    await admin.getByRole('button', { name: 'Save the types' }).click()
-    await expect(admin.getByRole('button', { name: 'Save the types' })).toBeDisabled()
-    await expect(admin.getByLabel('Type of SSH')).toHaveValue('structural')
+    for (const profile of ['EQ', 'SSH']) {
+      await admin.getByLabel(`${profile} in the master data`).selectOption('true')
+      await admin.getByLabel(`One file of ${profile} applies to`).selectOption('whole-study')
+    }
+    await admin.getByRole('button', { name: 'Save the profiles' }).click()
+    await expect(admin.getByRole('button', { name: 'Save the profiles' })).toBeDisabled()
+    await expect(admin.getByLabel('SSH in the master data')).toHaveValue('true')
     await admin.goto(`/?view=files&dataset=${dataset}`)
     await expect(admin.getByText('Your role does not permit an import.')).toBeVisible()
     await expect(admin.locator('#models')).toHaveCount(0)
@@ -689,6 +693,7 @@ test('a user can move objects only with the permissions for the two authorities'
   await test.step('the user can change one authority, and only read the other one', async () => {
     await send(admin, 'PUT', `/datasets/${dataset}?type=MASTER_DATA`, '', 'text/plain')
     await send(admin, 'POST', `/${dataset}/schemas`, readFileSync(schema('Equipment')), 'application/rdf+xml')
+    await decide(admin.request, dataset)
     for (const file of moveGrids()) await send(max, 'POST', `/${dataset}/cimxml`, file, 'application/rdf+xml')
     await permit({ [NORTH]: all, [SOUTH]: ['READ'] })
   })

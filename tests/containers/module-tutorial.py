@@ -50,7 +50,7 @@ def change_steps(file, commands, after):
     assert steps["powerflow"]["task"] == "powsybl/POWER_FLOW"
     file.write_text(json.dumps(definition | {"steps": list(steps.values())}), encoding="utf-8")
     shell(commands[1])
-    study = {"name": "reduced", "start": "2022-06-16T00:00:00Z", "end": "2022-06-18T00:00:00Z", "operating": {"study": "tomorrow"},
+    study = {"name": "reduced", "start": "2022-06-16T00:00:00Z", "end": "2022-06-18T00:00:00Z", "timedData": {"study": "tomorrow"},
              "workflow": "basic-study", "inputs": {"authority": "http://svedala.sd/CGMES"}}
     run, text = wait(json.load(call("POST", "/grid/studies", json.dumps(study).encode(), "application/json")))
     assert [step["id"] for step in run["steps"]] == ["copy", "cgmes", "solution", "powerflow"] and not run.get("reason"), text
@@ -71,7 +71,7 @@ def main():
     assert not {"grid", "tomorrow", "reduced"} & set(existing), "The datasets of the tutorial exist."
     try:
         contents = svedala()
-        # SSH is the only operating data, and master data cannot contain it.
+        # SSH is not in the master data.
         make_dataset("grid", [(kind, content) for kind, content in contents if b"SteadyStateHypothesis" not in content[:5000]], "MASTER_DATA")
         # The common data has an archive of its own, and the master data already contains it.
         with zipfile.ZipFile(files[4], "w", zipfile.ZIP_DEFLATED) as archive:

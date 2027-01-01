@@ -43,9 +43,9 @@ test('a user can map a time series to two loads', async ({ page, browserName }) 
     await button('Add TSM').click()
     await expect(line.getByRole('cell', { name: 'added', exact: true })).toBeVisible()
     await expect(button('Add TSM')).toHaveCount(0)
-    // This data has no time, thus a time resolution has no meaning.
-    await expect(page.getByLabel('Time resolution of SSH')).toBeVisible()
-    await expect(page.getByLabel('Time resolution of TSM')).toHaveCount(0)
+    // The data of this profile has no time, thus there is no choice.
+    await expect(page.getByLabel('One file of SSH applies to')).toBeVisible()
+    await expect(page.getByLabel('One file of TSM applies to')).toHaveCount(0)
     await picture('datasets')
   })
   await test.step('make the mapping together with its first object', async () => {

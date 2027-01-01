@@ -32,6 +32,12 @@ def make_dataset(name, contents, dataset_type="STUDY"):
     call("PUT", f"/datasets/{name}?type={dataset_type}")
     for schema in sorted((ROOT / "tests/nmm/resources/schemas").glob("cgmes-3.0*/*.rdf")):
         call("POST", f"/{name}/schemas", schema.read_bytes(), "application/rdf+xml")
+    # The same decisions as in the demo. A study contains all profiles, thus it has only the second decision.
+    choices = json.loads((ROOT / "src/demo/profile-choices.json").read_text(encoding="utf-8"))
+    if dataset_type == "STUDY":
+        for choice in choices["profiles"].values():
+            del choice["inMasterData"]
+    call("PATCH", f"/{name}/profile-choices", json.dumps(choices).encode(), "application/json")
     for kind, content in contents:
         content_type = "application/zip" if content.startswith(b"PK") else "application/rdf+xml"
         call("POST", f"/{name}/cimxml" + ("" if kind == "grid" else f"?kind={kind}"), content, content_type)

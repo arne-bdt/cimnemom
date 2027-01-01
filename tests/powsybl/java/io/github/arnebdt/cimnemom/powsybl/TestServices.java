@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.UnaryOperator;
@@ -46,8 +47,11 @@ final class TestServices implements AutoCloseable {
         int port = freePort();
         synchronized (LOG) {
             store = StoreApplication.application().run("--server.port=0", "--store.database.url=memory:", WITHOUT_LOGIN);
-            nmm = NmmApplication.application().run("--server.port=0", "--nmm.store-url=http://localhost:" + port(store), "--nmm.database.url=memory:",
-                    "--nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "--nmm.modules.powsybl=http://localhost:" + port);
+            // All profiles can be in the master data, because a test also calculates there.
+            var choices = Map.of("EQ", "whole-study", "EQBD", "exact", "OP", "whole-study", "SC", "whole-study", "SSH", "exact", "TP", "exact", "SV", "exact").entrySet().stream()
+                    .map(choice -> "--nmm.profile-choices." + choice.getKey() + "=in-master-data," + choice.getValue());
+            nmm = NmmApplication.application().run(Stream.concat(choices, Stream.of("--server.port=0", "--nmm.store-url=http://localhost:" + port(store), "--nmm.database.url=memory:",
+                    "--nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0", "--nmm.modules.powsybl=http://localhost:" + port)).toArray(String[]::new));
             module = PowsyblApplication.application().run("--server.port=" + port, "--powsybl.nmm-url=" + address(), WITHOUT_LOGIN);
         }
     }

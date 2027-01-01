@@ -1,6 +1,6 @@
-# Example rules of the demo for a study. They are not from ENTSO-E. They find the operating data that a power flow needs and that is absent.
-# A validation reads only the profiles whose names the rules use. A new object without operating data is only in the structural data.
-# Thus each set of rules for operating data also needs a name from the structural data. Here, this is the container.
+# Example rules of the demo for a study. They are not from ENTSO-E. They find the values for the load and the generation that a power flow needs and that are absent.
+# A validation reads only the profiles whose names the rules use. A new object without such values is only in the equipment (EQ).
+# Thus each set of rules for these values also needs a name from the equipment. Here, this is the container.
 @prefix sh: <http://www.w3.org/ns/shacl#> .
 @prefix cim: <http://iec.ch/TC57/CIM100#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .

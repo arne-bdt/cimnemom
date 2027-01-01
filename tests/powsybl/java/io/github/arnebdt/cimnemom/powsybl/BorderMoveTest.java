@@ -65,11 +65,10 @@ class BorderMoveTest {
         return new ServiceClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    /** A move needs master data. The other types permit the operating data, because this test calculates in the same dataset. */
+    /** A move needs master data. The services of the tests also permit SSH, TP and SV in it, because this test calculates in the same dataset. */
     private static String dataset() throws Exception {
         var dataset = "d" + UUID.randomUUID();
         assertThat(json("PUT", "/datasets/" + dataset + "?type=MASTER_DATA", "").statusCode()).isEqualTo(201);
-        assertThat(json("PUT", "/" + dataset + "/profile-types", "{\"profiles\":{\"SSH\":\"structural\",\"SV\":\"structural\",\"TP\":\"structural\"}}").statusCode()).isEqualTo(201);
         for (var file : Map.of("common.zip", "?kind=common", "grids.zip", "").entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
             var response = SERVICES.send("POST", "/" + dataset + "/cimxml" + file.getValue(), Files.readAllBytes(Path.of("src/demo", file.getKey())), "application/zip");
             assertThat(response.statusCode()).as(response.body()).isEqualTo(201);

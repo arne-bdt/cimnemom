@@ -47,7 +47,7 @@ contains() { case $1 in *"$2"*) ;; *) return 1 ;; esac; }
 # Send a file to a dataset. The parameters are the method, the address, the type of the content, the message and the file.
 load() { nmm -o /dev/null -X "$1" -H "Content-Type: $3" -H "SPARQL-VC-Message: $(echo "$4" | sed 's/ /%20/g')" --data-binary "@$5" "$2"; }
 
-# The study with its operating data is the last step. After it, a start changes nothing, also if a user deleted a part of the data.
+# The study with its data is the last step. After it, a start changes nothing, also if a user deleted a part of the data.
 # Before it, each step looks for its result, and each import is complete or not visible. Thus an interrupted start continues.
 # An answer goes into a variable first. Thus an error of the service stops this script, and does not look like absent data.
 datasets="$(nmm "$service/datasets")"
@@ -59,13 +59,14 @@ if ! contains "$hours" '"cgmes:model:SSH:'; then
   if ! contains "$models" '"cgmes:model:EQ:svedala'; then
     echo "Load the master data."
     for file in /demo/schemas/*.rdf; do nmm -o /dev/null -H "Content-Type: application/rdf+xml" --data-binary "@$file" "$master/schemas"; done
+    load PATCH "$master/profile-choices" application/json "Decide which profiles the master data contains" /demo/profile-choices.json
     load POST "$master/cimxml?kind=common" application/zip "Import the common data of both grids" /demo/common.zip
     # The rules are there before the grids. Thus the import starts their validation.
     load PUT "$master/data?branch=main&graph=cgmes:shapes:demo" text/turtle "Add the rules for the structure of a grid" /demo/rules.ttl
     load PUT "$master/data?branch=main&graph=cgmes:shapes:demo-power-flow" text/turtle "Add the rules for a power flow" /demo/power-flow-rules.ttl
     load PUT "$master/rule-sets" application/json "Add a quality gate for each type of dataset" /demo/rule-sets.json
-    # Master data contains only the structure of the grids. The other files of the archive are for the study.
-    load POST "$master/cimxml?omit=operating" application/zip "Import the grids Svedala and Belgovia" /demo/grids.zip
+    # The load, the generation and the results are not in the master data. These files of the archive are for the study.
+    load POST "$master/cimxml?omit=only-in-studies" application/zip "Import the grids Svedala and Belgovia" /demo/grids.zip
   fi
   if ! contains "$models" '"cgmes:model:DL:svedala'; then load POST "$master/cimxml" application/zip "Import the diagrams of Svedala" /demo/diagrams.zip; fi
   . /demo/projects.sh
@@ -79,7 +80,7 @@ if ! contains "$hours" '"cgmes:model:SSH:'; then
     nmm -o /dev/null -H "Content-Type: application/json" "$master/studies" -d '{"name":"demo-study","start":"2022-06-16T22:00:00Z","end":"2022-06-17T22:00:00Z"}'
   fi
   # These files also contain the results of a power flow.
-  load POST "$study/cimxml" application/zip "Import the operating data and the results" /demo/grids.zip
+  load POST "$study/cimxml" application/zip "Import the data with times and the results" /demo/grids.zip
 fi
 remove_program
 trap - EXIT

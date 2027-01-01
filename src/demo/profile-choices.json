@@ -1,0 +1,12 @@
+{"profiles": {
+  "EQ": {"inMasterData": true, "appliesTo": "whole-study"},
+  "EQBD": {"inMasterData": true, "appliesTo": "exact"},
+  "OP": {"inMasterData": true, "appliesTo": "whole-study"},
+  "SC": {"inMasterData": true, "appliesTo": "whole-study"},
+  "DY": {"inMasterData": true, "appliesTo": "whole-study"},
+  "DL": {"inMasterData": true, "appliesTo": "whole-study"},
+  "GL": {"inMasterData": true, "appliesTo": "whole-study"},
+  "SSH": {"inMasterData": false, "appliesTo": "exact"},
+  "TP": {"inMasterData": false, "appliesTo": "exact"},
+  "SV": {"inMasterData": false, "appliesTo": "exact"}
+}}
