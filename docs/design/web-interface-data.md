@@ -517,6 +517,172 @@ Covers:
 
 Needs: impl, utest
 
+### Layout of the Results
+`dsn~ui-results-layout~1`
+
+Status: proposed
+
+This item and the next three describe the next form of the page [Results](#results-of-a-power-flow). The rules for the values, the sources and the missing results there stay. The new form replaces the paragraph "What the user sees", the [critical times](#critical-times) on this page, and its tables of loadings and voltages. The stored result of a calculation uses the same parts below its report, without a second line of figures.
+
+The page goes from the overview to the details. At 1440 × 900 pixels, the first screen shows all parts:
+
+| Part | Content | Size |
+|---|---|---|
+| Title line | The state with a sign and words, for example "✖ Limits violated for 18.5 of 24 h". Then the period and the button "Calculate …" | One line |
+| Figures | The highest loading with its object and its time. The number of objects above their limit and of voltage levels outside their limits. The highest losses with their time | Two lines |
+| Warning | One line in words. It names the times without a result, and the objects without a comparison or not in the losses. It also names data that the user cannot read. "Details" opens the periods and the reasons | One line, or absent |
+| Selected time | On the left, the [drawing](#drawing-of-the-results). On the right, the time with two buttons for the times next to it. Below it, the five worst objects, and the number of objects in each range | 16.5 rem high, the drawing is 24 rem wide |
+| Selection | On the left, which objects the table shows. On the right, "Hours" or "Quarter hours" | One line |
+| Curve and table | The [values over time](#table-of-the-results-over-time) | The curve is 5 rem high, each row 2 rem |
+| Legend | The signs of the cells | One line |
+
+**What stays small:** the source of the results, the definition of the loading and the rules for the duration rarely change. They are in the help or in "Details". The time zone is only in the bar. A warning is never in a closed part.
+
+**Numbers that are not complete** have the sign "≥". This applies if a time has no result, or if the page did not compare an object.
+
+**Without a violated limit**, the title line tells "No violated limit" only with the conditions of the [present page](#results-of-a-power-flow). Otherwise, it tells "No violated limit found", and the warning names the cause.
+
+**Small windows:** below 66 rem, the drawing is 20 rem wide, and the list does not show the type and the substation. Below 42 rem, all parts are in one column, the list has no bar, and the names in the table are 7 rem wide. Only the table and the curve scroll to the side, and the selected time is visible at the start.
+
+**One time:** there is no curve, no table over time and no buttons for the time. The list next to the drawing then has the selection of the objects and contains all of them.
+
+**While the page reads:** each part has its final size from the start. The figures and the list show the first time as soon as it is there. The title line tells how many times are complete. The sequence of the rows changes only when all times are complete.
+
+Covers:
+- `req~results-over-time~1`
+- `req~grid-state~1`
+
+Needs: impl, utest
+
+### Table of the Results over Time
+`dsn~ui-results-table~1`
+
+Status: proposed
+
+**Rows:** one row is one object with a limit. The first group contains the loadings in percent of the permanent limit. The second group contains the voltages of the voltage levels in kV.
+
+| Selection | Rows |
+|---|---|
+| Above the limit | Each object with a violated limit at one or more times of the period. This is the start |
+| Near the limit | Each object whose worst value is from 80 to 100 percent of its limit. This is the start if no limit is violated. A voltage has no such range |
+| Not compared | Each object with a limit and without a value in the results at one or more times. This selection is absent if there is no such object |
+| All | All objects with a limit |
+
+If the first two are empty, the table starts with the five highest loadings. It shows 20 rows at first, and more after a click. Each button contains its number of objects. The selected object is always in the table.
+
+**Sequence:** the worst value of the period. The sequence thus stays when the user selects a different time. The user can also sort by name and by duration. The last column contains the duration above the limit in hours, with the [rules for the duration](#critical-times).
+
+**Cell with a number:**
+
+| State | Sign |
+|---|---|
+| Violated | Bold number, a thick line at the bottom and a strong background. A voltage also has "▲" or "▼" |
+| Near the limit | Number, a thin line at the bottom and a light background |
+| Good | Only the number |
+| Not compared, or one time of the hour has no result | Hatched background and the sign "?". A known number stays next to it |
+| No result | Hatched background and the sign "–" |
+
+If a cell contains more than one time, the first applicable state of this sequence applies: violated, not known, near the limit, good. The state uses the exact value, and not the rounded number. Thus a loading of 100.4 percent has the number 100 and the signs of a violated limit.
+
+**Hours and quarter hours:** the cell of an hour shows the worst of its values. A click or the Enter key opens a line below the row. For each time of the hour, it contains the value with one decimal place and the state in words. The selected time is the worst one of them, and a click selects a different one. The Escape key closes the line. Only one hour is open.
+
+With more than 31 columns, a cell has no number. A bar then shows the loading, a dashed line shows the limit, and the part above the limit has a strong color. A violated limit also has the thick line at the bottom, because 101 percent is only a little higher than the dashed line. An empty cell with a hatched background has no result. The tooltip and the text for the keyboard tell the value.
+
+**Columns:** an hour is an hour of the clock in the time zone of the bar.
+
+- There are only columns for the times of the data. A gap is a narrow space between two columns.
+- If an hour occurs two times, its heading also shows the difference from UTC. A day thus has 23, 24 or 25 columns.
+- If the times do not start at the full hour and there are fewer than 15 columns, the heading shows the hour and the minute.
+- If no hour contains more than one time, there is no button for hours. If the distance is not 15 minutes, the second button is "Each time".
+- A column is not narrower than 28 pixels for an hour and 7 pixels for a time, and not wider than 4.5 rem. Otherwise, the table scrolls, and the names stay visible.
+
+**Curve:** it is directly above the table and has the same columns. It shows the highest loading at each time, also in the view of the hours. It has the limit of 100 percent as a dashed line. A time without a result is a grey area and not a line.
+
+**Period:** with 100 times or fewer, the page starts with all times. With more, it starts with the day of the selected time, and two buttons go to the days next to it. The user can also select all times. The figures, the curve and the drawing then apply to all of them, and the table shows the day of the selected time. A text tells this day.
+
+**Selection:** the address contains the selected time (`time`), the selected object (`chosen`), the day, the columns (`mode`), the objects (`state`) and the sequence (`sort`). Without them, the worst time applies, and no object. The time has a blue frame in the curve and in the table. The object has a blue line at its name and a blue area in the drawing, and it is the first one in the list.
+
+**Keyboard and screen reader:** the table is a grid with one stop for the Tab key. The arrow keys go to the next cell, Home and End to the first and last time. The name of a cell contains the object, the time, the value and the state in words.
+
+The name of an object opens its page at the selected time.
+
+Covers:
+- `req~results-over-time~1`
+
+Needs: impl, utest
+
+### Drawing of the Results
+`dsn~ui-results-drawing~1`
+
+Status: proposed
+
+The small drawing shows the selected time. The complete grid is one thin grey line without symbols. Only these objects have a color, and the thickness also shows the state:
+
+- A line from 80 percent of its limit is thick, and thicker above the limit.
+- A transformer or a voltage level has a ring at its substation.
+- The three worst objects have their name and their value. A name does not cover a ring or a different name.
+
+A click on a colored object selects it. The link above the drawing opens the large diagram or the map with the same time, the same object and the colors of the loading.
+
+**Source:** the page uses the first of these that exists. The time does not change it, thus the picture stays the same when the user goes through the day.
+
+1. The diagram of the data that contains the largest number of objects with a limit.
+2. The map, if the data contains locations.
+3. A calculated drawing of the substations and their lines, if there are not more than `nmm.ui.max-substations`.
+4. For a larger grid, a calculated drawing of the substations with a problem in the period and of those next to them. The title tells this.
+
+Without a substation in the data, there is no drawing, and the list uses the complete width.
+
+If the user selects some authorities, the drawing contains only their data. A violated limit without a place in the drawing is in a line below it: "Not in this drawing", with the links to the objects. If there is more than one diagram, the user can select a different one.
+
+**Data:** the page reads only the ends of the lines, the containers, the transformers and the points of the one drawing. It does not use the query for the complete structure of the page "Diagrams". In a grid with 5,000 lines and transformers, this query needed 13 s and 306 MB. The four small ones needed less than 0.2 s and 1.2 MB.
+
+The drawing starts after the values of the first time. A calculated drawing of 1,000 substations needs 0.6 s, and one of 5,000 needs 4 s. This is the reason for the limit.
+
+Covers:
+- `req~results-drawing~1`
+
+Needs: impl, utest
+
+### Data of the Results over Time
+`dsn~ui-results-data~1`
+
+Status: proposed
+
+The browser reads each time with usual queries, as [before](#results-of-a-power-flow). There is no new function of the service. These changes make it quicker:
+
+1. The page does not read the node of each terminal. It reads only the terminals with a limit, and the ends of lines, transformers and series compensators.
+2. It reads the flows only at the same terminals.
+3. It reads more than one time in parallel.
+4. For each object and each time, it keeps only the value in percent and the limit, as two numbers of 4 bytes. It discards the tables of the time.
+
+The result for each time must be the same as with the complete tables. This also applies to more than one SV or TP for one terminal. The calculation also supplies the objects that it did not compare, and not only their number.
+
+| Measurement | Complete tables | Small tables |
+|---|---|---|
+| One more time of a grid with 150 objects with a limit | 0.03 s, 0.6 MB | – |
+| One more time of a grid with 5,000 lines and transformers, 117,000 terminals | 0.8 s, 16.8 MB | 0.11 s for the queries of 48 times with 2 in parallel, 0.06 s with 4, 0.04 s with 6, 2.5 MB |
+| Join in the browser for one time of this grid | 0.4 s | 0.12 s |
+| 96 times of this grid (calculated) | 77 s, 1.6 GB | 12 s to 15 s, 0.24 GB |
+| Values of 5,000 objects in memory (calculated) | – | 4 MB for 96 times, 27 MB for 672 times |
+
+These are single measurements on one computer, without a network between the browser and the service.
+
+**Limits:** these settings of the [pages](operation.md#limits-of-the-pages) are new. They get their row in the [settings of the services](../server-settings.md) together with the code.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `nmm.ui.parallel-times` | 6 | The number of times that the page reads at the same time |
+| `nmm.ui.max-columns` | 100 | The number of times with which the page starts without the selection of a day, and the number of columns of the table. 100 quarter hours are a day with 25 hours |
+| `nmm.ui.max-values` | 5,000,000 | The number of values (objects multiplied by times) in the memory. Above it, the user cannot select all times, and the page tells the reason and the setting |
+| `nmm.ui.max-substations` | 1,000 | The number of substations in a calculated drawing |
+
+Covers:
+- `req~results-over-time~1`
+- `req~limit-settings~1`
+
+Needs: impl, utest
+
 ### Overview of the Calculations
 `dsn~ui-calculation-overview~1`
 

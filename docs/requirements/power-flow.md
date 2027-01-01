@@ -323,6 +323,41 @@ Covers:
 
 Needs: dsn
 
+### Results over Time
+`req~results-over-time~1`
+
+Status: proposed
+
+The user must see the loading and the voltage of many objects at many times in one table. Objects with a violated limit must come first. The user must be able to show the objects near their limit, the objects without a comparison, and all others.
+
+- The user must be able to select one column for each hour or one column for each time. An hour must show the worst of its values. The user must be able to open all values of an hour.
+- These states must look different, also without color: violated, near the limit, good, no result, and not compared.
+- The table must be clear for 24 hours and for 96 quarter hours. It must also operate for one time, for irregular times, for gaps, and for days of 23 or 25 hours. With times for one week, the user must be able to select a part.
+- The figures, the curve, the drawing and the table must show the same selected time and the same selected object.
+
+Rationale: The user wants to see the largest problem first. The next questions are when it starts, how long it stays, and which other objects have the same pattern.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
+### Drawing of the Problems
+`req~results-drawing~1`
+
+Status: proposed
+
+Next to the values of the selected time, the user must see a small drawing of the grid. It must show where the objects with a violated limit and the objects near their limit are. The user must be able to open each of them, and the large diagram or map.
+
+The drawing must also help if the data contains no diagram and no locations, and if the grid is large. If an object with a violated limit is not in the drawing, the page must tell this.
+
+Rationale: A list does not show that five problems have one cause in one area.
+
+Covers:
+- `feat~power-flow~1`
+
+Needs: dsn
+
 ### Overview of the Calculations
 `req~calculation-overview~1`
 

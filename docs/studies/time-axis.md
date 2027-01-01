@@ -185,7 +185,7 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | VT1 (complete) | View A | Find the worst time and the duration of each problem | S | – |
 | VT2 | The table with times, the answer of the service for several times, view B | See one object at all times | M | – |
 | VT3 | Views C and D | Change one object for a period with one form | M | VT2 |
-| VT4 | View E for reading: numbers, colors, lines, sums and gaps | Find patterns and missing values | M | VT2 |
+| VT4 | View E for reading: numbers, colors, lines, sums and gaps. The [results over time](../design/web-interface-data.md#table-of-the-results-over-time) are the first part, with a limit of 100 columns | Find patterns and missing values | M | VT2 |
 | VT5 | View E with bars and the dialog for a period | See and enter outages | M | VT3, VT4 |
 | VT6 | View E for editing, with rules for large changes | Reduce a power station, or paste a curve | L | VT3, VT4 |
 | VT7 | View F | See if a version is better, and when | M | VT1, VT4 |
