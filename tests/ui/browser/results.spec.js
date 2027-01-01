@@ -19,7 +19,8 @@ function start(page, name) {
   const load = async (...archives) => {
     await send('PUT', `/datasets/${dataset}?type=STUDY`, '', 'text/plain')
     for (const schema of SCHEMAS) await send('POST', `/${dataset}/schemas`, file(`tests/nmm/resources/schemas/cgmes-3.0/61970-600-2_${schema}-AP-Voc-RDFS2020.rdf`), 'application/rdf+xml')
-    await decide(page.request, dataset)
+    // A diagram can apply to one time.
+    await decide(page.request, dataset, { DL: { appliesTo: 'exact' } })
     await send('POST', `/${dataset}/cimxml?kind=common`, demo('common'), 'application/zip')
     for (const archive of archives) await send('POST', `/${dataset}/cimxml`, demo(archive), 'application/zip')
   }
@@ -256,7 +257,7 @@ test('two authorities with different times do not give a false safety', async ({
     await expect(page.locator('.drawing.small .load4').first()).toBeVisible()
     await expect(page.getByText('Not in this drawing')).toHaveCount(0)
     // The warning and the button tell the same number.
-    const number = (await page.locator('.gaps > summary').textContent()).match(/(\d+) of 172 objects not compared/)[1]
+    const number = (await page.locator('.gaps > summary').textContent()).match(/(\d+) of 174 objects not compared/)[1]
     await expect(page.getByRole('button', { name: `${number} not compared`, exact: true })).toBeVisible()
     await page.locator('.gaps > summary').click()
     await expect(page.getByText(/^No results of svedala\.sd\/CGMES: 01:15 to 02:00/)).toBeVisible()

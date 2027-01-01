@@ -1582,6 +1582,7 @@ test('a diagram of two authorities is common data', async ({ page, browserName }
   const [SOUTH, UPPER] = ['mas=http%3A%2F%2Fexample.org%2Fsouth', 'mas=http%3A%2F%2Fexample.org%2Fupper']
   await files()
   await moreSchemas('DiagramLayout')
+  await decide(page.request, dataset, { EQ: { appliesTo: 'exact' }, DL: { appliesTo: 'exact' } })
   await page.locator('#models').setInputFiles([fileOf('grid.xml', readFileSync(data('grid.xml'))), upperGrid()])
   await done('upper.xml')
   await test.step('enter an authority for the diagram', async () => {
