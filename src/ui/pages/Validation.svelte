@@ -209,9 +209,9 @@
       {#each steps.failed as step (step.shapes)}<InlineNotification kind="error" lowContrast hideCloseButton focusOnOpen={false} title={step.shapes} subtitle={step.message} />{/each}
       {#if content.error}<Problem error={content.error} title="The details of the report did not load" />{/if}
       {#if report.violations + report.warnings + report.infos}
+        {#if internalOf(data.entries.map((entry) => entry.data.profile)).length}<p><strong class="outdated"><span aria-hidden="true">▲</span> This dataset contains internal data ({internalOf(data.entries.map((entry) => entry.data.profile)).join(', ')}).</strong> The report can contain its values, also as a file.</p>{/if}
         <div class="row">
           <details class="selection"><summary>Export</summary>
-            {#if internalOf(data.entries.map((entry) => entry.data.profile)).length}<p><strong class="outdated"><span aria-hidden="true">▲</span> This dataset contains internal data ({internalOf(data.entries.map((entry) => entry.data.profile)).join(', ')}).</strong> The report can contain its values, also as a file.</p>{/if}
             <div class="row">
               {#if content.opened}<Button size="small" kind="tertiary" on:click={() => saveTable(content)}>CSV</Button>{/if}
               <Button size="small" kind="tertiary" on:click={() => saveReport(report)}>SHACL</Button>

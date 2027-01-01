@@ -156,9 +156,9 @@
 </script>
 
 {#if !opened}
+  {#if internal.length}<p role="status">This table contains internal data ({internal.join(', ')}). The CSV file can also contain it.</p>{/if}
   <!-- Without objects, a file is the usual way to add them. Thus the part is open then. -->
   <details class="selection" open={!result.objects.length}><summary>CSV</summary><div class="csv">
-    {#if internal.length}<p role="status">This table contains internal data ({internal.join(', ')}). The CSV file can also contain it.</p>{/if}
     <div class="buttons">
     <Button size="small" kind="tertiary" disabled={isBusy || !result.objects.length} on:click={exportFile}>Export<span class="hidden">{' '}as CSV</span></Button>
     <Button size="small" kind="tertiary" disabled={isBusy || !result.kinds.length} on:click={exportEmpty}>Empty file</Button>

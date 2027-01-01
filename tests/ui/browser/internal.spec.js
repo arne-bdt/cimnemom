@@ -77,7 +77,7 @@ test('internal data stays in the system until a user selects it', async ({ page,
   await test.step('a copy of an object does not get it', async () => {
     await page.goto(`/?view=object&dataset=${dataset}&object=${encodeURIComponent('urn:uuid:50000000-0000-4000-8000-000000000001')}`)
     await expect(page.locator('main')).toContainText('7.77')
-    await button('Copy').click()
+    await button('Copy …').click()
     await expect(page.getByRole('heading', { name: 'Copy Line 1', level: 1 })).toBeVisible()
     await expect(page.getByText(`Internal data (${PROFILE}) refers to this object or to its parts.`)).toBeVisible()
     await button('Copy 1 object').click()
