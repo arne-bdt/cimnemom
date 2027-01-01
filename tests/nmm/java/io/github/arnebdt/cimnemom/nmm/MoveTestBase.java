@@ -44,7 +44,7 @@ abstract class MoveTestBase extends GridTestBase {
     }
 
     @BeforeEach
-    void permitOperatingData() throws Exception {
+    void permitValuesOfTimes() throws Exception {
         permitInMasterData("SSH", "SV", "TP");
     }
 

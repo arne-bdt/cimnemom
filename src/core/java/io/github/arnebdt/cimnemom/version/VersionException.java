@@ -26,8 +26,8 @@ public class VersionException extends RuntimeException {
         OLD_ATTEMPT,
         /** The import that must come before this one failed, or the server does not know it. */
         IMPORT_BEFORE,
-        /** The data has a type that the dataset must not contain, or its type is not known. */
-        WRONG_TYPE,
+        /** The data has a profile that the dataset must not contain, or nobody decided about the profile. */
+        WRONG_PROFILE,
         /** The data applies only later, and the client does not want it now. */
         LATER_TIME
     }
@@ -56,12 +56,12 @@ public class VersionException extends RuntimeException {
     /**
      * The number of files with the same profile in a request.
      *
-     * @param type      the type of the profile, or null if nobody knows it
+     * @param inMasterData true if the master data can contain the profile, or null if nobody decided
      * @param firstTime the earliest scenario time in the headers, or null if no header contains one
      * @param lastTime  the latest scenario time, or null
      */
-    // [impl->dsn~master-data-wrong-files~5]
-    public record ProfileFiles(String profile, String type, int files, Instant firstTime, Instant lastTime) {
+    // [impl->dsn~master-data-wrong-files~6]
+    public record ProfileFiles(String profile, Boolean inMasterData, int files, Instant firstTime, Instant lastTime) {
     }
 
     private final Code code;

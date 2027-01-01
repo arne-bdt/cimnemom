@@ -102,7 +102,7 @@ export const change = async (path, options) => (await sendChange(path, options))
 export async function importFile(path, options) {
   const { commit: answer, isSaved } = await sendChange(path, options)
   // Master data tells which files are not the newest version, and which ones it left out. If no file was new, the answer contains no commit.
-  return { commit: answer?.id ? answer : null, isSaved, notNewest: answer?.notNewest, omitted: answer?.omitted, outside: answer?.outside }
+  return { commit: answer?.id ? answer : null, isSaved, notNewest: answer?.notNewest, omitted: answer?.omitted, outside: answer?.outside, undecided: answer?.undecided }
 }
 
 // [impl->dsn~ui-uploads~1]

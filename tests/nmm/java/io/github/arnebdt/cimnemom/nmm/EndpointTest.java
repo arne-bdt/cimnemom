@@ -75,10 +75,8 @@ class EndpointTest extends PermissionTestBase {
             a    POST   /{d}/schemas                        application/xml {schema}
             umMa GET    /{d}/supplied-profiles
             a    POST   /{d}/supplied-profiles/TimeSeriesMapping
-            umMa GET    /{d}/time-resolutions
-            a    PUT    /{d}/time-resolutions               application/json {"profiles":{}}
-            umMa GET    /{d}/profile-types
-            a    PUT    /{d}/profile-types                  application/json {"profiles":{}}
+            umMa GET    /{d}/profile-choices
+            a    PATCH  /{d}/profile-choices                application/json {"profiles":{}}
             umMa POST   /{d}/vocabulary-check               application/sparql-query ASK{}
             umMa GET    /{d}/profiles
             umMa GET    /{d}/profiles/EQ
@@ -157,17 +155,16 @@ class EndpointTest extends PermissionTestBase {
             404 M POST   /{d}/studies                       application/json {"name":"study","start":"2026-01-01T00:00:00Z","end":"2026-01-02T00:00:00Z","mas":["http://example.org/other"]}
             400 a PUT    /{d}/rule-sets                     application/json {"rules":[null]}
             400 a PUT    /{d}/rule-sets                     application/json {"rules":[{"name":"a","shapes":["none"]}]}
-            400 a PUT    /{d}/time-resolutions              application/json {"profiles":{"EQ":null}}
+            400 a PATCH  /{d}/profile-choices               application/json {"profiles":{"EQ":null}}
             400 a PUT    /{d}/workflows/check               application/json {"format":1,"steps":[null]}
             404 a DELETE /{d}/workflows/none
             404 a PUT    /{d}/workflows/none/approval      application/json {"definition":"x"}
-            400 a PUT    /{d}/time-resolutions              application/json {"timeZone":"Mars","profiles":{"EQ":"daily"}}
+            400 a PATCH  /{d}/profile-choices               application/json {"timeZone":"Mars","profiles":{}}
             400 a PUT    /settings/names/default            application/json {"value":null,"canChange":true}
             400 a PUT    /datasets/{d}/content              application/json "STUDY"
             400 a PUT    /datasets/{d}
             400 a PUT    /datasets/{d}?type=OTHER
-            400 a PUT    /{d}/profile-types                 application/json {"profiles":{"EQ":null}}
-            400 a PUT    /{d}/profile-types                 application/json {"profiles":{"EQ":"static"}}
+            400 a PATCH  /{d}/profile-choices               application/json {"profiles":{"EQ":{"appliesTo":"weekly"}}}
             400 M POST   /{d}/change-sets                   application/json {"branch":null,"title":"x"}
             404 M POST   /{d}/change-sets                   application/json {"branch":"none","title":"x"}
             400 u POST   /{d}/projects/grid                 application/json {"date":null}

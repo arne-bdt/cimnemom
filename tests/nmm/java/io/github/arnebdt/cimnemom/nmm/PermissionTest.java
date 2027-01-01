@@ -162,8 +162,7 @@ class PermissionTest extends PermissionTestBase {
         paths.put("/{dataset}/profiles/{name}", List.of());
         paths.put("/{dataset}/rule-sets", List.of("rule-sets"));
         paths.put("/{dataset}/gates", List.of("gates", "gates?times=all", "gates?mas=" + encode(NORTH), "gates?branch=work"));
-        paths.put("/{dataset}/time-resolutions", List.of("time-resolutions"));
-        paths.put("/{dataset}/profile-types", List.of("profile-types"));
+        paths.put("/{dataset}/profile-choices", List.of("profile-choices"));
         paths.put("/{dataset}/workflows", List.of("workflows"));
         // This answer contains only facts about the service, and no data. It needs the right "Configure".
         paths.put("/{dataset}/workflows/options", List.of());
@@ -440,19 +439,20 @@ class PermissionTest extends PermissionTestBase {
     @Test
     void onlyAnAdministratorChangesTheSettings() throws Exception {
         var shapes = "/" + dataset + "/data?graph=" + encode("cgmes:shapes:names");
-        var requests = Map.of("/" + dataset + "/rule-sets", "{\"rules\":[]}", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"SSH\":\"quarter-hourly\"}}", "/" + dataset + "/profile-types", "{\"profiles\":{\"SSH\":\"structural\",\"SV\":\"schedule\"}}",
+        var requests = Map.of("/" + dataset + "/rule-sets", "{\"rules\":[]}", "/" + dataset + "/profile-choices", "{\"profiles\":{\"SV\":{\"appliesTo\":\"quarter-hourly\"}}}",
                 shapes, "<urn:a> <urn:b> 1 .",
                 "/datasets/x" + UUID.randomUUID() + "?type=STUDY", "");
         for (var request : requests.entrySet()) {
             var type = request.getKey().equals(shapes) ? TURTLE : JSON;
+            var method = request.getKey().endsWith("/profile-choices") ? "PATCH" : "PUT";
             for (var user : List.of(BOSS, ANNA, READER)) {
-                assertDenied(as(user, "PUT", request.getKey(), request.getValue(), "Content-Type", type));
+                assertDenied(as(user, method, request.getKey(), request.getValue(), "Content-Type", type));
             }
-            assertThat(as(ADMIN, "PUT", request.getKey(), request.getValue(), "Content-Type", type).statusCode()).as(request.getKey()).isBetween(200, 299);
+            assertThat(as(ADMIN, method, request.getKey(), request.getValue(), "Content-Type", type).statusCode()).as(request.getKey()).isBetween(200, 299);
         }
         assertThat(as(ANNA, "GET", shapes, null).statusCode()).isEqualTo(200);
-        // [utest->dsn~profile-types~5]
-        assertThat(as(ANNA, "GET", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), null).body()).contains("schedule");
+        // [utest->dsn~profile-choices~1]
+        assertThat(as(ANNA, "GET", "/" + dataset + "/data?graph=" + encode("cgmes:profile-choices"), null).body()).contains("quarter-hourly");
         assertDenied(as(BOSS, "DELETE", "/datasets/" + dataset, null));
         assertThat(as(ADMIN, "DELETE", "/datasets/" + dataset, null).statusCode()).isEqualTo(204);
     }

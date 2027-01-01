@@ -39,7 +39,7 @@ If a series has no value for a time, the old value stays, and the preview tells 
 
 ### The series
 
-The scenario is the demo grid Svedala on Friday, 17 June 2022, at 01:30 in Brussels. The operating data (SSH) applies to one hour, thus to the time from 01:00 to 02:00. All series and their values are invented. The solar forecast comes from the provider `SOLAR`, and all other series come from the provider `PLANS`.
+The scenario is the demo grid Svedala on Friday, 17 June 2022, at 01:30 in Brussels. The SSH applies to one hour, thus to the time from 01:00 to 02:00. All series and their values are invented. The solar forecast comes from the provider `SOLAR`, and all other series come from the provider `PLANS`.
 
 | Series | What it describes | Unit | 01:00 | 01:15 | 01:30 | 01:45 | Used value |
 |---|---|---|---|---|---|---|---|
@@ -111,7 +111,7 @@ For an area, the web interface suggests the first shares from the **rated power*
 | RUTHUVUD_G1 | in service | true | **false** | 0 = not available |
 | FT61_FL10-S | open | false | **true** | 0 = not closed, thus open |
 
-Svedala contains no wind machines. We added 20 invented machines to its equipment and its operating data. The names and the old values of all other objects are from the demo data.
+Svedala contains no wind machines. We added 20 invented machines to its EQ and its SSH. The names and the old values of all other objects are from the demo data.
 
 The preview also shows sums. The plant HÄLLAN changes from −1524.4 MW to −1540 MW. But RUTHUVUD_G1 supplied 455 MW and is now out of service. An import does not correct this difference. A power flow or a [rule](../design/web-interface-validation.md) must find it.
 
@@ -381,10 +381,10 @@ The web interface suggests `mean` for active and reactive power. It suggests not
 
 **Why limits are dangerous:** a line has a limit of 1000 A until 01:30, and 600 A after that. The average is 800 A, and it hides an overload in the second half of the hour. In CGMES 3.0, the limits are in SSH, and `ActivePowerLimit.value` even has the type of a power. A position of a tap changer also must not become 7.5. The service rejects `mean` for an integer. But CGMES uses the type Float for the position, thus the service cannot find this error.
 
-If the profile has no time resolution, there is no time slot. Then `mean` also uses the value at the scenario time, and the preview tells it. The [request](#interface-of-a-provider) then contains the rule `LAST`. In the example, an administrator must first set the resolution of SSH:
+If one file of the profile applies exactly to its time, there is no time slot. Then `mean` also uses the value at the scenario time, and the preview tells it. The [request](#interface-of-a-provider) then contains the rule `LAST`. In the example, an administrator must first decide that one file of SSH applies to one hour:
 
 ```json
-{"timeZone": "Europe/Brussels", "profiles": {"SSH": "hourly"}}
+{"timeZone": "Europe/Brussels", "profiles": {"SSH": {"appliesTo": "hourly"}}}
 ```
 
 The demo data does not contain this setting. Without it, HÄLLAN gets 1560 MW and not 1540 MW, FT61_T3_LAST gets 119 MW and not 120 MW, and the wind area gets 28.4 MW.
@@ -409,7 +409,7 @@ After an error, the old value of the property stays, and the report tells the re
 | This sum is not less than 100 % | warning | report |
 | All targets of a series have the same unit | yes | – |
 | The profile and the property exist in the schemas of the dataset. The profile is an input, and not a result such as SV | – | yes |
-| The profile does not have the type "Structural". One value for all times cannot contain 24 different hours | – | yes |
+| One file of the profile does not apply to the whole study. One value for all times cannot contain 24 different hours | – | yes |
 | The property has the correct type for its target. The class of the object can have it. A load has no `RotatingMachine.p` | – | yes |
 | The configuration of the provider [permits the series](#permissions) for this authority | – | yes |
 | The object has an entry in the SSH of this time, in the data of the [same authority](#one-mapping-for-each-authority) | – | yes |
@@ -497,7 +497,7 @@ The service moves the start of each time slot and then calculates the end:
 | The hour occurs two times on the source day | 6 November 2022, 02:00, source 30 October | The first of the two hours, thus 00:00 UTC |
 | The hour does not exist on the source day | 3 April 2022, 02:00, source 27 March | No value |
 
-Without a time zone in the [settings of the dataset](../design/studies.md#interface-for-time-resolutions), the service calculates in UTC. The morning peak then moves by one hour after a time change. If the user selects a different day, the preview warns about this.
+Without a time zone in the [settings of the dataset](../design/studies.md#choices-for-the-profiles), the service calculates in UTC. The morning peak then moves by one hour after a time change. If the user selects a different day, the preview warns about this.
 
 ### Permissions
 
@@ -516,7 +516,7 @@ Without a [login](../design/login.md#login-with-openid-connect), each user has a
 | Import values | "Edit" for the profiles that the import changes, and the right to read the mapping |
 | Read the report of an import | The right to read the mapping and all changed data |
 
-A person who cannot read a mapping does not see its series and gets no report. This agrees with the requirement for [secret profiles](../requirements/login.md). A test showed that permissions with the name `TSM` operate today for reading, for changes and for new scenarios. Each person who can read the operating data can also read the imported values.
+A person who cannot read a mapping does not see its series and gets no report. This agrees with the requirement for [secret profiles](../requirements/login.md). A test showed that permissions with the name `TSM` operate today for reading, for changes and for new scenarios. Each person who can read the profile can also read the imported values.
 
 ## Interface of a provider
 
@@ -547,7 +547,7 @@ This request is the last column of the table [Values for each selection](#values
 
 Each slot has its own transaction time. The page first offers one moment for all slots. A selection such as "one day before, at 12:00 local time" can follow without a change of this interface.
 
-If a profile has no time resolution, there is no time slot. The service then sends the rule `LAST`, and each slot contains only `at` and `transactionTime`. Profiles with different time resolutions get separate requests.
+If one file of a profile applies exactly to its time, there is no time slot. The service then sends the rule `LAST`, and each slot contains only `at` and `transactionTime`. Profiles with time slots of a different length get separate requests.
 
 The answer has exactly one line for each entry in `series`, with the index of the entry. A line contains one value for each slot, in the sequence of the request. The last line shows that the answer is complete:
 

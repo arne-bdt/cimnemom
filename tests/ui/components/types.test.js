@@ -2,7 +2,7 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as access from '../../../src/ui/lib/access.js'
-import { PROFILE_TYPES, typeRows } from '../../../src/ui/lib/datasets.js'
+import { incompleteRows, possibleFor, profileRows } from '../../../src/ui/lib/datasets.js'
 import { otherText } from '../../../src/ui/lib/places.js'
 import Datasets from '../../../src/ui/pages/Datasets.svelte'
 import Projects from '../../../src/ui/pages/Projects.svelte'
@@ -11,16 +11,16 @@ import { button, close, json, press, serve, show } from './page.svelte.js'
 
 const session = { login: false, user: null, rights: ['READ', 'EDIT', 'CONFIGURE'], roles: [], grants: [], protectedBranches: [], internalProfiles: [], content: 'TEST', type: 'MASTER_DATA' }
 const data = { dataset: 'grid', datasets: ['grid'], base: '/grid', commit: 'c0', session, entries: [], refs: [{ type: 'branch', name: 'main', loaded: true }], schema: async () => new Map() }
-const profiles = { EQ: { type: 'structural', proposal: 'structural', reason: 'No sign.', isFixed: false }, EQBD: { type: 'structural', proposal: 'structural', reason: 'Boundaries.', isFixed: true },
-  SSH: { type: 'market-time-unit', proposal: 'market-time-unit', reason: 'Most.', isFixed: false }, TP: { type: 'structural', proposal: 'market-time-unit', reason: 'Most.', isFixed: false } }
-const service = () => serve((line) => line.includes('/profile-types') ? line.startsWith('PUT') ? json({ id: 'commit-1', message: 'x' }) : json({ profiles })
-  : line.includes('/time-resolutions') ? json({ timeZone: 'UTC', profiles: {} }) : /\/schemas/.test(line) ? json(Object.keys(profiles).map((name) => ({ name }))) : undefined)
+const choice = (inMasterData, appliesTo, more) => ({ title: `Title of ${appliesTo}`, inMasterData, appliesTo, isIndependent: false, isOnlyForBoundaries: false, ...more })
+const profiles = { EQ: choice(true, 'whole-study'), EQBD: choice(true, 'exact', { isOnlyForBoundaries: true }), SSH: choice(false, 'hourly'), TP: choice(null, null), TSM: choice(null, 'whole-study', { isIndependent: true }) }
+const service = () => serve((line) => line.includes('/profile-choices') ? line.startsWith('PATCH') ? json({ id: 'commit-1', message: 'x' }) : json({ timeZone: 'UTC', profiles })
+  : /\/schemas/.test(line) ? json(Object.keys(profiles).map((name) => ({ name, versions: [] }))) : undefined)
 const text = () => document.body.textContent.replace(/\s+/g, ' ')
 
 beforeEach(() => { localStorage.clear(); access.setSession(session) })
 afterEach(() => { close(); vi.unstubAllGlobals(); access.setSession(null) })
 
-// [utest->dsn~ui-dataset-types~1]
+// [utest->dsn~ui-dataset-types~2]
 describe('the type of a dataset', () => {
   it('is a selection of the user, without a default', async () => {
     const requests = service()
@@ -42,7 +42,7 @@ describe('the type of a dataset', () => {
   it('is visible on the page, and only master data can be official', () => {
     service()
     show(Datasets, { search: '?view=datasets&dataset=grid', data })
-    expect(text()).toContain('Master data. The structure of the grid')
+    expect(text()).toContain('Master data. The common data of all studies')
     expect(text()).toContain('Official data')
     show(Datasets, { search: '?view=datasets&dataset=grid', data: { ...data, session: { ...session, content: 'STUDY', type: 'STUDY' } } })
     expect(text()).toContain('Study. Data with times. It is never official. The type cannot change.')
@@ -74,25 +74,51 @@ describe('the type of a dataset', () => {
   })
 })
 
-// [utest->dsn~ui-dataset-types~1]
-describe('the types of the profiles', () => {
-  it('apply without a confirmation, and an administrator can change them', async () => {
+// [utest->dsn~ui-profile-choices~1]
+describe('the decisions about the profiles', () => {
+  const field = (label) => document.querySelector(`select[aria-label="${label}"]`) ?? [...document.querySelectorAll('select')].find((item) => item.labels[0]?.textContent.trim().startsWith(label))
+  const select = (label, value) => { const item = field(label); item.value = value; item.dispatchEvent(new Event('change', { bubbles: true })); flushSync() }
+  const namesIn = () => [...document.querySelector('table[aria-label=Profiles], [aria-label=Profiles] table').querySelectorAll('tbody th')].map((cell) => cell.textContent.replace(/^▲Not decided: /, '').trim())
+  it('show the open ones first, and save only the changed rows', async () => {
     const requests = service()
     show(Datasets, { search: '?view=datasets&dataset=grid', data })
-    await vi.waitFor(() => expect(text()).toContain('Selected here. The proposal is: Market Time Unit. Most.'))
-    expect(button('Save the types').disabled).toBe(true)
-    const select = [...document.querySelectorAll('select')].find((item) => item.labels[0]?.textContent.includes('Type of SSH'))
-    select.value = 'schedule'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    await vi.waitFor(() => { flushSync(); expect(button('Save the types').disabled).toBe(false) })
-    await press('Save the types')
-    await vi.waitFor(() => expect(JSON.parse(requests.find(({ line }) => line.startsWith('PUT /grid/profile-types')).body)).toEqual({ profiles: { EQ: 'structural', EQBD: 'structural', SSH: 'schedule', TP: 'structural' } }))
+    await vi.waitFor(() => expect(text()).toContain('▲ 2 profiles are not decided. The master data refuses their files.'))
+    expect(namesIn()).toEqual(['TP', 'TSM', 'EQ', 'EQBD', 'SSH'])
+    expect(text()).toContain('Title of hourly')
+    expect(button('Save the profiles').disabled).toBe(true)
+    select('TP in the master data', 'false')
+    await vi.waitFor(() => expect(text()).toContain('Make both decisions for TP.'))
+    expect(button('Save the profiles').disabled).toBe(true)
+    select('One file of TP applies to', 'hourly')
+    await vi.waitFor(() => expect(text()).not.toContain('Make both decisions'))
+    select('SSH in the master data', 'true')
+    // The row keeps its place while the user decides.
+    expect(namesIn()[0]).toBe('TP')
+    await vi.waitFor(() => { flushSync(); expect(button('Save the profiles').disabled).toBe(false) })
+    await press('Save the profiles')
+    await vi.waitFor(() => expect(JSON.parse(requests.find(({ line }) => line.startsWith('PATCH /grid/profile-choices')).body)).toEqual({ profiles: { TP: { inMasterData: false, appliesTo: 'hourly' }, SSH: { inMasterData: true } } }))
   })
-  it('keep the selection of the user', () => {
-    expect(typeRows({ profiles }, { SSH: 'schedule' }).map(({ name, type }) => [name, type])).toEqual([['EQ', 'structural'], ['EQBD', 'structural'], ['SSH', 'schedule'], ['TP', 'structural']])
-    // A graph that somebody damaged can have no type.
-    expect(typeRows({ profiles: { EQ: { ...profiles.EQ, type: null } } })[0].type).toBe('structural')
-    expect(Object.keys(PROFILE_TYPES)).toEqual(['structural', 'schedule', 'market-time-unit'])
-    expect(otherText('cgmes:profile-types')).toBe('Types of the profiles')
+  it('have only the second part in a study', async () => {
+    service()
+    show(Datasets, { search: '?view=datasets&dataset=grid', data: { ...data, session: { ...session, content: 'STUDY', type: 'STUDY' } } })
+    await vi.waitFor(() => expect(text()).toContain('▲ 1 profile is not decided. Each of their files applies exactly to its time.'))
+    expect(text()).not.toContain('In the master data')
+    expect(field('One file of EQ applies to').value).toBe('whole-study')
+  })
+  it('are a text for a user without the right', async () => {
+    access.setSession({ ...session, rights: ['READ', 'EDIT'] })
+    service()
+    show(Datasets, { search: '?view=datasets&dataset=grid', data })
+    await vi.waitFor(() => expect(text()).toContain('no, only in studies'))
+    expect(field('SSH in the master data')).toBeUndefined()
+    expect(button('Save the profiles')).toBeUndefined()
+  })
+  it('have only the possible values', () => {
+    expect(Object.keys(possibleFor(profiles.TSM))).toEqual(['whole-study'])
+    expect(possibleFor(profiles.EQBD)).toEqual({ 'whole-study': 'the whole study', exact: 'its time and all later times' })
+    const rows = profileRows({ profiles }, { TP: { appliesTo: 'daily' } }, false, ['TP', 'EQ'])
+    expect(rows.map(({ name, isDecided, appliesTo }) => [name, isDecided, appliesTo])).toEqual([['TP', false, 'daily'], ['EQ', true, 'whole-study']])
+    expect([incompleteRows(rows, false), incompleteRows(rows, true)]).toEqual([['TP'], []])
+    expect(otherText('cgmes:profile-choices')).toBe('Profiles')
   })
 })

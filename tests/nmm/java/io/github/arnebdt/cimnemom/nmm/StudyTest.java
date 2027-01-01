@@ -9,18 +9,16 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Data with different time resolutions, and studies with their own copy of it. */
+/** Data that applies to periods of a different length, and studies with their own copy of it. */
 @SpringBootTest(classes = NmmApplication.class, properties = {"spring.config.name=nmm",
         "nmm.schemas-directory=tests/nmm/resources/schemas/cgmes-3.0"}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class StudyTest extends GridTestBase {
 
     private static final String T3 = "2026-01-02T00:30:00Z";
     private static final String SSH3 = id('5');
-    private static final String RESOLUTIONS = """
-            {"profiles":{"EQ":"daily","SSH":"hourly","SV":"hourly","TP":"hourly"}}""";
 
-    private HttpResponse<String> setResolutions(String json) throws Exception {
-        return send("PUT", "/" + dataset + "/time-resolutions", json, "Content-Type", "application/json");
+    private HttpResponse<String> setResolutions() throws Exception {
+        return applyTo("", "EQ", "daily", "SSH", "hourly", "SV", "hourly", "TP", "hourly");
     }
 
     private void loadHours() throws Exception {
@@ -40,13 +38,13 @@ class StudyTest extends GridTestBase {
         return "study-" + UUID.randomUUID();
     }
 
-    // [utest->dsn~time-slots~5]
+    // [utest->dsn~time-slots~6]
     // [utest->dsn~context-resolution~5]
     @Test
     void findsDataForItsTimeSlot() throws Exception {
         loadHours();
         assertProblem(select("SSH", mas(NORTH) + "&scenarioTime=2026-01-01T01:45:00Z"), 404, "not_found");
-        assertThat(setResolutions(RESOLUTIONS).statusCode()).isEqualTo(201);
+        assertThat(setResolutions().statusCode()).isEqualTo(201);
         assertThat(select("SSH", mas(NORTH) + "&scenarioTime=2026-01-01T01:45:00Z").body()).isEqualTo("n\r\nssh hour 2\r\n");
         assertThat(select("SV", mas(NORTH) + "&scenarioTime=2026-01-01T00:15:00Z").body()).isEqualTo("n\r\nsv\r\n");
         // No other data has a link to this EQ at this time.
@@ -55,21 +53,35 @@ class StudyTest extends GridTestBase {
         assertThat(later.get("models").toString()).contains("for the day");
     }
 
-    // [utest->dsn~time-resolution-interface~4]
+    // [utest->dsn~profile-choices~1]
     @Test
-    void keepsTheResolutionsWithTheVersions() throws Exception {
-        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"timeZone\":\"UTC\",\"profiles\":{}}");
-        var first = setResolutions(RESOLUTIONS);
-        assertThat(setResolutions(RESOLUTIONS).statusCode()).isEqualTo(204);
-        assertThat(setResolutions("{\"profiles\":{\"EQ\":\"daily\"}}").statusCode()).isEqualTo(201);
-        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).isEqualTo("{\"timeZone\":\"UTC\",\"profiles\":{\"EQ\":\"daily\"}}");
-        assertThat(send("GET", "/" + dataset + "/time-resolutions?commit=" + id(first), null).body()).isEqualTo(RESOLUTIONS.replaceFirst("\\{", "{\"timeZone\":\"UTC\","));
-        assertProblem(setResolutions("{\"profiles\":{\"EQ\":\"weekly\"}}"), 400, "invalid");
-        assertProblem(setResolutions("{\"timeZone\":\"Mars\",\"profiles\":{}}"), 400, "invalid");
-        assertThat(setResolutions("{\"timeZone\":\"Europe/Brussels\",\"profiles\":{\"EQ\":\"daily\"}}").statusCode()).isEqualTo(201);
-        assertThat(send("GET", "/" + dataset + "/time-resolutions", null).body()).contains("Europe/Brussels");
-        assertProblem(setResolutions("{\"profiles\":{\"NONE\":\"daily\"}}"), 409, "model_conflict");
-        assertProblem(setResolutions("{}"), 400, "invalid");
+    void keepsTheChoicesWithTheVersions() throws Exception {
+        var before = send("GET", "/" + dataset + "/profile-choices", null).body();
+        assertThat(before).startsWith("{\"timeZone\":\"UTC\",").contains("\"SSH\":{\"title\":", "\"inMasterData\":false,\"appliesTo\":\"exact\",\"isIndependent\":false,\"isOnlyForBoundaries\":false}");
+        var first = setResolutions();
+        assertThat(setResolutions().statusCode()).isEqualTo(204);
+        // A change names only some profiles. The others stay.
+        assertThat(applyTo("", "EQ", "whole-study").statusCode()).isEqualTo(201);
+        assertThat(appliesTo("")).containsExactly("whole-study", "hourly");
+        assertThat(appliesTo("?commit=" + id(first))).containsExactly("daily", "hourly");
+        assertProblem(applyTo("", "EQ", "weekly"), 400, "invalid");
+        assertProblem(zone("Mars"), 400, "invalid");
+        assertThat(zone("Europe/Brussels").statusCode()).isEqualTo(201);
+        assertThat(send("GET", "/" + dataset + "/profile-choices", null).body()).contains("Europe/Brussels");
+        assertThat(appliesTo("")).containsExactly("whole-study", "hourly");
+        assertProblem(applyTo("", "NONE", "daily"), 409, "model_conflict");
+        // Only the master data decides what it contains.
+        assertProblem(decide("{\"EQ\":{\"inMasterData\":false}}"), 400, "invalid");
+    }
+
+    private HttpResponse<String> zone(String name) throws Exception {
+        return send("PATCH", "/" + dataset + "/profile-choices", "{\"timeZone\":\"" + name + "\"}", "Content-Type", "application/json");
+    }
+
+    /** What one file of EQ and of SSH applies to. */
+    private List<String> appliesTo(String parameters) throws Exception {
+        var profiles = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/profile-choices" + parameters, null).body()).get("profiles");
+        return List.of(profiles.get("EQ").get("appliesTo").asString(), profiles.get("SSH").get("appliesTo").asString());
     }
 
     // [utest->dsn~study-copy~8]
@@ -86,7 +98,7 @@ class StudyTest extends GridTestBase {
     @Test
     void copiesTheDataOfThePeriod() throws Exception {
         loadHours();
-        setResolutions(RESOLUTIONS);
+        setResolutions();
         var shapes = "/data?graph=" + encode("cgmes:shapes:Names");
         send("PUT", "/" + dataset + shapes, "<urn:s> <urn:p> 1 .", "Content-Type", "text/turtle");
         var source = dataset;
@@ -94,7 +106,7 @@ class StudyTest extends GridTestBase {
         var created = create(name, period("2026-01-01T00:00:00Z", "2026-01-01T02:00:00Z"), "");
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
         assertThat(created.headers().firstValue("Location")).contains("/" + name + "/study");
-        assertThat(send("GET", "/" + name + "/study", null).body()).isEqualTo(created.body().replaceFirst("}$", ",\"operatingTimes\":2}"));
+        assertThat(send("GET", "/" + name + "/study", null).body()).isEqualTo(created.body().replaceFirst("}$", ",\"times\":2}"));
         assertProblem(send("GET", "/" + source + "/study", null), 404, "not_found");
 
         assertThat(send("GET", "/" + name + shapes, null).body()).contains("urn:s");

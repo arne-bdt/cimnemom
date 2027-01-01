@@ -321,7 +321,7 @@ These parts are missing:
 1. **A name for each EQ version.** We propose the first time of the study that uses this version as the time in its graph name. The register keeps the received header. The links select the EQ, thus the versions can also change in the sequence A, B, A.
 2. **Links and register entries.** The study must write the link from each SSH and TP to its EQ graph, and an entry for each delivered identifier. If each import sends the same EQ with a new header, many identifiers refer to one graph. The archive compares the statements for this, and not only the SHA-256 value.
 3. **Edits.** A change in one EQ has no effect on the other one. The form must tell to which hours the EQ applies, and offer the same change for the others.
-4. **Structural data without times.** The concept for master data and studies has an [exception](master-data-and-scenarios.md#deliveries-with-an-eq-of-their-own) for this case.
+4. **Data without times.** The concept for master data and studies has an [exception](master-data-and-scenarios.md#deliveries-with-an-eq-of-their-own) for this case.
 
 We found no test with two EQs of one authority and the same scenario time in one study. D3 must add it.
 

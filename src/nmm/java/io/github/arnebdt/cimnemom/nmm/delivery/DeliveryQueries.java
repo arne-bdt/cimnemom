@@ -41,13 +41,13 @@ final class DeliveryQueries {
             coalesce(m.arrived > m.valid_from, false) AS is_late, m.status, m.problem, c.size""";
 
     private final Database database;
-    private final Set<String> structuralProfiles;
+    private final Set<String> profilesWithoutOwnSet;
     private final Duration comparedPeriod;
     private final int maxNewerImports;
 
     DeliveryQueries(Database database, ArchiveLimits limits) {
         this.database = database;
-        this.structuralProfiles = Set.copyOf(limits.structuralProfiles());
+        this.profilesWithoutOwnSet = Set.copyOf(limits.profilesWithoutOwnSet());
         this.comparedPeriod = limits.comparedPeriod();
         this.maxNewerImports = limits.maxNewerImports();
     }
@@ -131,7 +131,7 @@ final class DeliveryQueries {
             return Optional.empty();
         }
         // The validity of the equipment often starts a long time before the import. Thus it does not tell the times of the import.
-        var timed = own.stream().filter(part -> !structuralProfiles.containsAll(part.profiles) && part.first != null).toList();
+        var timed = own.stream().filter(part -> !profilesWithoutOwnSet.containsAll(part.profiles) && part.first != null).toList();
         var times = timed.isEmpty() ? own : timed;
         return Optional.of(new Run(run.id(), run.author(), run.process(), run.status(), run.started(), run.ended(), isOwner || reading.canReadAll() ? run.error() : null,
                 own.stream().collect(Collectors.toMap(Part::result, Part::files, Integer::sum, TreeMap::new)), own.stream().mapToLong(Part::bytes).sum(),

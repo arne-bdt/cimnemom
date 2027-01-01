@@ -133,7 +133,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~context-resolution~5]
-    // [utest->dsn~context-report~3]
+    // [utest->dsn~context-report~4]
     @Test
     void takesTheResultsOnlyIfTheyAgreeWithTheNewestInputs() throws Exception {
         loadNorth();
@@ -241,7 +241,7 @@ class ContextTest extends GridTestBase {
     }
 
     // [utest->dsn~context-queries~1]
-    // [utest->dsn~context-report~3]
+    // [utest->dsn~context-report~4]
     @Test
     void anAnswerRefersToTheReport() throws Exception {
         loadNorth();
@@ -254,7 +254,7 @@ class ContextTest extends GridTestBase {
         assertThat(query("SELECT ?p { GRAPH <cgmes:context> { ?d <" + WorkingData.NS + "profile> ?p } } ORDER BY ?p", "")).isEqualTo("p\nEQ\nEQ\nSSH\nSV\nTP\n");
         assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) } ORDER BY ?g", "").lines().skip(1)).containsExactly(
                 "cgmes:boundary-header:EQ", "cgmes:boundary:EQ", "cgmes:context", "cgmes:header:EQ", "cgmes:header:SSH", "cgmes:header:SV", "cgmes:header:TP",
-                "cgmes:model:EQ", "cgmes:model:SSH", "cgmes:model:SV", "cgmes:model:TP", "cgmes:profile-types");
+                "cgmes:model:EQ", "cgmes:model:SSH", "cgmes:model:SV", "cgmes:model:TP", "cgmes:profile-choices");
         // Without a name of a context, the store answers the query alone.
         var plain = send("GET", "/" + dataset + "/sparql?query=" + encode("ASK { GRAPH <urn:x:g> { ?s ?p ?o } }"), null);
         assertThat(plain.headers().firstValue("Link")).isEmpty();
@@ -345,18 +345,17 @@ class ContextTest extends GridTestBase {
         assertThat(context("scenarioTime=" + T1).get("models").toString()).contains(shared);
     }
 
-    // [utest->dsn~context-interface~6]
+    // [utest->dsn~context-interface~7]
     @Test
     void listsAllDataWithItsExchangedModels() throws Exception {
         loadNorth();
         loadSecondSsh();
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"SSH\":\"hourly\"}}", "Content-Type", "application/json").statusCode()).isBetween(200, 299);
+        assertThat(applyTo("", "SSH", "hourly").statusCode()).isBetween(200, 299);
         var models = JsonMapper.shared().readTree(send("GET", "/" + dataset + "/models", null).body());
         assertThat(models).hasSize(5);
         for (var model : models) {
             var profile = model.get("data").get("profile").asString();
             boolean isSsh = profile.equals("SSH");
-            assertThat(model.get("operating").asBoolean()).as(profile).isEqualTo(model.get("kind").asString().equals("grid") && !profile.equals("EQ"));
             assertThat(model.get("exchanged")).hasSize(isSsh ? 2 : 1);
             if (isSsh) {
                 assertThat(model.get("exchanged").get(0).get("model").asString()).isEqualTo("urn:uuid:" + SSH2);

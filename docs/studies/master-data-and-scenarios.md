@@ -9,7 +9,7 @@ This concept describes two types of datasets: master data without times, and stu
 - **"Study" is the new name of a scenario.** Since the [renaming](#renaming), only older documents use the old word. "Scenario time" stays, because it is a term of CIM.
 - **Rules of the project owner** are only in the [next section](#rules-of-the-project-owner).
 - All other content is a **proposal**.
-- Statements about the present behavior come from reading the code. A test examined only the [proposal of a type](#the-type-of-a-profile).
+- Statements about the present behavior come from reading the code. We did not examine them with a test.
 
 ## Rules of the project owner
 
@@ -18,7 +18,7 @@ The project owner gave these rules on 2026-12-28:
 | Subject | Master data | Study |
 |---|---|---|
 | Times in the data | No | Yes |
-| Content | Structural data, usually with the Object Registry profile, and the mappings of time series | Copies of the structural data, and data of the types Schedule and Market Time Unit |
+| Content | The profiles that the administrators select, usually with the Object Registry profile, and the mappings of time series | Copies of the master data, and data with times |
 | Projects | Yes | No |
 | Power flow | No | Yes. It needs EQ and SSH, and for a bus-branch grid also TP |
 | Store, branches, merges, history of the commits | Yes | Yes |
@@ -31,19 +31,19 @@ The project owner gave these rules on 2026-12-28:
 - **Late corrections:** the server does not record since when they are true in reality.
 - **Bus-branch grids in the master data** need TP there. The product does not support this with special functions, but it must not prevent it.
 
-The types of the profiles come from the ENTSO-E NMM Implementation Guide, version 1.0, Figure 9 (page 30).
+The administrators decide which profiles live in the master data. This rule is from 2027-01-01, and it replaced three types of profiles.
 
 ## Summary of the proposal
 
-1. An administrator gives each profile of a dataset one of three types. The product proposes a type. The code contains no list of profiles.
+1. An administrator [decides about each profile](#the-decisions-about-a-profile) of a dataset. The product proposes nothing. The code contains no list of profiles.
 2. In master data, the time in a header is not a part of the graph name. A new EQ is then a new version of the same graph, and not a second graph.
-3. The service never puts operating data into master data. An import offers a study as the other target.
+3. The service never puts a different profile into master data. An import offers a study as the other target.
 4. A study starts from one version of the master data. This can also be the branch of a project, or a future grid.
 5. A correction goes from a study to the master data as a proposed change, with a preview.
 
 ```mermaid
 flowchart LR
-  F[Files with structural data] --> M
+  F[Files for the master data] --> M
   subgraph M[Master data: no times]
     main[Branch main]
     P[Branches of projects]
@@ -52,12 +52,12 @@ flowchart LR
     main --> G
     P --> G
   end
-  main -- structural copy --> S
-  P -- structural copy --> S
-  G -- structural copy --> S
+  main -- copy --> S
+  P -- copy --> S
+  G -- copy --> S
   subgraph S[Study: with times]
-    C[Structural data, no time]
-    O[Schedule and Market Time Unit]
+    C[Data without a time]
+    O[Data with times]
   end
   D[Deliveries, files, time series, other studies] --> O
   C -- proposed correction --> P
@@ -78,47 +78,35 @@ The first fact also causes two errors, which stay possible in a study:
 
 Without a time in the name, the two errors cannot occur in master data.
 
-## The type of a profile
+## The decisions about a profile
 
-| Type | Examples from the guide | In master data | In a study | Time resolution |
-|---|---|---|---|---|
-| Structural | EQ, ER, MA, OR, AE, RA, CO (Figure 9). SC, DY, GL and DL (Figure 7, our reading) | Yes | A copy without a time | None |
-| Schedule | PS, AS, GD, SSHS, IAM, RAS, SM, SAR, SIS | No | One model for a period. The times are often also in the content | Usually `daily` |
-| Market Time Unit | SSH, TP, SV, SSI | No | One model for each time | `hourly` or `quarter-hourly` |
+The first version of this concept had three types of profiles. The project owner replaced them on 2027-01-01: the administrators decide which profiles live in the master data, and the system must be generic. [ADR 36](../adr/0036-let-administrators-decide-about-profiles.md) contains the decision, and the [design](../design/studies.md#choices-for-the-profiles) the details.
 
-- **"No times" refers to the time of a model.** Structural data can contain a date as a value, for example the start of a season in EQ. This value stays.
-- **The type and the time resolution are different facts.** The type tells where data can be. The [time resolution](../design/studies.md#time-slots) tells how long one model applies.
-- **Boundaries and common data** follow the same types as grids.
-- **An independent profile**, today the mapping of time series, is always structural. Its [stricter rules](../design/schemas.md#independent-profiles) stay.
-- **Change of a type.** The service rejects it if the dataset contains data of this profile that does not fit.
+These tables show how an organization can decide. They are only examples:
 
-**Proposal of the product.** The first rule that applies gives the type:
-
-1. A profile with a property `atTime` gets "Schedule".
-2. A result profile, or a profile whose classes are mostly descriptions of objects of other profiles, gets "Market Time Unit".
-3. All others get "Structural".
-
-We compared these rules with the schemas for CGMES 3.0 and NCP 2.5 in `tests/nmm/resources/schemas`. For four of the profiles in the table, the result is incorrect: SC gets "Market Time Unit", and GD, IAM and SM get "Structural". A rule for all dates is worse, because EQ contains dates. Thus the proposal is only a help. The page shows the reason for each type, and an administrator can select a different one. The proposal applies as soon as a person adds the schema.
-
-| Fact | Location | Reason |
+| Profiles | In the master data | In a study, one file applies to |
 |---|---|---|
-| Type of a dataset | Table of the NMM service | It must not differ between two commits. It never changes |
-| Type of a profile | Graph next to `cgmes:time-resolutions` | It has versions, and a study gets a copy |
+| EQ, SC, OP, DY, GL, DL | Yes | The whole study |
+| SSH | No, or yes with typical values | One hour or 15 minutes |
+| TP, SV | No | Exactly its time |
+| TP of a bus-branch grid | Yes | The whole study |
 
-"Official" stays a separate mark, only for master data. The right "Configure" is sufficient to give a type.
+"No times" refers to the time of a model. The data of the grid can contain a date as a value, for example the start of a season in EQ. This value stays.
+
+"Official" stays a separate mark, only for master data.
 
 ## Names of graphs
 
 | Data | Name |
 |---|---|
-| Structural, in the two types of datasets | `cgmes:model:EQ:example.org_north` |
-| Schedule and Market Time Unit | `cgmes:model:SSH:example.org_north:20260101T003000Z` |
+| Without a time, in the two types of datasets | `cgmes:model:EQ:example.org_north` |
+| With a time, only in a study | `cgmes:model:SSH:example.org_north:20260101T003000Z` |
 
-The service accepts names without a time today, and the store does not know scenario times. Thus the change is mainly in the import, the export and the projects. A structural graph has the same name in a study and in its source. This makes a comparison simple.
+The service accepts names without a time today, and the store does not know scenario times. Thus the change is mainly in the import, the export and the projects. A graph without a time has the same name in a study and in its source. This makes a comparison simple.
 
 **The rule applies to each change, and not only to an import.** A program can also write a graph with SPARQL Update, with `PUT /{dataset}/data` or with a merge. The service examines the names of the new graphs in all these cases.
 
-## Import and export of structural models
+## Import and export of models without a time
 
 ### Import
 
@@ -145,22 +133,22 @@ The time of creation in the header is the time of the export. The header also ne
 
 The present moment is not suitable as the scenario time: each export would make a new model, and `req~same-export~1` prevents this. The models of one export can thus have different times. If a receiver needs one time, the user gives it.
 
-### A file with the wrong type
+### A file with the wrong profile
 
 | Target | Content of the file or archive | Reaction |
 |---|---|---|
-| Master data | Only structural | Import |
-| Master data | Only Schedule or Market Time Unit | Reject. The page offers "Import into a study" and "New study" |
-| Master data | Mixed, for example EQ and SSH | Nothing is saved at first. The page shows two lists. The user selects: only the structural part, a study with all files, or cancel |
-| Study | Schedule or Market Time Unit | Import |
-| Study | Structural, for an authority with a copy from the master data | A new version of the copy. The page warns that the master data does not change |
+| Master data | Only permitted profiles | Import |
+| Master data | Only other profiles | Reject. The page offers "Import into a study" and "New study" |
+| Master data | Mixed, for example EQ and SSH | Nothing is saved at first. The user selects: only the files for the master data, a study with all files, or cancel |
+| Study | A profile with times | Import |
+| Study | A profile whose files apply to the whole study | A new version of the copy. The page warns that the master data does not change |
 | Both | A profile without a schema | Reject |
 
 ### Programs that use the interface
 
 | Request | Master data |
 |---|---|
-| Import of EQ and SSH together | An error with the list of the models. A new parameter permits the service to leave out the other types. The answer and the exchange log then name each omitted file |
+| Import of EQ and SSH together | An error with the list of the models. A new parameter permits the service to leave out the other profiles. The answer and the exchange log then name each omitted file |
 | Read with `scenarioTime` | Permitted. Data without a time applies to each time |
 | Read a graph by its name | The name has no time. A program must take the names from the answers of the service |
 | `POST /{dataset}/calculations` | An error that names a study as the solution |
@@ -175,10 +163,10 @@ The present moment is not suitable as the scenario time: each export would make 
 |---|---|
 | Version of the master data: a branch, a tag, a commit, the branch of a project, or a [future grid](../design/projects.md#calculation-of-the-future-grid) | `main` |
 | Period | Each length, from one time to a week. The default is tomorrow in the time zone of the dataset, because the source has no times |
-| Authorities and structural profiles | All |
-| Origin of the operating data: files, [deliveries](delivery-archive.md#a-study-from-deliveries), [time series](time-series.md), a different study, or nothing | Nothing |
+| Authorities and profiles | All |
+| Origin of the data with times: files, [deliveries](delivery-archive.md#a-study-from-deliveries), [time series](time-series.md), a different study, or nothing | Nothing |
 
-**All structural profiles come from one version.** ER, CO and RA refer to EQ. Profiles from different versions can refer to objects that do not exist. To combine them, a user makes a branch in the master data and starts the study from it.
+**All data from the master data comes from one version.** ER, CO and RA refer to EQ. Profiles from different versions can refer to objects that do not exist. To combine them, a user makes a branch in the master data and starts the study from it.
 
 **The study must know the older versions of EQ.** An SSH names the EQ to which it belongs. After a change in a project, or after a newer delivery, this is an older version. Thus the copy also contains the entries of the older versions, and the user gets a warning in place of an error.
 
@@ -189,7 +177,7 @@ The new study shows what is missing for a calculation, and not only the table of
 A planner calculates a project in a study:
 
 1. The page of the project tells if the parent has newer data, and offers the [update](../design/projects.md#update-of-a-project).
-2. "Make a study …" starts a study from the branch of the project. The user selects the origin of the operating data. This can be a small study with typical hours that the installation keeps for this purpose.
+2. "Make a study …" starts a study from the branch of the project. The user selects the origin of the data with times. This can be a small study with typical hours that the installation keeps for this purpose.
 3. The page lists the objects without values, for example a new load without power. The planner completes them. The product invents no values.
 4. The planner calculates. A change of EQ goes [back to the project](#from-a-study-back-to-the-master-data).
 
@@ -199,11 +187,11 @@ In master data, the page "Calculations" stays in the menu. It contains one sente
 
 ### Deliveries with an EQ of their own
 
-The rules tell that a study copies the structural data. The [archive](delivery-archive.md#decisions-of-the-project-owner) records that the grid models of the authorities are not in the master data. Then a delivery is the only source of their EQ. Thus we propose one source for each authority:
+The rules tell that a study copies the master data. The [archive](delivery-archive.md#decisions-of-the-project-owner) records that the grid models of the authorities are not in the master data. Then a delivery is the only source of their EQ. Thus we propose one source for each authority:
 
-| Source of EQ and its structural profiles | Condition |
+| Source of EQ and the other data without a time | Condition |
 |---|---|
-| Master data | The operating data names a version of this EQ that the register of the master data knows. If it is not the copied version, the page gives a warning |
+| Master data | The data with times names a version of this EQ that the register of the master data knows. If it is not the copied version, the page gives a warning |
 | Delivery | All other authorities |
 
 - If a delivery has one EQ for all hours, the study keeps it without a time.
@@ -212,13 +200,13 @@ The rules tell that a study copies the structural data. The [archive](delivery-a
 
 ### Bus-branch grids in the master data
 
-The guide calls TP "Market Time Unit". An administrator can give TP the type "Structural" in a dataset. The general rules for structural data then apply, and no special code is necessary. The context reports the SSH that TP names as a missing model. It must not stop the import.
+An administrator can decide that TP is in the master data, and that one file applies to the whole study. The general rules then apply, and no special code is necessary. The context reports the SSH that TP names as a missing model. It must not stop the import.
 
 ## From a study back to the master data
 
 A user finds an error in EQ during a study. Today, the user must repeat the correction in the master data, see [ADR 15](../adr/0015-keep-each-study-in-its-own-dataset.md#consequences). We propose the function "Propose for the master data":
 
-1. It compares the structural data with the **first commit** of the study. It never uses the present master data for this. Thus data that the study [omitted](delivery-archive.md#import-of-the-master-data) is not a deletion.
+1. It compares the data without a time with the **first commit** of the study. It never uses the present master data for this. Thus data that the study [omitted](delivery-archive.md#import-of-the-master-data) is not a deletion.
 2. A preview shows the changes. The user selects objects.
 3. The service writes the changes into a new branch of the source, which starts at the recorded source commit. The user selects if this is a usual branch or a project.
 4. The usual merge finds the conflicts with newer master data. The usual review applies.
@@ -228,7 +216,7 @@ A user finds an error in EQ during a study. Today, the user must repeat the corr
 | The source was a project | Its branch is the target |
 | The source was a future grid | The user selects the project |
 | EQ came from a delivery | The function is not available. The authority must correct its model |
-| The value is in SSH, for example a limit for the operation | The correction stays in the study. The function never transfers operating data |
+| The value is in SSH, for example a limit for the operation | The correction stays in the study. The function never transfers a profile that is not in the master data |
 
 The user needs the right "Edit" for the profile in the master data. The opposite direction, newer master data into an existing study, stays absent. The page only tells that the source has a newer version.
 
@@ -242,7 +230,7 @@ The user needs the right "Edit" for the profile in the master data. The opposite
 
 ## Object Registry and mapping of time series
 
-**Object Registry.** The profile is structural data as any other, and operates with the general functions. The [archive concept](delivery-archive.md#references-and-the-object-registry) describes its use. The [external names](../design/external-names.md) contain similar facts. We propose to keep the two until a user has real data.
+**Object Registry.** The profile is like any other, and operates with the general functions. The [archive concept](delivery-archive.md#references-and-the-object-registry) describes its use. The [external names](../design/external-names.md) contain similar facts. We propose to keep the two until a user has real data.
 
 **Mapping of time series.** Users edit it in the master data, and a study gets a copy. The import of values operates only in a study. Two parts of the present concepts need a change:
 
@@ -260,17 +248,17 @@ The sizes are rough estimates: S is small, M is medium, L is large. The place in
 | Step | Content | After it, the user can | Size | Needs |
 |---|---|---|:-:|---|
 | TY0 | Complete: [renaming](#renaming) from scenario to study | Read one clear word | L | – |
-| TY1 | [Complete](../design/studies.md#selection-of-a-type): type of a dataset and of a profile, with the proposal. A user selects the type of a dataset when the user makes it. The pages show it. No projects in a study | See if a dataset is a study | M | – |
-| TY2 | [Complete](../design/master-data.md): master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong type | Import a new EQ and see one history of the equipment | L | TY1 |
+| TY1 | [Complete](../design/studies.md#selection-of-a-type): type of a dataset, and the decisions about the profiles. A user selects the type of a dataset when the user makes it. The pages show it. No projects in a study | See if a dataset is a study | M | – |
+| TY2 | [Complete](../design/master-data.md): master data without times: names, rule for each change, sequence of the versions, time in the export, files with the wrong profile | Import a new EQ and see one history of the equipment | L | TY1 |
 | TY3 | [Complete](../design/studies.md#copy-of-the-data): study from typed master data, from a project and from a future grid. Older versions in the register. List of the objects without values | Calculate a project | L | TY2 |
 | TY4 | Complete: [pages](../design/web-interface.md#date-of-the-grid-in-master-data) without a time in master data, with later dates and a dialogue for a new study. [Demo](../design/operation.md#demo-system) with two datasets, and new text in the book | Learn the two types with the demo | M | TY3 |
 | TY5 | "Propose for the master data" | Bring a correction back | M | TY3 |
 | TY6a | Gate with profiles that are necessary only for some grids | See that a bus-branch grid has no TP | S | – |
-| TY6b | Gates for each type are [complete](../design/validation.md#rule-sets). Coverage without operating data is open | Trust the status in the two types | S | TY1 |
+| TY6b | Gates for each type are [complete](../design/validation.md#rule-sets). Coverage without values is open | Trust the status in the two types | S | TY1 |
 
 [ADR 35](../adr/0035-keep-no-times-in-master-data.md) is the decision for TY2, and the [design](../design/master-data.md) contains the details. The code for TY3 and TY4 is different from this concept in these points:
 
-- Structural data of an authority without a copy keeps its time in a study, also if there is only one EQ for all hours.
+- The decision about the profile tells if data gets a time in a study. Thus two EQs of one authority for two hours need the decision that one file applies to one hour.
 - A selected project that does not agree with a future grid stops the study. The text names the project. The origin of the study names all open projects that are not in its grid.
 - The dialogue for a new study does not offer time series, because the service cannot import their values into a study yet.
 - The default period is tomorrow in the time zone of the user, and not of the dataset. For files with known times, it is the days of the files.
@@ -292,11 +280,8 @@ The word "study" is decided. The other terms are proposals:
 
 | Term | Meaning |
 |---|---|
-| study | A dataset with times and its own copy of the structural data for a period |
-| master data | A dataset without times, with structural data and projects |
-| type of a profile | Structural, Schedule or Market Time Unit |
-| structural data | Data that describes the grid and not its operation at one time |
-| operating data | Data of the types Schedule and Market Time Unit |
+| study | A dataset with times and its own copy of the master data for a period |
+| master data | A dataset without times, with the present grid and projects |
 
 ## Not tested
 

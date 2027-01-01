@@ -9,7 +9,7 @@ import io.github.arnebdt.cimnemom.nmm.context.ContextRequest;
 import io.github.arnebdt.cimnemom.nmm.context.Views;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
-import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileChoices;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets.Trigger;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.WorkflowTexts;
@@ -120,13 +120,13 @@ public class ModelChanges {
     private final BranchGuard guard;
     private final SchemaCache schemas;
     private final SavingImports imports;
-    private final MasterDataRule masterData;
+    private final ProfileRule profileRule;
     private final Register register;
 
     public ModelChanges(StoreClient store, Validations validations, Users users, AutomaticMerges merges, BranchGuard guard, SchemaCache schemas, SavingImports imports,
-                        MasterDataRule masterData, Register register) {
+                        ProfileRule profileRule, Register register) {
         this.register = register;
-        this.masterData = masterData;
+        this.profileRule = profileRule;
         this.imports = imports;
         this.schemas = schemas;
         this.guard = guard;
@@ -264,7 +264,7 @@ public class ModelChanges {
         }
         var id = Uuid7.create(Instant.now());
         // A name with a time usually has no description. The error must name the first cause.
-        masterData.requireNames(state, changes, () -> users.forReading(state.dataset()));
+        profileRule.requireNames(state, changes, () -> users.forReading(state.dataset()));
         ModelHeaders.update(state, changes, id, unchanged);
         var info = new Commit.Info(VersionHeaders.decode(headers.getFirst(VersionHeaders.AUTHOR)),
                 VersionHeaders.decode(trial.header(VersionHeaders.MESSAGE)));
@@ -375,24 +375,21 @@ public class ModelChanges {
 
     /** All changes of data by a user or a file come through this class, thus this is the only place that examines them. */
     // [impl->dsn~independent-profiles~1]
-    // [impl->dsn~master-data-rule~2]
+    // [impl->dsn~master-data-rule~3]
     private void examine(String dataset, UUID head, Changes changes, Supplier<Access> access) {
         boolean hasInfos = changes.graphs().keySet().stream().anyMatch(graph -> Part.INFOS.stream().anyMatch(graph.toString()::startsWith));
-        if (!hasInfos && changes.graphs().keySet().stream().noneMatch(graph -> graph.equals(ProfileTypes.GRAPH) || Part.of(graph).isPresent())) {
+        if (!hasInfos && changes.graphs().keySet().stream().noneMatch(graph -> graph.equals(ProfileChoices.GRAPH) || Part.of(graph).isPresent())) {
             return;
         }
         var state = new RemoteState(store, dataset, head);
-        if (changes.graphs().containsKey(ProfileTypes.GRAPH)) {
-            ProfileTypes.after(state, changes);
-        }
         if (hasInfos) {
             ModelHeaders.requireIndependent(state, changes, schemas.of(state).schemas());
         }
-        masterData.requireStructure(state, changes, access);
+        profileRule.requireAgreement(state, changes, access);
     }
 
     /** Tell if the branch contains the changes of a project. */
-    // [impl->dsn~master-data-later-file~3]
+    // [impl->dsn~master-data-later-file~4]
     public boolean hasProject(String dataset, String branch) {
         return guard.hasProject(dataset, branch);
     }

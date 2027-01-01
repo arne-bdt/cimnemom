@@ -169,7 +169,7 @@ describe('what the page does not know', () => {
     expect(text('.results-figures')).toContain('≥ 0')
     expect(all('[aria-label="Objects in the table"] button').map((item) => item.textContent.trim())).toContain('1 not compared')
   })
-  // [utest->dsn~ui-missing-inputs~2]
+  // [utest->dsn~ui-missing-inputs~3]
   it('contains the inputs that the calculation did not have', async () => {
     const report = (isComplete) => ({ isComplete, scenarioTime: '2030-01-14T23:00:00Z', profiles: [], models: [], outdated: [], withoutValues: isComplete ? [] : [{ type: 'http://iec.ch/TC57/CIM100#EnergyConsumer', profile: 'SSH', count: 6, objects: [] }] })
     const times = from('2030-01-14T23:00:00Z', 2, 60)

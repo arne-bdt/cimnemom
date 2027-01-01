@@ -73,7 +73,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
 
     /** The database keeps the versions that only the source has. */
     // [utest->dsn~study-future-grid~1]
-    // [utest->dsn~study-operating-data~1]
+    // [utest->dsn~study-timed-data~2]
     // [utest->dsn~study-known-versions~2]
     @Test
     void aRunCalculatesAProjectWithTypicalHours() throws Exception {
@@ -91,7 +91,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
                 + "> a cim:Substation ; cim:IdentifiedObject.name 'Wind' } }", "Content-Type", "application/sparql-update"));
 
         var name = name();
-        var response = create(name, ",\"grid\":{\"projects\":[\"" + project + "\"]},\"operating\":{\"study\":\"" + typical + "\"}");
+        var response = create(name, ",\"grid\":{\"projects\":[\"" + project + "\"]},\"timedData\":{\"study\":\"" + typical + "\"}");
         assertThat(response.statusCode()).as(response.body()).isEqualTo(202);
         var run = end(json(response).get("id").asString());
         assertStatus(run, "DONE");
@@ -99,7 +99,7 @@ class WorkflowTest extends WorkflowModuleTestBase {
         dataset = name;
         var origin = json(send("GET", "/" + name + "/study", null));
         assertThat(origin.get("projects").toString()).contains(project);
-        assertThat(origin.get("operating").get("study").asString()).isEqualTo(typical);
+        assertThat(origin.get("timedData").get("study").asString()).isEqualTo(typical);
         var missing = json(send("GET", "/" + name + "/study/missing", null));
         assertThat(missing.get("isComplete").asBoolean()).as(missing.toString()).isTrue();
         assertThat(missing.get("outdated")).hasSize(1);
@@ -486,8 +486,8 @@ class WorkflowTest extends WorkflowModuleTestBase {
         for (int quarter = 8; quarter < 10; quarter++) {
             documents.add(model(new UUID(9, quarter).toString(), "Dynamics", NORTH, time(start, 15 * quarter), 1, "good", EQ).replace("Dynamics-EU/3.0", "Dynamics-EU/1.0"));
         }
+        json(applyTo("", "SSH", "hourly", "DY", "quarter-hourly"));
         load(documents.toArray(String[]::new));
-        json(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"DY\":\"quarter-hourly\"}}", "Content-Type", JSON));
         save(study(COPY, FLOW.formatted("copy", "")));
         var run = end(json(create(name(), "2026-01-01T03:00:00Z", "")).get("id").asString());
         assertStatus(run, "DONE");

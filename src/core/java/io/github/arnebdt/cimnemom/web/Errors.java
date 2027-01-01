@@ -42,7 +42,7 @@ public abstract class Errors extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> version(VersionException e, HttpServletResponse response) {
         var status = switch (e.code()) {
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case INVALID, WRONG_TYPE -> HttpStatus.BAD_REQUEST;
+            case INVALID, WRONG_PROFILE -> HttpStatus.BAD_REQUEST;
             case EXISTS, MERGE_CONFLICT, MODEL_CONFLICT, NOT_LOADED, IN_USE, OLD_ATTEMPT, IMPORT_BEFORE, LATER_TIME -> HttpStatus.CONFLICT;
             case PRECONDITION_FAILED -> HttpStatus.PRECONDITION_FAILED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;

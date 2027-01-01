@@ -149,7 +149,7 @@ The form for a new study contains the field "After the copy". Its values are "No
 2. If it has no own one, but there is exactly one supplied workflow with this trigger, it is this one.
 3. If the workflow of rule 1 or 2 cannot start, the page selects "Nothing" and shows the reason. Examples are a missing approval or a missing module.
 
-The rules 1 to 3 apply only if the study gets its operating data from a different study. Without operating data, a power flow is not possible, thus the page selects "Nothing", and the user can select a workflow. If files or deliveries follow, the field is absent, because the workflow would start before them.
+The rules 1 to 3 apply only if the study gets its data with times from a different study. Without such data, there is usually no time for a power flow, thus the page selects "Nothing", and the user can select a workflow. If files or deliveries follow, the field is absent, because the workflow would start before them.
 
 In all other cases, the page selects "Nothing". The page shows the inputs of the selected workflow next to the field. Without such a workflow, the form has no such field. The button for the new study is not active until the workflows are complete.
 

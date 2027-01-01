@@ -6,11 +6,12 @@
   /**
    * The description of a new or an existing project.
    * @param parent the form proposes this branch as the new parent
+   * @param target the form proposes this target date for a new project
    */
-  let { project = null, parent = null, others, branches, isBusy, text, send, cancel = null } = $props()
+  let { project = null, parent = null, target = '', others, branches, isBusy, text, send, cancel = null } = $props()
   // The page makes a new form for each project. Thus the form reads the project only one time.
   // svelte-ignore state_referenced_locally
-  let form = $state({ ...formOf(project ?? {}), ...parent && { parent } })
+  let form = $state({ ...formOf(project ?? {}), ...parent && { parent }, ...target && { target } })
   const first = JSON.stringify(form)
   // [impl->dsn~ui-unsaved~3]
   $effect(() => guard(() => JSON.stringify(form) !== first))

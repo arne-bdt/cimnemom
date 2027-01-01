@@ -290,7 +290,7 @@ If the address contains a scenario time, this time applies. If not, the page sel
 2. The time that this user looked at last in this dataset. The browser remembers it.
 3. The first time.
 
-The period of a time comes from the member `applies` of the [models](contexts.md#interface-for-contexts), thus from the [time slots](studies.md#time-slots) of the service. A time without a time resolution is only valid for exactly this time. For the rule 1, it stands for its hour. If more than one period contains the present moment, the shortest one applies. Of equal periods, the last time that is not after now applies, and otherwise the first one. Data for all times has no time of now.
+The period of a time comes from the member `applies` of the [models](contexts.md#interface-for-contexts), thus from the [time slots](studies.md#time-slots) of the service. If its data [applies exactly to its time](studies.md#choices-for-the-profiles), a time is only valid for exactly this time. For the rule 1, it stands for its hour. If more than one period contains the present moment, the shortest one applies. Of equal periods, the last time that is not after now applies, and otherwise the first one. Data for all times has no time of now.
 
 All data at the time of now must also apply at the present moment. If not, this time is not the time of now. For example, a daily EQ belongs to 00:00. Without the SSH of the present hour, "Now" would show the switches of midnight.
 
@@ -526,7 +526,7 @@ Needs: impl, utest
 
 Status: approved
 
-A power flow needs operating data, and master data contains none. Thus in master data, the pages "Calculations" and "Results" show only the sentence "A power flow needs a study." Below it are a button for a new study and a link to the studies. The pages have no form, no table and no selection of authorities or times. The button is absent without the right "Edit".
+A power flow is for one time, and master data has no times. Thus in master data, the pages "Calculations" and "Results" show only the sentence "A power flow needs a study." Below it are a button for a new study and a link to the studies. The pages have no form, no table and no selection of authorities or times. The button is absent without the right "Edit".
 
 The part "Your calculations" stays, because it lists the calculations of all datasets.
 

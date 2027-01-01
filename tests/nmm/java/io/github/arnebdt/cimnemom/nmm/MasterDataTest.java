@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 class MasterDataTest extends MasterDataTestBase {
 
     // [utest->dsn~master-data-names~2]
-    // [utest->dsn~context-interface~6]
+    // [utest->dsn~context-interface~7]
     @Test
     void theNamesAndTheInformationContainNoTime() throws Exception {
         load(eq('e', T1, 1, "eq", "<md:Model.description>First</md:Model.description>"));
@@ -34,10 +34,11 @@ class MasterDataTest extends MasterDataTestBase {
         assertProblem(post("/context/copy?scenarioTime=" + encode(T1) + mas(NORTH), "{\"scenarioTime\":\"" + T2 + "\"}"), "invalid", "Use a project for a later date");
     }
 
-    // [utest->dsn~context-interface~6]
+    // [utest->dsn~context-interface~7]
     @Test
     void aStudyKeepsItsTimes() throws Exception {
         make("STUDY");
+        assertThat(decide("{\"EQ\":{\"appliesTo\":\"exact\"},\"EQBD\":{\"appliesTo\":\"exact\"}}").statusCode()).isEqualTo(201);
         load(eq('e', T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
         assertThat(query("ASK { GRAPH <" + TIMED + "> { ?s ?p ?o } }", "")).contains("true");
         assertThat(get("/models").toString()).contains("\"scenarioTime\":\"" + T1 + "\"");
@@ -48,7 +49,7 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(described("cgmes:model:EQ:example.org_north:20300101T000000Z", "").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~master-data-rule~2]
+    // [utest->dsn~master-data-rule~3]
     @Test
     void noChangeBringsATimeIntoMasterData() throws Exception {
         load(eq('e', T1, 1, "eq"));
@@ -66,33 +67,34 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(sparql("INSERT DATA { GRAPH <http://example.org/own:20260101T003000Z> { " + triple + "} }").statusCode()).isEqualTo(201);
     }
 
-    // [utest->dsn~master-data-rule~2]
-    // [utest->dsn~profile-types~5]
+    // [utest->dsn~master-data-rule~3]
+    // [utest->dsn~profile-choices~1]
     @Test
-    void onlyStructuralDataComesIntoMasterData() throws Exception {
+    void masterDataContainsOnlyThePermittedProfiles() throws Exception {
         load(eq('e', T1, 1, "eq"));
         var ssh = model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ);
-        assertProblem(deliver("", ssh), "wrong_type", "market-time-unit", "Use a study");
-        assertProblem(deliver("", model(SV, "StateVariables", NORTH, T1, 1, "sv")), "wrong_type", "Use a study");
-        assertProblem(described("cgmes:model:SSH:example.org_north", ""), "wrong_type", "Use a study");
-        assertProblem(profiles("{\"EQ\":\"schedule\"}"), "wrong_type", "schedule");
-        // The generic change of the types has the same rule.
-        var types = send("GET", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), null, "Accept", TURTLE).body();
-        assertProblem(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), types.replace("\"structural\"", "\"schedule\""), "Content-Type", TURTLE), "wrong_type", "schedule");
-        assertThat(send("DELETE", "/" + dataset + "/data?graph=" + encode("cgmes:profile-types"), null).statusCode()).isEqualTo(400);
-        assertThat(profiles("{\"SSH\":\"structural\"}").statusCode()).isEqualTo(201);
+        assertProblem(deliver("", ssh), "wrong_profile", "The profile SSH is not in the master data", "Use a study", "ask an administrator");
+        assertProblem(deliver("", model(SV, "StateVariables", NORTH, T1, 1, "sv")), "wrong_profile", "Use a study");
+        assertProblem(described("cgmes:model:SSH:example.org_north", ""), "wrong_profile", "Use a study");
+        // The administrator must first delete the data.
+        assertProblem(keep("EQ", false, ""), "wrong_profile", "The master data contains " + GRAPH, "Delete this data first");
+        // The generic change of the choices has the same rule.
+        var types = send("GET", "/" + dataset + "/data?graph=" + encode("cgmes:profile-choices"), null, "Accept", TURTLE).body();
+        assertProblem(send("PUT", "/" + dataset + "/data?graph=" + encode("cgmes:profile-choices"), types.replaceAll("(inMasterData>\\s+\"?)true", "$1false"), "Content-Type", TURTLE), "wrong_profile", GRAPH);
+        assertThat(send("DELETE", "/" + dataset + "/data?graph=" + encode("cgmes:profile-choices"), null).statusCode()).isEqualTo(400);
+        assertThat(keep("SSH", true, "").statusCode()).isEqualTo(201);
         load(ssh);
     }
 
-    /** A change of the types on one side must not make the data of the other side incorrect. */
-    // [utest->dsn~master-data-rule~2]
+    /** A change of the choices on one side must not make the data of the other side incorrect. */
+    // [utest->dsn~master-data-rule~3]
     @Test
-    void aMergeExaminesTheTypesOfItsResult() throws Exception {
+    void aMergeExaminesTheChoicesOfItsResult() throws Exception {
         load(eq('e', T1, 1, "eq"));
         assertThat(post("/version/branches", "{\"name\":\"types\"}").statusCode()).isEqualTo(201);
-        assertThat(send("PUT", "/" + dataset + "/profile-types?branch=types", "{\"profiles\":{\"DL\":\"market-time-unit\"}}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        assertThat(keep("DL", false, "?branch=types").statusCode()).isEqualTo(201);
         load(model(TP, "DiagramLayout", NORTH, T1, 1, "dl"));
-        assertProblem(post("/version/merge", "{\"into\":\"main\",\"from\":\"types\"}"), "wrong_type", "market-time-unit");
+        assertProblem(post("/version/merge", "{\"into\":\"main\",\"from\":\"types\"}"), "wrong_profile", "cgmes:model:DL:example.org_north");
         // A new graph with a time in its description only.
         assertProblem(described("cgmes:model:EQ:example.org_south", "; md:Model.scenarioTime '" + T1 + "' "), "invalid", "Delete the scenario time or the period");
         assertThat(described("cgmes:model:EQ:example.org_south", "").statusCode()).isEqualTo(201);
@@ -111,7 +113,7 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(boundary.get("exchanged").get(0).get("scenarioTime").asString()).isEqualTo("2026-01-01T00:00:00Z");
     }
 
-    // [utest->dsn~master-data-rule~2]
+    // [utest->dsn~master-data-rule~3]
     @Test
     void aProjectAndARevertObeyTheRule() throws Exception {
         load(eq('e', T1, 1, "eq"));
@@ -210,7 +212,7 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(names("")).isEqualTo("two");
     }
 
-    // [utest->dsn~master-data-later-file~3]
+    // [utest->dsn~master-data-later-file~4]
     // [utest->dsn~import-problems~3]
     @Test
     void aFileForALaterDateGivesAWarning() throws Exception {
@@ -239,7 +241,7 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(answer.get("id").asString()).isNotEmpty();
     }
 
-    // [utest->dsn~master-data-reads~1]
+    // [utest->dsn~master-data-reads~2]
     @Test
     void dataWithoutATimeAppliesToEachTime() throws Exception {
         load(eq('e', T1, 1, "eq"), model(TP, "DiagramLayout", NORTH, T1, 1, "dl", EQ));
@@ -252,7 +254,7 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(versions(context(mas(NORTH)).get("models"))).containsExactly("DL 1", "EQ 2");
     }
 
-    // [utest->dsn~master-data-reads~1]
+    // [utest->dsn~master-data-reads~2]
     @Test
     void aValidationHasOneResultWithoutATime() throws Exception {
         load(eq('e', T1, 1, "eq"));
@@ -269,11 +271,11 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(found.get(0).path("scenarioTime").asString("")).isEmpty();
     }
 
-    // [utest->dsn~master-data-reads~1]
+    // [utest->dsn~master-data-reads~2]
     @Test
     void aCalculationNeedsAStudy() throws Exception {
         load(eq('e', T1, 1, "eq"));
-        assertProblem(post("/calculations?mas=" + encode(NORTH), "{\"module\":\"test\",\"parameters\":{}}"), "invalid", "Make a study, and calculate there");
+        assertProblem(post("/calculations?mas=" + encode(NORTH), "{\"module\":\"test\",\"parameters\":{}}"), "invalid", "A calculation needs a study");
     }
 
     /** All results stay the same as for one model after the other. */
@@ -307,48 +309,76 @@ class MasterDataTest extends MasterDataTestBase {
         assertThat(names("")).isEqualTo("two");
     }
 
-    // [utest->dsn~master-data-rule~2]
-    // [utest->dsn~master-data-wrong-files~5]
+    // [utest->dsn~master-data-rule~3]
+    // [utest->dsn~master-data-wrong-files~6]
     @Test
-    void aBoundaryAndCommonDataAreAlsoStructural() throws Exception {
+    void aBoundaryAndCommonDataHaveTheSameRule() throws Exception {
         load(eq('e', T1, 1, "eq"));
         var ssh = model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh");
         for (var kind : List.of("boundary", "common")) {
-            assertProblem(deliver("kind=" + kind, ssh), "wrong_type", "market-time-unit");
-            assertProblem(deliver("kind=" + kind, model(SV, "StateVariables", NORTH, T1, 1, "sv")), "wrong_type", "market-time-unit");
+            assertProblem(deliver("kind=" + kind, ssh), "wrong_profile", "SSH");
+            assertProblem(deliver("kind=" + kind, model(SV, "StateVariables", NORTH, T1, 1, "sv")), "wrong_profile", "SV");
             var graph = "cgmes:" + kind + ":SSH:example.org_north";
             assertProblem(sparql("INSERT DATA { GRAPH <" + graph + "> { <urn:uuid:" + id('9') + "> a cim:Substation } GRAPH <" + graph.replace(kind, kind + "-info") + "> { <" + graph
-                    + "> a md:FullModel ; md:Model.modelingAuthoritySet '" + NORTH + "' } }"), "wrong_type", "Use a study");
-            assertThat(models(answer("omit=operating&kind=" + kind, model(id(kind.charAt(0)), "CoreEquipment", "http://example.org/" + kind, T1, 1, "shared"), ssh), "omitted")).containsExactly("1");
+                    + "> a md:FullModel ; md:Model.modelingAuthoritySet '" + NORTH + "' } }"), "wrong_profile", "Use a study");
+            assertThat(models(answer("omit=only-in-studies&kind=" + kind, model(id(kind.charAt(0)), "CoreEquipment", "http://example.org/" + kind, T1, 1, "shared"), ssh), "omitted")).containsExactly("1");
         }
     }
 
-    // [utest->dsn~profile-types~5]
+    /** Nobody decided about this profile. The administrator can then import the same files. */
+    // [utest->dsn~profile-choices~1]
     @Test
-    void aProfileHasOneType() throws Exception {
-        var type = "INSERT DATA { GRAPH <cgmes:profile-types> { <cgmes:schema:%s> <https://arne-bdt.github.io/cimnemom/vocabulary#profileType> '%s' } }";
-        var subject = sendToStore("/" + dataset + "/sparql?query=" + encode("SELECT ?s { GRAPH <cgmes:profile-types> { ?s ?p ?o FILTER(STRENDS(STR(?s), ':SSH')) } }"), "Accept", "text/csv").body().strip().replaceFirst("(?s).*\n", "");
-        for (var text : List.of("structural", "schedule")) {
-            assertProblem(sparql(type.replace("cgmes:schema:%s", subject).formatted(text)), "invalid", "only one type");
+    void anAdministratorDecidesAboutEachNewProfile() throws Exception {
+        // The boundaries have a profile of their own, and its choice counts.
+        withoutChoices("SSH", "EQBD");
+        var ssh = model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh");
+        for (var parameters : List.of("", "omit=only-in-studies")) {
+            var refused = deliver(parameters, eq('e', T1, 1, "eq"), ssh);
+            assertProblem(refused, "wrong_profile", "Nobody decided if the master data of this dataset contains the profile SSH", "\"inMasterData\":null");
+            assertThat(get("/models")).isEmpty();
         }
-        assertThat(profiles("{\"SSH\":\"structural\"}").statusCode()).isEqualTo(201);
+        assertProblem(deliver("kind=boundary", eq('e', T1, 1, "eq")), "wrong_profile", "the profile EQBD");
+        assertProblem(described("cgmes:model:SSH:example.org_north", ""), "wrong_profile", "Nobody decided");
+        // One half of the decision is not sufficient.
+        assertProblem(keep("SSH", true, ""), "invalid", "not complete");
+        assertThat(decide("{\"SSH\":{\"inMasterData\":true,\"appliesTo\":\"hourly\"}}").statusCode()).isEqualTo(201);
+        load(eq('e', T1, 1, "eq"), ssh);
+        // The data exists, thus the choice must stay.
+        assertProblem(keep("SSH", false, ""), "wrong_profile", "cgmes:model:SSH:example.org_north");
+        assertThat(sparql("DELETE WHERE { GRAPH <cgmes:profile-choices> { <cgmes:schema:SSH> ?p ?o } }").statusCode()).isEqualTo(400);
     }
 
-    /** Each commit obeyed the rule with the types of its time. A revert makes a new commit, and the types can be different now. */
-    // [utest->dsn~master-data-rule~2]
+    private void withoutChoices(String... profiles) throws Exception {
+        for (var profile : profiles) {
+            assertThat(sparql("DELETE WHERE { GRAPH <cgmes:profile-choices> { <cgmes:schema:" + profile + "> ?p ?o } }").statusCode()).isEqualTo(201);
+        }
+    }
+
+    // [utest->dsn~profile-choices~1]
     @Test
-    void aRevertCannotBringOperatingDataBack() throws Exception {
+    void aProfileHasOneChoice() throws Exception {
+        var more = "INSERT DATA { GRAPH <cgmes:profile-choices> { <cgmes:schema:SSH> <https://arne-bdt.github.io/cimnemom/vocabulary#%s> %s } }";
+        assertProblem(sparql(more.formatted("appliesTo", "'hourly'")), "invalid", "one value of appliesTo");
+        assertProblem(sparql(more.formatted("appliesTo", "'weekly'")), "invalid", "weekly");
+        assertProblem(sparql(more.formatted("inMasterData", "true")), "invalid", "one value of inMasterData");
+        assertThat(keep("SSH", true, "").statusCode()).isEqualTo(201);
+    }
+
+    /** Each commit obeyed the rule with the choices of its time. A revert makes a new commit, and the choices can be different now. */
+    // [utest->dsn~master-data-rule~3]
+    @Test
+    void aRevertCannotBringOtherDataBack() throws Exception {
         load(eq('e', T1, 1, "eq"));
-        assertThat(profiles("{\"SSH\":\"structural\"}").statusCode()).isEqualTo(201);
+        assertThat(keep("SSH", true, "").statusCode()).isEqualTo(201);
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh"));
         assertThat(send("DELETE", "/" + dataset + "/data?graph=" + encode("cgmes:model:SSH:example.org_north"), null).statusCode()).isBetween(200, 204);
         var deletion = get("/version/branches/main").get("commit").asString();
-        assertThat(profiles("{\"SSH\":\"market-time-unit\"}").statusCode()).isEqualTo(201);
-        assertProblem(post("/version/revert", "{\"commit\":\"" + deletion + "\"}"), "wrong_type", "market-time-unit");
+        assertThat(keep("SSH", false, "").statusCode()).isEqualTo(201);
+        assertProblem(post("/version/revert", "{\"commit\":\"" + deletion + "\"}"), "wrong_profile", "SSH");
     }
 
     // [utest->dsn~master-data-names~2]
-    // [utest->dsn~master-data-rule~2]
+    // [utest->dsn~master-data-rule~3]
     @Test
     void theDescriptionContainsNoOtherFormOfAPeriod() throws Exception {
         load(CimXmlTest.dataset(id('6'), "BD", "border").replace("</dcat:Dataset>",

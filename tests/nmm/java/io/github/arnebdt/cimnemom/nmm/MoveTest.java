@@ -73,7 +73,7 @@ class MoveTest extends MoveTestBase {
         assertThat(JsonMapper.shared().readTree(response.body()).get("message").asString()).isEqualTo("Move 21 objects from " + NORTH + " to " + SOUTH);
         assertThat(objectsIn(EQ_SOUTH)).containsAll(all).contains("south-half");
         assertThat(objectsIn(EQ_NORTH)).doesNotContainAnyElementsOf(all).contains("line", "control", "patl", "group");
-        // The operating data of the moved objects makes a new model with the scenario time of the old one.
+        // The SSH data of the moved objects makes a new model with the scenario time of the old one.
         assertThat(objectsIn(EQ_SOUTH.replace("EQ", "SSH"))).containsExactlyInAnyOrder("b1", "load");
         assertThat(objectsIn(EQ_NORTH.replace("EQ", "SSH"))).containsExactlyInAnyOrder("b2", "machine");
         var report = context("scenarioTime=" + T1 + mas(SOUTH));

@@ -8,10 +8,8 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
@@ -27,7 +25,7 @@ import org.springframework.util.unit.DataSize;
  * @param fileCacheTime     how long a browser keeps a file of the web interface that has a hash in its name
  * @param resultProfiles    the short names of the profiles whose data comes from a calculation
  * @param inputProfiles     the short names of the profiles that each calculation reads
- * @param profileTypes      the types of the profiles whose schemas do not tell them, by the short names. The case of a name is not important
+ * @param profileChoices    the choices for new profiles of a dataset, by the short names. The case of a name is not important
  * @param inputIf           for a profile of the results: the condition for data that is an input
  * @param boundaryUsers     the short names of the profiles whose unknown models are usually boundaries or common data
  * @param internalProfiles  the short names of the profiles whose data must not leave the system without a decision of a user
@@ -82,7 +80,7 @@ public record NmmSettings(
         @DefaultValue("365d") Duration fileCacheTime,
         @DefaultValue List<String> resultProfiles,
         @DefaultValue List<String> inputProfiles,
-        @DefaultValue Map<String, String> profileTypes,
+        @DefaultValue Map<String, String> profileChoices,
         @DefaultValue Map<String, InputIf> inputIf,
         @DefaultValue List<String> boundaryUsers,
         @DefaultValue List<String> internalProfiles,
@@ -127,7 +125,6 @@ public record NmmSettings(
         @DefaultValue ArchiveLimits archive,
         @DefaultValue MoveLimits moves) implements Compared {
 
-    private static final String STRUCTURAL = "structural";
     /** One array cannot contain more bytes. */
     private static final DataSize LARGEST_FILE = DataSize.ofMegabytes(2047);
     /** A browser opens six connections to a server. The pages need some of them for other requests. */
@@ -174,10 +171,6 @@ public record NmmSettings(
         Range.size("nmm.min-import-speed", minImportSpeed, Range.BYTE, DataSize.ofGigabytes(1));
         Range.time("nmm.import-speed-time", importSpeedTime, Range.SHORT, Range.DAY);
         engine = engine.withThreads(workflowThreads);
-        // The name of an environment variable does not keep the case of the profile. The first value has the highest priority.
-        var types = new TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER);
-        profileTypes.forEach(types::putIfAbsent);
-        profileTypes = Collections.unmodifiableMap(types);
         internalProfiles = internalProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).distinct().sorted().toList();
         for (var name : internalProfiles) {
             // A star or an address would protect nothing, and nobody would see it.
@@ -191,13 +184,6 @@ public record NmmSettings(
     public List<String> disagreements() {
         var result = new ArrayList<>(Range.disagreements("nmm.import-memory together with work.result-memory and nmm.archive.memory",
                 DataSize.ofBytes(importMemory.toBytes() + archive.memory().toBytes() + GraphTasks.settings().resultMemory().toBytes())));
-        for (var name : archive.structuralProfiles()) {
-            // The archive has no schemas, thus it has a list of its own.
-            // [impl->dsn~profile-types~5]
-            if (resultProfiles.contains(name) || solutionProfile.equals(name) || !profileTypes.getOrDefault(name, STRUCTURAL).equals(STRUCTURAL)) {
-                result.add("The setting nmm.archive.structural-profiles contains " + name + ", but a different setting tells that this profile is not structural.");
-            }
-        }
         if (calculationTimeout.compareTo(storeTimeout) < 0) {
             result.add("The setting nmm.calculation-timeout is shorter than nmm.store-timeout. Then a calculation can fail while the store still answers.");
         }

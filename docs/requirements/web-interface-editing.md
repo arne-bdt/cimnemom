@@ -112,9 +112,9 @@ Needs: dsn
 
 Status: approved
 
-The web interface must let a user make a study from master data, see the origin of each study, and delete a dataset. For a new study, the user must be able to select the grid, the period and the source of the operating data. The grid is a version or the grid at a later date. It must delete a dataset only after the user entered its name.
+The web interface must let a user make a study from master data, see the origin of each study, and delete a dataset. For a new study, the user must be able to select the grid, the period and the source of the data with times. The grid is a version or the grid at a later date. It must delete a dataset only after the user entered its name.
 
-Rationale: Each study starts from master data, and a calculation also needs operating data. Nobody can bring back a deleted dataset.
+Rationale: Each study starts from master data, and a calculation usually also needs data with times. Nobody can bring back a deleted dataset.
 
 Covers:
 - `feat~web-interface~1`
@@ -153,11 +153,11 @@ Covers:
 Needs: dsn
 
 ### Types in the Browser
-`req~ui-dataset-types~1`
+`req~ui-dataset-types~2`
 
 Status: approved
 
-The web interface must show the type of the dataset, and the type of each profile. A user who makes a dataset must select its type, without a default. A model administrator must see the reason for the type of each profile, and must be able to change the type.
+The web interface must show the type of the dataset. A user who makes a dataset must select its type, without a default.
 
 Rationale: A user must see if a dataset is master data or a study before the user works with it.
 
@@ -167,14 +167,14 @@ Covers:
 
 Needs: dsn
 
-### Time Resolutions in the Browser
-`req~ui-time-resolutions~1`
+### Choices for the Profiles in the Browser
+`req~ui-profile-choices~1`
 
 Status: approved
 
-The web interface must show the time resolution of each profile and the time zone of the dataset. It must let a user change them.
+The web interface must show the [decisions about each profile](studies.md#choices-for-a-profile) and the time zone of the dataset in one place. It must show the profiles without a decision first. A model administrator must be able to change many of them together.
 
-Rationale: These settings control which data belongs to a scenario time.
+Rationale: These decisions control which data is in the master data, and which data belongs to a scenario time.
 
 Covers:
 - `feat~web-interface~1`

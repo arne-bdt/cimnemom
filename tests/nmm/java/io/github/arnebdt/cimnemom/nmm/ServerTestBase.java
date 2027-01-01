@@ -14,9 +14,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -48,6 +50,23 @@ abstract class ServerTestBase {
     /** The settings of a test class that are different from the ones below. */
     private static final Map<String, Supplier<Object>> OWN = new LinkedHashMap<>();
 
+    /** The choices of an operator for the profiles in the tests. In the studies, each file keeps its time. */
+    private static final Map<String, String> PROFILES = new TreeMap<>();
+
+    static {
+        for (var profile : List.of("EQ", "OP", "SC", "EQBD", "EQ_BD", "TP_BD", "DL", "GL", "DY", "CO", "ER")) {
+            PROFILES.put(profile, "in-master-data,exact");
+        }
+        for (var profile : List.of("SSH", "TP", "SV")) {
+            PROFILES.put(profile, "only-in-studies,exact");
+        }
+    }
+
+    /** With this, the grids in the studies have no time. A new file is a new version. */
+    static void gridsHaveNoTimes() {
+        PROFILES.keySet().stream().filter(profile -> !List.of("SSH", "TP", "SV").contains(profile)).forEach(profile -> set("nmm.profile-choices." + profile, () -> "in-master-data,whole-study"));
+    }
+
     /** A test class uses this in its own method for settings. Spring calls that method before the one of this class. */
     static void set(String name, Supplier<Object> value) {
         OWN.put(name, value);
@@ -63,6 +82,7 @@ abstract class ServerTestBase {
         registry.add("nmm.max-import-size", () -> "4MB");
         registry.add("nmm.event-interval", () -> "100ms");
         registry.add("nmm.project-interval", () -> "500ms");
+        PROFILES.forEach((profile, choice) -> registry.add("nmm.profile-choices." + profile, () -> choice));
         OWN.forEach(registry::add);
         OWN.clear();
     }
@@ -84,7 +104,7 @@ abstract class ServerTestBase {
         return ((WebServerApplicationContext) service).getWebServer().getPort();
     }
 
-    /** The type of the dataset for each test. Most tests use operating data or times, and only a study can have them. */
+    /** The type of the dataset for each test. Most tests use times, and only a study can have them. */
     String type() {
         return "STUDY";
     }
@@ -99,10 +119,21 @@ abstract class ServerTestBase {
         assertThat(send("PUT", "/datasets/" + dataset + "?type=" + type, null).statusCode()).isEqualTo(201);
     }
 
-    /** Permit profiles in master data that usually contain operating data. A test thus has data with different profiles, for example for the permissions. */
+    /** Permit profiles in master data that are usually only in studies. A test thus has data with different profiles, for example for the permissions. */
     void permitInMasterData(String... profiles) throws Exception {
-        var types = Stream.of(profiles).map(profile -> "\"" + profile + "\":\"structural\"").collect(Collectors.joining(","));
-        assertThat(send("PUT", "/" + dataset + "/profile-types", "{\"profiles\":{" + types + "}}", "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        var choices = Stream.of(profiles).map(profile -> "\"" + profile + "\":{\"inMasterData\":true}").collect(Collectors.joining(","));
+        assertThat(decide("{" + choices + "}").statusCode()).isEqualTo(201);
+    }
+
+    /** Change the choices for some profiles. */
+    HttpResponse<String> decide(String profiles) throws Exception {
+        return send("PATCH", "/" + dataset + "/profile-choices", "{\"profiles\":" + profiles + "}", "Content-Type", "application/json");
+    }
+
+    /** @param choices the short name of each profile, and then what one of its files applies to in a study */
+    HttpResponse<String> applyTo(String parameters, String... choices) throws Exception {
+        var profiles = IntStream.range(0, choices.length / 2).mapToObj(i -> "\"" + choices[2 * i] + "\":{\"appliesTo\":\"" + choices[2 * i + 1] + "\"}").collect(Collectors.joining(","));
+        return send("PATCH", "/" + dataset + "/profile-choices" + parameters, "{\"profiles\":{" + profiles + "}}", "Content-Type", "application/json");
     }
 
     HttpResponse<String> send(String method, String path, String body, String... headers) throws Exception {

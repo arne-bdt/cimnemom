@@ -143,12 +143,12 @@
 <Loader load={async (signal) => all = await load(signal)} title="The studies did not load">
   {#snippet children({ studies, others })}
     {#if studies.length}
-    <Table label="Studies" columns={['Name', 'Period', 'Grid', 'Operating data', 'Action']}>
+    <Table label="Studies" columns={['Name', 'Period', 'Grid', 'Data with times', 'Action']}>
       {#each studies as { dataset, study, origin, isCreator } (dataset)}
         <tr><th scope="row"><a href={model.writeSelection(open(dataset, { view: 'start' }))}>{dataset}</a></th>
           <td>{#if study}<Time time={study.start} /> to <Time time={study.end} />{/if}</td>
           <td class="text">{#if study}{study.source}{#if gridText(study)}, {gridText(study)}{/if}{#if leftOutText(study)}{' '}<strong class="outdated" title={study.grid.leftOut.join(', ')}><span aria-hidden="true">▲</span> {leftOutText(study)}</strong>{/if} <span class="quiet">commit {study.sourceCommit.slice(-8)}{#if study.mas.length}, only {study.mas.map(model.showAuthority).join(', ')}{/if}</span>{:else}<span class="quiet">{origin}</span>{/if}</td>
-          <td class="text">{#if study}{study.operatingTimes ? counted(study.operatingTimes, 'time') : 'none'}{#if study.operating}{' '}<span class="quiet">from {study.operating.study}</span>{/if}{/if}</td>
+          <td class="text">{#if study}{study.times ? counted(study.times, 'time') : 'none'}{#if study.timedData}{' '}<span class="quiet">from {study.timedData.study}</span>{/if}{/if}</td>
           <td><div class="actions">{#if study}<a href={model.writeSelection(open(dataset, { view: 'compare' }))}>Compare<span class="hidden">{' '}{dataset}</span></a>
               <Button size="small" kind="ghost" aria-label={`Export ${dataset}`} disabled={Boolean(task)} on:click={() => { internal = []; exported = dataset }}>Export …</Button>{/if}
             {#if may('CONFIGURE') || (study || isCreator) && may('EDIT')}{@render remover(dataset)}{/if}</div></td></tr>

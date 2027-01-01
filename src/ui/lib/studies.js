@@ -6,7 +6,7 @@ import { counted } from './names.js'
 import { changedObjects } from './patch.js'
 import { inParallel } from './tasks.js'
 
-/** Functions for studies and for the settings of the time resolutions. */
+/** Functions for studies. */
 
 // [impl->dsn~ui-studies~4]
 /** The input field of the browser contains a local time without a zone. The services accept only UTC. */
@@ -22,9 +22,9 @@ const startOfDay = (time, days = 0) => new Date(time.getFullYear(), time.getMont
 export const defaultPeriod = (now = new Date()) => ({ start: startOfDay(now, 1), end: startOfDay(now, 2) })
 /** The complete days with the times of some files, or null without a time. */
 export const daysOf = ({ firstTime, lastTime } = {}) => firstTime && lastTime ? { start: startOfDay(new Date(firstTime)), end: startOfDay(new Date(lastTime), 1) } : null
-/** The first and the last time of all files with operating data. Structural data of a study has no time. */
+/** The first and the last time of some files */
 export function timesOf(profiles) {
-  const times = (name) => profiles.filter((item) => item.type !== 'structural' && item[name]).map((item) => item[name]).sort((a, b) => Date.parse(a) - Date.parse(b))
+  const times = (name) => profiles.filter((item) => item[name]).map((item) => item[name]).sort((a, b) => Date.parse(a) - Date.parse(b))
   return { firstTime: times('firstTime')[0], lastTime: times('lastTime').at(-1) }
 }
 /** Files without a known time give no warning. */
@@ -56,10 +56,10 @@ export function problemOf({ name, start, end }, datasets) {
 
 /**
  * @param grid  a future grid: the date, the selection of the user and the projects in the calculated grid. It is null for a usual version.
- * @param study the study with the operating data, or an empty text
+ * @param study the study whose data with times goes into the new one, or an empty text
  */
 export const requestOf = ({ name, start, end, mas, omit, grid = null, study = '' }) => ({ name, start, end, ...mas.length && { mas }, ...omit.length && { omit },
-  ...grid && { grid }, ...study && { operating: { study } } })
+  ...grid && { grid }, ...study && { timedData: { study } } })
 
 // [impl->dsn~study-origin-grid~1]
 /** The grid of a study in words, for example "grid of 2030-06-30". It is empty for the newest master data. */
@@ -67,13 +67,14 @@ export const gridText = ({ grid }) => !grid ? '' : grid.date ? `grid of ${grid.d
 /** The projects that the user left out. Without this text, nobody knows that the grid is not complete. */
 export const leftOutText = ({ grid }) => grid?.leftOut?.length ? `without ${grid.leftOut.length === 1 ? '1 project' : `${grid.leftOut.length} projects`}` : ''
 
-/** Where the operating data of a new study comes from. With files and deliveries, the next page does the import. */
+/** Where the data with times of a new study comes from. With files and deliveries, the next page does the import. */
 export const SOURCES = { '': 'None yet', study: 'From a different study', files: 'From files', deliveries: 'From deliveries' }
 
 /**
  * The files for a study. They wait here until the page "Import and export" of the study opens, or until the dialogue for a new study opens.
  * @param place the name of the study, or forNewStudy(source)
- * @param more  kind: the content that the user selected. firstTime and lastTime: the times of the files, if the page knows them
+ * @param more  kind: the content that the user selected. firstTime and lastTime: the times of the files, if the page knows them.
+ *              target: the proposed target date of a new project. knowsVersions: the user knows that only the newest versions become valid.
  */
 let waiting = null
 export const handOver = (place, files, more = {}) => { waiting = files.length ? { place, given: { kind: '', ...more, files } } : null }
@@ -91,7 +92,7 @@ export function takeFiles(place) {
   return given
 }
 
-// [impl->dsn~ui-missing-inputs~2]
+// [impl->dsn~ui-missing-inputs~3]
 /** What a calculation needs at the time of the page and does not find. Before the first import, the service selects the time. */
 export function readMissing(selection, data, signal) {
   const parameters = contextParameters({ ...selection, start: '', version: '' }, data)
@@ -131,7 +132,17 @@ const weightOf = (report) => report.profiles.length * 1e9 + report.models.length
  */
 export function summaryOfMissing({ reports, failed }) {
   const bad = reports.filter(({ isComplete }) => !isComplete)
-  return { isComplete: !bad.length && !failed, failed, times: bad.length, worst: bad.reduce((worst, report) => !worst || weightOf(report) > weightOf(worst) ? report : worst, null) }
+  return { isComplete: !bad.length && !failed, failed, substitutes: substitutesOf(reports), times: bad.length, worst: bad.reduce((worst, report) => !worst || weightOf(report) > weightOf(worst) ? report : worst, null) }
+}
+// [impl->dsn~substitutes~1]
+/**
+ * The times at which values of the master data take the place of absent data. Times with the same data are in one group.
+ * @returns groups of { times, all, data }: all is the number of all times, and data has lines, for example "SSH of north"
+ */
+export function substitutesOf(reports) {
+  const used = reports.filter(({ substitutes }) => substitutes?.length)
+    .map(({ scenarioTime, substitutes }) => ({ scenarioTime, data: [...Map.groupBy(substitutes, ({ profile }) => profile)].map(([profile, list]) => `${profile} of ${list.map(({ mas }) => showAuthority(mas)).join(', ')}`) }))
+  return [...Map.groupBy(used, ({ data }) => data.join()).values()].map((items) => ({ times: items.map(({ scenarioTime }) => scenarioTime), all: reports.length, data: items[0].data }))
 }
 const FIRST_TYPES = /Consumer|Load|Machine|Injection|Source|GeneratingUnit|StationSupply|Compensator/
 /** The load and the generation decide about a power flow. Thus they come first, and the limits last. */
@@ -162,8 +173,3 @@ export function compareChanges(here, there) {
     return { ...item, here: a, there: b, isDifferent: text(a) !== text(b) }
   }) }))
 }
-
-// [impl->dsn~ui-time-resolutions~1]
-export const RESOLUTIONS = ['daily', 'hourly', 'quarter-hourly']
-/** The settings for the service. A profile without a resolution is not in the list. */
-export const settingsOf = (timeZone, profiles) => ({ timeZone: timeZone.trim() || 'UTC', profiles: Object.fromEntries(Object.entries(profiles).filter(([, resolution]) => resolution)) })

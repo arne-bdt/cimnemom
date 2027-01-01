@@ -9,7 +9,7 @@ public enum Right {
     EDIT,
     /** Change protected branches, make tags, and delete commits. */
     APPROVE,
-    /** Set schemas, shapes, descriptions of profiles and time resolutions. Make and delete datasets. Set the defaults for the settings of users. */
+    /** Set schemas, shapes, descriptions of profiles and the decisions about profiles. Make and delete datasets. Set the defaults for the settings of users. */
     CONFIGURE,
     /** Change the rule sets and the quality gates, with their own severities. An administrator can give this right to more roles. */
     // [impl->dsn~rules-right~2]

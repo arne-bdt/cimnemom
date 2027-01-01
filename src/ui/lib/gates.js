@@ -112,7 +112,7 @@ export function gateTable(gates) {
 export const openScopes = (gates) => gates.flatMap((gate) => gate.scopes.filter(isOpen).map((scope) => ({ gate, scope })))
 
 // [impl->dsn~ui-gate-drafts~3]
-/** All drafts need the operating data, thus they apply only to studies. The product contains no rules. A draft only selects sets of shapes by their profiles, and the dataset contains these sets. */
+/** The names are those of the profiles that the standard needs for these calculations. They only propose a rule, and the user can change it. A draft selects sets of shapes of the dataset by their profiles. A calculation needs a study, thus also its draft. */
 const DRAFTS = [{ name: 'power-flow', title: 'Ready for power flow (draft)', profiles: ['EQ', 'EQBD', 'SSH', 'TP'], needs: ['EQ', 'SSH'] },
   { name: 'short-circuit', title: 'Ready for short circuit (draft)', profiles: ['EQ', 'EQBD', 'SC', 'SSH', 'TP'], needs: ['EQ', 'SC', 'SSH'] }]
 /**

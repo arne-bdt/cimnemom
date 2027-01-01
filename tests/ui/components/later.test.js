@@ -192,8 +192,8 @@ describe('the dialogue for a new study', () => {
     await press('New study …')
     await vi.waitFor(() => expect(document.querySelector('[role=dialog]')?.textContent).toContain('hours.zip'))
   })
-  it('shows the grid and the operating data of each study', async () => {
-    studies((line) => line === 'GET /hours/study' ? json({ name: 'hours', source: 'grid', sourceCommit: 'c0', start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', mas: [], projects: [], operatingTimes: 7, operating: { study: 'typical', commit: 'x' }, grid: { date: '2030-06-30', leftOut: ['Wind park'] } }) : undefined)
+  it('shows the grid and the times of each study', async () => {
+    studies((line) => line === 'GET /hours/study' ? json({ name: 'hours', source: 'grid', sourceCommit: 'c0', start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', mas: [], projects: [], times: 7, timedData: { study: 'typical', commit: 'x' }, grid: { date: '2030-06-30', leftOut: ['Wind park'] } }) : undefined)
     show(Studies, { search: '?view=studies&dataset=grid', data })
     await vi.waitFor(() => expect(document.querySelector('tbody tr')).toBeTruthy())
     const cells = [...document.querySelector('tbody tr').cells].map((cell) => cell.textContent.replace(/\s+/g, ' ').trim())
@@ -215,18 +215,18 @@ describe('the dialogue for a new study', () => {
     expect(Date.parse(body.start)).toBeGreaterThan(Date.now())
     await vi.waitFor(() => expect(text()).toContain(`Open the study ${body.name}`))
   })
-  it('uses the projects of a later date and the period of the study with the operating data', async () => {
+  it('uses the projects of a later date and the period of the study with the data', async () => {
     const requests = studies()
     show(Studies, { search: '?view=studies&dataset=grid&date=2031-01-01', data })
     await press('New study …')
     await vi.waitFor(() => expect(document.querySelector('[role=dialog]').textContent).toContain('1 project not in it'))
-    select('Operating data', 'study')
-    await vi.waitFor(() => expect(field('Study with the operating data')).toBeTruthy())
-    expect(document.querySelector('[role=dialog]').textContent).toContain('Select the study with the operating data.')
-    select('Study with the operating data', 'hours')
+    select('Data with times', 'study')
+    await vi.waitFor(() => expect(field('Study with the data')).toBeTruthy())
+    expect(document.querySelector('[role=dialog]').textContent).toContain('Select the study with the data.')
+    select('Study with the data', 'hours')
     await press('Make the study')
     await vi.waitFor(() => expect(sent(requests)).toHaveLength(1))
-    expect(sent(requests)[0]).toEqual(['POST /grid/studies', expect.objectContaining({ grid: { date: '2031-01-01', planned: true, projects: ['p2'] }, name: 'study-2026-01-01-grid-2031-01-01', operating: { study: 'hours' }, start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z' })])
+    expect(sent(requests)[0]).toEqual(['POST /grid/studies', expect.objectContaining({ grid: { date: '2031-01-01', planned: true, projects: ['p2'] }, name: 'study-2026-01-01-grid-2031-01-01', timedData: { study: 'hours' }, start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z' })])
   })
   it('offers only the studies of this master data, and their period replaces an edited one', async () => {
     studies((line) => line === 'GET /other/study' ? json({ name: 'other', source: 'elsewhere', sourceCommit: 'c0', start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', mas: [], projects: [] }) : undefined)
@@ -236,14 +236,14 @@ describe('the dialogue for a new study', () => {
     start.value = '2040-01-01T00:00'
     start.dispatchEvent(new Event('change', { bubbles: true }))
     flushSync()
-    select('Operating data', 'study')
-    await vi.waitFor(() => expect(field('Study with the operating data')).toBeTruthy())
-    expect([...field('Study with the operating data').options].map((item) => item.value).filter(Boolean)).toEqual(['hours'])
-    select('Study with the operating data', 'hours')
+    select('Data with times', 'study')
+    await vi.waitFor(() => expect(field('Study with the data')).toBeTruthy())
+    expect([...field('Study with the data').options].map((item) => item.value).filter(Boolean)).toEqual(['hours'])
+    select('Study with the data', 'hours')
     await vi.waitFor(() => expect(toUtc(document.querySelector('#period-start').value)).toBe('2026-01-01T00:00:00Z'))
   })
   // [utest->dsn~ui-needs-study~1]
-  // [utest->dsn~master-data-wrong-files~5]
+  // [utest->dsn~master-data-wrong-files~6]
   it('opens from a different page, with the files of this page', async () => {
     const requests = studies((line) => line.startsWith('POST /grid/studies') ? json({ name: 'new' }, { status: 201 }) : undefined)
     const file = new File(['<rdf/>'], 'hours.zip')
@@ -270,15 +270,21 @@ describe('the dialogue for a new study', () => {
   })
 })
 
-// [utest->dsn~ui-missing-inputs~2]
+// [utest->dsn~ui-missing-inputs~3]
 describe('the missing data of a study', () => {
   const data = { dataset: 'own', base: '/own', commit: 'c1', session: { ...session, type: 'STUDY' }, entries: [model], refs: [] }
-  const report = (more) => ({ commit: 'c1', scenarioTime: '2026-01-01T00:30:00Z', isComplete: true, profiles: [], models: [], outdated: [], withoutValues: [], limited: false, ...more })
+  const report = (more) => ({ commit: 'c1', scenarioTime: '2026-01-01T00:30:00Z', isComplete: true, profiles: [], models: [], outdated: [], substitutes: [], withoutValues: [], limited: false, ...more })
   const open = (answer) => { serve((line) => line.startsWith('GET /own/study/missing') ? json(answer) : rows([])); show(MissingInputs, { search: '?dataset=own&scenarioTime=2026-01-01T00:30:00Z', data }) }
   it('is one line if nothing is missing', async () => {
     open(report())
     await vi.waitFor(() => expect(text()).toContain('✓ Ready for a calculation'))
     expect(document.querySelector('details')).toBe(null)
+  })
+  // [utest->dsn~substitutes~1]
+  it('tells that values of the master data apply, and the study is ready', async () => {
+    open(report({ substitutes: [{ data: 'cgmes:model:SSH:north', mas: 'http://north', profile: 'SSH' }] }))
+    await vi.waitFor(() => expect(text()).toMatch(/▲ 2026-01-01 \d\d:30 uses values from the master data: SSH of north/))
+    expect(text()).toContain('✓ Ready for a calculation')
   })
   it('names older data in the line, and does not call it missing', async () => {
     open(report({ outdated: [{ data: 'cgmes:model:EQ:north', uses: [] }] }))

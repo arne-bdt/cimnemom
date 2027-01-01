@@ -18,7 +18,7 @@ This file is the ADR index. Read it before you open an ADR.
 | [0012](../adr/0012-keep-the-schemas-in-the-datasets.md) | Accepted | The user supplies the CIM schemas. Each dataset contains them with their versions. |
 | [0013](../adr/0013-separate-working-data-from-exchanged-models.md) | Accepted | The server keeps working data for each authority, profile and scenario time. Only the exchange makes identifiers and headers. |
 | [0014](../adr/0014-serve-the-web-interface-without-a-build.md) | Replaced | The NMM service supplies the web interface as static files, without a build. |
-| [0015](../adr/0015-keep-each-study-in-its-own-dataset.md) | Accepted | Each study is an independent dataset. Each profile has one time resolution. |
+| [0015](../adr/0015-keep-each-study-in-its-own-dataset.md) | Accepted | Each study is an independent dataset. |
 | [0016](../adr/0016-share-similar-graphs-in-memory.md) | Accepted | The store finds similar graphs and keeps only their differences. A user decides which branches are in memory. |
 | [0017](../adr/0017-store-similar-graphs-as-differences.md) | Accepted | A graph in the database refers to a similar complete graph and contains only the differences. |
 | [0018](../adr/0018-use-svelte-and-carbon-for-the-web-interface.md) | Accepted | The web interface uses Svelte and the components of Carbon. |
@@ -39,3 +39,4 @@ This file is the ADR index. Read it before you open an ADR.
 | [0033](../adr/0033-save-imports-in-the-background.md) | Accepted | A client can select that an import is readable before the database contains it. The store saves it from a queue. All other changes wait for the save. |
 | [0034](../adr/0034-draw-workflows-with-svelte-flow.md) | Accepted | Svelte Flow draws the workflows. Own code calculates the positions of the steps. |
 | [0035](../adr/0035-keep-no-times-in-master-data.md) | Accepted | Master data has no times in the names and in the information. The time in a header gives only the sequence of the versions. |
+| [0036](../adr/0036-let-administrators-decide-about-profiles.md) | Accepted | Administrators decide for each profile if it is in the master data, and what one file applies to in a study. |

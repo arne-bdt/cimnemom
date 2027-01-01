@@ -9,16 +9,16 @@ export const typeOf = (name) => /\.(zip|cimx)$/i.test(name) ? 'application/zip' 
 /**
  * @param isBackground the answer comes when the data is readable, and the server saves it later
  * @param newest the models that the user selected as the newest version of master data
- * @param omitsOperating the server imports only the structural files into master data
+ * @param omitsOthers the server leaves out the files whose profiles are not in the master data
  * @param rejectsLater the server must not import a file for a later date into master data
  */
-export function importPath(base, branch, kind = '', isBackground = false, { newest = [], rejectsLater = false, omitsOperating = false } = {}) {
+export function importPath(base, branch, kind = '', isBackground = false, { newest = [], rejectsLater = false, omitsOthers = false } = {}) {
   const parameters = new URLSearchParams({ branch })
   if (kind) parameters.set('kind', kind)
   if (isBackground) parameters.set('save', 'background')
   for (const model of newest) parameters.append('newest', model)
   if (rejectsLater) parameters.set('later', 'reject')
-  if (omitsOperating) parameters.set('omit', 'operating')
+  if (omitsOthers) parameters.set('omit', 'only-in-studies')
   return `${base}/cimxml?${parameters}`
 }
 

@@ -166,7 +166,7 @@ The [concept](master-data-and-scenarios.md#steps) contains the steps TY0 to TY6,
 | TY1 | Complete | It is the base of the other steps |
 | TY2, TY3 | Complete | D3, D5 and TS10 make or fill a study, and they can now use the types |
 | TY4 | Complete | The pages, the [demo](../design/operation.md#demo-system) and the book show the two types |
-| TY6b | The gates are complete. The coverage without operating data is open | It concerns the mapping of time series in master data |
+| TY6b | The gates are complete. The coverage without values is open | It concerns the mapping of time series in master data |
 | TY5 | Next step of this block | Users now have studies from their master data |
 
 **First usable result:** TY3 with TY4. A user makes a study from the master data, a project or a later date, and calculates it. A delivery as a direct source of a study comes with D2 and D3, and time series come with TS10.

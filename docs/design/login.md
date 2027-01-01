@@ -89,7 +89,7 @@ Each function of an interface names the right that it needs. If a function names
 | `model-manager` | yes | yes | yes | | | |
 | `model-administrator` | yes | | | yes | yes | yes |
 
-"Configure" applies to schemas, time resolutions, shapes and datasets. "Rules" applies to the [rule sets](#right-for-the-rules), and an administrator can also give it to other roles. "Grant" applies to the permissions. An administrator who also changes models gets a second role.
+"Configure" applies to schemas, the [choices for the profiles](studies.md#choices-for-the-profiles), shapes and datasets. "Rules" applies to the [rule sets](#right-for-the-rules), and an administrator can also give it to other roles. "Grant" applies to the permissions. An administrator who also changes models gets a second role.
 
 Covers:
 - `req~roles~1`

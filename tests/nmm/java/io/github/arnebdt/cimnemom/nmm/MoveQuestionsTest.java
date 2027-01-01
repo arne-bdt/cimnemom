@@ -198,7 +198,7 @@ class MoveQuestionsTest extends MoveTestBase {
         // The base voltage leaves the common data. Then two grids contain it.
         var shared = question(preview(request(place("common", COMMON), FROM_NORTH, selected("base"), "")), "SHARED", "BaseVoltage");
         assertThat(shared.get("objects").get(0).get("places").toString()).isEqualTo("[\"" + EQ_NORTH.replace("north", "west") + "\"]");
-        // The operating data of a different grid only adds values.
+        // The SSH data of a different grid only adds values.
         assertThat(preview(request(FROM_NORTH, place("common", COMMON), selected("country"), "")).get("alsoIn").size()).isEqualTo(1);
     }
 

@@ -20,6 +20,7 @@
   import MissingInputs from './MissingInputs.svelte'
   import PeriodCurve from './PeriodCurve.svelte'
   import SelectedTime from './SelectedTime.svelte'
+  import Substitutes from './Substitutes.svelte'
   import Time from './Time.svelte'
   import TimeReasons from './TimeReasons.svelte'
   import TimeTable from './TimeTable.svelte'
@@ -232,7 +233,7 @@
   const toPart = (next) => choose({ day: next, time: '' })
   const partPlace = $derived(parts.indexOf(part))
 
-  // [impl->dsn~ui-missing-inputs~2]
+  // [impl->dsn~ui-missing-inputs~3]
   /** Results can come from a calculation without all values. The page of a calculation tells it at a different place. */
   let inputs = $state.raw(null)
   const needsInputs = $derived(!hasReport && data.session?.type === 'STUDY')
@@ -266,7 +267,7 @@
   const violated = $derived(new Set(summary.violated))
   const failedPeriods = $derived(summary.failed.length ? periodsOf(axis.map((item, i) => ({ ...item, problem: series.at[i]?.problem ?? '' })), ({ problem }) => problem !== '', ({ problem }) => problem) : [])
   /** What the page does not know, in one line. Without it, an empty table looks like a safe grid. */
-  const gaps = $derived([inputs?.worst && `Calculated without: ${missingText(inputs.worst)}${isMany ? `, at ${inputs.times} of ${series.times.length} times` : ''}`, inputs?.failed && 'Inputs not examined', summary.failed.length && hasResult && `${summary.failed.length} of ${series.times.length} times without results`,
+  const gaps = $derived([inputs?.worst && `Calculated without: ${missingText(inputs.worst)}${isMany ? `, at ${inputs.times} of ${series.times.length} times` : ''}`, inputs?.substitutes.length && 'Values from the master data', inputs?.failed && 'Inputs not examined', summary.failed.length && hasResult && `${summary.failed.length} of ${series.times.length} times without results`,
     ...summary.absent.length > FEW_AUTHORITIES ? [`${summary.absent.length} authorities have no results at some of the times`] : summary.absent.map(({ authority, times }) => `${model.showAuthority(authority)} has no results at ${times.length} of ${series.times.length} times`),
     summary.withoutLimits.length && `${summary.withoutLimits.length} of ${series.times.length} times without limits`, summary.unknownCount && `${summary.unknownCount.toLocaleString('en')} of ${summary.limitedCount.toLocaleString('en')} objects not compared`, summary.losses && summary.withoutFlow && `${counted(summary.withoutFlow.count, 'element')} not in the losses`, summary.isPartial && 'More data that you cannot read'].filter(Boolean))
   const listOf = (positions) => grid.timesText(positions.map((i) => series.times[i])) || 'the selected data'
@@ -316,6 +317,7 @@
   <div class="results-gaps">
     {#if isDone && gaps.length}<details class="gaps"><summary><strong class="outdated"><span aria-hidden="true">▲</span> {gaps.join(' · ')}</strong> <span class="details-word">Details</span></summary>
       {#if inputs?.worst}<MissingInputs selection={{ ...selection, scenarioTime: inputs.worst.scenarioTime ?? '' }} {data} given={inputs.worst} times={isMany ? `at ${inputs.times} of ${series.times.length} times` : ''} />{/if}
+      {#if inputs}<Substitutes groups={inputs.substitutes} />{/if}
       {#if inputs?.failed}<p>The page could not examine if the inputs of the calculation are complete{#if isMany}{' '}at {inputs.failed} of {series.times.length} times{/if}.</p>{/if}
       {#if summary.failed.length}<ul class="facts-list"><TimeReasons title="No result" periods={failedPeriods} times={axis} isComplete /></ul>
         <p>A time without a result does not mean that all limits are satisfied. {@render calculate(series.times[summary.failed[0]])}</p>{/if}

@@ -244,7 +244,7 @@ it('describes the result of an import', () => {
   expect(describeImport(null)).toBe('There was nothing to change.')
 })
 
-// [utest->dsn~context-report~3]
+// [utest->dsn~context-report~4]
 it('names newer data that a link hides', () => {
   const item = (profile, newer) => ({ profile, mas: 'http://example.org/north', newer })
   expect(newerOf({ leftOut: [item('EQ', true), item('EQ', true), item('SV')] })).toBe('There is newer data, but other data refers to the older data: EQ of example.org/north.')

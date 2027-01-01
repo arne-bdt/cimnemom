@@ -12,7 +12,7 @@ import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileCatalog;
 import io.github.arnebdt.cimnemom.nmm.model.ProfileDescription;
-import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileChoices;
 import io.github.arnebdt.cimnemom.nmm.model.RuleSets;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
@@ -65,21 +65,21 @@ public class StudyCopy {
      * @param end       the end of the period. It is not a part of the period.
      * @param mas       the authorities, or null for all
      * @param omit      the short names of profiles that the study does not get, or null
-     * @param operating the study with the operating data, or null. Then the operating data comes from the source, and master data has none.
+     * @param timedData the study with the data for the times, or null. Then all data comes from the source, and master data has no times.
      * @param projects  the projects in the selected version, if it is a future grid, or null
      * @param grid      the selected grid in the words of the user, or null
      */
-    public record Request(String name, String start, String end, List<String> mas, List<String> omit, Operating operating, List<UUID> projects, Study.Grid grid) {
+    public record Request(String name, String start, String end, List<String> mas, List<String> omit, TimedData timedData, List<UUID> projects, Study.Grid grid) {
     }
 
     /**
-     * The version of a study with operating data.
+     * The version of a study with data for the times.
      *
      * @param branch the branch, or null for main
      * @param commit the commit, or null for the newest one of the branch
      */
-    // [impl->dsn~study-operating-data~1]
-    public record Operating(String study, String branch, UUID commit) {
+    // [impl->dsn~study-timed-data~2]
+    public record TimedData(String study, String branch, UUID commit) {
     }
 
     /**
@@ -103,13 +103,13 @@ public class StudyCopy {
     private final SavingImports imports;
     private final WorkingDataCache workingData;
     private final Roles roles;
-    private final OperatingSource operatingData;
+    private final TimedDataSource timedDataSource;
 
     StudyCopy(StoreClient store, Contexts contexts, Register register, SchemaCache schemas, Datasets datasets, Users users, SavingImports imports, WorkingDataCache workingData,
-              Roles roles, OperatingSource operatingData) {
+              Roles roles, TimedDataSource timedDataSource) {
         this.workingData = workingData;
         this.roles = roles;
-        this.operatingData = operatingData;
+        this.timedDataSource = timedDataSource;
         this.imports = imports;
         this.users = users;
         this.datasets = datasets;
@@ -119,23 +119,23 @@ public class StudyCopy {
         this.schemas = schemas;
     }
 
-    /** Replace the branch with the operating data by its newest commit. Thus each later calculation of the copy gives the same study. */
-    // [impl->dsn~study-operating-data~1]
+    /** Replace the branch with the data for the times by its newest commit. Thus each later calculation of the copy gives the same study. */
+    // [impl->dsn~study-timed-data~2]
     public Request resolved(String dataset, Request request) {
-        var operating = request.operating();
-        if (operating == null) {
+        var timedData = request.timedData();
+        if (timedData == null) {
             return request;
         }
-        if (operating.study() == null || operating.branch() != null && operating.commit() != null) {
-            throw new VersionException(Code.INVALID, "The member operating needs the member study, and it can have one of the members branch and commit.");
+        if (timedData.study() == null || timedData.branch() != null && timedData.commit() != null) {
+            throw new VersionException(Code.INVALID, "The member timedData needs the member study, and it can have one of the members branch and commit.");
         }
         // Each study has the permissions of its first source. With a different one, the user could read more in the copy.
-        var source = users.source(operating.study());
-        if (source == null || !source.equalsIgnoreCase(users.source(dataset)) || operating.study().equalsIgnoreCase(dataset)) {
-            throw new VersionException(Code.INVALID, "The operating data must come from a different study of the same master data. This is no such study: " + operating.study());
+        var source = users.source(timedData.study());
+        if (source == null || !source.equalsIgnoreCase(users.source(dataset)) || timedData.study().equalsIgnoreCase(dataset)) {
+            throw new VersionException(Code.INVALID, "The data for the times must come from a different study of the same master data. This is no such study: " + timedData.study());
         }
-        var commit = store.resolve(operating.study(), new Selector(operating.branch() == null && operating.commit() == null ? Selector.MAIN : operating.branch(), operating.commit(), null, null));
-        return new Request(request.name(), request.start(), request.end(), request.mas(), request.omit(), new Operating(operating.study(), null, commit), request.projects(), request.grid());
+        var commit = store.resolve(timedData.study(), new Selector(timedData.branch() == null && timedData.commit() == null ? Selector.MAIN : timedData.branch(), timedData.commit(), null, null));
+        return new Request(request.name(), request.start(), request.end(), request.mas(), request.omit(), new TimedData(timedData.study(), null, commit), request.projects(), request.grid());
     }
 
     /**
@@ -158,10 +158,10 @@ public class StudyCopy {
         requireValues("mas", request.mas());
         requireValues("omit", request.omit());
         imports.requireSaved(commit);
-        var from = request.operating();
+        var from = request.timedData();
         var study = new Study(request.name(), dataset, commit, Part.parseTime(request.start()), Part.parseTime(request.end()),
                 request.mas() == null ? List.of() : request.mas().stream().map(String::strip).distinct().sorted().toList(),
-                request.projects() == null ? List.of() : request.projects(), from == null ? null : new Study.Operating(from.study(), from.commit()), request.grid());
+                request.projects() == null ? List.of() : request.projects(), from == null ? null : new Study.TimedData(from.study(), from.commit()), request.grid());
         if (!study.start().isBefore(study.end())) {
             throw new VersionException(Code.INVALID, "The end of the study must be after its start.");
         }
@@ -173,21 +173,20 @@ public class StudyCopy {
 
         var selected = contexts.between(dataset, selector, commit, study.mas(), study.start(), study.end());
         selected.data().values().removeIf(data -> omit.contains(data.part().profile()));
-        OperatingSource.Selected operating = null;
+        TimedDataSource.Selected timed = null;
         if (from != null) {
-            var slots = workingData.slots(dataset, commit);
-            selected.data().values().removeIf(data -> !slots.isStructure(data));
-            operating = operatingData.select(study, selected, slots, omit, known, id);
+            selected.data().values().removeIf(TimeSlots::hasTime);
+            timed = timedDataSource.select(study, selected, workingData.slots(dataset, commit).choices(), omit, known, id);
         }
         var models = entries(register, imports, dataset, selected.data(), selector.asOf(), id);
-        var content = copy(dataset, commit, selected, study.mas(), id, operating, models);
+        var content = copy(dataset, commit, selected, study.mas(), id, timed, models);
         put(content.changes(), Study.GRAPH, study.graph(author));
         var source = users.source(dataset);
         if (source == null) {
             throw new VersionException(Code.INVALID, "The source of the study " + dataset + " is not known.");
         }
-        if (operating != null) {
-            models.addAll(operating.models());
+        if (timed != null) {
+            models.addAll(timed.models());
         }
         return new Prepared(study, id, new DatasetSources.Entry(source, DatasetType.STUDY, author), content, models.reversed());
     }
@@ -246,10 +245,10 @@ public class StudyCopy {
 
     /** The store copies the data. This service makes only the information about the data. */
     // [impl->dsn~study-copy~8]
-    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id, OperatingSource.Selected operating, List<Register.Entry> models) {
+    private GraphCopies copy(String dataset, UUID commit, Contexts.Selection selected, List<String> mas, UUID id, TimedDataSource.Selected timed, List<Register.Entry> models) {
         var graphs = new LinkedHashMap<Node, UUID>();
         var newest = store.graphs(dataset, commit).keySet();
-        newest.stream().filter(name -> name.equals(TimeSlots.GRAPH) || name.equals(ProfileTypes.GRAPH) || name.toString().startsWith(Schemas.START)
+        newest.stream().filter(name -> name.equals(ProfileChoices.GRAPH) || name.toString().startsWith(Schemas.START)
                 || COPIED.stream().anyMatch(name.toString()::startsWith)).forEach(name -> graphs.put(name, commit));
         // The list of the graphs also contains graphs that the user cannot read.
         var access = users.forReading(dataset);
@@ -279,9 +278,9 @@ public class StudyCopy {
             put(infos, data.part().info(), info);
         });
         var sources = new ArrayList<>(List.of(new GraphCopies.Source(dataset, graphs)));
-        if (operating != null) {
-            sources.add(operating.graphs());
-            operating.infos().forEach((name, info) -> put(infos, name, info));
+        if (timed != null) {
+            sources.add(timed.graphs());
+            timed.infos().forEach((name, info) -> put(infos, name, info));
         }
         return new GraphCopies(sources, infos);
     }

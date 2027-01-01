@@ -308,6 +308,7 @@ class ValidationTest extends ValidationTestBase {
     @Test
     void validatesTheRemainingTimesAfterADeletion() throws Exception {
         putShapes("names", NAMES);
+        assertThat(applyTo("", "EQ", "daily").statusCode()).isEqualTo(201);
         load(eq("good"), ssh(SSH1, 1, "5"), model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh", EQ));
         requireRules("{\"name\":\"names\",\"shapes\":[\"names\"],\"commit\":\"BACKGROUND\"}");
         var time = "&scenarioTime=" + encode(T2);
@@ -317,7 +318,7 @@ class ValidationTest extends ValidationTestBase {
         assertThat(reports).hasSize(1);
         assertThat(reports.get(0).get("scenarioTime").asString()).isEqualTo(T1);
         assertThat(reports.get(0).get("status").asString()).as(reports.toString()).isEqualTo("CONFORMS");
-        // The equipment applied to each time. Now, only the second time has data.
+        // The equipment applied to the complete day.
         var loaded = load(zip(model(id('7'), "SteadyStateHypothesis", NORTH, T2, 2, "ssh", EQ)), "application/zip");
         assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);
         deleted = send("POST", "/" + dataset + "/update?" + mas(NORTH).substring(1) + time, "DROP GRAPH <cgmes:model:EQ>", "Content-Type", "application/sparql-update");
@@ -379,7 +380,7 @@ class ValidationTest extends ValidationTestBase {
     @Test
     void aRevertOfManyHoursValidatesTheSameDataOneTime() throws Exception {
         putShapes("names", NAMES);
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\"}}", "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        assertThat(applyTo("", "EQ", "daily", "SSH", "hourly").statusCode()).isEqualTo(201);
         // The next day has its own data. Thus the newest time is not in the deleted day.
         var nextDay = "2026-01-02T00:30:00Z";
         load(eq("good"), model(id('9'), "CoreEquipment", NORTH, nextDay, 1, "good"));

@@ -134,11 +134,11 @@ If a model arrives after the data that needs it, the register connects them. A n
 
 The setting `nmm.result-profiles` contains the profiles of the results. The default is TP and SV. All other profiles are inputs. A TP can also be an input, see the [role of a topology](#role-of-a-topology).
 
-An input topology applies to all operating data. In CGMES 3.0, it names the SSH for which somebody made it. Such a link cannot select or replace data for a different time. Operating data is all grid data that is not [structure](projects.md#rules-for-the-future-grids). The service uses the link as follows:
+An input topology without a time applies to all times. In CGMES 3.0, it names the SSH for which somebody made it. Such a link cannot select or replace data for a different time. This applies to all grid data with a time, and to its [substitutes](studies.md#values-from-the-master-data). The service uses the link as follows:
 
-- It follows the links of the operating data to the equipment. In CGMES 3.0, this is the only path from TP to EQ.
-- If nothing else in the context supplies this operating data, the scenario time selects it. Thus the context of an authority that has only a TP is complete. For a start with exact versions, the link itself selects it.
-- A result agrees with the context only if its operating data agrees. If the result does not name this data, the link of the topology tells it.
+- It follows the links of this data to the equipment. In CGMES 3.0, this is the only path from TP to EQ.
+- If nothing else in the context supplies this data, the scenario time selects it. Thus the context of an authority that has only a TP is complete. For a start with exact versions, the link itself selects it.
+- A result agrees with the context only if its data for the time agrees. If the result does not name this data, the link of the topology tells it.
 
 Covers:
 - `req~context~1`
@@ -222,7 +222,7 @@ The names are without a namespace. The service takes the namespace from the sche
 
 The answers stay in memory for each version of the two graphs, because a version never changes. A test used a grid with 26,000 terminals. After a change of the equipment, the first context needed between 0.1 s and 0.3 s, and the next one 0.02 s.
 
-The class `Roles` decides for all functions: the resolution of a context, the [copy to a different time](#copy-to-a-different-time), the list of models, and the [projects](projects.md). Projects use only structural data.
+The class `Roles` decides for all functions: the resolution of a context, the [copy to a different time](#copy-to-a-different-time), the list of models, and the [projects](projects.md).
 
 Known limits:
 
@@ -280,7 +280,7 @@ Covers:
 Needs: impl, utest
 
 ### Report
-`dsn~context-report~3`
+`dsn~context-report~4`
 
 Status: approved
 
@@ -288,12 +288,15 @@ The report contains five lists: the selected data, the data that was left out, t
 
 A link can hide newer data. For example, an ER refers to an EQ, and an EQ for a later time arrives without a new ER. The context then contains the older EQ, because somebody made the ER for it. The entry for the newer EQ is in the list of the data that was left out. It has the member `newer` with the value `true`. The reason names the data with the link, and tells the user to import a version of it that refers to the newer data.
 
+If the selected data is a [substitute from the master data](studies.md#values-from-the-master-data), its member `substitute` is true.
+
 The list `notes` contains each header that names a [different version of a boundary or of common data](#versions-of-boundaries-and-common-data). Its members are the data with the header (`neededBy`), the named version or the unknown model (`named`), the data in the context (`used`), and a text. The list `missingObjects` contains the [missing objects](#missing-objects-of-a-boundary) (`object`), the data that uses them (`neededBy`), its exchanged model (`model`), and the version that contained the object or the unknown model (`named`).
 
 A query can read the same facts from the graph `cgmes:context`, but not the member `newer` and not the missing objects. There, the property `names` contains the notes. The names of its properties are in the namespace of the [working data](#working-data).
 
 Covers:
 - `req~context-report~1`
+- `req~substitute~1`
 
 Needs: impl, utest
 
@@ -310,11 +313,11 @@ Covers:
 Needs: impl, utest
 
 ### Interface for Contexts
-`dsn~context-interface~6`
+`dsn~context-interface~7`
 
 Status: approved
 
-`GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The member `scenarioTime` of an exchanged model is the scenario time or the start in its header. The value `operating` is true for [operating data](studies.md#types-of-the-profiles). The value `period` is true if the data is valid for a period. In [master data](master-data.md#names-and-information-in-master-data), it is always false. The list `missing` contains the unknown models. If a valid boundary or common data takes the place of an unknown model, it is in the list `notes` and not in `missing`.
+`GET /{dataset}/context` returns the report as JSON. For each selected model, `result` tells if a calculation makes this data. `GET /{dataset}/models` returns all working data of a commit. Each entry contains its purpose, its links, the value `result` and all its exchanged models from new to old. The member `scenarioTime` of an exchanged model is the scenario time or the start in its header. The value `period` is true if the data is valid for a period. In [master data](master-data.md#names-and-information-in-master-data), it is always false. The list `missing` contains the unknown models. If a valid boundary or common data takes the place of an unknown model, it is in the list `notes` and not in `missing`.
 
 The member `applies` of each entry tells the times to which the data applies. It has the members `from` and `until` in UTC, from the period of the data or from its [time slot](studies.md#time-slots). The end is not a part of it. Without `from` there is no start, and without `until` there is no end. Boundaries and common data apply to all times after their start. If the two are equal, the data applies only to this time. A client cannot calculate the end itself, because the length of a day depends on the time zone of the dataset.
 

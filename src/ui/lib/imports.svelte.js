@@ -7,7 +7,7 @@ const AGAIN = 5000
 // [impl->dsn~ui-import-saving~3]
 /**
  * The files that this window sends, and the state of each one. It stays while the user looks at other pages.
- * A file has the members id, base, branch, name, state, and possibly commit, notNewest, omitted, outside, source, problem and error.
+ * A file has the members id, base, branch, name, state, and possibly commit, notNewest, omitted, outside, undecided, source, problem and error.
  */
 export class Imports {
   files = $state.raw([])
@@ -26,7 +26,7 @@ export class Imports {
   // [impl->dsn~ui-parallel-imports~1]
   /**
    * Send the files. Each request names the one before it, thus the server saves them in their sequence. After a problem, the other files do not start.
-   * @param list pairs of a name and a function that sends the file. It gets { request, after }, and its result is { commit, isSaved, notNewest, omitted, outside }.
+   * @param list pairs of a name and a function that sends the file. It gets { request, after }, and its result is { commit, isSaved, notNewest, omitted, outside, undecided }.
    *   A third member is the source, for a page that sends the file again.
    * @param parallel the number of files at the same time
    */
@@ -45,8 +45,8 @@ export class Imports {
       if (mustStop()) { this.#set(id, { state: 'SKIPPED' }); return false }
       this.#set(id, { state: 'READING' })
       try {
-        const { commit, isSaved, notNewest, omitted, outside } = await send({ request, after: before?.request })
-        this.#set(id, { notNewest, omitted, outside, ...commit ? { commit, state: isSaved ? 'SAVED' : 'READABLE' } : { state: 'UNCHANGED' } })
+        const { commit, isSaved, notNewest, omitted, outside, undecided } = await send({ request, after: before?.request })
+        this.#set(id, { notNewest, omitted, outside, undecided, ...commit ? { commit, state: isSaved ? 'SAVED' : 'READABLE' } : { state: 'UNCHANGED' } })
         if (commit && !isSaved) this.#follow(base, branch)
         return true
       } catch (error) {

@@ -43,7 +43,7 @@ import org.apache.jena.vocabulary.RDF;
  * @param bases   the other versions of boundaries and of common data for which somebody made the selected data
  * @param isLimited true if there is more data that the user cannot read
  */
-// [impl->dsn~context-report~3]
+// [impl->dsn~context-report~4]
 public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, List<LeftOut> leftOut, List<Missing> missing, List<Note> notes, List<Basis> bases, boolean isLimited) {
 
     /**
@@ -51,10 +51,11 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
      *
      * @param isNewest true if the commit of the request contains this content
      * @param isResult true if a calculation makes this data
+     * @param isSubstitute true if this is the copy from the master data of a profile with times. The study has no data of its own for this time.
      * @param model    the last exchanged model with this content, or null if the data changed after the last exchange
      * @param links    the exact versions of the data that this data uses
      */
-    public record Chosen(WorkingData data, boolean isNewest, boolean isResult, String reason, Register.Entry model, Links links) {
+    public record Chosen(WorkingData data, boolean isNewest, boolean isResult, boolean isSubstitute, String reason, Register.Entry model, Links links) {
 
         /** The commit from which a client can read the content. */
         public UUID source(UUID commit) {
@@ -131,7 +132,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
             return this;
         }
         var readable = chosen.stream().filter(item -> access.canRead(item.data().part().model()))
-                .map(item -> new Chosen(item.data(), item.isNewest(), item.isResult(), Users.visible(access, item.reason()), item.model(), item.links() == null ? null : item.links().visible(access))).toList();
+                .map(item -> new Chosen(item.data(), item.isNewest(), item.isResult(), item.isSubstitute(), Users.visible(access, item.reason()), item.model(), item.links() == null ? null : item.links().visible(access))).toList();
         // The answer must be the same for a hidden grid and for a grid that does not exist.
         var known = missing.stream().filter(item -> !item.model().startsWith("cgmes:") || access.canRead(item.model())).toList();
         return new Context(commit, scenarioTime, readable,
@@ -147,7 +148,7 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
     Context withoutLinks(Dependencies dependencies) {
         return new Context(commit, scenarioTime, chosen.stream().map(item -> {
             var model = item.model() == null || !dependencies.hidesLinks(item.data()) ? item.model() : item.model().withoutLinks(id -> dependencies.isHidden(item.data(), id));
-            return new Chosen(item.data(), item.isNewest(), item.isResult(), item.reason().replace(Users.HIDDEN, "(internal data)"), model, item.links());
+            return new Chosen(item.data(), item.isNewest(), item.isResult(), item.isSubstitute(), item.reason().replace(Users.HIDDEN, "(internal data)"), model, item.links());
         }).toList(), leftOut, missing.stream().filter(item -> !dependencies.isHidden(item.user(), item.model())).toList(), notes, bases, isLimited);
     }
 
@@ -240,6 +241,9 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
         for (var item : chosen) {
             var data = item.data();
             describe(target.getGraph(Part.CONTEXT), data, "Selected", item.reason());
+            if (item.isSubstitute()) {
+                target.add(Part.CONTEXT, data.part().model(), WorkingData.property("substitute"), NodeFactory.createLiteralDT("true", XSDDatatype.XSDboolean));
+            }
             item.links().uses().forEach(use -> target.add(Part.CONTEXT, data.part().model(), WorkingData.USES, use.graph()));
             if (item.model() != null) {
                 target.add(Part.CONTEXT, data.part().model(), WorkingData.property("model"), item.model().node());
@@ -310,11 +314,13 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
      * @param edited   true if the data changed after its last exchange
      * @param outdated true if the data was made for an older version of other data, directly or through data between them
      * @param result   true if a calculation makes this data. Only the entries for selected data tell it.
+     * @param substitute true if the data comes from the master data, because the study has no data of its own for this time
      * @param newer    true if a link hides this data and selects older data. Only the entries for data that was left out tell it.
      */
     public record Item(String graph, String data, String profile, String mas, Instant scenarioTime, UUID revision, String model, String version,
                 boolean edited, boolean outdated,
-                @JsonInclude(JsonInclude.Include.NON_NULL) Boolean result, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean newer, String reason, List<Use> uses) {
+                @JsonInclude(JsonInclude.Include.NON_NULL) Boolean result, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean substitute,
+                @JsonInclude(JsonInclude.Include.NON_NULL) Boolean newer, String reason, List<Use> uses) {
     }
 
     /** @param outdated true if the used data changed after this data was made */
@@ -334,19 +340,19 @@ public record Context(UUID commit, Instant scenarioTime, List<Chosen> chosen, Li
 
     public Report report(List<MissingObjects.Item> missingObjects) {
         return new Report(commit, scenarioTime,
-                chosen.stream().map(item -> item(item.data(), item.isResult(), null, item.reason(), item.model(), item.links())).toList(),
-                leftOut.stream().map(item -> item(item.data(), null, item.isNewer() ? true : null, item.reason(), item.model(), item.links())).toList(),
+                chosen.stream().map(item -> item(item.data(), item.isResult(), item.isSubstitute() ? true : null, null, item.reason(), item.model(), item.links())).toList(),
+                leftOut.stream().map(item -> item(item.data(), null, null, item.isNewer() ? true : null, item.reason(), item.model(), item.links())).toList(),
                 missing.stream().map(item -> new MissingItem(item.model(), item.user().part().model().getURI())).toList(),
                 notes.stream().map(NoteItem::of).toList(), missingObjects, isLimited);
     }
 
     public static Item item(WorkingData data, String reason, Register.Entry model, Links links) {
-        return item(data, null, null, reason, model, links);
+        return item(data, null, null, null, reason, model, links);
     }
 
-    private static Item item(WorkingData data, Boolean isResult, Boolean isNewer, String reason, Register.Entry model, Links links) {
+    private static Item item(WorkingData data, Boolean isResult, Boolean isSubstitute, Boolean isNewer, String reason, Register.Entry model, Links links) {
         return new Item(data.part().modelInContext().getURI(), data.part().model().getURI(), data.part().profile(), data.authority(), data.start(),
-                data.revision(), model == null ? null : model.model(), model == null ? null : model.version(), model == null, links.isOutdated(), isResult, isNewer, reason,
+                data.revision(), model == null ? null : model.model(), model == null ? null : model.version(), model == null, links.isOutdated(), isResult, isSubstitute, isNewer, reason,
                 links.uses().stream().map(use -> new Use(use.graph().getURI(), use.revision(), use.isOutdated())).toList());
     }
 }

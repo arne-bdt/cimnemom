@@ -27,7 +27,7 @@ A definition must tell if it is for master data or for studies. The server must 
 
 A power flow is only possible in a study. If a definition for master data contains a calculation, the server must reject the definition when a person saves it.
 
-Rationale: Master data contains no times and no operating data.
+Rationale: Master data contains no times.
 
 Covers:
 - `feat~workflows~1`

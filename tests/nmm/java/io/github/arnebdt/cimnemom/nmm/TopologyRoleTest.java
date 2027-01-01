@@ -22,7 +22,6 @@ class TopologyRoleTest extends GridTestBase {
     private static final String NORTH_EQ_GRAPH = "cgmes:model:EQ:example.org_north:20260101T003000Z";
     private static final String NORTH_TP_GRAPH = NORTH_EQ_GRAPH.replace("EQ", "TP");
     private static final String NORTH_SSH_GRAPH = NORTH_EQ_GRAPH.replace("EQ", "SSH");
-    private static final String DAILY = "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"daily\"}}";
 
     private static String with(String model, String statements) {
         return model.replace("</rdf:RDF>", statements + "</rdf:RDF>");
@@ -58,12 +57,12 @@ class TopologyRoleTest extends GridTestBase {
         return items.valueStream().filter(item -> item.get("profile").asString().equals("TP")).map(item -> item.get("mas").asString()).toList();
     }
 
-    private void resolutions(String text) throws Exception {
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", text, "Content-Type", "application/json").statusCode()).isIn(200, 201);
+    private void dailyTopology() throws Exception {
+        assertThat(applyTo("", "EQ", "daily", "SSH", "hourly", "SV", "hourly", "TP", "daily").statusCode()).isIn(200, 201);
     }
 
     // [utest->dsn~topology-role~1]
-    // [utest->dsn~context-interface~6]
+    // [utest->dsn~context-interface~7]
     @Test
     void theTopologyStaysOnlyInAGridWithoutConnectivityNodes() throws Exception {
         loadBoth();
@@ -106,11 +105,11 @@ class TopologyRoleTest extends GridTestBase {
 
     // [utest->dsn~context-resolution~5]
     @Test
-    void theLinkOfAnInputTopologyDoesNotSelectTheOperatingDataOfOneTime() throws Exception {
+    void theLinkOfAnInputTopologyDoesNotSelectTheDataOfOneTime() throws Exception {
         // In CGMES 3.0, a topology names the SSH and not the EQ.
         load(equipment(EQ, NORTH, 1, "eq", null), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1", EQ), topology(TP, NORTH, SSH1),
                 model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh 2", EQ), model(SV, "StateVariables", NORTH, T2, 1, "sv", TP, SSH2));
-        resolutions(DAILY);
+        dailyTopology();
         for (var parameters : List.of("", mas(NORTH), "&start=SV")) {
             var context = context("scenarioTime=" + T2 + parameters);
             assertThat(versions(context.get("models"))).as(parameters).containsExactly("EQ 1", "SSH 1", "SV 1", "TP 1");
@@ -128,7 +127,7 @@ class TopologyRoleTest extends GridTestBase {
         // Only the topology names the SSH, and only the SSH names the EQ.
         load(equipment(EQ, NORTH, 1, "eq", null), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh 1", EQ), topology(TP, COORDINATOR, SSH1),
                 model(SV, "StateVariables", COORDINATOR, T1, 1, "sv", TP));
-        resolutions(DAILY);
+        dailyTopology();
         var all = List.of("EQ 1", "SSH 1", "SV 1", "TP 1");
         for (var parameters : List.of("", mas(COORDINATOR), "&start=SV", "&start=SV" + mas(COORDINATOR), "&start=TP" + mas(COORDINATOR))) {
             assertThat(versions(context("scenarioTime=" + T1 + parameters).get("models"))).as(parameters).isEqualTo(all);
@@ -151,7 +150,7 @@ class TopologyRoleTest extends GridTestBase {
 
     // [utest->dsn~context-resolution~5]
     @Test
-    void anEquipmentThatNeedsOtherEquipmentIsNotOperatingData() throws Exception {
+    void anEquipmentThatNeedsOtherEquipmentIsNotForOneTime() throws Exception {
         load(equipment(EQ, NORTH, 1, "eq", null).replace("</md:FullModel>", "<md:Model.DependentOn rdf:resource=\"urn:uuid:" + SOUTH_EQ + "\"/></md:FullModel>"),
                 equipment(SOUTH_EQ, SOUTH, 1, "eq", id('f')), topology(TP, COORDINATOR, EQ));
         var models = context(mas(COORDINATOR).substring(1)).get("models");

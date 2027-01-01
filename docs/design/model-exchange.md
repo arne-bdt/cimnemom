@@ -57,7 +57,8 @@ The key of working data contains the short name of the [schema](schemas.md), the
 | `cgmes:schema:EQ` | The schema of the profile |
 | `cgmes:shapes:NAME` | A [set of shapes](web-interface-validation.md#sets-of-shapes-on-the-rules-page) |
 | `cgmes:names:GIS:belgovia.bo_CGMES` | The [names in a different system](external-names.md) |
-| `cgmes:time-resolutions`, `cgmes:study` | The settings and the origin of a [study](studies.md) |
+| `cgmes:profile-choices` | The [choices for the profiles](studies.md#choices-for-the-profiles) |
+| `cgmes:study` | The origin of a [study](studies.md) |
 | `cgmes:workflows` | The definitions of the [workflows](workflows.md#definitions-of-workflows) |
 
 A boundary has the starts `cgmes:boundary:` and `cgmes:boundary-info:`. Common data has the starts `cgmes:common:` and `cgmes:common-info:`. In a [context](contexts.md), the short names apply:
@@ -302,7 +303,7 @@ Needs: impl, utest
 
 Status: approved
 
-`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). The parameters `request` and `after` give the [sequence of several imports](#sequence-of-several-imports). If only the import of older models succeeds, the response contains the last commit beside the branch. For master data, there are the parameters [`newest`](master-data.md#sequence-of-the-versions-in-master-data), [`later`](master-data.md#files-for-a-later-time-in-master-data) and [`omit`](master-data.md#files-with-operating-data), and the answer can contain the lists `notNewest`, `later` and `omitted`.
+`POST /{dataset}/cimxml` accepts XML, ZIP and [Jelly](power-flow.md#models-in-jelly). In an archive, the service [reads the files at the same time](#read-files-at-the-same-time), and the [links in their headers](#links-between-the-files) give the sequence of the calculation. The parameter `mas` gives the authority for files whose headers contain none. The parameter `kind` has an effect on the [names of the graphs](#names-of-graphs). If a different client changes the dataset during an import, the service calculates the import again. With the parameter `save=background`, the answer can come [before the save](#save-an-import-in-the-background). The parameters `request` and `after` give the [sequence of several imports](#sequence-of-several-imports). If only the import of older models succeeds, the response contains the last commit beside the branch. For master data, there are the parameters [`newest`](master-data.md#sequence-of-the-versions-in-master-data), [`later`](master-data.md#files-for-a-later-time-in-master-data) and [`omit`](master-data.md#files-that-are-not-for-the-master-data), and the answer can contain the lists `notNewest`, `later` and `omitted`.
 
 `GET /{dataset}/cimxml` returns an archive with all models of the [context](contexts.md#parameters-of-a-context). The parameter `graph` selects one name of the context, and a client can repeat it. If the result is one model, the response is XML. With `difference=true`, the export contains difference models. A client can repeat the parameter `base` to select the [versions](#export-of-a-difference-model) from which they start.
 
@@ -369,7 +370,7 @@ The superseded models in the headers connect the files. The names of the files, 
 | Nobody has the superseded model | An error names the file and the missing model. For the files that start from this file, it only tells their number |
 | Files that supersede each other in a circle | An error names all files of the circle |
 
-After the last header, the service tests the links. If a link is incorrect, it does not start to read more files. In master data, it reads all files first, because the [type of a file](master-data.md#files-with-operating-data) is the more important problem. It still reports the problems of the files that it knows.
+After the last header, the service tests the links. If a link is incorrect, it does not start to read more files. In master data, it reads all files first. A [profile that is not permitted](master-data.md#files-that-are-not-for-the-master-data) is the more important problem. It still reports the problems of the files that it knows.
 
 Covers:
 - `req~import-any-sequence~1`
@@ -409,7 +410,7 @@ Needs: impl, utest
 
 Status: approved
 
-An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. In master data, the codes [`wrong_type`](master-data.md#rule-for-each-change) and [`later_time`](master-data.md#files-for-a-later-time-in-master-data) are also possible. For `wrong_type`, the member `profiles` contains the [types of the profiles](master-data.md#files-with-operating-data). The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive. For a file in an inner archive, the name contains both names, for example `delivery.zip/north_SSH_05.xml`.
+An incorrect file does not stop the reading of the other files. After all files, the service rejects the import and changes nothing. The answer has the status and the code of the first problem. In master data, the codes [`wrong_profile`](master-data.md#rule-for-each-change) and [`later_time`](master-data.md#files-for-a-later-time-in-master-data) are also possible. For `wrong_profile`, the member `profiles` contains the [profiles of the files](master-data.md#files-that-are-not-for-the-master-data). The member `problems` contains a maximum of 100 entries, and `problemCount` contains the number of all problems. The files are in the sequence of the archive. For a file in an inner archive, the name contains both names, for example `delivery.zip/north_SSH_05.xml`.
 
 ```json
 {"code": "model_conflict", "detail": "2 of 49 files have a problem. The first one is …", "problemCount": 2,
@@ -479,7 +480,7 @@ The sequence of the steps is:
 1. One transaction writes a row with the result `SAVING` into the [exchange log](#exchange-log), and the new entries into the [register](#register-of-the-exchanged-models). They contain the identifier of the future commit. If this fails, there is no import.
 2. The service sends the commit to the store. If the store rejects it, step 5 follows. If the service gets no answer, the store can still have the commit. Then the row stays, and the [state](versions.md#state-of-a-save) decides.
 3. The client gets the status 202.
-4. When the store tells that the commit is saved, the row gets the result `DONE`, and its text about [omitted files](master-data.md#files-with-operating-data) stays. Then the automatic validations start.
+4. When the store tells that the commit is saved, the row gets the result `DONE`, and its text about [omitted files](master-data.md#files-that-are-not-for-the-master-data) stays. Then the automatic validations start.
 5. If the store lost the commit or could not save it, one transaction deletes the entries and changes the result to `FAILED`. The row gets a text for the author. The text names the authorities, the profiles, the period, the number of the models and the first names of files.
 
 If the database does not accept step 4 or step 5, the service tries again. If the row does not exist any more, somebody deleted the dataset. Then the service does nothing.
@@ -523,7 +524,7 @@ The table `exchange` of the NMM service contains one row for each import and exp
 
 If the service cannot write the row, it writes an error to its own log, but the import or export stays successful. An import [in the background](#save-an-import-in-the-background) needs its row before the commit. Thus it fails without the row. An entry with the result `SAVING` cannot be the base of an export.
 
-For a successful import, the member `detail` names the files that the import [omitted](master-data.md#files-with-operating-data).
+For a successful import, the member `detail` names the files that the import [omitted](master-data.md#files-that-are-not-for-the-master-data).
 
 Covers:
 - `req~exchange-log~1`

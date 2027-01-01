@@ -35,25 +35,25 @@ final class SetBuilder {
             SELECT id, coalesce(identifier, unreadable_identifier) AS identifier, is_difference, authority, profiles, valid_from, valid_to, created, version, arrived, status, depends_on,
               supersedes FROM delivered_model WHERE archive = ? AND\s""";
     private static final String NO_SET = "The file belongs to no set. Its header does not tell the authority, the profile or the time, or a newer file of this import applies to the same time.";
-    private static final String MIXED = "The file belongs to no set, because it contains structural and other profiles together.";
+    private static final String MIXED = "The file belongs to no set, because only some of its profiles can start a set.";
 
-    private final Collection<String> structural;
+    private final Collection<String> withoutOwnSet;
     private final int longestChain;
     private final Duration longestValidity;
 
     /**
-     * @param structural      the profiles that belong to a set only if a different model names them
+     * @param withoutOwnSet   the profiles that belong to a set only if a different model names them
      * @param longestChain    the largest number of models in a chain of differences
      * @param longestValidity the longest period in a header that can be correct for one model
      */
-    SetBuilder(Collection<String> structural, int longestChain, Duration longestValidity) {
-        this.structural = structural;
+    SetBuilder(Collection<String> withoutOwnSet, int longestChain, Duration longestValidity) {
+        this.withoutOwnSet = withoutOwnSet;
         this.longestChain = longestChain;
         this.longestValidity = longestValidity;
     }
 
     private SetRules rules(Models models) {
-        return new SetRules(structural, models.identifiers, longestChain);
+        return new SetRules(withoutOwnSet, models.identifiers, longestChain);
     }
 
     /** The models that some sets can need. */
@@ -207,11 +207,11 @@ final class SetBuilder {
         // A client must see that a file has no effect.
         var ignored = delivered.stream().map(rules::complete).filter(model -> !used.contains(model.id())).toList();
         Sql.update(connection, "UPDATE delivery_run_model SET note = NULL WHERE run = ? AND note IS NOT NULL", run);
-        note(connection, run, NO_SET, ignored.stream().filter(model -> !rules.isStructural(model)));
+        note(connection, run, NO_SET, ignored.stream().filter(model -> !rules.startsNoSet(model)));
         note(connection, run, MIXED, ignored.stream().filter(rules::isMixed));
-        // Nobody can see in the sets that such a file exists. The other files without a set have a newer file for the same time, or are structural.
+        // Nobody can see in the sets that such a file exists. The other files without a set have a newer file for the same time, or start no set.
         var readable = delivered.stream().filter(DeliveredModel::isReadable).map(DeliveredModel::identifier).collect(Collectors.toSet());
-        var unknown = ignored.stream().filter(model -> rules.isMixed(model) || !rules.isStructural(model) && model.isIncomplete())
+        var unknown = ignored.stream().filter(model -> rules.isMixed(model) || !rules.startsNoSet(model) && model.isIncomplete())
                 .filter(model -> model.isReadable() || !readable.contains(model.identifier())).map(DeliveredModel::id).toArray(Long[]::new);
         Sql.update(connection, "UPDATE delivery_run_model SET is_unknown = result = 'DAMAGED' OR coalesce(model = ANY(?), false) WHERE run = ?", unknown, run);
     }

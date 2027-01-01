@@ -188,7 +188,7 @@ export const searchQuery = (search, graphs, classes, type, limit) => `SELECT ?gr
 LIMIT ${limit + 1}`
 
 /** The symbol of a breaker has the same name as the breaker. The user usually wants the breaker. */
-const isPicture = ({ graph }) => ['DL', 'GL'].includes(profileOf(graph))
+export const isPicture = ({ type }) => /^(\w*DiagramObject|Location)$/.test(localName(type ?? ''))
 /** @param limit the same value as in the query */
 export function readSearch(rows, classes, limit) {
   const objects = readObjects(rows.slice(0, limit), classes)

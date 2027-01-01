@@ -174,7 +174,7 @@ The project owner also wants a function that generates a missing TP from EQ and 
 |---|---|---|
 | Topology | It calculates the electrical nodes from the switch positions. It supplies the result to clients that show it. It generates a missing TP. | S: MV-34, WS-50 |
 | Bus-branch export | It combines the ratings of components in series, for example with the lowest rating. | S: MV-23 |
-| Operating data | It makes operating data from time series, for example schedules, outages and switch positions. A user can edit the mapping and see what it covers. | S: WS-23, WS-24 |
+| Data with times | It makes the data for each time from time series, for example planned generation, outages and switch positions. A user can edit the mapping and see what it covers. | S: WS-23, WS-24 |
 | Power flow | [Modules](adr/0028-connect-calculation-modules-through-http.md) calculate it, also with outages. The first one uses PowSyBl, and an optional second one uses [Sparlectra](adr/0030-calculate-with-sparlectra-in-a-second-module.md). cimnemom supplies the case and stores the result. | S: MV-15, MV-35, MV-44, WS-51. B5: MV-14, MV-26 |
 | Cases | It stores cases, finds them again and combines them with network models for export. | S: WS-25, WS-26, WS-27 |
 
@@ -218,7 +218,7 @@ The sequence has three rules. A step first uses functions that the server alread
 | W1: Find data | Import and export files. Load and unload branches. Find an object by its name, type or identifier. Read its values with names, units and descriptions from the schema. Follow its links in the two directions, also in an old version. | Search in many large grids at the same time |
 | W2: Edit and save | Change, create and delete objects in forms that the schema supplies. See all changes before "Save", and undo them. See a warning if a change breaks a link. Solve conflicts. | The values of the two sides in the report of a conflict |
 | W3: Check | Start a check before "Save" or at any time. Go from a result to the object. Select rules and export the report. | – |
-| W4: Studies and administration | Make, compare and delete studies. Set the time resolutions. Manage schemas and rules. | The progress of long tasks |
+| W4: Studies and administration | Make, compare and delete studies. Decide about the profiles. Manage schemas and rules. | The progress of long tasks |
 | W5: Review and approval | Save changes into a branch. Compare the old values with the new values. Propose, comment, approve or reject the changes. | – |
 | W6: Many objects | Change many objects in one table. Copy, paste, and exchange tables with CSV files. | – |
 | W7: Diagrams and maps | See objects on a diagram or a map from the DL and GL profiles, without an editor. Make diagrams from the grid, and see voltages, loadings and flows. Add a local background to the map. | – |

@@ -14,8 +14,8 @@
   import Problem from './Problem.svelte'
   import WorkflowInputs from './WorkflowInputs.svelte'
   /**
-   * The dialogue for a new study: the grid, the period and the operating data. The defaults are good for most studies, thus the user can make it immediately.
-   * @param load the list of all studies, for the operating data of a different study
+   * The dialogue for a new study: the grid, the period and the data with times. The defaults are good for most studies, thus the user can make it immediately.
+   * @param load the list of all studies, for the data of a different study
    * @param given  the files that the user selected on a different page, with their times
    * @param onmake gets the request and what follows after it
    */
@@ -57,7 +57,7 @@
   })
   const content = $derived(future && contentOf(future, data.projects, date))
 
-  // The operating data
+  // The data with times
   // svelte-ignore state_referenced_locally (the files do not change while the dialogue is open)
   let source = $state(given ? 'files' : '')
   let study = $state('')
@@ -96,7 +96,7 @@
     return () => request.abort()
   })
   // The tag of the design item is in workflows.js.
-  /** A workflow starts directly after the copy. With files, the operating data comes later. Without operating data, a power flow is not possible, thus the page proposes no workflow. */
+  /** A workflow starts directly after the copy. With files, the data with times comes later. Without it, a power flow is usually not possible, thus the page proposes no workflow. */
   const isPossible = $derived(source === '' || source === 'study')
   const usual = $derived(offered && source === 'study' && workflows.usualForNewStudy(offered))
   const reasonAgainstUsual = $derived(usual ? workflows.reasonAgainstStudy(usual) : '')
@@ -106,7 +106,7 @@
 
   const input = $derived({ name: name.trim(), ...period, mas, omit, grid: isLater && future ? { date, planned: !onlyAgreed, projects: future.projects } : null, study: source === 'study' ? study : '' })
   const problem = $derived(isLater && !(date > today) ? 'Select a date after today.' : futureProblem ? 'The grid of this date did not load.' : isLater && !future || !offered ? 'Loading …'
-    : source === 'study' && !study ? 'Select the study with the operating data.' : source === 'files' && !files.length ? 'Select the files.'
+    : source === 'study' && !study ? 'Select the study with the data.' : source === 'files' && !files.length ? 'Select the files.'
     : problemOf(input, data.datasets) || (workflow ? workflows.reasonAgainstStudy(workflow) || workflows.missingInputs(workflow, values) : ''))
   function make() {
     if (problem) return
@@ -138,11 +138,11 @@
       {:else if isLater && date > today}<InlineLoading description="Calculating the grid …" />{/if}
       {#if isLater}<Checkbox labelText="Only agreed projects" bind:checked={onlyAgreed} />{/if}</div>
 
-    <div class="more-fields"><Select size="sm" labelText="Operating data" selected={source} on:update={(event) => { source = event.detail }}>
+    <div class="more-fields"><Select size="sm" labelText="Data with times" selected={source} on:update={(event) => { source = event.detail }}>
         {#each Object.entries(SOURCES) as [value, text] (value)}<SelectItem {value} {text} />{/each}
       </Select>
       {#if source === 'study'}<Loader load={loadStudies} title="The studies did not load">{#snippet children(studies)}
-          {#if studies.length}<Select size="sm" labelText="Study with the operating data" selected={study} on:update={(event) => { study = event.detail; edited = null }}>
+          {#if studies.length}<Select size="sm" labelText="Study with the data" selected={study} on:update={(event) => { study = event.detail; edited = null }}>
               <SelectItem value="" text="Select a study" />{#each studies as { dataset } (dataset)}<SelectItem value={dataset} text={dataset} />{/each}</Select>
           {:else}<p>There is no other study from {data.dataset}.</p>{/if}{/snippet}</Loader>
       {:else if source === 'files'}<FilePicker id="study-files" label="Select files" accept=".xml,.zip,.cimx" kind="tertiary" onchoose={(chosen) => { files = chosen }} />

@@ -30,11 +30,11 @@ describe('a new study', () => {
     studies.handOver('study-1', [])
     expect(studies.takeFiles('study-1')).toBe(null)
   })
-  // [utest->dsn~master-data-wrong-files~5]
+  // [utest->dsn~master-data-wrong-files~6]
   it('contains the complete days of its files', () => {
     const time = (local) => studies.toUtc(local)
-    const profiles = [{ profile: 'EQ', type: 'structural', firstTime: time('2020-01-01T00:00'), lastTime: time('2020-01-01T00:00') }, { profile: 'SSH', type: 'market-time-unit', firstTime: time('2026-03-02T10:30'), lastTime: time('2026-03-03T23:30') },
-      { profile: 'SV', type: 'market-time-unit', firstTime: time('2026-03-01T09:30'), lastTime: null }, { profile: 'GL', type: 'schedule', firstTime: null, lastTime: null }]
+    const profiles = [{ profile: 'EQ', firstTime: null, lastTime: null }, { profile: 'SSH', firstTime: time('2026-03-02T10:30'), lastTime: time('2026-03-03T23:30') },
+      { profile: 'SV', firstTime: time('2026-03-01T09:30'), lastTime: null }, { profile: 'GL', firstTime: null, lastTime: null }]
     const times = studies.timesOf(profiles)
     expect(studies.daysOf(times)).toEqual({ start: time('2026-03-01T00:00'), end: time('2026-03-04T00:00') })
     expect(studies.isOutside(studies.daysOf(times), times)).toBe(false)
@@ -60,7 +60,7 @@ describe('a new study', () => {
     expect(studies.requestOf({ ...good, mas: ['a'], omit: ['SV'] })).toMatchObject({ mas: ['a'], omit: ['SV'] })
     // Also without a project, the study keeps the date of its grid.
     const grid = { date: '2030-06-30', planned: true, projects: [] }
-    expect(studies.requestOf({ ...good, grid, study: 'other' })).toMatchObject({ grid, operating: { study: 'other' } })
+    expect(studies.requestOf({ ...good, grid, study: 'other' })).toMatchObject({ grid, timedData: { study: 'other' } })
   })
   // [utest->dsn~study-origin-grid~1]
   it('tells its grid in words', () => {
@@ -69,12 +69,12 @@ describe('a new study', () => {
     expect(grids.map((grid) => studies.leftOutText({ grid }))).toEqual(['', 'without 1 project', '', '', ''])
     expect(studies.leftOutText({ grid: { leftOut: ['a', 'b'] } })).toBe('without 2 projects')
   })
-  // [utest->dsn~ui-missing-inputs~2]
+  // [utest->dsn~ui-missing-inputs~3]
   it('has the worst time of a result with missing data, and the loads first', () => {
     const type = (name, count) => ({ type: `http://iec.ch/TC57/CIM100#${name}`, profile: 'SSH', count, objects: [] })
     const report = (more) => ({ isComplete: false, profiles: [], models: [], withoutValues: [], ...more })
     const worst = report({ withoutValues: [type('CurrentLimit', 4), type('Breaker', 1), type('EnergyConsumer', 1)] })
-    expect(studies.summaryOfMissing({ reports: [report({ isComplete: true }), report({ withoutValues: [type('Breaker', 1)] }), worst], failed: 0 })).toEqual({ isComplete: false, failed: 0, times: 2, worst })
+    expect(studies.summaryOfMissing({ reports: [report({ isComplete: true }), report({ withoutValues: [type('Breaker', 1)] }), worst], failed: 0 })).toEqual({ isComplete: false, failed: 0, substitutes: [], times: 2, worst })
     expect(studies.summaryOfMissing({ reports: [report({ isComplete: true })], failed: 1 })).toMatchObject({ isComplete: false, failed: 1, worst: null })
     expect(studies.missingText(worst)).toBe('values of 6 objects')
     expect(studies.sortedTypes(worst.withoutValues).map(({ type }) => type.split('#')[1])).toEqual(['EnergyConsumer', 'Breaker', 'CurrentLimit'])
@@ -97,7 +97,11 @@ describe('the comparison of two studies', () => {
   })
 })
 
-// [utest->dsn~ui-time-resolutions~1]
-it('sends only the profiles that have a time resolution', () => {
-  expect(studies.settingsOf(' ', { EQ: 'daily', SV: '' })).toEqual({ timeZone: 'UTC', profiles: { EQ: 'daily' } })
+// [utest->dsn~substitutes~1]
+it('puts the times with the same values of the master data into one group', () => {
+  const at = (hour, ...profiles) => ({ scenarioTime: `2026-01-01T${hour}:00:00Z`, isComplete: true, substitutes: profiles.flatMap((profile) => ['north', 'south'].map((mas) => ({ data: 'x', mas: `http://${mas}`, profile }))) })
+  const reports = [at('10', 'SSH'), at('11', 'SSH'), at('12', 'SSH', 'TP'), at('13')]
+  expect(studies.substitutesOf(reports)).toEqual([{ times: ['2026-01-01T10:00:00Z', '2026-01-01T11:00:00Z'], all: 4, data: ['SSH of north, south'] },
+    { times: ['2026-01-01T12:00:00Z'], all: 4, data: ['SSH of north, south', 'TP of north, south'] }])
+  expect(studies.summaryOfMissing({ reports, failed: 0 })).toMatchObject({ isComplete: true, times: 0, substitutes: [{ all: 4 }, { all: 4 }] })
 })

@@ -15,6 +15,7 @@ import io.github.arnebdt.cimnemom.nmm.context.Roles;
 import io.github.arnebdt.cimnemom.nmm.model.ExternalNames;
 import io.github.arnebdt.cimnemom.nmm.model.ModelHeaders;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileChoices;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -62,8 +63,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class Moves {
 
-    /** The end of the name of a profile that is only for boundaries, for example EQBD. */
-    private static final String ONLY_BOUNDARY = "BD";
 
     /**
      * A possible target.
@@ -312,7 +311,8 @@ public class Moves {
 
     /** The profiles whose classes some data can contain. A boundary has an own profile, for example EQBD. */
     static Set<String> permitted(Part part, Schemas schemas, Supplier<Set<String>> own) {
-        return part.kind() == Part.Kind.BOUNDARY && schemas.contains(part.profile() + ONLY_BOUNDARY) ? Set.of(part.profile() + ONLY_BOUNDARY) : own.get();
+        var deciding = ProfileChoices.deciding(part.kind(), part.profile(), schemas::contains);
+        return deciding.equals(part.profile()) ? own.get() : Set.of(deciding);
     }
 
     /** The class or the property of a statement if the profiles do not permit it, or null. */

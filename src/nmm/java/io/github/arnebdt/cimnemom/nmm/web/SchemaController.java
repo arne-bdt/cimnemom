@@ -9,14 +9,15 @@ import io.github.arnebdt.cimnemom.nmm.change.ModelChanges.Result;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileChoices;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.SuppliedProfile;
 import io.github.arnebdt.cimnemom.nmm.study.Datasets;
-import io.github.arnebdt.cimnemom.nmm.study.TypeChoices;
 import io.github.arnebdt.cimnemom.nmm.store.RemoteState;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
 import io.github.arnebdt.cimnemom.nmm.store.Version;
 import io.github.arnebdt.cimnemom.text.RequestTexts;
+import io.github.arnebdt.cimnemom.version.Changes;
 import io.github.arnebdt.cimnemom.version.Commit;
 import io.github.arnebdt.cimnemom.version.Selector;
 import io.github.arnebdt.cimnemom.version.VersionException.Code;
@@ -27,6 +28,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,11 +52,11 @@ class SchemaController {
     private final ImportBodies bodies;
     private final String solution;
     private final Datasets datasets;
-    private final TypeChoices choices;
+    private final Map<String, ProfileChoices.Choice> usualChoices;
 
     SchemaController(StoreClient store, ModelChanges changes, SchemaCache cache, Schemas newSchemas, NmmSettings settings,
-                     Datasets datasets, ImportBodies bodies, TypeChoices choices) {
-        this.choices = choices;
+                     Datasets datasets, ImportBodies bodies) {
+        this.usualChoices = ProfileChoices.usual("nmm.profile-choices", settings.profileChoices());
         this.datasets = datasets;
         this.store = store;
         this.changes = changes;
@@ -157,8 +159,16 @@ class SchemaController {
             CimXml.requireProfiles(state, before, after);
             var result = after.changes(state);
             result.graphs().putAll(profile.shapesIn(state, namespace).graphs());
-            return choices.withTypes(state, after, result);
+            return withChoices(state, after, result);
         }));
+    }
+
+    /** A profile with a decision keeps it, also with a new version of its schema. */
+    // [impl->dsn~profile-choices~1]
+    private Changes withChoices(RemoteState state, Schemas after, Changes result) {
+        var choices = ProfileChoices.of(state.graph(ProfileChoices.GRAPH)).with(after, usualChoices);
+        result.graphs().putAll(Changes.replace(state, ProfileChoices.GRAPH, choices.graph()).graphs());
+        return result;
     }
 
     // [impl->dsn~schema-versions~1]
@@ -167,7 +177,7 @@ class SchemaController {
             var before = cache.of(state).schemas();
             var after = before.with(added);
             CimXml.requireProfiles(state, before, after);
-            return choices.withTypes(state, after, after.changes(state));
+            return withChoices(state, after, after.changes(state));
         });
     }
 }

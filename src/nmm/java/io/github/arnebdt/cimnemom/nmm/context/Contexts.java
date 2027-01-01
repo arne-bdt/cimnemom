@@ -1,11 +1,14 @@
 package io.github.arnebdt.cimnemom.nmm.context;
 
+import io.github.arnebdt.cimnemom.nmm.access.DatasetTypes;
 import io.github.arnebdt.cimnemom.nmm.access.InternalProfiles;
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.model.Part.Kind;
+import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.register.Dependencies;
 import io.github.arnebdt.cimnemom.nmm.register.Register;
@@ -43,11 +46,13 @@ public class Contexts {
     private final Users users;
     private final InternalProfiles internal;
     private final ContextResolution.Sources sources;
+    private final List<String> inputProfiles;
 
-    public Contexts(StoreClient store, WorkingDataCache cache, Register register, Roles roles, Users users, InternalProfiles internal, NmmSettings settings) {
+    public Contexts(StoreClient store, WorkingDataCache cache, Register register, Roles roles, Users users, InternalProfiles internal, DatasetTypes types, NmmSettings settings) {
         this.internal = internal;
+        this.inputProfiles = settings.inputProfiles();
         this.users = users;
-        this.sources = new ContextResolution.Sources(store, cache, register, roles, settings.boundaryUsers());
+        this.sources = new ContextResolution.Sources(store, cache, register, roles, types, settings.boundaryUsers());
     }
 
     /** The context for the user of the request. It contains only data that the user can read. */
@@ -175,12 +180,10 @@ public class Contexts {
         return selection;
     }
 
-    /** The number of scenario times with operating data that the user can read. */
-    public long operatingTimes(String dataset, UUID commit) {
+    /** The number of scenario times with data that the user can read. */
+    public long times(String dataset, UUID commit) {
         var access = internal.hide(users.forReading(dataset), List.of());
-        var slots = sources.cache().slots(dataset, commit);
-        return sources.cache().of(dataset, commit).values().stream().filter(data -> data.part().kind() == Kind.GRID && data.start() != null && !slots.isStructure(data)
-                && access.canRead(data.part().model())).map(WorkingData::start).distinct().count();
+        return sources.cache().of(dataset, commit).values().stream().filter(data -> TimeSlots.hasTime(data) && access.canRead(data.part().model())).map(WorkingData::start).distinct().count();
     }
 
     /**
@@ -196,22 +199,25 @@ public class Contexts {
         var newest = sources.cache().of(dataset, commit);
         var inputs = newest.values().stream().filter(data -> data.part().kind() == Kind.GRID && (authorities.isEmpty() || authorities.contains(data.authority()))
                 && access.canRead(data.part().model()) && !sources.roles().isResult(dataset, commit, data)).toList();
-        // The equipment alone does not make a time. For example, a calculation is not possible in a gap of the hourly data.
-        var operation = inputs.stream().filter(data -> !slots.isStructure(data)).toList();
-        var selected = inputs.stream().filter(slots::isSelectedByTime).toList();
+        // Data without a time alone does not make a time. If only a part of the profiles that each calculation reads has data, for example in a gap of the hourly data,
+        // the service proposes no calculation. Other data with a time proposes one, and the user then sees what is missing.
+        var timed = inputs.stream().filter(TimeSlots::hasTime).toList();
+        var needed = timed.stream().map(data -> data.part().profile()).filter(inputProfiles::contains).collect(Collectors.toSet());
         // The time selects the boundaries and the common data. Thus a new version is a change of the inputs.
         // [impl->dsn~shared-versions~1]
         var shared = new SharedVersions(newest.values(), dependencies(dataset, new Selector(null, commit, null, null)), sources.boundaryUsers());
         var others = shared.changes().filter(time -> time.isAfter(start) && time.isBefore(end)).collect(Collectors.toCollection(TreeSet::new));
         var series = Stream.concat(Stream.of(start), others.stream()).flatMap(time -> (authorities.isEmpty() ? shared.at(time) : shared.below(inputs, newest, time)).stream())
                 .filter(data -> access.canRead(data.part().model())).map(data -> data.part().series()).collect(Collectors.toSet());
-        var starts = operation.stream().map(WorkingData::start).filter(Objects::nonNull).collect(Collectors.toSet());
-        var changes = Stream.concat(Stream.of(start), Stream.concat(selected.stream().flatMap(slots::changes), others.stream())).filter(time -> !time.isBefore(start) && time.isBefore(end)).distinct().sorted().toList();
+        var starts = timed.stream().map(WorkingData::start).collect(Collectors.toSet());
+        var changes = Stream.concat(Stream.of(start), Stream.concat(timed.stream().flatMap(slots::changes), others.stream())).filter(time -> !time.isBefore(start) && time.isBefore(end)).distinct().sorted().toList();
         var result = new ArrayList<Instant>();
         Set<Node> before = Set.of();
         for (var time : changes) {
-            var now = selected.stream().filter(data -> slots.covers(data, time)).map(data -> data.part().model()).collect(Collectors.toSet());
-            if (operation.stream().noneMatch(data -> now.contains(data.part().model()))) {
+            var valid = timed.stream().filter(data -> slots.covers(data, time)).map(WorkingData::part).toList();
+            var profiles = valid.stream().map(Part::profile).collect(Collectors.toSet());
+            var now = valid.stream().map(Part::model).collect(Collectors.toSet());
+            if (profiles.isEmpty() || needed.containsAll(profiles) && !profiles.containsAll(needed)) {
                 before = Set.of();
                 continue;
             }
@@ -237,7 +243,7 @@ public class Contexts {
         var notes = used.entrySet().stream().filter(item -> selection.data().containsKey(item.getKey().user().part().model())).map(item -> new Context.Note(
                 selection.data().get(item.getKey().user().part().model()), item.getKey().named(), item.getKey().revision(), List.copyOf(item.getValue()))).toList();
         return new Context(commit, null, selection.data().values().stream()
-                .map(data -> new Chosen(data, selection.isNewest(data), sources.roles().isResult(dataset, commit, data), "a part of the period", null, null)).toList(), List.of(), List.of(), notes, List.of(), false);
+                .map(data -> new Chosen(data, selection.isNewest(data), sources.roles().isResult(dataset, commit, data), false, "a part of the period", null, null)).toList(), List.of(), List.of(), notes, List.of(), false);
     }
 
     private Dependencies dependencies(String dataset, Selector selector) {

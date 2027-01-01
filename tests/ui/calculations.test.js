@@ -7,7 +7,7 @@ const module = { name: 'a', available: true, parameters: [
   { name: 'part', title: 'Part', group: 'Control', type: 'TEXT', initial: 'MAIN_PART', values: ['MAIN_PART', 'ALL'], advanced: false }] }
 afterEach(() => vi.unstubAllGlobals())
 
-// [utest->dsn~ui-calculation~14]
+// [utest->dsn~ui-calculation~15]
 describe('the calculations', () => {
   it('use an available module', () => {
     const absent = { name: 'b', available: false }
@@ -21,7 +21,7 @@ describe('the calculations', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([both, check, absent]))))
     expect(await calculations.readModules()).toEqual([{ name: 'a', functions: ['POWER_FLOW'] }, absent])
   })
-  // [utest->dsn~ui-calculation~14]
+  // [utest->dsn~ui-calculation~15]
   it('tell what the bar shows differently from a result', () => {
     const item = { from: 'main', commit: 'c1', request: { authorities: ['b', 'a'], scenarioTimes: ['2030-01-01T00:00:00Z', '2030-01-01T01:00:00Z'] } }
     const bar = { at: '', mas: ['a', 'b'], scenarioTime: '2030-01-01T01:00:00.000Z' }
@@ -61,11 +61,21 @@ describe('the calculations', () => {
     expect(calculations.timeChoices(selection, { entries }).map(({ times }) => times.length)).toEqual([0, 2, 3])
     expect(calculations.timeChoices({ ...selection, mas: ['b'] }, { entries })).toEqual([])
   })
-  it('use only the times of the operating data, if there is some', () => {
-    const grid = (scenarioTime, operating) => ({ kind: 'grid', operating, data: { scenarioTime, mas: 'a' } })
-    const equipment = grid('2026-01-01T00:00:00Z', false)
-    expect(calculations.timesOf({ mas: [] }, [equipment, grid('2026-01-01T10:30:00Z', true)])).toEqual(['2026-01-01T10:30:00Z'])
-    expect(calculations.timesOf({ mas: [] }, [equipment])).toEqual(['2026-01-01T00:00:00Z'])
+  it('use the times of the data, and not the ones of earlier results', () => {
+    const grid = (scenarioTime, result = false) => ({ kind: 'grid', result, data: { scenarioTime, mas: 'a' } })
+    const result = grid('2026-01-01T00:00:00Z', true)
+    expect(calculations.timesOf({ mas: [] }, [result, grid(null), grid('2026-01-01T10:30:00Z')])).toEqual(['2026-01-01T10:30:00Z'])
+    expect(calculations.timesOf({ mas: [] }, [result])).toEqual(['2026-01-01T00:00:00Z'])
+  })
+  // [utest->dsn~substitutes~1]
+  it('come from the user if no data of the study has a time', () => {
+    const grid = (scenarioTime, result = false) => ({ kind: 'grid', result, data: { scenarioTime, mas: 'a' } })
+    const [study, copy] = [{ start: '2026-01-01T00:00:00Z' }, [grid(null), grid('2026-01-01T00:00:00Z', true)]]
+    expect(calculations.needsTime({ mas: [] }, { study, entries: copy })).toBe(true)
+    expect(calculations.needsTime({ mas: ['b'] }, { study, entries: [...copy, grid('2026-01-01T10:30:00Z')] })).toBe(true)
+    expect(calculations.needsTime({ mas: [] }, { study, entries: [...copy, grid('2026-01-01T10:30:00Z')] })).toBe(false)
+    expect(calculations.needsTime({ mas: [] }, { study: null, entries: copy })).toBe(false)
+    expect(calculations.reasonsAgainstStart({ hasWrongTime: true })).toBe('Select a time in the period of the study.')
   })
   it('show the progress and the values of many times', () => {
     const runs = [{ status: 'DONE', result: { values: [{ name: 'Status', value: 'Converged' }, { name: 'Balance', value: '-3.1', unit: 'MW' }] } }, { status: 'FAILED' }, { status: 'WAITING' }]

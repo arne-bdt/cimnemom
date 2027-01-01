@@ -246,11 +246,11 @@ public class Calculations implements DisposableBean {
                 new Tasks.Limits(maxEntries, limits.kept(), limits.statusWait()));
     }
 
-    /** Give an error for a dataset without operating data. All its times are the same, thus the error of a module would not tell the reason. */
-    // [impl->dsn~master-data-reads~1]
-    public void requireOperatingData(String dataset) {
+    /** Give an error for master data. It has no times, thus the error of a module would not tell the reason. */
+    // [impl->dsn~master-data-reads~2]
+    public void requireStudy(String dataset) {
         if (types.hasNoTimes(dataset)) {
-            throw new VersionException(Code.INVALID, "Master data contains no operating data, for example load and generation. Make a study, and calculate there.");
+            throw new VersionException(Code.INVALID, "A calculation needs a study. Make one from the master data.");
         }
     }
 
@@ -307,7 +307,7 @@ public class Calculations implements DisposableBean {
 
     /** Make the identifiers and the branch. The module does not know the calculation now. */
     private Calculation prepare(String dataset, String from, UUID commit, Request request, ModuleClient.Module module, String note) {
-        requireOperatingData(dataset);
+        requireStudy(dataset);
         if (request.scenarioTimes().size() > limits.maxTimes()) {
             throw new VersionException(Code.INVALID, "A calculation can have " + limits.maxTimes() + " times at most. An administrator can increase the setting nmm.calculations.max-times.");
         }

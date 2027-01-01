@@ -6,7 +6,7 @@ import { authoritiesAt, contextOfPage, contextOfPeriod, lastTime, nearestTime, r
 
 const at = (clock, day = '01') => `2026-03-${day}T${clock}:00Z`
 const now = Date.parse(at('14:40'))
-/** Data of a grid. Without a period, it has no time resolution. An empty period means all times. */
+/** Data of a grid. Without a period, it applies exactly to its time. An empty period means all times. */
 const entry = (mas, scenarioTime, applies = { from: scenarioTime, until: scenarioTime }, more = {}) => ({ kind: 'grid', period: false, applies, data: { mas, scenarioTime }, ...more })
 const slot = (mas, time, from, until) => entry(mas, time, { from, until })
 const selection = { at: '', mas: [], scenarioTime: '' }
@@ -27,7 +27,7 @@ describe('the scenario time of a page', () => {
     expect(timeOfNow(entries.slice(0, 1), [], now)).toBe(at('00:00'))
     expect(timeOfNow(entries.slice(2), [], now)).toBe('')
   })
-  it('is for the hour of a time without a time resolution, and the last time that started applies', () => {
+  it('is for the hour of a time without a period, and the last time that started applies', () => {
     const quarters = ['14:00', '14:15', '14:30', '14:45', '15:00'].map((clock) => entry('a', at(clock)))
     expect(timeOfNow(quarters, [], now)).toBe(at('14:30'))
     expect(timeOfNow(quarters.slice(3), [], now)).toBe(at('14:45'))

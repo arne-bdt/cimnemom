@@ -145,11 +145,11 @@ The links to the old authority are the load groups, the types of the limits and 
 | Mapping of [time series](time-series.md) and [external names](../design/external-names.md) | Step F1f moves them. Until then, the preview names them |
 | [Internal profiles](../design/login.md#internal-profiles) | A move needs the permission for them. If it is absent, the move stops and gives the reason |
 
-**Times.** The master data has [no times](master-data-and-scenarios.md#rules-of-the-project-owner) and no operating data such as SSH. Thus a move needs no selection of times. If the target has no data for a profile, the service makes its information.
+**Times.** The master data has [no times](master-data-and-scenarios.md#rules-of-the-project-owner) and usually no SSH. Thus a move needs no selection of times. If the target has no data for a profile, the service makes its information.
 
 ## Links that cross the new border
 
-Data of one authority must not refer to structural data of a different one. The service thus compares the links before and after the move, and lists each new link of this type. It makes groups by type, property and direction. Ten equal links need only one decision.
+Data of one authority must not refer to the equipment of a different one. The service thus compares the links before and after the move, and lists each new link of this type. It makes groups by type, property and direction. Ten equal links need only one decision.
 
 **Nothing occurs in silence.** Each group needs an answer. "Leave open" is also an answer, and the page then shows a finding with the mRID and the name. The service must calculate this finding itself, because the rules of ENTSO-E do not find a link to an absent object.
 

@@ -92,7 +92,7 @@ public class TimeCopy {
             var names = new LinkedHashMap<Node, Part>();
             copied.forEach(data -> names.put(data.part().model(), data.part().at(to)));
             for (var data : copied) {
-                known.values().stream().filter(other -> !other.part().equals(data.part()) && other.part().series().equals(data.part().series()) && slots.covers(other, to))
+                known.values().stream().filter(other -> !other.part().equals(data.part()) && other.part().series().equals(data.part().series()) && slots.covers(other, to) && !slots.isSubstitute(other))
                         .findFirst().ifPresent(other -> {
                             throw new VersionException(Code.EXISTS, "There is already data for this time: " + other.part().model());
                         });

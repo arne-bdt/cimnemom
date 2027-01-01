@@ -1,13 +1,14 @@
 <script>
-  // [impl->dsn~ui-missing-inputs~2]
+  // [impl->dsn~ui-missing-inputs~3]
   import { localName } from '@cimnemom/cim'
   import { NO_DETAILS, writeSelection } from '../lib/model.js'
   import { counted, readable } from '../lib/names.js'
   import { dataText, placeOf } from '../lib/places.js'
-  import { missingText, profilesOf, readMissing, sortedTypes } from '../lib/studies.js'
+  import { missingText, profilesOf, readMissing, sortedTypes, substitutesOf } from '../lib/studies.js'
   import { openContext, readNames } from '../lib/view.js'
   import Loader from './Loader.svelte'
   import ObjectLink from './ObjectLink.svelte'
+  import Substitutes from './Substitutes.svelte'
   import Time from './Time.svelte'
   /**
    * What a calculation in this study misses: first one line with the state, and then each thing with a link to the place where the user can complete it.
@@ -36,6 +37,7 @@
 
 <Loader {load} title="The page cannot examine if data is missing for a calculation">
   {#snippet children(report)}
+    {#if !given}<Substitutes groups={substitutesOf([report])} />{/if}
     {#snippet state()}
       {#if given}<strong class="outdated"><span aria-hidden="true">▲</span> Calculated without: {missingText(report)}{times && `, ${times}`}</strong>
       {:else if report.isComplete}<strong class="good"><span aria-hidden="true">✓</span> Ready for a calculation</strong>

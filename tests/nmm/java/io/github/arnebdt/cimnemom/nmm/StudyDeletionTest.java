@@ -60,7 +60,7 @@ class StudyDeletionTest extends PermissionTestBase {
         }
         token = BOSS;
         load(models.toArray(String[]::new));
-        json(as(ADMIN, "PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}", "Content-Type", JSON));
+        json(as(ADMIN, "PATCH", "/" + dataset + "/profile-choices", "{\"profiles\":{\"EQ\":{\"appliesTo\":\"daily\"},\"SSH\":{\"appliesTo\":\"hourly\"},\"SV\":{\"appliesTo\":\"hourly\"},\"TP\":{\"appliesTo\":\"hourly\"}}}", "Content-Type", JSON));
         var name = "study-" + UUID.randomUUID();
         json(as(BOSS, "POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"" + time(hours) + "\"}", "Content-Type", JSON));
         dataset = name;

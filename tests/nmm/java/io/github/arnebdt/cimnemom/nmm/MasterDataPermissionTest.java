@@ -7,41 +7,42 @@ import org.junit.jupiter.api.Test;
 /** The errors for master data name no data that the user cannot read. */
 class MasterDataPermissionTest extends PermissionTestBase {
 
-    // [utest->dsn~master-data-rule~2]
+    // [utest->dsn~master-data-rule~3]
     @Test
     void anErrorNamesNoUnreadableData() throws Exception {
         token = BOSS;
         load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh"));
-        var graph = "/" + dataset + "/data?graph=" + encode("cgmes:profile-types");
-        var types = as(ADMIN, "GET", graph, null, "Accept", TURTLE).body();
-        assertThat(types).contains("\"structural\"");
-        for (var text : new String[] {"\"schedule\"", null}) {
-            var wrong = text == null ? as(ADMIN, "DELETE", graph, null) : as(ADMIN, "PUT", graph, types.replace("\"structural\"", text), "Content-Type", TURTLE);
-            assertProblem(wrong, 400, "wrong_type");
-            assertThat(wrong.body()).doesNotContain("SSH", "north", "schedule");
+        var graph = "/" + dataset + "/data?graph=" + encode("cgmes:profile-choices");
+        var choices = as(ADMIN, "GET", graph, null, "Accept", TURTLE).body();
+        var wrongChoices = choices.replaceAll("(inMasterData>\\s+\"?)true", "$1false");
+        assertThat(wrongChoices).isNotEqualTo(choices);
+        for (var text : new String[] {wrongChoices, null}) {
+            var wrong = text == null ? as(ADMIN, "DELETE", graph, null) : as(ADMIN, "PUT", graph, text, "Content-Type", TURTLE);
+            assertProblem(wrong, 400, "wrong_profile");
+            assertThat(wrong.body()).doesNotContain("SSH", "north");
         }
         // Another user with a permission for the data gets the name.
         grant(GRANTS.replace("{\"grants\":[", "{\"grants\":[{\"subject\":\"user:admin\",\"mas\":\"*\",\"profile\":\"SSH\",\"operations\":[\"READ\"]},"));
-        var visible = as(ADMIN, "PUT", graph, types.replace("\"structural\"", "\"schedule\""), "Content-Type", TURTLE);
-        assertProblem(visible, 400, "wrong_type");
+        var visible = as(ADMIN, "PUT", graph, wrongChoices, "Content-Type", TURTLE);
+        assertProblem(visible, 400, "wrong_profile");
         assertThat(visible.body()).contains("cgmes:model:SSH:example.org_north");
     }
 
-    // [utest->dsn~master-data-wrong-files~5]
+    // [utest->dsn~master-data-wrong-files~6]
     // [utest->dsn~exchange-log~5]
     @Test
     void theLogNamesOmittedFilesOnlyForTheirAuthor() throws Exception {
-        var types = as(ADMIN, "PUT", "/" + dataset + "/profile-types", "{\"profiles\":{\"SSH\":\"market-time-unit\"}}", "Content-Type", JSON);
-        assertThat(types.statusCode()).as(types.body()).isEqualTo(201);
+        var choices = as(ADMIN, "PATCH", "/" + dataset + "/profile-choices", "{\"profiles\":{\"SSH\":{\"inMasterData\":false}}}", "Content-Type", JSON);
+        assertThat(choices.statusCode()).as(choices.body()).isEqualTo(201);
         var files = zip(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "top secret", EQ));
         // A user who cannot read this profile in the dataset still gets the names from the own files.
         token = ANNA;
         assertThat(branch(ANNA, "work").statusCode()).isEqualTo(201);
         var refused = load(files, "application/zip", "branch=work");
-        assertProblem(refused, 400, "wrong_type");
+        assertProblem(refused, 400, "wrong_profile");
         assertThat(refused.body()).contains("folder/1.xml", "SSH");
         token = BOSS;
-        var loaded = load(files, "application/zip", "omit=operating");
+        var loaded = load(files, "application/zip", "omit=only-in-studies");
         assertThat(loaded.statusCode()).as(loaded.body()).isEqualTo(201);
         var log = "/" + dataset + "/cimxml/log";
         assertThat(json(as(BOSS, "GET", log, null)).get(0).get("detail").asString()).contains("folder/1.xml (SSH)");

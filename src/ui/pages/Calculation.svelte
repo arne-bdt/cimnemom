@@ -26,6 +26,7 @@
   import Parameters from '../parts/Parameters.svelte'
   import PageParts from '../parts/PageParts.svelte'
   import Problem from '../parts/Problem.svelte'
+  import Substitutes from '../parts/Substitutes.svelte'
   import Time from '../parts/Time.svelte'
   import TimeResults from '../parts/TimeResults.svelte'
   import Violations from '../parts/Violations.svelte'
@@ -63,6 +64,11 @@
   const choices = $derived(calculations.timeChoices(selection, data))
   /** After a change of the authorities, the same text can be missing. Then the selected time applies. */
   const times = $derived(choices.find(({ text }) => text === timeChoice.value) ?? choices[0])
+  /** Without data with times, the user selects one time of the period. */
+  const isFree = $derived(calculations.needsTime(selection, data))
+  let typedTime = $state('')
+  const freeTime = $derived(isFree ? typedTime || selection.scenarioTime || data.study.start : '')
+  const hasWrongTime = $derived(isFree && !(Date.parse(data.study.start) <= Date.parse(freeTime) && Date.parse(freeTime) < Date.parse(data.study.end)))
   /** The user can go to a different page while a calculation starts. */
   let isGone = false
   $effect(() => () => { isGone = true })
@@ -128,7 +134,7 @@
     return () => request.abort()
   })
 
-  // [impl->dsn~ui-missing-inputs~2]
+  // [impl->dsn~ui-missing-inputs~3]
   /** A module calculates also without some values, for example as if a load had no power. Nobody must read such a result as a safe one. */
   let inputs = $state.raw({ id: '', facts: null })
   const wantedInputs = $derived(shown && ['DONE', 'FAILED'].includes(shown.status) && data.session?.type === 'STUDY' ? shown.id : '')
@@ -159,7 +165,7 @@
     // The next calculation starts with the same choice.
     if (setting.canChange && JSON.stringify(next) !== JSON.stringify(setting.value)) settings.save(CALCULATION, next)
     const calculation = await calculations.startCalculation(data.base, selection, data,
-      { module: module.name, function: name, parameters, authority: owner, incomplete, times: times?.times ?? [] })
+      { module: module.name, function: name, parameters, authority: owner, incomplete, times: freeTime ? [freeTime] : times?.times ?? [] })
     tell(calculation)
     started = [calculation.id, ...started]
     chosenFunction = { name: '', beside: '' }
@@ -215,7 +221,7 @@
 <!-- The result is more important than the form for the next calculation. The line of the form is there before the data arrives, thus nothing moves. -->
 <details class="selection new-calculation" open={isFormOpen} ontoggle={(event) => { if (event.currentTarget.open !== isFormOpen) formChoice = { beside: shown?.id, isOpen: event.currentTarget.open } }}>
 <summary bind:this={formTitle}>New calculation</summary>
-{#if data.session?.type === 'STUDY' && data.entries.length}<MissingInputs {selection} {data} />{/if}
+{#if data.session?.type === 'STUDY' && data.entries.length}<MissingInputs selection={freeTime ? { ...selection, scenarioTime: freeTime } : selection} {data} />{/if}
 <Loader {load} title="The modules for calculations did not load">
   {#snippet children({ modules, report, owners, models })}
     {const module = $derived(calculations.chosenModule(modules, { ...setting.value, ...chosen ? { module: chosen } : {} }))}
@@ -234,14 +240,16 @@
       {const hasProblem = $derived(form.parameters.some((item) => calculations.problemOfValue(item, values[item.name])))}
       {const owner = $derived(calculations.authorityOf(authority, owners, newest, models))}
       {const isMissing = $derived(report.missing.length > 0 || report.missingObjects?.length > 0)}
-      {const reasons = $derived(calculations.reasonsAgainstStart({ hasProblem, needsOwner: isFlow && owners.length > 1 && !owner, needsPermission: isMissing && !isIncomplete }))}
+      {const reasons = $derived(calculations.reasonsAgainstStart({ hasProblem, hasWrongTime, needsOwner: isFlow && owners.length > 1 && !owner, needsPermission: isMissing && !isIncomplete }))}
       <div class="row top">
         {#if module.functions.length > 1}
           <Select size="sm" labelText="Calculation" selected={name} on:update={(event) => { if (event.detail !== name) chosenFunction = { name: event.detail, beside: shown?.id } }}>
             {#each module.functions as item (item)}<SelectItem value={item} text={calculations.functionText(item)} />{/each}
           </Select>
         {/if}
-        {#if choices.length}
+        {#if isFree}<div class="bx--form-item"><label class="bx--label" for="calculation-time">Time</label>
+            <input class="bx--text-input bx--text-input--sm" id="calculation-time" type="datetime-local" min={studies.toLocal(data.study.start)} value={studies.toLocal(freeTime)} onchange={(event) => { typedTime = studies.toUtc(event.currentTarget.value) }} /></div>
+        {:else if choices.length}
           <Select size="sm" labelText="Times" selected={times.text} on:update={(event) => { timeChoice.value = event.detail }}>
             {#each choices as { text } (text)}<SelectItem value={text} {text} />{/each}
           </Select>
@@ -309,6 +317,7 @@
       {:else if !calculations.isDone(shown)}<span>The module {calculations.statusText(shown)}{run.problem ? `: ${run.problem}` : ''}.</span>{/if}
       {#if isOld}<span role="status"><strong class="outdated"><span aria-hidden="true">▲</span> The data changed after this calculation.</strong> <button type="button" class="plain" onclick={() => { openForm(); tick().then(() => { formTitle?.focus(); formTitle?.scrollIntoView({ block: 'center' }) }) }}>Calculate again</button></span>{/if}
       {#if missing?.worst}<MissingInputs selection={{ ...selection, at: `commit=${shown.commit}`, into: '', mas: shown.request.authorities, scenarioTime: missing.worst.scenarioTime ?? '' }} {data} given={missing.worst} times={shown.runs.length > 1 ? `at ${missing.times} of ${shown.runs.length} times` : ''} />{/if}
+      {#if missing?.substitutes.length}<div><Substitutes groups={missing.substitutes} /></div>{/if}
       {#if missing?.failed}<strong class="outdated"><span aria-hidden="true">▲</span> The page could not examine if the inputs are complete{shown.runs.length > 1 ? ` at ${missing.failed} of ${shown.runs.length} times` : ''}</strong>{/if}
     </div>
     <Figures {figures} />

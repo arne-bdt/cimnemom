@@ -202,7 +202,7 @@ VT1 to VT3 have the largest benefit for their size. The absence of time controls
 | 1 | Is the sequence VT1 to VT8 correct for you? | Yes. The project owner agreed to start with VT1, and it is complete |
 | 2 | Which view of many objects is the first one in a study: at one time, or over time? | At one time, as today. After that, the last choice of the user |
 | 3 | What does an hour show if the data has quarter hours? | The value at the full hour with the mark ▲. For results, the worst quarter hour. A mean is a number that is not in the data |
-| 4 | Is the default of the form "only this time"? | Yes. For a new object, all times, because an object without operating data is an error |
+| 4 | Is the default of the form "only this time"? | Yes. For a new object, all times, because an object without values is an error |
 | 5 | Must the deletion of an object in a study also delete its values at all times? | **Decided:** yes. This is complete, see [Steps](#steps) |
 | 6 | Does an outage also open switches, or set a power to zero? | No. A rule can report a machine that is not in service but has a power |
 | 7 | Is a planned outage always in SSH in your work, or also in a schedule of the network code profiles? | Start with SSH. Show the schedules when there is real data |

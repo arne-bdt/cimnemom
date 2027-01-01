@@ -52,7 +52,7 @@ import org.springframework.stereotype.Component;
  * before this date does not have.
  *
  * <p>A validation of a large grid needs much time. Thus the service does only one at a time for each dataset, and it keeps each result until a project,
- * the structure of the grid or a rule changes. New operating data, for example SSH, starts no validation.
+ * the grid or a rule changes.
  */
 // [impl->dsn~project-rules~5]
 @Component

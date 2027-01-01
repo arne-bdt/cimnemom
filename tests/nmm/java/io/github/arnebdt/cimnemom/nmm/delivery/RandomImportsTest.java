@@ -75,7 +75,7 @@ class RandomImportsTest {
     static void start() {
         POSTGRES.start();
         var settings = Map.of("nmm.archive.threads", "3", "nmm.archive.memory", "40MB", "nmm.archive.profiles.EQ", "EquipmentCore", "nmm.archive.profiles.SSH", "SteadyStateHypothesis",
-                "nmm.archive.profiles.TP", "Topology", "nmm.archive.structural-profiles", "EQ");
+                "nmm.archive.profiles.TP", "Topology", "nmm.archive.profiles-without-own-set", "EQ");
         for (int i = 0; i < 2; i++) {
             var database = Database.open(Database.Settings.of(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), 6), "nmm").orElseThrow();
             DATABASES.add(database);

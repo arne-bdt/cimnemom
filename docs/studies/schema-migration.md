@@ -84,7 +84,7 @@ The page shows for each difference the number of affected statements, for each a
 | Shapes | A rule for a deleted name finds nothing and gives no error | The package brings new shapes. For own shapes, the service lists the unknown names |
 | Rule sets | A disabled shape can have a new IRI. Then the shape is active again | List the IRIs that the new shapes do not contain |
 | Mapping of time series (TSM) | A target contains the IRI of a property. A new unit makes the factor incorrect | The table of renamed names also applies here. A changed unit or sign needs a decision |
-| Permissions, time resolutions, internal profiles | They use the keyword of a profile | No effect until a keyword changes. Then the page lists the entries |
+| Permissions, [choices for the profiles](../design/studies.md#choices-for-the-profiles), internal profiles | They use the keyword of a profile | No effect until a keyword changes. Then the page lists the entries |
 | Settings of the users | `columns` contains the selected properties | Ignore unknown names, and use the table for the others |
 | Workflows | A definition contains SPARQL updates, rule sets and profiles. After a rename, an update can change nothing and give no error | Examine each definition with the vocabulary check. A workflow with an unknown name does not start, and the page names the step |
 | Modules and packages of the web interface | A data contract names versions, and a package contract names classes and properties. A module function also names its profiles | Tell which module or function does not support the new versions |
@@ -226,7 +226,7 @@ The activation sets the **active versions** for the installation.
 | Master data | `main` first, then the projects. See [Branches](#branches-merges-and-projects) |
 | Study | Each study migrates alone, independent of its master data. A study that nobody loads stays old |
 | New study from an old commit or tag | The package runs as the last part of the copy |
-| Operating data from a [different study](../design/studies.md#operating-data-from-a-different-study) | The package also runs on the copied data, if the other study is old |
+| Data with times from a [different study](../design/studies.md#data-with-times-from-a-different-study) | The package also runs on the copied data, if the other study is old |
 | Restored backup | As each other branch |
 | On request | An administrator can start it for selected datasets, for example at night |
 
@@ -343,14 +343,14 @@ A dataset is [master data or a study](../design/studies.md#type-of-a-dataset), a
 
 | Subject | Master data | Study |
 |---|---|---|
-| Names of graphs | No time. One graph for each authority and profile | Structural data without a time, operating data with its time. A step runs on the graph of each time |
-| New profile in the new version | The package names its [type](../design/studies.md#types-of-the-profiles). Without it, the proposal of the service applies | A study migrates with the same package, thus it gets the same type |
-| Profile that exists | It keeps its type | It keeps its type |
-| Property that moves from a structural profile to operating data | Master data cannot contain the new place. The statement is a loss, and the package must name it | The statement moves to the graph of each time |
-| Property that moves from operating data to a structural profile | The value comes from a correction step or from a person, because master data never had it | The times can have different values. Then the package needs a rule, for example the first time |
+| Names of graphs | No time. One graph for each authority and profile | Data without a time and data with times, also of the same profile. A step runs on each graph |
+| New profile in the new version | It has [no decision](../design/studies.md#choices-for-the-profiles), or the one from the setting of the operator. The package never decides where a profile lives. The preview names the profile, and an administrator decides before the activation | The same. An administrator decides only what one file applies to |
+| Profile that exists | It keeps its decision | It keeps its decision |
+| Property that moves to a different profile | If the other profile is in the master data, the statement moves. If not, the statement is a loss, and the preview names it. The administrator can permit the other profile, and it is then a [substitute](../design/studies.md#values-from-the-master-data) in studies | The statement moves to the graph without a time, and to the graph of each time that exists |
+| Property that comes from a profile with times | If the master data does not contain the old profile, the value comes from a correction step or from a person | The times can have different values. If one file of the new profile applies to the whole study, the package needs a rule, for example the first time |
 | Projects | They migrate together with an update from `main` | None |
 
-**The rule for each change stays.** Master data accepts [no operating data](../design/master-data.md#rule-for-each-change), also from a step of a package. An incorrect package thus fails in the trial, and not in the data.
+**The rule for each change stays.** Master data accepts only the [permitted profiles](../design/master-data.md#rule-for-each-change), also from a step of a package. An incorrect package thus fails in the trial, and not in the data.
 
 **A study and its master data can have different versions.** This is no error, because a study never reads its source after the copy. But two functions compare them: the proposed correction [from a study to the master data](master-data-and-scenarios.md#from-a-study-back-to-the-master-data), and the comparison of two studies. They need the same versions on the two sides. If a side is old, the page tells this and offers the migration. The correction compares with the first commit of the study. Thus the service applies the package also to this commit, as for the common commit of a project.
 

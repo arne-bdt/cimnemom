@@ -90,6 +90,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
         set("nmm.database.user", POSTGRES::getUsername);
         set("nmm.database.password", POSTGRES::getPassword);
         set("nmm.modules.powsybl", POWER_FLOW::address);
+        gridsHaveNoTimes();
         set("nmm.modules.other", POWER_FLOW::address);
         set("nmm.modules.cgmes", CGMES::address);
         set("nmm.modules.solution", SOLUTION::address);
@@ -207,9 +208,9 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
     /** Other data than the load can have a scenario time. The first version of the query found no SSH there, and thus no problem. */
     @Test
     void aTimeWithoutLoadDataHasNoResult() throws Exception {
+        assertThat(applyTo("", "OP", "exact").statusCode()).isEqualTo(201);
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "good", EQ), solved(model(SV, "StateVariables", NORTH, T1, 1, "good", SSH1)),
                 model(id('5'), "Operation", NORTH, T2, 1, "good", EQ));
-        assertThat(send("PUT", "/" + dataset + "/profile-types", "{\"profiles\":{\"OP\":\"market-time-unit\"}}", "Content-Type", JSON).statusCode()).isEqualTo(201);
         POWER_FLOW.behavior = request -> request.get("scenarioTime").asString().equals(T2) ? Behavior.FAILED : Behavior.DONE;
         var run = newStudy(name());
         assertEnd(run, "DONE FAILED cgmes-3.0 missing FAILED", "FAILED", "Power flow: 1 of 2 scenario times have no result. The first reason: The power flow has no solution.");
@@ -374,7 +375,7 @@ class SuppliedWorkflowTest extends WorkflowTestBase {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "good"));
         var name = name();
         var run = newStudy(name);
-        assertEnd(run, "DONE FAILED cgmes-3.0 missing FAILED", "FAILED", "Power flow: The study has no data of the operation, for example load and generation, for this period.");
+        assertEnd(run, "DONE FAILED cgmes-3.0 missing FAILED", "FAILED", "Power flow: The study has no data with times, for example load and generation, for this period.");
         assertThat(text(run, "solution")).startsWith("0 of 0 ");
 
         // A study without a grid: somebody deleted it.

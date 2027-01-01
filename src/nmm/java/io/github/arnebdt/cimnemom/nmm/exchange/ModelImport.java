@@ -8,8 +8,10 @@ import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
 import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.change.ModelChanges;
+import io.github.arnebdt.cimnemom.nmm.model.AppliesTo;
 import io.github.arnebdt.cimnemom.nmm.model.CimXml;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileChoices;
 import io.github.arnebdt.cimnemom.nmm.model.Study;
 import io.github.arnebdt.cimnemom.nmm.model.Schemas;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
@@ -63,12 +65,12 @@ public class ModelImport {
      *
      * @param newest       the identifiers of the models that the user selected as the newest version
      * @param rejectsLater true if the server must reject a file with a time in the future
-     * @param omitsOperating true if the server can leave out the files with operating data
+     * @param omitsOthers  true if the server can leave out the files that are not for the master data
      */
     // [impl->dsn~master-data-sequence~3]
-    // [impl->dsn~master-data-later-file~3]
-    // [impl->dsn~master-data-wrong-files~5]
-    public record Choices(Set<String> newest, boolean rejectsLater, boolean omitsOperating) {
+    // [impl->dsn~master-data-later-file~4]
+    // [impl->dsn~master-data-wrong-files~6]
+    public record Choices(Set<String> newest, boolean rejectsLater, boolean omitsOthers) {
     }
 
     /**
@@ -85,10 +87,11 @@ public class ModelImport {
      *
      * @param notNewest the files that did not go to the branch of master data
      * @param later     the files with a time in the future, for a branch of master data without a project
-     * @param omitted   the files with operating data that master data must not contain
-     * @param outside   the files with operating data that are not in the period of the study
+     * @param omitted   the files with profiles that are not in the master data
+     * @param outside   the files with a time that is not in the period of the study
+     * @param undecided the profiles for which nobody decided what one file applies to in a study
      */
-    public record Imported(ModelChanges.Result result, List<Told> notNewest, List<Told> later, List<FileTypes.Omitted> omitted, List<Told> outside) {
+    public record Imported(ModelChanges.Result result, List<Told> notNewest, List<Told> later, List<FileProfiles.Omitted> omitted, List<Told> outside, List<String> undecided) {
     }
 
     /** The files of a request. */
@@ -177,28 +180,28 @@ public class ModelImport {
                     turn.awaitBefore();
                     links = links(dataset, version.branch(), version.start(store, dataset), headers);
                 }
-                // A file with the wrong type is the more important problem, and the import can omit it. The importer examines the links again.
+                // A file with the wrong profile is the more important problem, and the import can omit it. The importer examines the links again.
                 return isMasterData ? new ModelLinks(List.of(), id -> false) : links;
             });
             all.models().forEach(model -> record.models.add(CimXml.model(model).toString()));
-            var selected = isMasterData ? FileTypes.select(all, cimXml, target.kind(), workingData.slots(dataset, known.commit()).types(), choices.omitsOperating(),
-                    ids -> readable(dataset, version.branch(), ids)) : new FileTypes.Selected(all, List.of());
+            var selected = isMasterData ? FileProfiles.select(all, cimXml, target.kind(), workingData.slots(dataset, known.commit()).choices(), choices.omitsOthers(),
+                    ids -> readable(dataset, version.branch(), ids)) : new FileProfiles.Selected(all, List.of());
             var received = selected.received();
             if (!selected.omitted().isEmpty()) {
                 selected.omitted().forEach(file -> record.models.remove(file.model()));
-                record.detail = "The import omitted these files, because master data contains only structural data: " + selected.omitted().stream()
+                record.detail = "The import omitted these files, because their profiles are not in the master data: " + selected.omitted().stream()
                         .map(file -> (file.file() == null ? file.model() : file.file()) + " (" + file.profile() + ")").collect(Collectors.joining(", ")) + ".";
             }
             var later = isMasterData && !changes.hasProject(dataset, version.branch()) ? later(received) : List.<Told>of();
             if (choices.rejectsLater() && !later.isEmpty()) {
                 throw laterError(later, received.models().size());
             }
-            var outside = isMasterData ? List.<Told>of() : outside(dataset, known.commit(), received, cimXml, target.kind());
+            var inStudy = isMasterData ? FileProfiles.InStudy.NONE : inStudy(dataset, known.commit(), received, cimXml, target.kind());
             var before = turn.awaitBefore();
             if (received.models().isEmpty() && !selected.omitted().isEmpty()) {
                 var head = version.start(store, dataset).commit();
                 record.result = Result.NO_CHANGE;
-                return new Imported(new ModelChanges.Result(head, null), List.of(), later, selected.omitted(), List.of());
+                return new Imported(new ModelChanges.Result(head, null), List.of(), later, selected.omitted(), List.of(), List.of());
             }
             var imported = ModelChanges.oneAtATime(dataset, version.branch(), version.expected() != null, () -> {
                 while (true) {
@@ -216,18 +219,18 @@ public class ModelImport {
             }
             record.commit = result.commit() == null ? null : result.commit().id();
             record.result = result.commit() == null ? Result.NO_CHANGE : Result.DONE;
-            return new Imported(result, imported.notNewest(), later, selected.omitted(), outside);
+            return new Imported(result, imported.notNewest(), later, selected.omitted(), inStudy.outside(), inStudy.undecided());
         });
     }
 
-    // [impl->dsn~study-outside-files~1]
-    private List<Told> outside(String dataset, UUID commit, FileReading.Received received, CimXml cimXml, Part.Kind kind) {
+    // [impl->dsn~study-outside-files~2]
+    private FileProfiles.InStudy inStudy(String dataset, UUID commit, FileReading.Received received, CimXml cimXml, Part.Kind kind) {
         var origin = store.graphOrEmpty(dataset, commit, Study.GRAPH);
-        return Study.source(origin) == null ? List.of() : FileTypes.outside(received, cimXml, kind, workingData.slots(dataset, commit).types(), Study.of(dataset, origin));
+        return FileProfiles.inStudy(received, cimXml, kind, workingData.slots(dataset, commit).choices(), Study.source(origin) == null ? null : Study.of(dataset, origin));
     }
 
     /** The files that apply only later. Master data has no times, thus their data would apply immediately. */
-    // [impl->dsn~master-data-later-file~3]
+    // [impl->dsn~master-data-later-file~4]
     private static List<Told> later(FileReading.Received received) {
         var now = Instant.now();
         return told(received, IntStream.range(0, received.models().size()), i -> CimXml.time(received.models().get(i)).orElse(null)).filter(file -> file.scenarioTime() != null && file.scenarioTime().isAfter(now)).toList();
@@ -237,7 +240,7 @@ public class ModelImport {
         return positions.mapToObj(i -> new Told(received.names().get(i), CimXml.model(received.models().get(i)).toString(), time.apply(i)));
     }
 
-    // [impl->dsn~master-data-later-file~3]
+    // [impl->dsn~master-data-later-file~4]
     private static VersionException laterError(List<Told> later, int number) {
         var problems = later.stream().map(file -> new FileProblem(file.file(), file.model(), Code.LATER_TIME, "The scenario time " + file.scenarioTime()
                 + " is in the future, but master data applies immediately. Import the file into a project, or import it now.", file.scenarioTime())).toList();
@@ -279,19 +282,15 @@ public class ModelImport {
         return entry != null && !entry.isOnlyInSource() && access.canRead(entry.graph());
     }
 
-    /**
-     * Master data keeps no times. If a study contains structural data of an authority without a time, a file with structural data of this authority is a new
-     * version of it. Otherwise, the two would apply at the same time.
-     */
-    // [impl->dsn~study-structure~1]
-    private Predicate<Part> withoutTime(String dataset, UUID commit, Map<Node, WorkingData> newest, Schemas schemas) {
+    /** Master data keeps no times. In a study, the administrators decide for which profiles a file applies to the whole study. Such a file is a new version. */
+    // [impl->dsn~study-whole-period~1]
+    private Predicate<Part> withoutTime(String dataset, UUID commit, Schemas schemas) {
         if (types.hasNoTimes(dataset)) {
             return part -> true;
         }
-        var slots = workingData.slots(dataset, commit);
-        var owners = newest.values().stream().filter(data -> data.start() == null && slots.isStructure(data) && !schemas.isIndependent(data.part().profile()))
-                .map(data -> data.part().kind() + " " + data.part().owner()).collect(Collectors.toSet());
-        return part -> owners.contains(part.kind() + " " + part.owner()) && slots.isStructure(part);
+        var choices = workingData.slots(dataset, commit).choices();
+        // An independent profile rejects a time, because its file must not contain one.
+        return part -> !schemas.isIndependent(part.profile()) && choices.appliesTo(ProfileChoices.deciding(part.kind(), part.profile(), schemas::contains)) == AppliesTo.WHOLE_STUDY;
     }
 
     /**
@@ -409,7 +408,7 @@ public class ModelImport {
         }
         var newest = workingData.of(dataset, head);
         forgetDiscarded(dataset, models, newest.values());
-        var plan = new Importer(start, newest, cimXml, reader(start, users.forChange(dataset, version.branch())), target.withoutTime(withoutTime(dataset, head, newest, cimXml.schemas())),
+        var plan = new Importer(start, newest, cimXml, reader(start, users.forChange(dataset, version.branch())), target.withoutTime(withoutTime(dataset, head, cimXml.schemas())),
                 Instant.now().truncatedTo(ChronoUnit.MILLIS), selected).plan(received);
         var notNewest = notNewest(plan, received);
         users.requireAnyChange(dataset, version.branch(), plan.names());
@@ -441,12 +440,12 @@ public class ModelImport {
             result = new ModelChanges.Result(head, null);
         } else if (isLater && !plan.main().changes().isEmpty() && plan.beside().isEmpty() && !version.selector().isTemporary()) {
             var saving = new Saving(dataset, version.branch(), head, plan.main().commit(), users.ownerOf(info.author()), ImportText.of(plan.sent(), target.authority(), received.names()));
-            return new Imported(commitLater(saving, info, plan, options, record), notNewest, List.of(), List.of(), List.of());
+            return new Imported(commitLater(saving, info, plan, options, record), notNewest, List.of(), List.of(), List.of(), List.of());
         } else {
             result = changes.commit(dataset, version.branch(), head, info, plan.main().changes(), options);
         }
         imports.add(dataset, plan.entries());
-        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, notNewest, List.of(), List.of(), List.of());
+        return new Imported(result.commit() == null && older != null ? new ModelChanges.Result(head, older) : result, notNewest, List.of(), List.of(), List.of(), List.of());
     }
 
     /** One archive can contain the same model two times. Then the answer names the two files. */

@@ -28,6 +28,7 @@ abstract class WorkflowModuleTestBase extends WorkflowTestBase {
 
     @DynamicPropertySource
     static void services(DynamicPropertyRegistry registry) throws Exception {
+        gridsHaveNoTimes();
         POSTGRES.start();
         store = new StoreProxy(ServerTestBase::storePort);
         set("nmm.store-url", store::address);

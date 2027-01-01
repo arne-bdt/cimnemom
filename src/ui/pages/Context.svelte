@@ -3,11 +3,13 @@
   import { read } from '../lib/api.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
+  import { substitutesOf } from '../lib/studies.js'
   import { lostObjects, notesOf } from '../lib/view.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Legend from '../parts/Legend.svelte'
   import Loader from '../parts/Loader.svelte'
   import Marks from '../parts/Marks.svelte'
+  import Substitutes from '../parts/Substitutes.svelte'
   import Time from '../parts/Time.svelte'
   let { selection, data, navigate } = $props()
   const parameters = $derived(`${model.contextParameters(selection, data)}`)
@@ -20,7 +22,8 @@
   const typesOf = (report) => [...report.models, ...report.leftOut].flatMap(markOf).map(({ type }) => type)
   const link = (change) => model.writeSelection({ ...selection, ...change })
   const markOf = (item) => [item.edited && { type: 'edited', text: 'changed after the last exchange' },
-    item.outdated && { type: 'outdated', text: 'made for an older version of the data below' }].filter(Boolean)
+    item.outdated && { type: 'outdated', text: 'made for an older version of the data below' },
+    item.substitute && { type: 'substitute', text: 'from the master data, because the study has no data for this time' }].filter(Boolean)
 </script>
 
 <svelte:head><title>Context – {selection.dataset} – cimnemom</title></svelte:head>
@@ -49,6 +52,7 @@
 <Loader {load} title="The context did not load">
   {#snippet children(report)}
     <p role="status">{#if report.leftOut.length || report.missing.length}<strong class="outdated"><span aria-hidden="true">▲</span> {[counted(report.models.length, 'model'), report.leftOut.length && `${report.leftOut.length} left out`, report.missing.length && `${report.missing.length} missing`].filter(Boolean).join(' · ')}</strong>{:else}<span class="good" aria-hidden="true">✔</span> {counted(report.models.length, 'model')}{/if}</p>
+    <Substitutes groups={substitutesOf([{ scenarioTime: report.scenarioTime, substitutes: report.models.filter(({ substitute }) => substitute) }])} />
     {@const lost = lostObjects(report, data.entries)}
     {@const notes = notesOf(report, data.entries)}
     {#if lost.length}

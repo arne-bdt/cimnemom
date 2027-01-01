@@ -167,14 +167,14 @@ Needs: impl, utest
 
 Status: approved
 
-The page shows a table with the studies. The studies of the selected master data come first. The page reads the origin of each dataset. The table shows the [grid](studies.md#grid-of-a-study), the projects that are not in it, and the number of the times with operating data. For a branch that is not loaded, the page cannot show the origin. The master data is in a closed part below the table, because a model administrator can also delete it here.
+The page shows a table with the studies. The studies of the selected master data come first. The page reads the origin of each dataset. The table shows the [grid](studies.md#grid-of-a-study), the projects that are not in it, and the number of the times with data. For a branch that is not loaded, the page cannot show the origin. The master data is in a closed part below the table, because a model administrator can also delete it here.
 
 The button "New study" opens a dialogue. A study has no such button, but a link to this page of its master data. The defaults of the dialogue make a correct study, thus the user can confirm it immediately:
 
 | Field | Choices | Default |
 |---|---|---|
 | Grid | Today, a later date, one project, a different branch, or a tag | The version or the date in the bar |
-| Operating data | None, a [different study](studies.md#operating-data-from-a-different-study), files, or deliveries | None |
+| Data with times | None, a [different study](studies.md#data-with-times-from-a-different-study), files, or deliveries | None |
 | Period | Two times, one below the other | The day of tomorrow in the time zone of the user. With a different study, its period. |
 | Name | Text | A name that is free, from the branch, the start and the date of a future grid |
 | After the copy | A [workflow](web-interface-workflows.md#workflow-on-the-page-for-studies) | See there |
@@ -189,7 +189,7 @@ The dialogue uses buttons for its closed parts, because the dialogue of Carbon d
 
 The user enters local times. If the clock shows an hour two times, the input means the first one. The button stays inactive while the lists load, and a text tells why.
 
-A [link from a different page](web-interface.md#pages-that-need-a-study) opens the dialogue with the version or the date of that page. If it comes with [files](master-data.md#files-with-operating-data), the dialogue contains them already. The proposed period is then the complete days that contain the times of these files.
+A [link from a different page](web-interface.md#pages-that-need-a-study) opens the dialogue with the version or the date of that page. If it comes with [files](master-data.md#files-that-are-not-for-the-master-data), the dialogue contains them already. The proposed period is then the complete days that contain the times of these files.
 
 After the service made the study, the page has a button that opens it, and a link to its calculations.
 
@@ -199,11 +199,11 @@ Covers:
 Needs: impl, utest
 
 ### Missing Data on the Pages of a Study
-`dsn~ui-missing-inputs~2`
+`dsn~ui-missing-inputs~3`
 
 Status: approved
 
-The start page of a study, the form for a calculation and each result show one line with the answer of the [service](studies.md#missing-data-for-a-calculation). It applies to the scenario time of the page. It tells "Ready for a calculation", or what is missing. This can be a profile, a model, or the values of some objects. Data for an older grid is only a warning. The line also tells if the user cannot read all data.
+The start page of a study, the form for a calculation and each result show one line with the answer of the [service](studies.md#missing-data-for-a-calculation). It applies to the scenario time of the page. It tells "Ready for a calculation", or what is missing. This can be a profile, a model, or the values of some objects. Data for an older grid is only a warning. Below this, a line with the sign ▲ tells which times use [values from the master data](studies.md#values-from-the-master-data). The line also tells if the user cannot read all data.
 
 After a click, the line shows the profiles with their authorities, and a link to the import. It shows the models with a link to the page "Context", and the objects with their names. The link of an object opens its page at this time. The page reads the names only after the click. Loads and machines come first, and limits last. Each class first shows ten objects. If the service sent only the first ones, the page tells the complete number.
 
@@ -211,6 +211,7 @@ After a click, the line shows the profiles with their authorities, and a link to
 
 Covers:
 - `req~ui-missing-inputs~1`
+- `req~substitute~1`
 
 Needs: impl, utest
 
@@ -258,32 +259,38 @@ Covers:
 Needs: impl, utest
 
 ### Types in the Web Interface
-`dsn~ui-dataset-types~1`
+`dsn~ui-dataset-types~2`
 
 Status: approved
 
-The page "Datasets" shows the [type of the dataset](studies.md#selection-of-a-type). The bar above each page also shows "Master data". For a study, it shows "Study".
-
-- **New dataset:** the user selects "Master data" or "Study". There is no default. For a study, the page has a link to the page "Studies", which copies data.
-- **Profiles:** a table above the time resolutions contains the [type of each profile](studies.md#types-of-the-profiles) and the reason for it. If an administrator selected a different type, the table also shows the proposal.
+The page "Datasets" shows the [type of the dataset](studies.md#selection-of-a-type). The bar above each page also shows "Master data". For a study, it shows "Study". For a new dataset, the user selects one of the two. There is no default. For a study, the page has a link to the page "Studies", which copies data.
 
 In a study, the page "Projects" has no button for a new project. The page "Studies" also shows a study that is not a copy of master data, and a copy that is not complete. The button for the deletion of such a study is there only for its creator and for an administrator.
 
 Covers:
-- `req~ui-dataset-types~1`
+- `req~ui-dataset-types~2`
 - `req~no-study-projects~2`
 
 Needs: impl, utest
 
-### Time Resolutions in the Web Interface
-`dsn~ui-time-resolutions~1`
+### Table of the Profiles
+`dsn~ui-profile-choices~1`
 
 Status: approved
 
-The page "Datasets" shows the [settings](studies.md#interface-for-time-resolutions) below the schemas, with one line for each schema. A profile without a time resolution is valid for exactly its scenario time.
+The section "Profiles" on the page "Datasets" has one table with one line for each profile. A line contains the short name, the title, and the two [choices](studies.md#choices-for-the-profiles) as lists. In a study, the first choice is absent. Below the table is the time zone for the start of a day.
+
+- **Sequence:** the profiles without a decision come first. They have the sign ▲, and a sentence above the table tells their number and what happens to their files.
+- **Save:** the user changes many lines and saves them together. The request contains only the changed lines. The button stays inactive while a line has only one of its two decisions, and a text names this profile.
+- **No list:** an independent profile shows a text in place of the second list, because its schema gives the answer. For a profile that is only for boundaries, the list has only the possible values.
+- **Rights:** without the right "Configure", the table contains only texts.
+
+The [question during an import](master-data.md#files-that-are-not-for-the-master-data) uses the same lines for the profiles without a decision.
+
+Tests: the sequence, an incomplete line, a request with only the changed lines, a study, and a user without the right.
 
 Covers:
-- `req~ui-time-resolutions~1`
+- `req~ui-profile-choices~1`
 
 Needs: impl, utest
 

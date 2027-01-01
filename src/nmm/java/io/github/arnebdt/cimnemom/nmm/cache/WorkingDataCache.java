@@ -2,7 +2,7 @@ package io.github.arnebdt.cimnemom.nmm.cache;
 
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.model.Part;
-import io.github.arnebdt.cimnemom.nmm.model.ProfileTypes;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileChoices;
 import io.github.arnebdt.cimnemom.nmm.model.TimeSlots;
 import io.github.arnebdt.cimnemom.nmm.model.WorkingData;
 import io.github.arnebdt.cimnemom.nmm.store.StoreClient;
@@ -72,12 +72,11 @@ public class WorkingDataCache {
             }
         }
         var found = new TreeMap<Node, WorkingData>(Comparator.comparing(Node::toString));
-        var graphs = store.graphsWith(dataset, commit, Stream.concat(Part.INFOS.stream(), Stream.of(TimeSlots.GRAPH.getURI(), ProfileTypes.GRAPH.getURI())).toList());
+        var graphs = store.graphsWith(dataset, commit, Stream.concat(Part.INFOS.stream(), Stream.of(ProfileChoices.GRAPH.getURI())).toList());
         graphs.forEach((name, graph) ->
                 Part.of(name).flatMap(part -> WorkingData.of(part, graph)).ifPresent(data -> found.put(data.part().model(), data)));
-        var settings = graphs.get(TimeSlots.GRAPH);
-        var types = graphs.get(ProfileTypes.GRAPH);
-        var content = new Content(found, (settings == null ? TimeSlots.NONE : TimeSlots.of(settings)).with(types == null ? ProfileTypes.NONE : ProfileTypes.of(types)));
+        var choices = graphs.get(ProfileChoices.GRAPH);
+        var content = new Content(found, new TimeSlots(choices == null ? ProfileChoices.NONE : ProfileChoices.of(choices)));
         synchronized (commits) {
             commits.put(key, content);
         }

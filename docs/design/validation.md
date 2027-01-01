@@ -173,7 +173,7 @@ For each set of shapes, the service selects the graphs of the [context](contexts
 - for the role `validation`, also all profiles that the own profile needs
 - the headers, if the shapes use them
 
-Sets for all data get all graphs. The service adds only the statements `rdfs:subClassOf` of the schemas. Thus a rule for `cim:Switch` also applies to a breaker. If the shapes use only names of operating data, they do not examine the structural data. They then cannot find a new load without a power. Such a set also needs a name from the structural data, for example `cim:Equipment.EquipmentContainer`. The report names each set that did not operate, and the cause. The names `NotSolvedMAS` and `SolvedMAS` select if a set is for data with the result of a power flow. The setting `NMM_SOLUTION_PROFILE` contains the profile with this result.
+Sets for all data get all graphs. The service adds only the statements `rdfs:subClassOf` of the schemas. Thus a rule for `cim:Switch` also applies to a breaker. If the shapes use only names from SSH, they do not examine the equipment. They then cannot find a new load without a power. Such a set also needs a name from the equipment, for example `cim:Equipment.EquipmentContainer`. The report names each set that did not operate, and the cause. The names `NotSolvedMAS` and `SolvedMAS` select if a set is for data with the result of a power flow. The setting `NMM_SOLUTION_PROFILE` contains the profile with this result.
 
 Covers:
 - `req~profile-shapes~1`

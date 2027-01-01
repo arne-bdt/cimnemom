@@ -150,8 +150,8 @@ public class ValidationScopes {
                     var newestData = usedData(shared, rest, slots, newest);
                     var own = times.computeIfAbsent(authority, name -> new HashSet<>());
                     var known = new HashSet<Set<Node>>();
-                    // Newer data can use the equipment of an older time.
-                    boolean needsNewest = lost.stream().anyMatch(slots::isStructure);
+                    // Newer data can use the deleted data.
+                    boolean needsNewest = newest != null && lost.stream().anyMatch(data -> slots.covers(data, newest));
                     for (var time : lost.stream().map(WorkingData::start).filter(Objects::nonNull).collect(Collectors.toCollection(TreeSet::new))) {
                         var data = hasData(rest, slots, authority, time) ? usedData(shared, rest, slots, time) : newestData;
                         boolean isInNewest = newestData.containsAll(data);

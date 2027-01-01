@@ -73,7 +73,7 @@ class DeliveryArchivesTest {
 
     private static DeliveryArchives service(Database database, String... more) {
         var settings = new HashMap<>(Map.of("nmm.archive.threads", "3", "nmm.archive.memory", "40MB", "nmm.archive.profiles.EQ", "EquipmentCore", "nmm.archive.profiles.SSH",
-                "SteadyStateHypothesis", "nmm.archive.profiles.TP", "Topology", "nmm.archive.profiles.EQBD", "EquipmentBoundary", "nmm.archive.structural-profiles", "EQ,EQBD",
+                "SteadyStateHypothesis", "nmm.archive.profiles.TP", "Topology", "nmm.archive.profiles.EQBD", "EquipmentBoundary", "nmm.archive.profiles-without-own-set", "EQ,EQBD",
                 "nmm.archive.upload-wait", "20s"));
         for (int i = 0; i < more.length; i += 2) {
             settings.put("nmm.archive." + more[i], more[i + 1]);
@@ -606,7 +606,7 @@ class DeliveryArchivesTest {
         var profile = "<md:Model.profile>" + Files.PROFILES.get("SSH") + "</md:Model.profile>";
         var run = load(Files.full("a", NORTH, "SSH", T0, EARLY, "1").replace(profile, profile + profile.replace(Files.PROFILES.get("SSH"), Files.PROFILES.get("EQ"))));
         var file = service.details(archive, run, ALL).files().getFirst();
-        assertThat(file.message()).contains("structural and other profiles together");
+        assertThat(file.message()).contains("only some of its profiles can start a set");
         assertThat(file.model().profiles()).containsExactly("EQ", "SSH");
         assertError(() -> service.original(archive, file.model().id(), only("EQ")), Code.NOT_FOUND, "no file");
     }

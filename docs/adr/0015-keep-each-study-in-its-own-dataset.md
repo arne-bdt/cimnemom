@@ -10,7 +10,7 @@ Accepted
 
 Master data stays the same for days or longer. A study needs this data together with values for each hour or quarter of an hour (`req~study~2`). These values often come from a time series database. The content of a study can be different from the master data: a value replaces the header of a time series (`req~study-isolation~1`).
 
-The ENTSO-E guide separates structural data from data that depends on the scenario. The requirements list asks for operating data from time series (WS-23). Neither document gives a time resolution for each profile. This is an addition of cimnemom.
+The ENTSO-E guide separates the data of the grid from data that depends on the scenario. The requirements list asks for data from time series (WS-23). Neither document gives a time resolution for each profile. This is an addition of cimnemom.
 
 The project owner later selected the name "study". Before 2026-12-29, this record used the name "scenario" for the same type of dataset.
 
@@ -23,7 +23,7 @@ For the time resolution, one value for each profile is sufficient. Exceptions fo
 
 ## Decision
 
-We will use option 1. The project owner made this decision. Each profile has a maximum of one time resolution, without exceptions.
+We will use option 1. The project owner made this decision. Each profile has a maximum of one time resolution, without exceptions. [ADR 36](0036-let-administrators-decide-about-profiles.md) replaced it by a more general decision.
 
 ## Consequences
 

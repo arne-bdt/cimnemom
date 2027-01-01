@@ -206,12 +206,12 @@ public record Part(Kind kind, String profile, String owner, String time) {
     }
 
     /** Tell if all data of a profile is a boundary, for example EQBD. */
-    static boolean isOnlyForBoundaries(String profile) {
+    public static boolean isOnlyForBoundaries(String profile) {
         return profile.length() > ONLY_BOUNDARY.length() && profile.endsWith(ONLY_BOUNDARY);
     }
 
     /** The name of the profile that contains only the boundaries of a different profile, for example EQBD. Not each CGMES version has it. */
-    static String onlyForBoundaries(String profile) {
+    public static String onlyForBoundaries(String profile) {
         return profile + ONLY_BOUNDARY;
     }
 

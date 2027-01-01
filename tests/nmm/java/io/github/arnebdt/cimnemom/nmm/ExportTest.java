@@ -152,8 +152,7 @@ class ExportTest extends GridTestBase {
             hours.add(model(UUID.randomUUID().toString(), "SteadyStateHypothesis", NORTH, "2026-01-01T%02d:30:00Z".formatted(hour), 1, "ssh hour " + hour, EQ));
         }
         load(hours.toArray(String[]::new));
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
-                "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        assertThat(applyTo("", "EQ", "daily", "SSH", "hourly", "SV", "hourly", "TP", "hourly").statusCode()).isEqualTo(201);
         var archive = bytes("/cimxml?scenarioTime=" + T1 + "&until=2026-01-01T23:30:00Z" + mas(NORTH));
         assertThat(archive.statusCode()).isEqualTo(200);
         var files = files(archive);
@@ -281,8 +280,7 @@ class ExportTest extends GridTestBase {
     }
 
     private void makeStudy() throws Exception {
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
-                "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        assertThat(applyTo("", "EQ", "daily", "SSH", "hourly", "SV", "hourly", "TP", "hourly").statusCode()).isEqualTo(201);
         var name = "study-" + UUID.randomUUID();
         var created = send("POST", "/" + dataset + "/studies", "{\"name\":\"" + name + "\"," + DAY + "}", "Content-Type", "application/json");
         assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
@@ -503,8 +501,7 @@ class ExportTest extends GridTestBase {
     void anExportContainsAllTimesOfAPeriod() throws Exception {
         loadNorth();
         load(model(SSH2, "SteadyStateHypothesis", NORTH, T2, 1, "ssh hour 2", EQ), model(SSH3, "SteadyStateHypothesis", NORTH, T3, 1, "ssh hour 3", EQ));
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\",\"SV\":\"hourly\",\"TP\":\"hourly\"}}",
-                "Content-Type", "application/json").statusCode()).isEqualTo(201);
+        assertThat(applyTo("", "EQ", "daily", "SSH", "hourly", "SV", "hourly", "TP", "hourly").statusCode()).isEqualTo(201);
         var period = bytes("/cimxml?scenarioTime=" + T1 + "&until=" + T2 + mas(NORTH));
         assertThat(period.statusCode()).as(new String(period.body(), StandardCharsets.UTF_8)).isEqualTo(200);
         // A model that belongs to more than one time is in the archive one time only.
@@ -553,7 +550,7 @@ class ExportTest extends GridTestBase {
         assertProblem(copy(T1, "tomorrow"), 400, "invalid");
         assertProblem(send("POST", "/" + dataset + "/context/copy?commit=" + UUID.randomUUID(), "{\"scenarioTime\":\"" + next + "\"}", "Content-Type", "application/json"), 400, "invalid");
         // An EQ that applies to the complete day needs no copy.
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions?branch=future", "{\"profiles\":{\"EQ\":\"daily\"}}", "Content-Type", "application/json").statusCode()).isIn(200, 201);
+        assertThat(applyTo("?branch=future", "EQ", "daily").statusCode()).isIn(200, 201);
         var later = copy(T1, "2026-01-01T05:30:00Z");
         assertThat(later.statusCode()).as(later.body()).isEqualTo(201);
         assertThat(later.body()).contains("2026-01-01T05:30:00Z: SSH\"");

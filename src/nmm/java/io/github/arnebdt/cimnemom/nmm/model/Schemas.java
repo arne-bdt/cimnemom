@@ -81,7 +81,8 @@ public final class Schemas {
      */
     public record Info(String name, String graph, List<String> versions, String release, String title, String cim, boolean isIndependent, boolean isResult) {
 
-        boolean isHeader() {
+        /** A profile for the header of a file has no data. */
+        public boolean isHeader() {
             return name.equals(HEADER);
         }
     }

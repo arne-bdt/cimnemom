@@ -200,72 +200,72 @@ class MasterDataExchangeTest extends MasterDataTestBase {
         assertThat(files.stream().filter(file -> file != border).findFirst().orElseThrow().value("scenarioTime")).isEqualTo(T2);
     }
 
-    // [utest->dsn~master-data-wrong-files~5]
+    // [utest->dsn~master-data-wrong-files~6]
     // [utest->dsn~import-problems~3]
     @Test
-    void operatingDataIsAnErrorOrItIsOmitted() throws Exception {
+    void otherProfilesAreAnErrorOrTheServerOmitsThem() throws Exception {
         var ssh = model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ);
         var tp = model(TP, "Topology", NORTH, T1, 1, "tp", SSH1);
         var before = head("main");
         var refused = deliver("", eq('e', T1, 1, "eq"), ssh, tp);
-        assertProblem(refused, "wrong_type", "2 of 3 models have a problem", "Use a study");
+        assertProblem(refused, "wrong_profile", "2 of 3 models have a problem", "Use a study");
         var error = JsonMapper.shared().readTree(refused.body());
         assertThat(error.get("problems").valueStream().map(item -> item.get("file").asString())).containsExactly("folder/1.xml", "folder/2.xml");
-        assertThat(error.get("profiles").toString()).isEqualTo("[" + profile("EQ", "structural", 1, T1, T1) + "," + profile("SSH", "market-time-unit", 1, T1, T1) + "," + profile("TP", "market-time-unit", 1, T1, T1) + "]");
+        assertThat(error.get("profiles").toString()).isEqualTo("[" + profile("EQ", true, 1, T1, T1) + "," + profile("SSH", false, 1, T1, T1) + "," + profile("TP", false, 1, T1, T1) + "]");
         // The times of all files are necessary for the period of a study.
         var hours = deliver("", model(SSH1, "SteadyStateHypothesis", NORTH, T2, 1, "b", EQ), model(id('8'), "SteadyStateHypothesis", NORTH, T1, 1, "a", EQ));
-        assertThat(JsonMapper.shared().readTree(hours.body()).get("profiles").toString()).isEqualTo("[" + profile("SSH", "market-time-unit", 2, T1, T2) + "]");
+        assertThat(JsonMapper.shared().readTree(hours.body()).get("profiles").toString()).isEqualTo("[" + profile("SSH", false, 2, T1, T2) + "]");
         assertThat(head("main")).isEqualTo(before);
-        // A client can send each file in its own request. Then a request without a structural file changes nothing, and the next file can follow.
-        var only = deliver("omit=operating", ssh, tp);
+        // A client can send each file in its own request. Then a request without a file for the master data changes nothing, and the next file can follow.
+        var only = deliver("omit=only-in-studies", ssh, tp);
         assertThat(only.statusCode()).as(only.body()).isEqualTo(200);
         assertThat(models(JsonMapper.shared().readTree(only.body()), "omitted")).hasSize(2);
         assertThat(head("main")).isEqualTo(before);
         assertThat(get("/cimxml/log").get(0).get("result").asString()).isEqualTo("NO_CHANGE");
-        assertProblem(deliver("omit=all", ssh), "invalid", "operating");
+        assertProblem(deliver("omit=all", ssh), "invalid", "only-in-studies");
 
-        var answer = answer("omit=operating", eq('e', T1, 1, "eq"), ssh, tp);
-        assertThat(answer.get("omitted").toString()).isEqualTo("[{\"file\":\"folder/1.xml\",\"model\":\"urn:uuid:" + SSH1 + "\",\"profile\":\"SSH\",\"type\":\"market-time-unit\",\"scenarioTime\":\"" + T1 + "\"},"
-                + "{\"file\":\"folder/2.xml\",\"model\":\"urn:uuid:" + TP + "\",\"profile\":\"TP\",\"type\":\"market-time-unit\",\"scenarioTime\":\"" + T1 + "\"}]");
+        var answer = answer("omit=only-in-studies", eq('e', T1, 1, "eq"), ssh, tp);
+        assertThat(answer.get("omitted").toString()).isEqualTo("[{\"file\":\"folder/1.xml\",\"model\":\"urn:uuid:" + SSH1 + "\",\"profile\":\"SSH\",\"scenarioTime\":\"" + T1 + "\"},"
+                + "{\"file\":\"folder/2.xml\",\"model\":\"urn:uuid:" + TP + "\",\"profile\":\"TP\",\"scenarioTime\":\"" + T1 + "\"}]");
         assertThat(names("")).isEqualTo("eq");
         var entry = get("/cimxml/log").get(0);
         assertThat(entry.get("detail").asString()).contains("folder/1.xml (SSH), folder/2.xml (TP)");
         assertThat(entry.get("models").toString()).contains(EQ).doesNotContain(SSH1, TP);
         // Also without a change, the user must know that a file is not in the dataset.
-        var again = deliver("omit=operating", eq('e', T1, 1, "eq"), ssh);
+        var again = deliver("omit=only-in-studies", eq('e', T1, 1, "eq"), ssh);
         assertThat(again.statusCode()).isEqualTo(200);
         assertThat(again.body()).contains("omitted").doesNotContain("parents");
-        // Only structural data is the usual case.
-        assertThat(answer("omit=operating", eq('7', T2, 2, "eq 2")).has("omitted")).isFalse();
+        // Only files for the master data are the usual case.
+        assertThat(answer("omit=only-in-studies", eq('7', T2, 2, "eq 2")).has("omitted")).isFalse();
     }
 
-    private static String profile(String name, String type, int files, String first, String last) {
-        return "{\"profile\":\"%s\",\"type\":\"%s\",\"files\":%d,\"firstTime\":\"%s\",\"lastTime\":\"%s\"}".formatted(name, type, files, first, last);
+    private static String profile(String name, boolean inMasterData, int files, String first, String last) {
+        return "{\"profile\":\"%s\",\"inMasterData\":%s,\"files\":%d,\"firstTime\":\"%s\",\"lastTime\":\"%s\"}".formatted(name, inMasterData, files, first, last);
     }
 
-    // [utest->dsn~master-data-wrong-files~5]
+    // [utest->dsn~master-data-wrong-files~6]
     @Test
-    void aDifferenceModelHasTheTypeOfItsBase() throws Exception {
+    void aDifferenceModelHasTheProfileOfItsBase() throws Exception {
         load(eq('1', T1, 1, "one"));
         var withoutProfile = diff('2', '1', T2, 2, "one", "two").replaceAll("<md:Model.profile>.*?</md:Model.profile>", "");
-        // Nobody knows the model before this SSH. The server does not need it, because the file has the wrong type.
+        // Nobody knows the model before this SSH. The server does not need it, because the file has the wrong profile.
         var ssh = diff('5', '4', T2, 2, "a", "b").replace("CoreEquipment", "SteadyStateHypothesis");
-        assertProblem(deliver("", withoutProfile, ssh), "wrong_type", "SSH");
-        assertThat(models(answer("omit=operating", withoutProfile, ssh), "omitted")).containsExactly("5");
+        assertProblem(deliver("", withoutProfile, ssh), "wrong_profile", "SSH");
+        assertThat(models(answer("omit=only-in-studies", withoutProfile, ssh), "omitted")).containsExactly("5");
         assertThat(names("")).isEqualTo("two");
         // An SSH difference without a profile changes an SSH of the same request.
         var last = diff('8', '7', T2, 3, "ssh", "x").replaceAll("<md:Model.profile>.*?</md:Model.profile>", "");
-        assertThat(models(answer("omit=operating", eq('6', T2, 3, "three"), model(id('7'), "SteadyStateHypothesis", NORTH, T1, 1, "ssh"), last), "omitted")).containsExactly("7", "8");
-        // A structural file with an unknown base stays an error.
+        assertThat(models(answer("omit=only-in-studies", eq('6', T2, 3, "three"), model(id('7'), "SteadyStateHypothesis", NORTH, T1, 1, "ssh"), last), "omitted")).containsExactly("7", "8");
+        // A permitted file with an unknown base stays an error.
         var unknown = deliver("", diff('a', 'b', T2, 9, "x", "y"));
         assertProblem(unknown, 409, "model_conflict");
     }
 
-    // [utest->dsn~master-data-wrong-files~5]
+    // [utest->dsn~master-data-wrong-files~6]
     // [utest->dsn~import-saving~3]
     @Test
     void anImportInTheBackgroundKeepsTheNamesOfTheOmittedFiles() throws Exception {
-        var response = deliver("save=background&omit=operating", eq('e', T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
+        var response = deliver("save=background&omit=only-in-studies", eq('e', T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ));
         assertThat(response.statusCode()).as(response.body()).isIn(201, 202);
         assertThat(models(JsonMapper.shared().readTree(response.body()), "omitted")).containsExactly("1");
         for (int i = 0; !get("/cimxml/log").get(0).get("result").asString().equals("DONE"); i++) {
@@ -489,18 +489,18 @@ class MasterDataExchangeTest extends MasterDataTestBase {
     }
 
     /** Two projects are correct alone, but not together. */
-    // [utest->dsn~master-data-rule~2]
+    // [utest->dsn~master-data-rule~3]
     // [utest->dsn~future-grid~3]
     @Test
     void theFutureGridObeysTheRule() throws Exception {
         load(eq('1', T1, 1, "one"));
         var types = project("types");
-        assertThat(send("PUT", "/" + dataset + "/profile-types?branch=types", "{\"profiles\":{\"DL\":\"market-time-unit\"}}", "Content-Type", JSON).statusCode()).isEqualTo(201);
+        assertThat(keep("DL", false, "?branch=types").statusCode()).isEqualTo(201);
         var diagram = project("diagram");
         answer("branch=diagram", model(TP, "DiagramLayout", NORTH, T1, 1, "dl"));
         agree(types, "types");
         agree(diagram, "diagram");
-        assertProblem(post("/projects/grid", "{\"date\":\"2031-06-01\"}"), "wrong_type", "operating data");
+        assertProblem(post("/projects/grid", "{\"date\":\"2031-06-01\"}"), "wrong_profile", "A profile of the change is not in the master data");
     }
 
     /** One request to the store contains only a part of these objects. The long form also measures the time. */

@@ -137,7 +137,7 @@ A rule set has the member [`project`](validation.md#rule-sets) with the value `O
 
 For each stage, the service applies the rules only to the authorities whose grid changes. It compares the results with the stage before. A new result is a finding with the kind `RULE`. It belongs to the projects of this stage that change its object. If there are none, it belongs to all projects of this stage that change the grid of this authority.
 
-In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the structure of the grid changes. [Master data](master-data.md) contains only the structure of the grid.
+In one dataset, the service does this for one grid at a time. It can do this for more than one dataset at the same time ([`nmm.projects.rule-threads`](../server-settings.md#comparisons-projects-and-events)). It writes no report. It keeps a result until a project, a rule, a shape or the data of the grid changes.
 
 The member `rules` tells the status and the date of the grid:
 

@@ -8,7 +8,7 @@ Accepted. The project owner agreed to the concept on 2026-12-27. The owner asked
 
 ## Context
 
-A study needs current plans and forecasts in its operating data. These values are in time series databases. The project owner selected TimescaleDB as the first one, and others follow through the same interface.
+A study needs current plans and forecasts for its times. These values are in time series databases. The project owner selected TimescaleDB as the first one, and others follow through the same interface.
 
 [ADR 15](0015-keep-each-study-in-its-own-dataset.md) tells that a separate module reads the database and writes the values. The [concept for time series](../studies/time-series.md) contains all details with an example. Users want to edit the mapping together with the master data.
 
@@ -61,10 +61,10 @@ We use option 2, option D and option I. This replaces the first proposal, which 
 - The code of the NMM service knows the classes of its own profile. It still contains no list of CIM classes of the grid.
 - The namespace of the profile must agree with the CIM version of the grid. Grids in CGMES 2.4.15 need an additional step.
 - A provider can use any language. One common test with constant data must pass for each provider.
-- Each property with a number or a boolean in an input profile can get values. A profile with the type "Structural" cannot.
+- Each property with a number or a boolean in an input profile can get values. A profile whose files apply to the whole study cannot.
 - The program that fills the database must tell the covered period of each run.
 - The values in the study are the truth for a calculation. A provider can delete old runs.
 - The master data needs no headers of time series.
 - With a login, nobody can change a mapping before an administrator gives the permission. Nobody can import its values before the operator permits the series.
 - Without a login, each user has all rights. Then only the configuration of the provider protects the series.
-- Each person who can read the operating data can also read the imported values.
+- Each person who can read the profile can also read the imported values.

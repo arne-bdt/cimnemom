@@ -28,7 +28,7 @@ describe('the list of the reports', () => {
   })
 })
 
-// [utest->dsn~ui-calculation~14]
+// [utest->dsn~ui-calculation~15]
 describe('the page of a calculation', () => {
   const run = { id: 'r1', scenarioTime: '2030-01-15T18:00:00Z', status: 'DONE', result: { converged: true, values: [{ name: 'Losses', value: '12.5', unit: 'MW' }] } }
   const calculation = { id: 'one', status: 'DONE', change: 1, created: '2030-01-01T00:00:00Z', from: 'main', commit: 'c1', branch: 'temporary-result', runs: [run], request: { function: 'POWER_FLOW', parameters: {}, authorities: ['http://north.example'], scenarioTimes: [run.scenarioTime] } }
@@ -48,7 +48,7 @@ describe('the page of a calculation', () => {
     show(Calculation, { search: search().replace('T18', 'T19'), data })
     await vi.waitFor(() => expect(document.querySelector('.inputs')?.textContent).toContain('The bar shows a different scenario time'))
   })
-  // [utest->dsn~ui-missing-inputs~2]
+  // [utest->dsn~ui-missing-inputs~3]
   it('is not good if the calculation had no value for some objects', async () => {
     const report = { commit: 'c1', scenarioTime: run.scenarioTime, isComplete: false, profiles: [], models: [], outdated: [], limited: false, withoutValues: [{ type: 'http://iec.ch/TC57/CIM100#EnergyConsumer', profile: 'SSH', count: 6, objects: [] }] }
     const study = { ...data, session: { ...session, type: 'STUDY' } }

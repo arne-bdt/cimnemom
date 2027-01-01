@@ -234,7 +234,7 @@ class DeliveryPermissionTest extends PermissionTestBase {
         var run = json(post(UPLOADER, path + "/runs", both, XML));
         assertProblem(as(READER, "GET", path + "/models/" + run.get("files").get(0).get("model").asLong() + "/file", null), 404, "not_found");
         assertThat(get(READER, path + "/runs").toString()).doesNotContain(run.get("id").asString());
-        assertThat(get(UPLOADER, path + "/runs/" + run.get("id").asString()).get("files").get(0).get("message").asString()).contains("structural and other profiles");
+        assertThat(get(UPLOADER, path + "/runs/" + run.get("id").asString()).get("files").get(0).get("message").asString()).contains("only some of its profiles");
     }
 
     private boolean canDelete(String user, String run) {

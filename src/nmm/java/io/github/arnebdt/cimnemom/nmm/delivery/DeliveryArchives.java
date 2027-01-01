@@ -47,7 +47,7 @@ public final class DeliveryArchives implements AutoCloseable {
         this.meters = meters;
         this.work = new Work(limits);
         this.contents = new Contents(database);
-        this.log = new DeliveryLog(database, new SetBuilder(limits.structuralProfiles(), limits.maxChain(), limits.maxValidity()));
+        this.log = new DeliveryLog(database, new SetBuilder(limits.profilesWithoutOwnSet(), limits.maxChain(), limits.maxValidity()));
         this.queries = new DeliveryQueries(database, limits);
         this.shared = new Upload.Shared(contents, log, work, limits);
         this.uploads = new Slots(limits.parallelUploads(), limits.uploadWait(), "uploads");

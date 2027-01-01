@@ -310,22 +310,22 @@ The container `demo` uses the image from the target `demo` in the `Dockerfile`. 
 
 1. It makes one user for each role in Keycloak.
 2. It makes a program with a login of its own. The history shows the author of its data as "Sample data".
-3. It makes the dataset `demo` with the [master data](master-data.md): schemas, rules, two grids from ReliCapGrid without operating data, two diagrams, and three [projects](projects.md).
-4. It makes the study `demo-study` from this master data, for one day. It imports the operating data and the supplied results of the same grids into it.
+3. It makes the dataset `demo` with the [master data](master-data.md): schemas, rules, two grids from ReliCapGrid without load and generation, two diagrams, and three [projects](projects.md). The file `src/demo/profile-choices.json` contains its [choices for the profiles](studies.md#choices-for-the-profiles).
+4. It makes the study `demo-study` from this master data, for one day. It imports the load, the generation and the supplied results of the same grids into it.
 5. It then ends the access of this program, because this program has all rights.
 
 | Sample | What it shows |
 |---|---|
 | Two projects for the same substation | A conflict between projects |
-| A project with a second transformer next to CT31_T401 | In `demo-study`, this transformer carries too much. A study of the project has a power flow without a violated limit. Its new objects have no operating data, thus the page also shows [missing data](studies.md#missing-data-for-a-calculation). |
+| A project with a second transformer next to CT31_T401 | In `demo-study`, this transformer carries too much. A study of the project has a power flow without a violated limit. Its new objects have no values for a time, thus the page also shows [missing data](studies.md#missing-data-for-a-calculation). |
 | [Quality gate](validation.md#quality-gates) "Structure of the grid" | It applies to master data and to open projects |
-| Quality gate "Ready for power flow" | It applies to studies. It finds equipment without operating data. |
+| Quality gate "Ready for power flow" | It applies to studies. It finds equipment without load, generation or a position. |
 
-**Equipment without operating data:** the rules of the gate examine the power of loads and machines. They also examine the position of switches and tap changers, and the state of terminals. The rules also use the container of the equipment. Without this name, a validation [does not read](validation.md#plan-of-a-validation) the structural data. A new load is only there.
+**Equipment without values:** the rules of the gate examine the power of loads and machines. They also examine the position of switches and tap changers, and the state of terminals. The rules also use the container of the equipment. Without this name, a validation [does not read](validation.md#plan-of-a-validation) the equipment. A new load is only there.
 
 The rule set `profiles` is the same as in a dataset without rule sets, because the supplied [workflow](supplied-workflows.md#basic-study) uses it.
 
-The operating data in the study is the last step. After it, a start of the container changes nothing, also if a project is absent or a rule is different. Before it, a start does the steps that are not complete. An interrupted copy leaves a study without an origin. The script makes this study again. If the study is absent, the next start makes it again, together with the absent projects. The container then continues without work, because `docker compose up --wait` needs a container that operates.
+The load and the generation in the study are the last step. After it, a start of the container changes nothing, also if a project is absent or a rule is different. Before it, a start does the steps that are not complete. An interrupted copy leaves a study without an origin. The script makes this study again. If the study is absent, the next start makes it again, together with the absent projects. The container then continues without work, because `docker compose up --wait` needs a container that operates.
 
 `tools/demo_data.py` makes the archives with the grids. The diagrams come from the web interface, because ReliCapGrid contains none. The rules in `src/demo/rules.ttl` and `src/demo/power-flow-rules.ttl` are only examples. The license of the data is in `src/demo/LICENSE.txt`.
 

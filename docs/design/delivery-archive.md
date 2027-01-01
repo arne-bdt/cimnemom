@@ -109,7 +109,7 @@ Status: approved
 
 At the end of an import, the service makes the sets for each authority. A set starts at each time for which the import has a model.
 
-**Structural profiles** do not start a set, for example EQ and the boundaries. The setting `nmm.archive.structural-profiles` contains them. Their models come into a set only if a header names them.
+**Profiles without an own set** do not start a set, for example EQ and the boundaries. The setting `nmm.archive.profiles-without-own-set` contains them. Their models come into a set only if a header names them. The archive has no schemas and no dataset, thus the [choices](studies.md#choices-for-the-profiles) of an administrator do not apply to it.
 
 - **Models of a set:** for each other profile, the model that applies at this time. A model applies until the end in its header. Without an end, it applies for the smallest distance between two times of this profile in the import. If the import has only one time for a profile, the model applies to all later times. A model without a start applies only before the end in its header. A file with several profiles applies for all of them.
 - **End in a header:** some programs write an end that is much too late. Then an absent file would not be visible. Thus the service does not trust an end after the time in `nmm.archive.max-validity`. If two models of one profile overlap in an import, it trusts no end of this authority in this import. For such a model, the usual distance applies, but not longer than until the end in the header.
@@ -133,7 +133,7 @@ At the end of an import, the service makes the sets for each authority. A set st
 - If the set has a newer version of the named SSH for the same time, the set stays usable and gets a [mark](#marks-for-assumptions). `Supersedes` in the header must tell the newer version. Otherwise the set is a conflict.
 - A difference model for a different time than its base does not get the SSH from its base.
 
-The rule is the same for all profiles that are not structural.
+The rule is the same for all profiles that start a set.
 
 **Models of a different time:** without such a name in a header, a set with an assumption stays usable. Each profile can have its own times. But nobody knows if a file is missing in the import. Thus the set, the [overview](#overview-of-a-period) and the answer about the import mark it with the member `otherTimes`: the profile, and the start of the model. A model needs no mark if the service trusts the end in its header.
 
@@ -143,7 +143,7 @@ A model can arrive later. Each end of an import thus examines the incomplete set
 
 Such a model can also tell the authority, the profile or the time of a difference model in an earlier import. Then the service makes the sets of that import again.
 
-If a file belongs to no set, its entry in the import tells this. A file with structural and other profiles together also belongs to no set.
+If a file belongs to no set, its entry in the import tells this. A file with a profile without an own set and a different profile together also belongs to no set.
 
 Covers:
 - `req~archive-sets~1`
@@ -246,7 +246,7 @@ Needs: impl, utest
 
 Status: approved
 
-The list of imports is from new to old. Each entry has the number of files with each result, and the number of sets with each status. It also has the size, the first time and the last time. These two times ignore the [structural profiles](../server-settings.md#delivery-archives), because an EQ can apply for a year. If an import contains only such files, they count. A single import also contains its files, and a summary of the sets with models of a different time. Its member `canDelete` tells if the user can delete it. The parameter `limit` counts only imports that the user can see.
+The list of imports is from new to old. Each entry has the number of files with each result, and the number of sets with each status. It also has the size, the first time and the last time. These two times ignore the [profiles without an own set](../server-settings.md#delivery-archives), because an EQ can apply for a year. If an import contains only such files, they count. A single import also contains its files, and a summary of the sets with models of a different time. Its member `canDelete` tells if the user can delete it. The parameter `limit` counts only imports that the user can see.
 
 The sets of a period contain their models, the imports that delivered them, and all missing data. The member `imports` has the start, the author and the process of each import, and `runs` only the identifiers. For a model, `file` is its name in its first import. The member `chosen` has the numbers of the models that apply at this time. The members `otherTimes`, `oldVersions`, `assumedFrom`, `otherContents` and `newerImports` contain the [assumptions](#marks-for-assumptions). All other models are there because a header names them. For example, a TP can name the SSH before a correction. The member `isApplied` tells if the set applies at its first time in the period, and `isOlder` if a newer set is not usable. For a model, `isLate` tells that the file arrived after the start of its time.
 

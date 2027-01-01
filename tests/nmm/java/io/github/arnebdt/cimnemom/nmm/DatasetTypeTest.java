@@ -24,12 +24,8 @@ class DatasetTypeTest extends GridTestBase {
         return response.body();
     }
 
-    private HttpResponse<String> profiles(String types) throws Exception {
-        return send("PUT", "/" + dataset + "/profile-types", "{\"profiles\":" + types + "}", "Content-Type", JSON);
-    }
-
-    private String typeOf(String profile) throws Exception {
-        return JsonMapper.shared().readTree(get("/" + dataset + "/profile-types")).get("profiles").get(profile).get("type").asString();
+    private String appliesTo(String profile) throws Exception {
+        return JsonMapper.shared().readTree(get("/" + dataset + "/profile-choices")).get("profiles").get(profile).get("appliesTo").asString(null);
     }
 
     private String session() throws Exception {
@@ -69,44 +65,17 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(send("POST", "/" + dataset + "/projects", PROJECT, "Content-Type", JSON).statusCode()).isEqualTo(201);
     }
 
-    /** The proposal of the service applies immediately. An administrator can select a different type. */
-    // [utest->dsn~profile-types~5]
-    @Test
-    void eachProfileHasATypeTogetherWithItsSchema() throws Exception {
-        make("MASTER_DATA");
-        assertThat(get("/" + dataset + "/profile-types")).contains("\"SSH\":{\"type\":\"market-time-unit\",\"proposal\":\"market-time-unit\",\"reason\":\"Most of its objects belong to other profiles.\",\"isFixed\":false}");
-        assertThat(typeOf("EQ")).isEqualTo("structural");
-        assertThat(typeOf("TP")).isEqualTo("market-time-unit");
-        // The same types again are not a change.
-        assertThat(profiles("{}").statusCode()).isEqualTo(204);
-        // An administrator can permit a topology in master data.
-        var first = profiles("{\"TP\":\"structural\"}");
-        assertThat(first.statusCode()).isEqualTo(201);
-        assertThat(typeOf("TP")).isEqualTo("structural");
-        assertThat(typeOf("SSH")).isEqualTo("market-time-unit");
-        // The request replaces all types. A profile that is not in it gets its proposal again.
-        assertThat(profiles("{\"SSH\":\"schedule\"}").statusCode()).isEqualTo(201);
-        assertThat(typeOf("TP")).isEqualTo("market-time-unit");
-        assertThat(get("/" + dataset + "/profile-types?commit=" + id(first))).contains("\"TP\":{\"type\":\"structural\"");
-        assertProblem(profiles("{\"NONE\":\"structural\"}"), 409, "model_conflict");
-        assertProblem(profiles("{\"EQBD\":\"schedule\"}"), 400, "invalid");
-        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
-        var wrong = profiles("{\"EQ\":\"schedule\"}");
-        assertProblem(wrong, 400, "wrong_type");
-        assertThat(wrong.body()).contains("Master data contains only structural data");
-    }
-
     /** A new version of a schema must not remove the decision of an administrator. */
-    // [utest->dsn~profile-types~5]
+    // [utest->dsn~profile-choices~1]
     @Test
-    void theSameSchemaAgainKeepsItsType() throws Exception {
-        assertThat(profiles("{\"TP\":\"structural\"}").statusCode()).isEqualTo(201);
+    void theSameSchemaAgainKeepsItsChoice() throws Exception {
+        assertThat(applyTo("", "TP", "daily").statusCode()).isEqualTo(201);
         var schema = Files.readString(Files.walk(Path.of("tests/nmm/resources/schemas/cgmes-3.0")).filter(file -> file.toString().contains("Topology")).findFirst().orElseThrow());
         var again = send("POST", "/" + dataset + "/schemas", schema.replaceFirst("</rdf:RDF>", "<rdf:Description rdf:about=\"http://example.org/New\"><rdf:type rdf:resource=\"http://www.w3.org/2000/01/rdf-schema#Class\"/></rdf:Description></rdf:RDF>"),
                 "Content-Type", "application/rdf+xml");
         assertThat(again.statusCode()).as(again.body()).isEqualTo(201);
-        assertThat(typeOf("TP")).isEqualTo("structural");
-        assertThat(typeOf("SSH")).isEqualTo("market-time-unit");
+        assertThat(appliesTo("TP")).isEqualTo("daily");
+        assertThat(appliesTo("SSH")).isEqualTo("exact");
     }
 
     /** Without its models, a copy still has its origin. */
@@ -124,69 +93,53 @@ class DatasetTypeTest extends GridTestBase {
         assertThat(get("/" + dataset + "/study")).contains("\"source\"");
     }
 
-    /** Data can prevent a new type. */
-    // [utest->dsn~profile-types~5]
+    /** Data with times must not stay without a use. */
+    // [utest->dsn~master-data-rule~3]
+    // [utest->dsn~study-whole-period~1]
     @Test
-    void aTypeCannotChangeIfTheDataNeedsIt() throws Exception {
-        make("MASTER_DATA");
-        assertThat(profiles("{\"TP\":\"structural\"}").statusCode()).isEqualTo(201);
-        load(model(TP, "Topology", NORTH, T1, 1, "tp"));
-        for (var types : List.of("{\"TP\":\"market-time-unit\"}", "{\"EQ\":\"structural\"}", "{}")) {
-            var wrong = profiles(types);
-            assertProblem(wrong, 400, "wrong_type");
-            assertThat(wrong.body()).contains("cgmes:model:TP:example.org_north");
-        }
-        assertThat(profiles("{\"TP\":\"structural\",\"SSH\":\"schedule\"}").statusCode()).isEqualTo(201);
+    void aProfileWithTimesCannotApplyToTheWholeStudy() throws Exception {
+        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
+        var wrong = applyTo("", "EQ", "whole-study");
+        assertProblem(wrong, 400, "wrong_profile");
+        assertThat(wrong.body()).contains("The study contains data with times: cgmes:model:EQ:example.org_north:20260101T003000Z");
+        assertThat(applyTo("", "SSH", "whole-study").statusCode()).isEqualTo(201);
+        // Also a program cannot write a time then.
+        var graph = "cgmes:model:SSH:example.org_north:20260101T003000Z";
+        var refused = send("PUT", "/" + dataset + "/data?graph=" + encode(graph), "<urn:a> a <urn:B> .", "Content-Type", TURTLE);
+        assertProblem(refused, 400, "invalid");
+        assertThat(refused.body()).contains("applies to the whole study", "Use the name cgmes:model:SSH:example.org_north");
     }
 
-    // [utest->dsn~profile-types~5]
+    // [utest->dsn~profile-choices~1]
     @Test
-    void operatingDataInAStudyNeedsATime() throws Exception {
-        make("STUDY");
+    void anUnknownTextDoesNotStopTheBranch() throws Exception {
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
-        assertThat(profiles("{\"EQ\":\"schedule\"}").statusCode()).isEqualTo(201);
-        assertThat(profiles("{\"EQ\":\"structural\"}").statusCode()).isEqualTo(201);
-        load(model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh").replaceFirst("<md:Model.scenarioTime>[^<]*</md:Model.scenarioTime>", ""));
-        assertThat(get("/" + dataset + "/models")).contains("\"cgmes:model:SSH:example.org_north\"");
-        var wrong = profiles("{\"SSH\":\"schedule\"}");
-        assertProblem(wrong, 400, "invalid");
-        assertThat(wrong.body()).contains("without a time");
-    }
-
-    // [utest->dsn~profile-types~5]
-    @Test
-    void anUnknownTypeDoesNotStopTheBranch() throws Exception {
-        make("STUDY");
-        load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
-        var graph = "/" + dataset + "/data?graph=" + encode("cgmes:profile-types");
+        var graph = "/" + dataset + "/data?graph=" + encode("cgmes:profile-choices");
         // The service rejects the text in each change. Only a request to the store can write it.
-        var wrong = get(graph).replace("\"structural\"", "\"Structural\"");
+        var wrong = get(graph).replace("\"exact\"", "\"Exact\"");
         assertProblem(send("PUT", graph, wrong, "Content-Type", TURTLE), 400, "invalid");
-        assertProblem(send("POST", "/" + dataset + "/update", "DELETE { GRAPH ?g { ?s ?p ?o } } INSERT { GRAPH ?g { ?s ?p 'Structural' } } WHERE { VALUES ?g { <cgmes:profile-types> } GRAPH ?g { ?s ?p ?o } }",
-                "Content-Type", "application/sparql-update"), 400, "invalid");
-        storeGraph("cgmes:profile-types", wrong);
-        assertThat(get(graph)).contains("\"Structural\"");
-        for (var path : List.of("/models", "/context", "/time-resolutions")) {
+        storeGraph("cgmes:profile-choices", wrong);
+        for (var path : List.of("/models", "/context", "/profile-choices")) {
             get("/" + dataset + path);
         }
-        assertThat(get("/" + dataset + "/profile-types")).contains("\"EQ\":{\"type\":null,");
-        assertThat(profiles("{\"EQ\":\"structural\"}").statusCode()).isEqualTo(201);
-        assertThat(get(graph)).contains("\"structural\"").doesNotContain("\"Structural\"");
+        assertThat(appliesTo("EQ")).isNull();
+        assertThat(applyTo("", "EQ", "exact").statusCode()).isEqualTo(201);
+        assertThat(appliesTo("EQ")).isEqualTo("exact");
     }
 
-    // [utest->dsn~profile-types~5]
+    // [utest->dsn~profile-choices~1]
     // [utest->dsn~study-copy~8]
     @Test
-    void aStudyGetsTheTypesOfItsSource() throws Exception {
+    void aStudyGetsTheChoicesOfItsSource() throws Exception {
         make("MASTER_DATA");
-        assertThat(profiles("{\"TP\":\"structural\"}").statusCode()).isEqualTo(201);
+        assertThat(applyTo("", "TP", "daily").statusCode()).isEqualTo(201);
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
         var study = "week-" + dataset;
         var made = send("POST", "/" + dataset + "/studies", "{\"name\":\"" + study + "\",\"start\":\"2026-01-01T00:00:00Z\",\"end\":\"2026-01-02T00:00:00Z\"}", "Content-Type", JSON);
         assertThat(made.statusCode()).as(made.body()).isEqualTo(201);
         dataset = study;
         assertThat(session()).contains("\"type\":\"STUDY\"");
-        assertThat(typeOf("TP")).isEqualTo("structural");
-        assertThat(profiles("{\"SSH\":\"schedule\"}").statusCode()).isEqualTo(201);
+        assertThat(appliesTo("TP")).isEqualTo("daily");
+        assertThat(applyTo("", "SSH", "hourly").statusCode()).isEqualTo(201);
     }
 }

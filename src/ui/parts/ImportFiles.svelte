@@ -1,5 +1,6 @@
 <script>
   import { Button, InlineNotification } from 'carbon-components-svelte'
+  import { may } from '../lib/access.js'
   import { describeImport } from '../lib/files.js'
   import { counted } from '../lib/names.js'
   import { sentenceOf, STATES } from '../lib/saving.js'
@@ -10,13 +11,15 @@
    * @param decided  the files with an error that a different part of the page explains. This part also asks about the files that the server did not import after them.
    * @param period   the period of the study, for files outside of it
    * @param models   the address of the page with all models
-   * @param onstudy  gets the files with operating data that master data does not contain, and their times
+   * @param profiles the address of the page where an administrator decides about the profiles
+   * @param onstudy  gets the files of profiles that are not in the master data, and their times
    */
-  let { files, isBusy = false, decided = [], period = null, models = '', onnewest, onstudy } = $props()
+  let { files, isBusy = false, decided = [], period = null, models = '', profiles = '', onnewest, onstudy } = $props()
   const shownFiles = $derived(files.map((file) => decided.length && (file.state === 'SKIPPED' || file.state === 'ERROR' && decided.includes(file.source?.file)) ? { ...file, state: 'OPEN' } : file))
   const left = $derived(files.filter(({ omitted }) => omitted?.length))
-  // [impl->dsn~study-outside-files~1]
+  // [impl->dsn~study-outside-files~2]
   const outside = $derived(period ? [...new Set(files.flatMap(({ outside }) => outside ?? []).map(({ scenarioTime }) => scenarioTime))] : [])
+  const undecided = $derived([...new Set(files.flatMap(({ undecided }) => undecided ?? []))].sort())
   const FIRST = 10
   let all = $state.raw([])
   const DETAILS = {
@@ -39,16 +42,17 @@
           <td class="text wide">{file.state === 'ERROR' ? 'See the message below.' : detailOf(file)}</td></tr>
       {/each}
     </Table>
-    <!-- [impl->dsn~master-data-wrong-files~5] -->
+    <!-- [impl->dsn~master-data-wrong-files~6] -->
     {#each left as { id, name, omitted } (id)}
       <h3>Not imported from {name}</h3>
-      <p>This is operating data. Only a study can contain it.</p>
+      <p>These profiles are not in the master data of this dataset. A study can contain them.</p>
       <Table label={`Files that the import left out of ${name}`} columns={['File', 'Profile', 'Scenario time']}>
         {#each omitted as item, i (i)}<tr><th scope="row">{item.file ?? name}</th><td>{item.profile}</td><td>{#if item.scenarioTime}<Time time={item.scenarioTime} />{:else}–{/if}</td></tr>{/each}
       </Table>
     {/each}
     {#if onstudy && left.length && left.every(({ source }) => source)}<Button size="small" kind="tertiary" disabled={isBusy} on:click={() => onstudy(left.map(({ source }) => source), left.flatMap(({ omitted }) => omitted))}>Import {left.length === 1 && left[0].omitted.length === 1 ? 'this file' : 'these files'} into a study</Button>{/if}
     {#if outside.length}<p><strong class="outdated"><span aria-hidden="true">▲</span> {counted(outside.length, 'time')} {outside.length === 1 ? 'is' : 'are'} outside of the period of this study</strong> (<Time time={period.start} /> to <Time time={period.end} />). <a href={models}>Show the models</a></p>{/if}
+    {#if undecided.length}<p><strong class="outdated"><span aria-hidden="true">▲</span> Nobody decided what one file of {undecided.join(', ')} applies to.</strong> The data applies exactly to its time. {#if may('CONFIGURE')}<a href={profiles}>Decide it</a>{:else}A model administrator can decide it on the page “Datasets”.{/if}</p>{/if}
     <!-- [impl->dsn~master-data-sequence~3] -->
     {#each files.filter(({ notNewest }) => notNewest?.length) as { id, name, notNewest, source } (id)}
       {const shown = $derived(all.includes(id) ? notNewest : notNewest.slice(0, FIRST))}

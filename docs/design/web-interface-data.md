@@ -65,6 +65,7 @@ The page reads `/{dataset}/context`. The user selects the authorities and the sc
 - The missing models, and the data that needs them.
 - The [missing objects of a boundary](contexts.md#missing-objects-of-a-boundary), and the data that uses them.
 - The data that was left out, the reason, and a link that starts from this data.
+- The times and the profiles that use [values from the master data](studies.md#values-from-the-master-data).
 - The selected data as a tree. The first level contains the data that no other data uses. The dependencies of data are only at its first location in the tree.
 - The [notes](contexts.md#versions-of-boundaries-and-common-data) about headers that name a different version of a boundary or of common data. They are not a problem, and no other page shows them.
 - The addresses for SPARQL and CIMXML with the same parameters.
@@ -173,7 +174,7 @@ Status: approved
 
 A text without wildcards can be at each position in the name. With `*` or `?`, the pattern must agree with the complete name. Upper case and lower case are equal. If the text is a UUID or an IRI, the page looks for the object with this identifier. A search on the page of a type finds only objects of this type.
 
-If objects have the same name, the parts of diagrams and maps are after the other objects. The page shows 200 objects at most, and it tells the user if there are more. The setting `nmm.ui.max-found` limits the number of objects that a page [reads for one search](operation.md#limits-of-the-pages).
+If objects have the same name, the objects that only draw a different object are after the others, for example a `DiagramObject` or a `Location`. The page shows 200 objects at most, and it tells the user if there are more. The setting `nmm.ui.max-found` limits the number of objects that a page [reads for one search](operation.md#limits-of-the-pages).
 
 Covers:
 - `req~ui-search~2`
@@ -305,7 +306,7 @@ Needs: impl, utest
 
 Status: approved
 
-The page "Datasets" contains the branches, the schemas, the [time resolutions](web-interface-editing.md#time-resolutions-in-the-web-interface) and the type of the data. There, a user can also make a branch or a dataset.
+The page "Datasets" contains the branches, the schemas, the [table of the profiles](web-interface-editing.md#table-of-the-profiles) and the type of the data. There, a user can also make a branch or a dataset.
 
 The page shows each branch with its state and with one button to load or unload it. Before it unloads a branch, the page explains the effect on all users and asks. If the selected branch is not loaded, the pages with data show a link to this list. A user who cannot load a branch sees whom to ask. The history is always available.
 
@@ -367,13 +368,15 @@ Covers:
 Needs: impl, utest
 
 ### Page for Calculations
-`dsn~ui-calculation~14`
+`dsn~ui-calculation~15`
 
 Status: approved
 
 The page "Calculations" makes its form from the [description](power-flow.md#interface-of-a-module) of the module. Thus a new module needs no change of the page. The parameters are in groups. The parameters for experts are visible only after a search, after a change, or if the user selects them.
 
 If a module has more than one function, the user selects a power flow, outages or the capacity for connections. The form then shows only the parameters of this function.
+
+A study can contain only [values from the master data](studies.md#values-from-the-master-data), and no data with a time. The form then has a field for one time. It starts with the start of the period, and a time outside of the period is not possible. The form and each result tell which times use values from the master data.
 
 The page saves the module and the changed parameters as a [setting of the user](settings.md). An administrator can select them for all users.
 
@@ -482,7 +485,7 @@ Status: approved
 
 The page "Results" reads the present data with usual queries when it opens. There is no report function and no stored report. The page does not use the memory of the service for calculations.
 
-**Times:** the page shows the times of the [operating data](studies.md#types-of-the-profiles). An EQ can have a different time, and a power flow has no result at this time. Only without operating data, all times of the data apply. The same times are in the form for a calculation. The [table over time](#table-of-the-results-over-time) tells with which times the page starts. The page shows the values while it reads the other times.
+**Times:** the page shows the times of the data with times that a calculation reads. Only without such data, the times of the results apply. The same times are in the form for a calculation. The [table over time](#table-of-the-results-over-time) tells with which times the page starts. The page shows the values while it reads the other times.
 
 **Master data:** it has no results. The page shows the [way to a study](web-interface.md#pages-that-need-a-study).
 

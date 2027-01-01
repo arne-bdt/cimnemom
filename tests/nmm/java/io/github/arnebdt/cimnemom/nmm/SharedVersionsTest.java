@@ -89,8 +89,8 @@ class SharedVersionsTest extends ValidationTestBase {
         return context(parameters).get("missingObjects").valueStream().map(item -> item.get("neededBy").asString().split(":")[2] + " " + item.get("object").asString()).sorted().toList();
     }
 
-    private void resolutions(String profiles) throws Exception {
-        assertThat(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{" + profiles + "}}", "Content-Type", JSON).statusCode()).isBetween(200, 201);
+    private void resolutions(String... choices) throws Exception {
+        assertThat(applyTo("", choices).statusCode()).isBetween(200, 201);
     }
 
     /** The file of an authority in an export, without the files of the boundaries. */
@@ -111,7 +111,7 @@ class SharedVersionsTest extends ValidationTestBase {
     }
 
     // [utest->dsn~shared-versions~1]
-    // [utest->dsn~context-report~3]
+    // [utest->dsn~context-report~4]
     @Test
     void twoGridsCanNameTwoVersionsOfOneBoundary() throws Exception {
         loadBoth();
@@ -426,31 +426,31 @@ class SharedVersionsTest extends ValidationTestBase {
     void aNewBoundaryIsANewScenarioTimeOfAWorkflow() throws Exception {
         var noon = "2026-01-01T12:00:00Z";
         load(border(T0, "p1"), equipment(NORTH, "p1", OLD_ID), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", eqId(NORTH)));
-        resolutions("\"EQ\":\"daily\",\"SSH\":\"daily\"");
+        resolutions("EQ", "daily", "SSH", "daily");
         assertThat(times(NORTH)).containsExactly(T1);
         load(border(noon, "p1", "p2"));
         assertThat(times(NORTH)).containsExactly(T1, noon);
         assertThat(times(null)).containsExactly(T1, noon);
-        // A boundary that the authority does not use, and a boundary without operating data
+        // A boundary that the authority does not use, and a boundary without data of its grid
         load(MoveTestGrid.model("EquipmentBoundary", "http://example.org/second", T0, point("p5")), MoveTestGrid.model("EquipmentBoundary", "http://example.org/second", "2026-01-01T15:00:00Z", point("p6")));
         assertThat(times(NORTH)).containsExactly(T1, noon);
-        resolutions("\"SSH\":\"hourly\"");
+        resolutions("SSH", "hourly");
         assertThat(times(NORTH)).containsExactly(T1);
     }
 
     /** Nothing refers to SC. Thus its own time tells when a new version applies. */
     // [utest->dsn~workflow-tasks~3]
-    // [utest->dsn~profile-types~5]
     @Test
-    void newStructuralDataIsANewScenarioTimeOfAWorkflow() throws Exception {
+    void newDataOfAnyProfileIsANewScenarioTimeOfAWorkflow() throws Exception {
         var noon = "2026-01-01T12:00:00Z";
+        resolutions("EQ", "whole-study");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "ssh", EQ),
                 model(id('5'), "ShortCircuit", NORTH, T1, 1, "sc 1", EQ), model(id('6'), "ShortCircuit", NORTH, noon, 1, "sc 2", EQ));
-        resolutions("\"SSH\":\"daily\"");
+        resolutions("SSH", "daily");
         assertThat(times(NORTH)).containsExactly(T1, noon);
-        // Structural data alone is no calculation.
-        resolutions("\"SSH\":\"hourly\"");
-        assertThat(times(NORTH)).contains(T1).doesNotContain(noon);
+        // Also without SSH, the user must see that a calculation for this time is not possible.
+        resolutions("SSH", "hourly");
+        assertThat(times(NORTH)).contains(T1, noon);
     }
 
     // [utest->dsn~model-export~8]

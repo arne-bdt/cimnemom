@@ -66,11 +66,11 @@ class ModuleTask implements Task {
     public Report execute(Call call) throws Exception {
         var attempt = call.attempt();
         var step = attempt.step();
-        calculations.requireOperatingData(attempt.dataset());
+        calculations.requireStudy(attempt.dataset());
         var commit = data.newest(call);
         var request = request(attempt, commit);
         if (request.scenarioTimes().isEmpty()) {
-            return Report.failed(Kind.RESULT, "The study has no data of the operation, for example load and generation, for this period.");
+            return Report.failed(Kind.RESULT, "The study has no data with times, for example load and generation, for this period.");
         }
         // An error in the selection is then an error of this step, and not of the module.
         contexts.resolveForModule(attempt.dataset(), new ContextRequest(new Selector(null, commit, null, null), request.authorities(), request.scenarioTimes().getFirst(), null, null, List.of()));

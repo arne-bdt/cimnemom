@@ -10,15 +10,15 @@
   import { versionName } from '../lib/versions.js'
   import Author from '../parts/Author.svelte'
   import FilePicker from '../parts/FilePicker.svelte'
-  import ProfileTypes from '../parts/ProfileTypes.svelte'
+  import Profiles from '../parts/Profiles.svelte'
   import StepResults from '../parts/StepResults.svelte'
   import Table from '../parts/Table.svelte'
-  import TimeResolutions from '../parts/TimeResolutions.svelte'
   /** The administration of a dataset: its branches, its schemas and the type of its data. */
   let { selection, data, navigate, reload, titles } = $props()
 
   let author = $state(readAuthor())
   const hasLogin = $derived(data.session.login)
+  const isStudy = $derived(data.session.type === 'STUDY')
   $effect(() => { if (!hasLogin) writeAuthor(author) })
   let newBranch = $state('')
   const branchProblem = $derived(problemOfBranch(newBranch.trim(), data.refs))
@@ -157,12 +157,9 @@
           {#each supplied.filter(({ name }) => !isInternal(name)) as { name, id } (id)}<p class="quiet">The profile {name} is not internal. Thus each export of all data also contains the data of this profile. The operator can change this.</p>{/each}
           {#if supplied.some(({ isAdded }) => isAdded) && may('EDIT')}<p>To make the first data, select <a href={model.writeSelection({ ...selection, ...model.NO_DETAILS, view: 'edit' })}>a new object</a>.</p>{/if}
         {/if}
-        <h2>Types of the profiles</h2>
-        <p>Master data contains only structural data. Data of the other types belongs in a study.</p>
-        <ProfileTypes base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(steps.text)} {run} {author} />
-        <h2>Time resolutions</h2>
-        <p>Period around the scenario time in which a model is valid</p>
-        <TimeResolutions base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} schemas={schemas.filter(({ isIndependent }) => !isIndependent)} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(steps.text)} {run} {author} />
+        <h2>Profiles</h2>
+        <p>{isStudy ? 'A study contains all profiles. Its decisions are a copy from the master data, and a change applies only to this study.' : 'An administrator decides which profiles the master data contains. New studies get a copy of these decisions.'}</p>
+        <Profiles base={data.base} version={`${new URLSearchParams(model.versionParameters(selection.at))}`} {isStudy} canEdit={isBranch && may('CONFIGURE')} isBusy={Boolean(steps.text)} {run} {author} />
       {/if}
     </section>
   {/if}

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,8 +25,14 @@ abstract class MasterDataTestBase extends GridTestBase {
         return "MASTER_DATA";
     }
 
-    HttpResponse<String> profiles(String types) throws Exception {
-        return send("PUT", "/" + dataset + "/profile-types", "{\"profiles\":" + types + "}", "Content-Type", JSON);
+    @DynamicPropertySource
+    static void choices(DynamicPropertyRegistry registry) {
+        gridsHaveNoTimes();
+    }
+
+    /** Decide if the master data contains a profile. */
+    HttpResponse<String> keep(String profile, boolean inMasterData, String parameters) throws Exception {
+        return send("PATCH", "/" + dataset + "/profile-choices" + parameters, "{\"profiles\":{\"" + profile + "\":{\"inMasterData\":" + inMasterData + "}}}", "Content-Type", JSON);
     }
 
     JsonNode get(String path) throws Exception {

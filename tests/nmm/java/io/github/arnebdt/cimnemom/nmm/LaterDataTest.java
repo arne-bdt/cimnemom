@@ -14,8 +14,8 @@ class LaterDataTest extends GridTestBase {
     private static final String T3 = "2026-01-01T02:30:00Z";
     private static final String EQ_NAME = "cgmes:model:EQ:example.org_north:20260101T0";
 
-    private void resolutions(String json) throws Exception {
-        var response = send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{" + json + "}}", "Content-Type", "application/json");
+    private void resolutions(String... choices) throws Exception {
+        var response = applyTo("", choices);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
     }
 
@@ -37,7 +37,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~model-import~6]
     @Test
     void newerEquipmentAppliesWithoutAChangeOfAUser() throws Exception {
-        resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
+        resolutions("EQ", "daily", "SSH", "hourly");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
         edit("EQ", T1, "mine");
         assertThat(select("EQ", "&scenarioTime=" + T3).body()).contains("mine");
@@ -53,7 +53,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~model-import~6]
     @Test
     void aChangeOfAnHourDoesNotStopTheNextHours() throws Exception {
-        resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
+        resolutions("EQ", "daily", "SSH", "hourly");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "a", EQ));
         edit("SSH", T1, "mine");
         load(difference('7', SSH1, T2, "a", "b"));
@@ -69,7 +69,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~difference-model-import~10]
     @Test
     void aDifferenceForTheSameTimeReplacesTheChangesOfAUser() throws Exception {
-        resolutions("\"EQ\":\"daily\",\"SSH\":\"hourly\"");
+        resolutions("EQ", "daily", "SSH", "hourly");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"), model(SSH1, "SteadyStateHypothesis", NORTH, T1, 1, "a", EQ));
         edit("EQ", T1, "my grid");
         var added = "INSERT DATA { GRAPH <cgmes:model:EQ> { <urn:x> <http://iec.ch/TC57/CIM100#IdentifiedObject.name> 'added' } }";
@@ -114,7 +114,7 @@ class LaterDataTest extends GridTestBase {
     // [utest->dsn~model-import~6]
     @Test
     void anExportedChangeIsInTheNextDifference() throws Exception {
-        resolutions("\"EQ\":\"daily\"");
+        resolutions("EQ", "daily");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "eq"));
         edit("EQ", T1, "mine");
         var xml = send("GET", "/" + dataset + "/cimxml?graph=cgmes:model:EQ&scenarioTime=" + T1, null).body();
@@ -124,10 +124,10 @@ class LaterDataTest extends GridTestBase {
     }
 
     // [utest->dsn~context-resolution~5]
-    // [utest->dsn~context-report~3]
+    // [utest->dsn~context-report~4]
     @Test
     void theReportTellsThatALinkHidesNewerEquipment() throws Exception {
-        resolutions("\"EQ\":\"daily\",\"DL\":\"daily\"");
+        resolutions("EQ", "daily", "DL", "daily");
         load(model(EQ, "CoreEquipment", NORTH, T1, 1, "old"), model(id('5'), "DiagramLayout", NORTH, T1, 1, "dl", EQ));
         load(model(id('9'), "CoreEquipment", NORTH, T2, 2, "new"));
         assertThat(select("EQ", "&scenarioTime=" + T2).body()).contains("old").doesNotContain("new");

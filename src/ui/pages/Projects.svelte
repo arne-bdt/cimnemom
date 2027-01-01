@@ -21,7 +21,7 @@
   let isNew = $state(false)
   /** The files for the new project */
   let given = $state.raw(null)
-  // [impl->dsn~master-data-later-file~3]
+  // [impl->dsn~master-data-later-file~4]
   /** A file for a later date leads to a new project. Its import starts when the project exists. */
   $effect(() => {
     if (selection.mode !== 'new') return
@@ -74,7 +74,7 @@
       {#if isNew}
         <section><h2>New project</h2>
           {#if given}<p>The import of {given.files.length > 2 ? counted(given.files.length, 'file') : given.files.map(({ name }) => name).join(' and ')} starts after you make the project.</p>{/if}
-          <ProjectForm others={views.map(({ project }) => project)} {branches} isBusy={Boolean(task.text)} text="Make the project" send={create} cancel={() => { isNew = false; given = null }} /></section>
+          <ProjectForm others={views.map(({ project }) => project)} {branches} isBusy={Boolean(task.text)} text="Make the project" target={given?.target} send={create} cancel={() => { isNew = false; given = null }} /></section>
       {/if}
       {#if views.some(({ project }) => !isOpen(project))}<div class="filter"><Checkbox labelText="Also closed" bind:checked={hasOld.value} /></div>{/if}
       {#if !shown.length}

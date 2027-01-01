@@ -4,19 +4,26 @@ This guide shows how to use the HTTP interfaces of cimnemom. The [web interface]
 
 ## First steps
 
-These examples use the dataset `grid` with the master data, and the dataset `study` with the operating data. In PowerShell, write `curl.exe`.
+These examples use the dataset `grid` with the master data, and the dataset `study` with the data for the times. In PowerShell, write `curl.exe`.
 
 First, get the RDFS files of your profiles. ENTSO-E publishes them for [CGMES 3.0](https://github.com/entsoe/CGMES-AP) and for the [network codes](https://github.com/entsoe/NC-AP). For CGMES 3.0, put the files from `CGMES/RDFS` with the ending `RDFS2020.rdf` into the archive `schemas.zip`. For the network codes, use the files from `NCP/RDFS`.
 
 ```text
 curl -X PUT "http://localhost:8080/datasets/grid?type=MASTER_DATA"
 curl -X POST -H "Content-Type: application/zip" --data-binary @schemas.zip http://localhost:8080/grid/schemas
-curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip "http://localhost:8080/grid/cimxml?omit=operating"
+curl -X PATCH -H "Content-Type: application/json" --data-binary @choices.json http://localhost:8080/grid/profile-choices
+curl -X POST -H "Content-Type: application/zip" -H "SPARQL-VC-Author: Ada" --data-binary @models.zip "http://localhost:8080/grid/cimxml?omit=only-in-studies"
 curl -H "Accept: text/csv" --data-urlencode "query=SELECT ?class (COUNT(*) AS ?n) { GRAPH <cgmes:model:EQ> { ?s a ?class } } GROUP BY ?class" http://localhost:8080/grid/sparql
 curl http://localhost:8080/grid/version/history
 ```
 
-The parameter `type` is mandatory. [Master data](design/studies.md#selection-of-a-type) contains only the structure of the grid, without times, and it can have projects. Thus `omit=operating` leaves out the other files of the archive, for example SSH.
+The parameter `type` is mandatory. [Master data](design/studies.md#selection-of-a-type) has no times, and it can have projects. You decide [which profiles it contains](design/studies.md#choices-for-the-profiles), and what one file of a profile applies to in a study. Without a decision, the server refuses the files of a profile. You can decide on the page "Datasets", or send a file. The file `choices.json` is for example:
+
+```json
+{"profiles": {"EQ": {"inMasterData": true, "appliesTo": "whole-study"}, "SSH": {"inMasterData": false, "appliesTo": "hourly"}}}
+```
+
+The [decisions of the demo](../src/demo/profile-choices.json) contain all profiles of CGMES 3.0. With `omit=only-in-studies`, the import leaves out the files that are not for the master data, here SSH.
 
 A study is a new dataset with a copy of the master data for a period. It can contain models with times, and only a study can have a power flow. Send the complete archive to it:
 
@@ -36,10 +43,10 @@ A dataset can contain many grids, and a study also many hours. The query stays t
 | `start=SV` | The newest SV and exactly the inputs that it used. Without `start`, the newest EQ and SSH apply. |
 | `version=1` or `model=...` | The exchanged models with this version or this identifier |
 
-With a [time resolution](design/studies.md#time-slots) for a profile, a request for 10:15 also finds the hourly data for 10:00. A new study gets the settings of its master data:
+If one file of a profile applies to [one hour](design/studies.md#time-slots), a request for 10:15 also finds the data for 10:00. The time zone tells when a day starts. A new study gets a copy of these decisions. `PATCH` changes only the values that you send:
 
 ```sh
-curl -X PUT -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"SSH":"hourly"}}' http://localhost:8080/grid/time-resolutions
+curl -X PATCH -H "Content-Type: application/json" -d '{"timeZone":"Europe/Brussels","profiles":{"SSH":{"appliesTo":"hourly"}}}' http://localhost:8080/grid/profile-choices
 ```
 
 The start page `http://localhost:8080/` is the web interface. On the page "Datasets", you can make a dataset and add schemas. On the page "Import and export", you can import and export models. There, you can also load the names of the objects in other systems. The other pages show the models, their objects, their versions and their dependencies. With "Edit", you change objects in a copy of a branch. "Save" makes one commit with all of your changes. With "Cut for a move", you [move objects](design/web-interface-moves.md) to a different authority, a boundary or the common data. On the page "Review", you propose the changes of a branch, and a different person approves or rejects them. On the page "Validation", you add SHACL files and see which objects violate them. The page "Diagrams" shows diagrams and a map if the data contains the profiles DL and GL. On the page "Studies", you make and compare studies. The page "Context" shows how the server selected the data, and the address for SPARQL with the same parameters.
@@ -62,8 +69,7 @@ All boundaries are in `cgmes:boundary:EQ`, and their headers are in `cgmes:bound
 | `/{dataset}/context` | The report about a context |
 | `/{dataset}/context/data` | All graphs of a context as a file for [other RDF databases](#use-the-data-in-a-different-database) |
 | `/{dataset}/vocabulary-check` | Find names in a query that are not in the schemas |
-| `/{dataset}/time-resolutions` | Read and set the time resolutions of the profiles |
-| `/{dataset}/profile-types` | Read and set the [types of the profiles](design/studies.md#types-of-the-profiles) |
+| `/{dataset}/profile-choices` | Read and change the [choices for the profiles](design/studies.md#choices-for-the-profiles) and the time zone of the dataset |
 | `/{dataset}/studies` | Make a study. `GET /{dataset}/study` shows the origin of a study, and `GET /{dataset}/study/missing` the [data that a calculation needs](design/studies.md#missing-data-for-a-calculation). |
 | `/{dataset}/study/cimxml` | Export all models of a study. With `difference=true`, only the first time has full models. The parameter `from` selects the [start of the differences](design/studies.md#archive-of-a-study): `previous` or `first` |
 | `/{dataset}/models` | List all working data with its exchanged models |
@@ -148,7 +154,7 @@ The server protects itself against requests that need too much. Each answer has 
 | 429 `too_many` | You have too many [open validations](design/validation.md#open-validations-of-a-user), calculations or imports | Wait for the end of one |
 | 413 `too_large` | The request is larger than a limit, for example of the [examination of a query](design/validation.md#vocabulary-of-a-query) | Divide the request |
 | 413 `too_large` for an import | The archive has [too many files](design/operation.md#files-of-an-archive) or the content of a file is above a [limit](design/operation.md#limits-for-the-content-of-a-file). The time for all files together also has a limit | Read the text. It names the setting. Examine the program that made the file |
-| 400 `wrong_type` | The change brings operating data into [master data](design/master-data.md#rule-for-each-change), or the profile has no type. For an import, `profiles` contains the type of each profile | Use a study, send the files again with `omit=operating`, or ask an administrator to set the type |
+| 400 `wrong_profile` | The profile is not permitted in this [master data](design/master-data.md#rule-for-each-change), or nobody decided about it. For an import, `inMasterData` in `profiles` tells the difference | Use a study, send the files again with `omit=only-in-studies`, or ask an administrator to decide |
 | 400 `invalid` | For example, a function makes a [very long text](design/sparql-access.md#limits-for-the-functions-of-a-query) or reads a very long number, or a prefix makes [very long names](design/operation.md#growth-of-names) | Read the text. It names the setting |
 
 If an update gets one of these answers, it changed nothing. The server sends the first part of a large result before the end of the calculation. If it then ends the query, it breaks the connection.
@@ -163,9 +169,11 @@ curl -X POST -H "Content-Type: application/zip" --data-binary @models.zip "http:
 
 Master data applies immediately. If the scenario time of a file is in the future, the answer names the file in the list `later`. With `later=reject`, the server changes nothing and answers with the status 409 and the code `later_time`. You can then import the file into the branch of a project.
 
-Master data contains only structural data, for example EQ. If an import also contains operating data, for example SSH, the server changes nothing and answers with the status 400 and the code `wrong_type`. With `omit=operating`, it imports the structural files. The answer and the exchange log name the other files in `omitted` and `detail`. You can also send each file in its own request. A request with only operating data then saves nothing and has the status 200.
+Master data contains only the profiles that an administrator permitted. If an import also contains other profiles, the server changes nothing and answers with the status 400 and the code `wrong_profile`. With `omit=only-in-studies`, it imports the permitted files. The answer and the exchange log name the other files in `omitted` and `detail`. You can also send each file in its own request. A request without a permitted file then saves nothing and has the status 200. The server never leaves out a file of a profile without a decision.
 
-A study accepts operating data outside of its period. The answer then names these files in `outside`.
+A study accepts data outside of its period. The answer then names these files in `outside`. The list `undecided` names the profiles without a decision. Their data applies exactly to its time.
+
+The master data can contain a profile that has times in a study. Its data is then the [substitute](design/studies.md#values-from-the-master-data) for the times without data of their own. `/{dataset}/context` and `/{dataset}/study/missing` name it.
 
 An export has the time of the last change as its scenario time. The same data gives the same file each time. For a grid, you can give a different time with `scenarioTime`. It selects no data:
 

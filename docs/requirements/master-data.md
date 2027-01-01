@@ -9,7 +9,7 @@ These requirements apply to a dataset with the [type](studies.md) master data.
 
 Status: approved
 
-In master data, the server must keep one graph for each authority and structural profile. The name of the graph and the information about the data must not contain a time. The server must keep the complete received header, and the history must show its scenario time.
+In master data, the server must keep one graph for each authority and profile. The name of the graph and the information about the data must not contain a time. The server must keep the complete received header, and the history must show its scenario time.
 
 Rationale: A user then sees one history of the equipment. Data that refers to an EQ also refers to its new version.
 
@@ -19,16 +19,16 @@ Covers:
 
 Needs: dsn
 
-### Only Structural Data
-`req~master-data-content~2`
+### Only Permitted Profiles
+`req~master-data-content~3`
 
 Status: approved
 
-The server must reject each change that brings a time or operating data into master data. This applies to all functions and to all users, also to an administrator. The error must tell the solution.
+The server must reject each change that brings a time into master data, or data of a profile that an administrator did not [permit there](studies.md#choices-for-a-profile). This applies to all functions and to all users, also to an administrator. The error must tell the solution.
 
 The same rule applies to grids, boundaries and common data.
 
-Rationale: One change without this rule is sufficient to make the type of the dataset wrong.
+Rationale: One change without this rule is sufficient to make the decision of the administrator useless.
 
 Covers:
 - `feat~studies~1`
@@ -54,17 +54,31 @@ Covers:
 Needs: dsn
 
 ### Files for a Later Time
-`req~master-data-later-file~1`
+`req~master-data-later-file~2`
 
 Status: approved
 
-If the scenario time of a file is in the future, the server must warn the user, because master data applies immediately. The web interface must do this before the import and offer a project as the alternative. In the branch of a project, there must be no warning.
+If the scenario time of a file is in the future, the server must warn the user, because master data applies immediately. The web interface must ask one time for the complete import if the files contain a planned change, and offer a project. In the branch of a project, there must be no warning.
 
 Rationale: A planned change belongs into a project until it is in operation.
 
 Covers:
 - `feat~model-exchange~1`
 - `feat~projects~1`
+
+Needs: dsn
+
+### Files for Many Times
+`req~master-data-many-times~1`
+
+Status: approved
+
+A user can select files of one profile and one authority for more than one time. The web interface must then ask before the import into master data. It must tell that only the newest version becomes valid.
+
+Rationale: The files of a complete day are usually for a study.
+
+Covers:
+- `feat~model-exchange~1`
 
 Needs: dsn
 
@@ -86,14 +100,16 @@ Covers:
 
 Needs: dsn
 
-### Files with the Wrong Type
-`req~master-data-wrong-files~1`
+### Files That Are Not for the Master Data
+`req~master-data-wrong-files~2`
 
 Status: approved
 
-If a request contains operating data, the server must reject it, save nothing, and tell which models are the cause. A program must be able to permit that the server leaves out these models. The answer and the exchange log must then name each omitted file.
+If a request contains data of a profile that is not permitted, the server must save nothing and tell which models are the cause. A program must be able to permit that the server leaves out these models. The answer and the exchange log must then name each omitted file.
 
-The web interface must show which profiles are structural and which are not. It must offer three possibilities: import only the structural part, import all files into a study, or cancel.
+The web interface must name the profiles. It must offer three possibilities: import only the files for the master data, import all files into a study, or cancel.
+
+If nobody decided about a profile, an administrator must be able to decide immediately and then continue the import. All other users must see whom to ask.
 
 Rationale: A delivery often contains EQ and SSH together. The user must know what happens to each file.
 
@@ -126,7 +142,7 @@ Status: approved
 
 A request with a scenario time must get the data of the master data, for each time. A calculation in master data must be an error that names a study as the solution.
 
-Rationale: Programs can use the same request for the two types of datasets. A calculation needs operating data.
+Rationale: Programs can use the same request for the two types of datasets. The project owner decided that calculations are only in studies.
 
 Covers:
 - `feat~contexts~1`

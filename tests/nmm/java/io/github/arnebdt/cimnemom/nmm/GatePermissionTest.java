@@ -188,9 +188,12 @@ class GatePermissionTest extends PermissionTestBase {
         json(update(BOSS, "main", insert(OPEN, "7")));
         assertDenied(as(ANNA, "POST", path("/version/revert"), "{\"branch\":\"main\",\"commit\":\"" + head("main") + "\"}", "Content-Type", JSON));
         // Settings of a dataset need the right CONFIGURE.
-        for (var graph : List.of("cgmes:shapes:names", "cgmes:schema:x", "cgmes:profile:x", "cgmes:time-resolutions")) {
+        for (var graph : List.of("cgmes:shapes:names", "cgmes:schema:x", "cgmes:profile:x")) {
             assertDenied(as(ANNA, "PUT", path("/data?branch=work&graph=") + encode(graph), "<urn:a> <urn:b> 1 .", "Content-Type", TURTLE));
         }
+        // The same decisions, and a different time zone
+        var choices = path("/data?branch=work&graph=") + encode("cgmes:profile-choices");
+        assertDenied(as(ANNA, "PUT", choices, as(BOSS, "GET", choices, null, "Accept", TURTLE).body() + "\n<cgmes:profile-choices> <https://arne-bdt.github.io/cimnemom/vocabulary#timeZone> \"Europe/Brussels\" .", "Content-Type", TURTLE));
         assertDenied(as(ANNA, "PUT", "/notice", "{\"text\":\"x\"}", "Content-Type", JSON));
         assertDenied(as(ANNA, "PUT", "/datasets/" + dataset + "/content", "\"OFFICIAL\"", "Content-Type", JSON));
         assertThat(as(ANNA, "GET", path("/data"), null).body()).contains(OPEN).doesNotContain(SECRET, "top secret");

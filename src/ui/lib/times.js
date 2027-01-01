@@ -17,7 +17,7 @@ const ownOf = (entries, mas) => entries.filter((entry) => isGrid(entry) && (!mas
 const timesFor = (entries, mas) => { const own = ownOf(entries, mas); return scenarioTimes(own).length ? own : entries.filter(isGrid) }
 
 // [impl->dsn~ui-scenario-time~2]
-/** The period to which a scenario time belongs, or null. Without a time resolution, a time stands for its hour. */
+/** The period to which a scenario time belongs, or null. If the service tells no period, a time stands for its hour. */
 function periodOf({ applies, data }) {
   const [from, until] = [applies?.from, applies?.until]
   if (applies && !from) return null

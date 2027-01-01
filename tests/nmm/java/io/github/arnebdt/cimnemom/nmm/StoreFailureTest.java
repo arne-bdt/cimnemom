@@ -346,7 +346,7 @@ class StoreFailureTest extends GridTestBase {
         for (int hour = 0; hour < 4; hour++) {
             load(model(UUID.randomUUID().toString(), "SteadyStateHypothesis", NORTH, "2026-01-01T0" + hour + ":30:00Z", 1, noise(hour), EQ));
         }
-        json(send("PUT", "/" + dataset + "/time-resolutions", "{\"profiles\":{\"EQ\":\"daily\",\"SSH\":\"hourly\"}}", "Content-Type", JSON));
+        json(applyTo("", "EQ", "daily", "SSH", "hourly"));
         var last = new AtomicInteger();
         failure = (exchange, path) -> {
             // The check before the first byte reads the graph one time. The second request is for the file.

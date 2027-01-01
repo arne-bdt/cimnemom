@@ -1,14 +1,27 @@
-/** The types of the datasets and of the profiles, and the dataset that opens if the address does not name one. */
+/** The types of the datasets, the decisions about the profiles, and the dataset that opens if the address does not name one. */
 
-// [impl->dsn~ui-dataset-types~1]
+// [impl->dsn~ui-dataset-types~2]
 /** The name of a type, and its explanation */
 export const TYPES = {
-  MASTER_DATA: ['Master data', 'The structure of the grid, with projects and without operating data.'],
+  MASTER_DATA: ['Master data', 'The common data of all studies, without times and with projects.'],
   STUDY: ['Study', 'Data with times. It is never official.'],
 }
-export const PROFILE_TYPES = { structural: 'Structural', schedule: 'Schedule', 'market-time-unit': 'Market Time Unit' }
-/** One row for each profile, with the selection of the user */
-export const typeRows = ({ profiles }, edited = {}) => Object.entries(profiles).map(([name, profile]) => ({ ...profile, name, type: edited[name] ?? profile.type ?? profile.proposal }))
+// [impl->dsn~profile-choices~1]
+// [impl->dsn~ui-profile-choices~1]
+/** What one file of a profile applies to in a study. The program proposes no value. */
+export const APPLIES_TO = { 'whole-study': 'the whole study', daily: 'one day', hourly: 'one hour', 'quarter-hourly': '15 minutes', exact: 'exactly its time' }
+/** The values that are possible for a profile. A boundary applies until its next version, thus a day or an hour has no effect on it. */
+export const possibleFor = ({ isIndependent, isOnlyForBoundaries }) => isIndependent ? { 'whole-study': APPLIES_TO['whole-study'] }
+  : isOnlyForBoundaries ? { 'whole-study': APPLIES_TO['whole-study'], exact: 'its time and all later times' } : APPLIES_TO
+const isComplete = ({ inMasterData, appliesTo }, isStudy) => Boolean(appliesTo) && (isStudy || typeof inMasterData === 'boolean')
+/**
+ * One row for each profile, with the new values of the user. The profiles without a decision come first. A new value does not move a row.
+ * @param names only these profiles, or null for all
+ */
+export const profileRows = ({ profiles }, edited = {}, isStudy = false, names = null) => Object.entries(profiles).filter(([name]) => !names || names.includes(name))
+  .map(([name, stored]) => ({ ...stored, ...edited[name], name, isDecided: isComplete(stored, isStudy), isEdited: name in edited })).sort((a, b) => a.isDecided - b.isDecided)
+/** The edited profiles for which one of the two decisions is absent */
+export const incompleteRows = (rows, isStudy) => rows.filter((row) => row.isEdited && !isComplete(row, isStudy)).map(({ name }) => name)
 
 const LAST = 'cimnemom.dataset'
 const isStudy = (session) => session?.content === 'STUDY'

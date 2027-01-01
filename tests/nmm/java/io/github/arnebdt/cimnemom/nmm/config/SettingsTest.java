@@ -1,8 +1,8 @@
 package io.github.arnebdt.cimnemom.nmm.config;
 
 import io.github.arnebdt.cimnemom.nmm.access.LoginSettings;
-import io.github.arnebdt.cimnemom.nmm.model.ProfileType;
-import io.github.arnebdt.cimnemom.nmm.model.TypeProposals;
+import io.github.arnebdt.cimnemom.nmm.model.AppliesTo;
+import io.github.arnebdt.cimnemom.nmm.model.ProfileChoices;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
@@ -196,43 +196,26 @@ class SettingsTest {
         assertThat(own.disagreements()).singleElement().asString().contains("nmm.engine.steps-for-person", "nmm.workflow-threads");
     }
 
-    // [utest->dsn~profile-types~5]
+    /** The product decides nothing about a profile. */
+    // [utest->dsn~profile-choices~1]
     @Test
-    void theTypeOfAProfileHasACheck() throws IOException {
-        for (var wrong : List.of("Schedule", "")) {
-            var types = TestSettings.with(Map.of("nmm.profile-types.SM", wrong)).profileTypes();
-            assertThatThrownBy(() -> TypeProposals.known("nmm.profile-types", types)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageStartingWith("The setting nmm.profile-types.SM has the value \"" + wrong + "\".").hasMessageContaining("market-time-unit");
-        }
-        // The variable NMM_PROFILE_TYPES_PS gives the name in lower case.
-        var types = TestSettings.with(Map.of("nmm.profile-types.ps", "schedule")).profileTypes();
-        assertThat(TypeProposals.known("nmm.profile-types", types).get("PS")).isEqualTo(ProfileType.SCHEDULE);
-    }
-
-    /** The supplied file writes "SM", and the variable gives "sm". The variable has the priority. */
-    // [utest->dsn~profile-types~5]
-    @Test
-    void anEnvironmentVariableReplacesTheSuppliedTypeOfAProfile() {
-        var environment = new StandardEnvironment();
-        environment.getPropertySources().addFirst(new MapPropertySource("supplied", Map.of("nmm.profile-types.SM", "schedule", "nmm.profile-types.SC", "structural")));
-        environment.getPropertySources().addFirst(new SystemEnvironmentPropertySource("variables-systemEnvironment", Map.of("NMM_PROFILE_TYPES_SM", "structural")));
-        var types = Binder.get(environment).bindOrCreate("nmm", NmmSettings.class).profileTypes();
-        assertThat(types).hasSize(2);
-        assertThat(types.get("SM")).isEqualTo("structural");
-    }
-
-    // [utest->dsn~profile-types~5]
-    @Test
-    void theArchiveAgreesWithTheTypesOfTheProfiles() throws IOException {
+    void theSuppliedSettingsContainNoChoices() throws IOException {
         var supplied = TestSettings.supplied();
-        assertThat(supplied.archive().structuralProfiles()).contains("EQ", "SC");
+        assertThat(supplied.profileChoices()).isEmpty();
+        assertThat(supplied.archive().profilesWithoutOwnSet()).contains("EQ", "SC");
         assertThat(supplied.inputProfiles()).containsExactly("EQ", "SSH");
         assertThat(supplied.disagreements()).isEmpty();
-        for (var other : List.of(Map.of("nmm.profile-types.OP", "schedule"), Map.of("nmm.profile-types.op", "schedule"), Map.of("nmm.result-profiles", "TP,OP"), Map.of("nmm.solution-profile", "OP"))) {
-            var values = new HashMap<>(other);
-            values.put("nmm.archive.structural-profiles", "EQ,OP");
-            values.put("nmm.profile-types.EQ", "structural");
-            assertThat(TestSettings.with(values).disagreements()).singleElement().asString().contains("nmm.archive.structural-profiles", "OP");
-        }
+    }
+
+    /** A file writes "SM", and the variable gives "sm". The variable has the priority. */
+    // [utest->dsn~profile-choices~1]
+    @Test
+    void anEnvironmentVariableReplacesTheChoiceOfAFile() {
+        var environment = new StandardEnvironment();
+        environment.getPropertySources().addFirst(new MapPropertySource("file", Map.of("nmm.profile-choices.SM", "only-in-studies,hourly", "nmm.profile-choices.SC", "in-master-data,whole-study")));
+        environment.getPropertySources().addFirst(new SystemEnvironmentPropertySource("variables-systemEnvironment", Map.of("NMM_PROFILE_CHOICES_SM", "in-master-data,daily")));
+        var choices = ProfileChoices.usual("nmm.profile-choices", Binder.get(environment).bindOrCreate("nmm", NmmSettings.class).profileChoices());
+        assertThat(choices).hasSize(2);
+        assertThat(choices.get("SM")).isEqualTo(new ProfileChoices.Choice(true, AppliesTo.DAILY));
     }
 }

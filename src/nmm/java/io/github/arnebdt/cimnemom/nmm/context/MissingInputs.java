@@ -2,7 +2,6 @@ package io.github.arnebdt.cimnemom.nmm.context;
 
 import io.github.arnebdt.cimnemom.nmm.access.Users;
 import io.github.arnebdt.cimnemom.nmm.cache.SchemaCache;
-import io.github.arnebdt.cimnemom.nmm.cache.WorkingDataCache;
 import io.github.arnebdt.cimnemom.nmm.config.NmmSettings;
 import io.github.arnebdt.cimnemom.nmm.context.Context.Chosen;
 import io.github.arnebdt.cimnemom.nmm.model.Part.Kind;
@@ -24,8 +23,8 @@ import java.util.stream.Collectors;
 import org.apache.jena.graph.Node;
 import org.springframework.stereotype.Component;
 
-/** Tells what a calculation in a study needs and does not find: profiles, models, and values for objects of the structural data. */
-// [impl->dsn~missing-inputs~2]
+/** Tells what a calculation in a study needs and does not find: profiles, models, and values for objects of the grid. */
+// [impl->dsn~missing-inputs~3]
 @Component
 public class MissingInputs {
 
@@ -35,6 +34,11 @@ public class MissingInputs {
 
     /** Data that somebody made for an older version of other data. A calculation is possible. */
     public record Outdated(String data, List<String> uses) {
+    }
+
+    /** Data from the master data that applies, because the study has no data of its own for this time. */
+    // [impl->dsn~substitutes~1]
+    public record Substitute(String data, String mas, String profile) {
     }
 
     /**
@@ -49,31 +53,29 @@ public class MissingInputs {
     }
 
     /**
-     * @param isComplete true if nothing is missing. Outdated data does not change it.
+     * @param isComplete true if nothing is missing. Outdated data and substitutes do not change it.
      * @param limited    true if the context has more data that the user cannot read
      */
     public record Report(UUID commit, Instant scenarioTime, boolean isComplete, List<MissingProfile> profiles, List<Context.MissingItem> models, List<Outdated> outdated,
-                         List<WithoutValues> withoutValues, boolean limited) {
+                         List<Substitute> substitutes, List<WithoutValues> withoutValues, boolean limited) {
     }
 
     private final Contexts contexts;
     private final Users users;
     private final StoreClient store;
     private final SchemaCache schemas;
-    private final WorkingDataCache workingData;
     private final NmmSettings settings;
 
-    MissingInputs(Contexts contexts, Users users, StoreClient store, SchemaCache schemas, WorkingDataCache workingData, NmmSettings settings) {
+    MissingInputs(Contexts contexts, Users users, StoreClient store, SchemaCache schemas, NmmSettings settings) {
         this.contexts = contexts;
         this.users = users;
         this.store = store;
         this.schemas = schemas;
-        this.workingData = workingData;
         this.settings = settings;
     }
 
     /**
-     * @param request the authorities and the time. Without a time, the first one of the period with operating data applies, or the start of the period.
+     * @param request the authorities and the time. Without a time, the first one of the period with data applies, or the start of the period.
      * @param study   the origin of the study, or null if the dataset is not a copy
      */
     public Report find(String dataset, ContextRequest request, UUID commit, Study study) {
@@ -82,7 +84,6 @@ public class MissingInputs {
             time = contexts.inputTimes(dataset, commit, request.authorities(), study.start(), study.end()).stream().findFirst().orElse(study.start());
         }
         var context = contexts.resolve(dataset, new ContextRequest(request.selector(), request.authorities(), time, null, null, List.of()), commit, users.forReading(dataset));
-        var slots = workingData.slots(dataset, commit);
         var grids = context.chosen().stream().filter(item -> item.data().part().kind() == Kind.GRID).toList();
         var inputs = settings.inputProfiles();
 
@@ -96,26 +97,25 @@ public class MissingInputs {
         var outdated = context.chosen().stream().filter(item -> item.links().isOutdated()).map(item -> new Outdated(item.data().part().model().getURI(),
                 item.links().uses().stream().filter(Dependencies.Use::isOutdated).map(use -> use.graph().getURI()).toList())).toList();
 
-        var structure = grids.stream().filter(item -> slots.isStructure(item.data())).toList();
+        var substitutes = grids.stream().filter(Chosen::isSubstitute).map(Chosen::data).map(data -> new Substitute(data.part().model().getURI(), data.authority(), data.part().profile())).toList();
+
         var withoutValues = new ArrayList<WithoutValues>();
-        if (!structure.isEmpty()) {
-            var all = schemas.of(new RemoteState(store, dataset, commit)).schemas();
-            inputs.stream().filter(profile -> structure.stream().noneMatch(item -> item.data().part().profile().equals(profile))).forEach(profile -> {
-                // Without the complete data of an authority, all of its objects have no values. Then the profile is the answer, and not thousands of objects.
-                var own = structure.stream().filter(item -> !profiles.contains(new MissingProfile(item.data().authority(), profile))).toList();
-                var types = own.isEmpty() ? List.<Node>of() : DescribedClasses.withValues(all, profile);
-                if (!types.isEmpty()) {
-                    withoutValues.addAll(withoutValues(dataset, context, own, grids.stream().filter(item -> item.data().part().profile().equals(profile)).toList(), profile, types));
-                }
-            });
+        var all = grids.isEmpty() ? null : schemas.of(new RemoteState(store, dataset, commit)).schemas();
+        for (var profile : grids.isEmpty() ? List.<String>of() : inputs) {
+            // Without the complete data of an authority, all of its objects have no values. Then the profile is the answer, and not thousands of objects.
+            var others = grids.stream().filter(item -> !item.isResult() && !item.data().part().profile().equals(profile) && !profiles.contains(new MissingProfile(item.data().authority(), profile))).toList();
+            var types = others.isEmpty() ? List.<Node>of() : DescribedClasses.withValues(all, profile);
+            if (!types.isEmpty()) {
+                withoutValues.addAll(withoutValues(dataset, context, others, grids.stream().filter(item -> item.data().part().profile().equals(profile)).toList(), profile, types));
+            }
         }
-        return new Report(commit, context.scenarioTime(), profiles.isEmpty() && models.isEmpty() && withoutValues.isEmpty(), profiles, models, outdated, withoutValues, context.isLimited());
+        return new Report(commit, context.scenarioTime(), profiles.isEmpty() && models.isEmpty() && withoutValues.isEmpty(), profiles, models, outdated, substitutes, withoutValues, context.isLimited());
     }
 
     /** The store counts the objects, thus this service reads no complete graph. */
-    private List<WithoutValues> withoutValues(String dataset, Context context, List<Chosen> structure, List<Chosen> values, String profile, List<Node> types) {
+    private List<WithoutValues> withoutValues(String dataset, Context context, List<Chosen> others, List<Chosen> values, String profile, List<Node> types) {
         var absent = values.isEmpty() ? "" : " FILTER NOT EXISTS { VALUES ?v { " + files(values) + " } GRAPH ?v { ?o a ?any } }";
-        var places = "VALUES ?g { " + files(structure) + " } GRAPH ?g { ?o a ?t }" + absent;
+        var places = "VALUES ?g { " + files(others) + " } GRAPH ?g { ?o a ?t }" + absent;
         var counts = new LinkedHashMap<String, Long>();
         store.select(dataset, context.commit(), context.modelView(), "SELECT ?t (COUNT(DISTINCT ?o) AS ?n) { VALUES ?t { " + ObjectReader.values(types) + " } " + places + " } GROUP BY ?t ORDER BY ?t",
                 row -> counts.put(row.get("t").getURI(), ((Number) row.get("n").getLiteralValue()).longValue()));

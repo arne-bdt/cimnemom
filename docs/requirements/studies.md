@@ -30,16 +30,21 @@ Covers:
 
 Needs: dsn
 
-### Type of a Profile
-`req~profile-type~2`
+### Choices for a Profile
+`req~profile-choice~1`
 
 Status: approved
 
-Each profile of a dataset must have one of three types: Structural, Schedule or Market Time Unit. When a person adds the schema of a profile, the server must give the profile a type and tell the reason. Only a model administrator can change it. A study must get a copy of the types.
+For each profile of a dataset, a model administrator must decide two facts:
 
-The server must reject a change of a type if the data of this profile does not agree with the new type.
+- If the master data contains data of this profile.
+- What one file of this profile applies to in a study: the whole study, one day, one hour, 15 minutes, or exactly its time.
 
-Rationale: Master data contains only structural data. The types come from the ENTSO-E NMM Implementation Guide, version 1.0, Figure 9.
+The two decisions are independent. The system must not decide from a schema or from a list in the product. A new profile has no decision, and the system must tell this to the user. An operator must be able to write usual decisions for new datasets into the configuration. A study must get a copy of the decisions.
+
+The server must reject a new decision if data of this profile does not agree with it, and name this data.
+
+Rationale: Each organization works differently. For example, one organization keeps typical loads in its master data, and a different one does not.
 
 Covers:
 - `feat~studies~1`
@@ -47,27 +52,27 @@ Covers:
 
 Needs: dsn
 
-### Time Resolution of a Profile
-`req~time-resolution~2`
+### Values from the Master Data in a Study
+`req~substitute~1`
 
 Status: approved
 
-A client can set one time resolution for each profile of a dataset: daily, hourly or quarter-hourly.
+Master data can contain data of a profile whose files have times in a study. In the study, this data must apply to each time without data of its own. The server and each page with this data must tell in words for which times and profiles it applies.
 
-Rationale: Some data applies to a complete day. An operating state changes each hour or each quarter of an hour.
+Rationale: Typical values make a calculation possible. But the user must know that nobody supplied values for this time.
 
 Covers:
-- `feat~contexts~1`
 - `feat~studies~1`
+- `feat~contexts~1`
 
 Needs: dsn
 
 ### Data for a Time Slot
-`req~time-slot~1`
+`req~time-slot~2`
 
 Status: approved
 
-If a profile has a time resolution, the server must use its data for each scenario time in the same time slot.
+One file of a profile can apply to a day, an hour or 15 minutes. The server must then use its data for each scenario time in this time slot.
 
 Rationale: A request for 10:15 then finds the hourly data for 10:00. All times are in UTC, but a daily period can start at midnight in local time.
 
@@ -81,9 +86,9 @@ Needs: dsn
 
 Status: approved
 
-The server must make a study from the data of the selected version, authorities and period. The version can be a branch, a tag, a commit, the branch of a project or a future grid. The operating data can come from a different study of the same master data.
+The server must make a study from the data of the selected version, authorities and period. The version can be a branch, a tag, a commit, the branch of a project or a future grid. The data with times can come from a different study of the same master data.
 
-If operating data belongs to an older version of the structural data, the server must give a warning and not an error.
+If data with times belongs to an older version of the grid, the server must give a warning and not an error.
 
 Rationale: A user needs data that nobody changes during the work.
 

@@ -20,15 +20,15 @@ import org.apache.jena.sparql.graph.GraphFactory;
  * The origin of a study.
  *
  * @param projects  the projects of a future grid that the study contains, in their sequence
- * @param operating the study that the operating data comes from, or null
+ * @param timedData the study that the data with times comes from, or null
  * @param grid      the grid that the user selected, or null for the newest data of the source or for a commit
  */
 // [impl->dsn~study-origin-grid~1]
 public record Study(String name, String source, UUID sourceCommit, Instant start, Instant end, List<String> mas, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<UUID> projects,
-                    @JsonInclude(JsonInclude.Include.NON_NULL) Operating operating, @JsonInclude(JsonInclude.Include.NON_NULL) Grid grid) {
+                    @JsonInclude(JsonInclude.Include.NON_NULL) TimedData timedData, @JsonInclude(JsonInclude.Include.NON_NULL) Grid grid) {
 
     /** One version of a different study. */
-    public record Operating(String study, UUID commit) {
+    public record TimedData(String study, UUID commit) {
     }
 
     /**
@@ -52,8 +52,8 @@ public record Study(String name, String source, UUID sourceCommit, Instant start
     private static final Node END = WorkingData.property("end");
     private static final Node AUTHORITY = WorkingData.property("authority");
     private static final Node PROJECTS = WorkingData.property("projects");
-    private static final Node OPERATING_SOURCE = WorkingData.property("operatingSource");
-    private static final Node OPERATING_COMMIT = WorkingData.property("operatingSourceCommit");
+    private static final Node TIMED_DATA_SOURCE = WorkingData.property("timedDataSource");
+    private static final Node TIMED_DATA_COMMIT = WorkingData.property("timedDataSourceCommit");
     private static final Node GRID_DATE = WorkingData.property("gridDate");
     private static final Node GRID_BRANCH = WorkingData.property("gridBranch");
     private static final Node GRID_TAG = WorkingData.property("gridTag");
@@ -72,9 +72,9 @@ public record Study(String name, String source, UUID sourceCommit, Instant start
         if (!projects.isEmpty()) {
             graph.add(GRAPH, PROJECTS, NodeFactory.createLiteralString(projects.stream().map(UUID::toString).collect(Collectors.joining(" "))));
         }
-        if (operating != null) {
-            graph.add(GRAPH, OPERATING_SOURCE, NodeFactory.createLiteralString(operating.study()));
-            graph.add(GRAPH, OPERATING_COMMIT, WorkingData.commit(operating.commit()));
+        if (timedData != null) {
+            graph.add(GRAPH, TIMED_DATA_SOURCE, NodeFactory.createLiteralString(timedData.study()));
+            graph.add(GRAPH, TIMED_DATA_COMMIT, WorkingData.commit(timedData.commit()));
         }
         if (grid != null) {
             add(graph, GRID_DATE, grid.date() == null ? null : grid.date().toString());
@@ -110,11 +110,11 @@ public record Study(String name, String source, UUID sourceCommit, Instant start
             throw new VersionException(Code.NOT_FOUND, "The dataset " + name + " does not contain the period of a study.");
         }
         var projects = WorkingData.value(graph, GRAPH, PROJECTS);
-        var operating = WorkingData.value(graph, GRAPH, OPERATING_SOURCE);
+        var timedData = WorkingData.value(graph, GRAPH, TIMED_DATA_SOURCE);
         return new Study(name, WorkingData.value(graph, GRAPH, SOURCE), commit(graph, SOURCE_COMMIT),
                 Part.parseTime(WorkingData.value(graph, GRAPH, START)), Part.parseTime(WorkingData.value(graph, GRAPH, END)),
                 WorkingData.values(graph, GRAPH, AUTHORITY), projects == null ? List.of() : Stream.of(projects.split(" ")).map(UUID::fromString).toList(),
-                operating == null ? null : new Operating(operating, commit(graph, OPERATING_COMMIT)), grid(graph));
+                timedData == null ? null : new TimedData(timedData, commit(graph, TIMED_DATA_COMMIT)), grid(graph));
     }
 
     /** The dataset that a study comes from, or null if the graph describes no study. */

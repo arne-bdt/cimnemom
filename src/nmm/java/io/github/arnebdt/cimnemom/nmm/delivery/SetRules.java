@@ -54,22 +54,22 @@ final class SetRules {
     record Result(Status status, String reason, List<String> missingModels, List<String> missingProfiles, List<String> profiles, List<Long> members, List<String> oldVersions) {
     }
 
-    /** The key of some data. The time of a structural profile has no meaning: all models of a set must use the same equipment. */
+    /** The key of some data. The time of a profile that starts no set has no meaning: all models of a set must use the same equipment. */
     private record Data(String authority, String profile, Instant start) {
     }
 
-    private final Set<String> structural;
+    private final Set<String> withoutOwnSet;
     private final Map<String, DeliveredModel> known;
     private final int longestChain;
     private final Map<Long, DeliveredModel> completed = new HashMap<>();
 
     /**
-     * @param structural   the profiles that belong to a set only if a different model names them
+     * @param withoutOwnSet the profiles that belong to a set only if a different model names them
      * @param known        the readable models that the archive has, for each identifier the first one
      * @param longestChain the largest number of models in a chain of differences
      */
-    SetRules(Collection<String> structural, Map<String, DeliveredModel> known, int longestChain) {
-        this.structural = Set.copyOf(structural);
+    SetRules(Collection<String> withoutOwnSet, Map<String, DeliveredModel> known, int longestChain) {
+        this.withoutOwnSet = Set.copyOf(withoutOwnSet);
         this.known = known;
         this.longestChain = longestChain;
     }
@@ -123,10 +123,10 @@ final class SetRules {
         return result;
     }
 
-    /** The model is structural. A missing model can also be structural. */
+    /** The model starts no set. This is also possible for a missing model. */
     private boolean isForAllTimes(String identifier) {
         return !known.containsKey(identifier) || chain(known.get(identifier)).stream().map(DeliveredModel::profiles).filter(profiles -> !profiles.isEmpty()).findFirst()
-                .map(profiles -> profiles.stream().anyMatch(structural::contains)).orElse(true);
+                .map(profiles -> profiles.stream().anyMatch(withoutOwnSet::contains)).orElse(true);
     }
 
     /** The missing model that can tell the data of a difference model. */
@@ -138,14 +138,14 @@ final class SetRules {
         return last.supersedes().stream().findFirst().filter(name -> last.isDifference() && !known.containsKey(name));
     }
 
-    /** A file with structural and other data has no clear time. Thus it also makes no set. */
-    boolean isStructural(DeliveredModel model) {
-        return model.profiles().stream().anyMatch(structural::contains);
+    /** A file that also contains other profiles has no clear time. Thus it also makes no set. */
+    boolean startsNoSet(DeliveredModel model) {
+        return model.profiles().stream().anyMatch(withoutOwnSet::contains);
     }
 
-    /** The file contains structural and other data together. */
+    /** Only some profiles of the file can start a set. */
     boolean isMixed(DeliveredModel model) {
-        return isStructural(model) && !structural.containsAll(model.profiles());
+        return startsNoSet(model) && !withoutOwnSet.containsAll(model.profiles());
     }
 
     /** The files of one authority in one import. */
@@ -182,7 +182,7 @@ final class SetRules {
             var complete = complete(model);
             // The client sent the file again without the error.
             boolean isReplaced = !model.isReadable() && readable.contains(model.identifier());
-            if (isReplaced || isStructural(complete)) {
+            if (isReplaced || startsNoSet(complete)) {
                 continue;
             }
             if (complete.authority() != null) {
@@ -382,11 +382,11 @@ final class SetRules {
          */
         private void examineNames(List<DeliveredModel> all) {
             var profiles = new HashMap<String, DeliveredModel>();
-            all.stream().filter(model -> !isStructural(model)).forEach(model -> model.profiles().forEach(profile -> profiles.put(profile, model)));
+            all.stream().filter(model -> !startsNoSet(model)).forEach(model -> model.profiles().forEach(profile -> profiles.put(profile, model)));
             for (var model : all) {
                 for (var identifier : model.dependsOn()) {
                     var named = known.containsKey(identifier) ? complete(known.get(identifier)) : null;
-                    if (named == null || named.isIncomplete() || isStructural(named) || !named.authority().equals(model.authority())) {
+                    if (named == null || named.isIncomplete() || startsNoSet(named) || !named.authority().equals(model.authority())) {
                         continue;
                     }
                     for (var profile : named.profiles()) {
@@ -436,12 +436,12 @@ final class SetRules {
                     unusable.add(String.join(", ", model.profiles()));
                     continue;
                 }
-                boolean isStructural = isStructural(model);
-                if (isStructural) {
+                boolean startsNoSet = startsNoSet(model);
+                if (startsNoSet) {
                     profiles.addAll(model.profiles());
                 }
                 // The set has the newer version of this model, and tells it with a mark.
-                var other = oldVersions.contains(model.identifier()) ? null : versions.putIfAbsent(new Data(model.authority(), model.profile(), isStructural ? null : model.start()), model);
+                var other = oldVersions.contains(model.identifier()) ? null : versions.putIfAbsent(new Data(model.authority(), model.profile(), startsNoSet ? null : model.start()), model);
                 if (other != null) {
                     conflict("The files need two versions of the same data (" + model.profile() + "): " + other.identifier() + " and " + model.identifier());
                 }

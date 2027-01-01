@@ -140,6 +140,7 @@ class SuppliedProfileTest extends GridTestBase {
     void anExportedMappingHasNoTime() throws Exception {
         make("MASTER_DATA");
         assertThat(supply("").statusCode()).isEqualTo(201);
+        permitInMasterData("TSM");
         load(mapping("", target(LOAD, "1")));
         assertThat(change("INSERT DATA { GRAPH <cgmes:model:TSM:example.org_north> { <urn:uuid:" + SERIES + "> cim:IdentifiedObject.description 'new' } }").statusCode()).isEqualTo(201);
         var export = send("GET", "/" + dataset + "/cimxml?scenarioTime=" + encode(T1) + "&graph=" + encode("cgmes:model:TSM"), null);

@@ -78,7 +78,7 @@ class MovePermissionTest extends PermissionTestBase {
     // [utest->dsn~move-rights~2]
     @Test
     void hiddenDataStopsTheMoveWithoutItsContent() throws Exception {
-        // The operating data of the other substation is not a problem.
+        // The SSH data of the other substation is not a problem.
         assertThat(preview(ANNA).get("isPossible").asBoolean()).isTrue();
         assertThat(preview(ANNA).get("isLimited").asBoolean()).isFalse();
         assertThat(update(BOSS, "work", "INSERT DATA { GRAPH <" + SECRET + "> { <" + MoveTestGrid.iri("b1") + "> <http://iec.ch/TC57/CIM100#Switch.open> \"top secret\" } }").statusCode()).isEqualTo(201);

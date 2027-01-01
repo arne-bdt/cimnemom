@@ -48,12 +48,12 @@ class Studies {
 
     /**
      * @param grid      a future grid as the source, in place of a version in the parameters, or null
-     * @param operating the study with the operating data, or null
+     * @param timedData the study with the data for the times, or null
      * @param workflow  the workflow that makes the study, or null
      * @param inputs    the values for the workflow
      * @param key       a text of the client. The same key gives the same run.
      */
-    record Body(String name, String start, String end, List<String> mas, List<String> omit, FutureGrids.Request grid, StudyCopy.Operating operating, String workflow, Map<String, JsonNode> inputs, String key) {
+    record Body(String name, String start, String end, List<String> mas, List<String> omit, FutureGrids.Request grid, StudyCopy.TimedData timedData, String workflow, Map<String, JsonNode> inputs, String key) {
     }
 
     Studies(StoreClient store, StudyCopy copy, Workflows workflows, FutureGrids grids, Users users, DatasetTypes types, MissingInputs missingInputs, Contexts contexts) {
@@ -68,9 +68,9 @@ class Studies {
     }
 
     /**
-     * @param operatingTimes the number of scenario times with operating data that the user can read
+     * @param times the number of scenario times with data that the user can read
      */
-    record Origin(@JsonUnwrapped Study study, long operatingTimes) {
+    record Origin(@JsonUnwrapped Study study, long times) {
     }
 
     @Needs(Right.READ)
@@ -78,7 +78,7 @@ class Studies {
     ResponseEntity<Origin> get(@PathVariable String dataset, HttpServletRequest request) {
         var commit = store.resolve(dataset, Version.of(request).selector());
         return ResponseEntity.ok().eTag("\"" + commit + "\"")
-                .body(new Origin(Study.of(dataset, store.graphOrEmpty(dataset, commit, Study.GRAPH)), contexts.operatingTimes(dataset, commit)));
+                .body(new Origin(Study.of(dataset, store.graphOrEmpty(dataset, commit, Study.GRAPH)), contexts.times(dataset, commit)));
     }
 
     /** Make a study from the data of the selected version. With a workflow, the answer comes before the copy. */
@@ -101,7 +101,7 @@ class Studies {
         } else {
             origin = selected(dataset, selector);
         }
-        var values = new StudyCopy.Request(body.name(), body.start(), body.end(), body.mas(), body.omit(), body.operating(), projects, origin);
+        var values = new StudyCopy.Request(body.name(), body.start(), body.end(), body.mas(), body.omit(), body.timedData(), projects, origin);
         if (body.workflow() != null) {
             return WorkflowController.accepted(workflows.startWithStudy(dataset, new Workflows.Start(body.workflow(), null, body.inputs(), body.key()), values, selector, version.info()));
         }
@@ -136,12 +136,12 @@ class Studies {
     }
 
     /** Tell what is missing for a calculation in a study. */
-    // [impl->dsn~missing-inputs~2]
+    // [impl->dsn~missing-inputs~3]
     @Needs(Right.READ)
     @GetMapping("/{dataset}/study/missing")
     ResponseEntity<MissingInputs.Report> missing(@PathVariable String dataset, HttpServletRequest request) {
         if (types.hasNoTimes(dataset)) {
-            throw new VersionException(Code.INVALID, "Master data has no operating data, and no calculation is possible. Make a study from it.");
+            throw new VersionException(Code.INVALID, "A calculation needs a study. Make one from the master data.");
         }
         var context = ContextRequest.of(ContextRequest.parameters(request.getQueryString()));
         if (context.start() != null || context.version() != null || !context.models().isEmpty()) {

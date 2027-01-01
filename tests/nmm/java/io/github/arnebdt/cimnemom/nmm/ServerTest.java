@@ -876,7 +876,7 @@ class ServerTest extends ServerTestBase {
         assertThat(json("/merge", "{\"into\":\"main\",\"from\":\"work\"}").body()).contains("NOTHING_TO_DO");
         assertThat(json("/merge", "{\"into\":\"work\",\"from\":\"main\"}").body()).contains("MOVED_BRANCH");
         assertThat(update("CLEAR GRAPH <cgmes:model:EQ>").statusCode()).isEqualTo(201);
-        assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) }", "")).isEqualTo("g\ncgmes:profile-types\n");
+        assertThat(query("SELECT DISTINCT ?g { GRAPH ?g { ?s ?p ?o } FILTER (!STRSTARTS(STR(?g), 'cgmes:schema:')) }", "")).isEqualTo("g\ncgmes:profile-choices\n");
     }
 
     /** The identifier of the exchanged model, or null if the data changed after the last exchange. */

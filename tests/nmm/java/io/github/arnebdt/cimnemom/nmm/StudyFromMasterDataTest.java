@@ -91,7 +91,7 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
     /** From a project until its power flow. */
     // [utest->dsn~study-copy~8]
     // [utest->dsn~study-known-versions~2]
-    // [utest->dsn~missing-inputs~2]
+    // [utest->dsn~missing-inputs~3]
     // [utest->dsn~study-export~5]
     @Test
     void aPlannerCalculatesAProject() throws Exception {
@@ -102,7 +102,7 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         dataset = study("", "?branch=wind");
         assertThat(graphs()).containsExactly(GRAPH);
 
-        // The study has no operating data.
+        // The study has no data with times.
         var missing = get("/study/missing");
         assertThat(missing.get("isComplete").asBoolean()).isFalse();
         assertThat(missing.get("scenarioTime").asString()).isEqualTo(START);
@@ -148,7 +148,7 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         assertThat(equipment()).isEqualTo(file);
     }
 
-    // [utest->dsn~missing-inputs~2]
+    // [utest->dsn~missing-inputs~3]
     @Test
     void theListOfTheObjectsHasALimit() throws Exception {
         load(eq('1', T1, 1, "one"));
@@ -166,10 +166,10 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         assertProblem(send("GET", "/" + dataset + "/study/missing?start=SSH", null), "invalid", "mas and scenarioTime");
     }
 
-    // [utest->dsn~study-structure~1]
+    // [utest->dsn~study-whole-period~1]
     // [utest->dsn~study-known-versions~2]
     @Test
-    void structuralDataIsANewVersionOfTheCopy() throws Exception {
+    void aFileForTheWholeStudyIsANewVersionOfTheCopy() throws Exception {
         load(eq('1', T1, 1, "one"));
         load(eq('2', T2, 2, "two"));
         dataset = study("", "");
@@ -186,10 +186,90 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
 
         load(eq('3', T3, 3, "three"), model(EQ, "CoreEquipment", SOUTH, T1, 1, "south"));
         assertThat(names("")).isEqualTo("three");
-        assertThat(graphs()).containsExactly(GRAPH, "cgmes:model:EQ:example.org_south:20260101T003000Z", SSH);
-        assertProblem(deliver("newest=" + encode("urn:uuid:" + id('4')), model(id('4'), "CoreEquipment", SOUTH, T1, 2, "south 2")), "invalid", "without a time");
+        // Also the grid of a new authority has no time.
+        assertThat(graphs()).containsExactly(GRAPH, "cgmes:model:EQ:example.org_south", SSH);
         answer("", diff('6', '3', T3, 4, "three", "four"));
         assertThat(names("")).isEqualTo("four");
+    }
+
+    /** The correction applies to the complete study. At a second time, the grid before the correction must not come back. */
+    // [utest->dsn~study-whole-period~1]
+    @Test
+    void aCorrectedGridAppliesToAllTimes() throws Exception {
+        load(eq('1', T1, 1, "wrong"));
+        dataset = study("", "");
+        load(ssh('5', id('1')), model(id('6'), "SteadyStateHypothesis", NORTH, T2, 1, "ssh 2", id('1')));
+        answer("", eq('2', T1, 2, "corrected"));
+        for (var time : List.of(T1, T2)) {
+            var models = context("scenarioTime=" + time).get("models");
+            assertThat(models).as(time).hasSize(2);
+            assertThat(names("&scenarioTime=" + time)).as(time).isEqualTo("corrected");
+        }
+        assertThat(graphs()).filteredOn(graph -> graph.contains(":EQ:")).containsExactly(GRAPH);
+    }
+
+    /** The master data contains typical values. A time without data of its own uses them, and everybody can see it. */
+    // [utest->dsn~substitutes~1]
+    @Test
+    void typicalValuesReplaceMissingTimes() throws Exception {
+        assertThat(decide("{\"SSH\":{\"inMasterData\":true,\"appliesTo\":\"hourly\"}}").statusCode()).isEqualTo(201);
+        load(eq('1', T1, 1, "one"), model(id('7'), "SteadyStateHypothesis", NORTH, T1, 1, "typical", id('1')));
+        insert(GRAPH, LOAD.formatted(1) + " a cim:EnergyConsumer", "");
+        assertThat(context("").get("models").toString()).doesNotContain("substitute");
+        var typical = "cgmes:model:SSH:example.org_north";
+        dataset = study("", "");
+        // There is no time yet. The user can select one of the period.
+        assertThat(get("/study").get("times").asInt()).isZero();
+        var missing = get("/study/missing");
+        assertThat(missing.get("profiles")).isEmpty();
+        assertThat(missing.get("substitutes").toString()).isEqualTo("[{\"data\":\"" + typical + "\",\"mas\":\"" + NORTH + "\",\"profile\":\"SSH\"}]");
+        // The typical values do not contain the new load.
+        assertThat(withoutValues(missing)).containsExactly("EnergyConsumer 1");
+
+        // A topology names the typical values. Nevertheless the data of the time has priority.
+        load(ssh('5', id('1')), model(TP, "Topology", NORTH, T1, 1, "tp", id('7')));
+        assertThat(get("/study").get("times").asInt()).isEqualTo(1);
+        assertThat(substitutes(T1)).isEmpty();
+        assertThat(get("/study/missing").get("substitutes")).isEmpty();
+        assertThat(context("scenarioTime=" + T1).get("models").valueStream().map(item -> item.get("data").asString())).contains(SSH).doesNotContain(typical);
+        assertThat(substitutes(T2)).containsExactly(typical);
+        assertThat(get("/study/missing?scenarioTime=" + T2).get("substitutes")).hasSize(1);
+        assertThat(query("SELECT ?s { GRAPH <cgmes:context> { ?s <https://arne-bdt.github.io/cimnemom/vocabulary#substitute> true } }", "&scenarioTime=" + T2)).contains(typical);
+        assertThat(get("/study/missing?scenarioTime=" + T1).get("scenarioTime").asString()).isEqualTo(T1);
+
+        // The typical values are not the data of this time. Thus a copy of other data is possible.
+        made("/context/copy?scenarioTime=" + T1, "{\"scenarioTime\":\"" + T2 + "\"}");
+        assertThat(substitutes(T2)).isEmpty();
+    }
+
+    private List<String> substitutes(String time) throws Exception {
+        return context("scenarioTime=" + time).get("models").valueStream().filter(item -> item.path("substitute").asBoolean()).map(item -> item.get("data").asString()).toList();
+    }
+
+    /** The choices of two studies can be different. */
+    // [utest->dsn~study-timed-data~2]
+    @Test
+    void timesDoNotGoIntoAStudyThatNeedsNone() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        var source = dataset;
+        var hours = study("", "");
+        dataset = hours;
+        load(ssh('5', id('1')));
+        dataset = source;
+        assertThat(applyTo("", "SSH", "whole-study").statusCode()).isEqualTo(201);
+        assertProblem(create("x", ",\"timedData\":{\"study\":\"" + hours + "\"}", ""), "invalid", "has times for the profile SSH", "whole study");
+    }
+
+    // [utest->dsn~profile-choices~1]
+    @Test
+    void anImportTellsTheProfilesWithoutADecision() throws Exception {
+        load(eq('1', T1, 1, "one"));
+        assertThat(sparql("DELETE WHERE { GRAPH <cgmes:profile-choices> { <cgmes:schema:SSH> ?p ?o } }").statusCode()).isEqualTo(201);
+        dataset = study("", "");
+        assertThat(answer("", ssh('5', id('1'))).get("undecided").toString()).isEqualTo("[\"SSH\"]");
+        // The data applies exactly to its time, and it is no substitute.
+        assertThat(context("scenarioTime=" + T1).get("models")).hasSize(2);
+        assertThat(context("scenarioTime=" + T2).get("models")).hasSize(1);
     }
 
     /** The source contains a change after its last import. The same file must not delete this change in the study. */
@@ -223,7 +303,7 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         assertThat(names("")).isEqualTo("Wind one");
         var study = get("/study");
         assertThat(study.get("projects").toString()).isEqualTo("[\"" + wind + "\"]");
-        assertThat(study.has("operating")).isFalse();
+        assertThat(study.has("timedData")).isFalse();
         assertThat(study.has("grid")).isFalse();
         // The origin stays after the temporary branch with the calculated grid.
         dataset = source;
@@ -269,24 +349,24 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         }
     }
 
-    // [utest->dsn~study-outside-files~1]
+    // [utest->dsn~study-outside-files~2]
     @Test
     void anImportTellsTheFilesOutsideOfThePeriod() throws Exception {
         load(eq('1', T1, 1, "one"));
         dataset = study("", "");
-        assertThat(get("/study").get("operatingTimes").asInt()).isZero();
+        assertThat(get("/study").get("times").asInt()).isZero();
         assertThat(answer("", ssh('5', id('1'))).has("outside")).isFalse();
-        // The end is not a part of the period. Structural data has no time in this study.
+        // The end is not a part of the period. A file for the whole study is never outside of it.
         var later = model(id('6'), "SteadyStateHypothesis", NORTH, "2026-01-02T00:00:00Z", 1, "ssh", id('1'));
         var answer = answer("", later, eq('2', "2026-01-03T00:30:00Z", 2, "two"));
         assertThat(models(answer, "outside")).containsExactly("6");
         assertThat(answer.get("outside").get(0).get("scenarioTime").asString()).isEqualTo("2026-01-02T00:00:00Z");
-        assertThat(get("/study").get("operatingTimes").asInt()).isEqualTo(2);
+        assertThat(get("/study").get("times").asInt()).isEqualTo(2);
     }
 
-    // [utest->dsn~study-operating-data~1]
+    // [utest->dsn~study-timed-data~2]
     @Test
-    void operatingDataComesFromADifferentStudy() throws Exception {
+    void dataWithTimesComesFromADifferentStudy() throws Exception {
         load(eq('1', T1, 1, "one"));
         rename("hand");
         var source = dataset;
@@ -300,19 +380,19 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
         assertThat(isOutdated(SSH)).isFalse();
 
         dataset = source;
-        var operating = ",\"operating\":{\"study\":\"" + hours + "\"}";
-        var same = study(operating, "");
-        var planned = study(operating, "?branch=wind");
-        assertProblem(create("x", ",\"operating\":{\"study\":\"" + source + "\"}", ""), "invalid", "different study");
-        assertProblem(create("x", ",\"operating\":{\"study\":\"none\"}", ""), "invalid", "none");
-        assertProblem(create("x", operating.replace("}", ",\"branch\":\"main\",\"commit\":\"" + UUID.randomUUID() + "\"}"), ""), "invalid", "branch and commit");
-        assertProblem(post("/studies", "{\"name\":\"x\",\"start\":\"2026-02-01T00:00:00Z\",\"end\":\"2026-02-02T00:00:00Z\"" + operating + "}"), 404, "not_found");
+        var timed = ",\"timedData\":{\"study\":\"" + hours + "\"}";
+        var same = study(timed, "");
+        var planned = study(timed, "?branch=wind");
+        assertProblem(create("x", ",\"timedData\":{\"study\":\"" + source + "\"}", ""), "invalid", "different study");
+        assertProblem(create("x", ",\"timedData\":{\"study\":\"none\"}", ""), "invalid", "none");
+        assertProblem(create("x", timed.replace("}", ",\"branch\":\"main\",\"commit\":\"" + UUID.randomUUID() + "\"}"), ""), "invalid", "branch and commit");
+        assertProblem(post("/studies", "{\"name\":\"x\",\"start\":\"2026-02-01T00:00:00Z\",\"end\":\"2026-02-02T00:00:00Z\"" + timed + "}"), 404, "not_found");
 
         dataset = same;
         assertThat(graphs()).containsExactly(GRAPH, SSH);
         assertThat(isOutdated(SSH)).isFalse();
         assertThat(get("/study/missing").get("isComplete").asBoolean()).isTrue();
-        assertThat(get("/study").get("operating").get("study").asString()).isEqualTo(hours);
+        assertThat(get("/study").get("timedData").get("study").asString()).isEqualTo(hours);
         dataset = planned;
         assertThat(names("")).isEqualTo("Wind hand");
         assertThat(isOutdated(SSH)).isTrue();
@@ -340,16 +420,16 @@ class StudyFromMasterDataTest extends MasterDataTestBase {
     }
 
     /** Two datasets with master data can have different permissions. */
-    // [utest->dsn~study-operating-data~1]
+    // [utest->dsn~study-timed-data~2]
     @Test
-    void operatingDataNeverComesFromOtherMasterData() throws Exception {
+    void dataWithTimesNeverComesFromOtherMasterData() throws Exception {
         load(eq('1', T1, 1, "one"));
         var hours = study("", "");
         dataset = hours;
         load(ssh('5', id('1')));
         make("MASTER_DATA");
         load(eq('1', T1, 1, "one"));
-        assertProblem(create("x", ",\"operating\":{\"study\":\"" + hours + "\"}", ""), "invalid", "different study of the same master data");
+        assertProblem(create("x", ",\"timedData\":{\"study\":\"" + hours + "\"}", ""), "invalid", "different study of the same master data");
     }
 
     /** The receivers of the master data already have an export that is newer than the last import. */

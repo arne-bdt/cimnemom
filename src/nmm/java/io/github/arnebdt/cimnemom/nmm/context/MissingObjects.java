@@ -170,7 +170,7 @@ public class MissingObjects {
 
     /**
      * Each selected data, and the selected data that it uses directly or indirectly. The data itself is the first item. A link of a topology can
-     * name the operating data of a different time. Thus the series counts, and not the time.
+     * name the data of a different time. Thus the series counts, and not the time.
      */
     private static Map<WorkingData, Set<WorkingData>> below(Context context) {
         var series = context.chosen().stream().collect(Collectors.toMap(item -> item.data().part().series(), item -> item));

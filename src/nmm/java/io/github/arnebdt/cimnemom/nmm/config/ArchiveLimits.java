@@ -38,7 +38,7 @@ import org.springframework.util.unit.DataSize;
  * @param maxNewerImports    the number of newer imports that one answer names
  * @param maxTextLength      the number of characters of a parameter with a text
  * @param profiles           for a short name: the names of the profile in its IRI
- * @param structuralProfiles the short names of the profiles that belong to a set only if a different model names them
+ * @param profilesWithoutOwnSet the short names of the profiles that belong to a set only if a different model names them
  */
 // [impl->dsn~archive-limits~1]
 public record ArchiveLimits(
@@ -70,7 +70,7 @@ public record ArchiveLimits(
         @DefaultValue("10") int maxNewerImports,
         @DefaultValue("300") int maxTextLength,
         @DefaultValue Map<String, List<String>> profiles,
-        @DefaultValue List<String> structuralProfiles) {
+        @DefaultValue List<String> profilesWithoutOwnSet) {
 
     /** One part of a file and the three parts of its base. Without this memory, no upload can continue. */
     public static final DataSize SMALLEST_MEMORY = DataSize.ofMegabytes(16);
@@ -107,6 +107,6 @@ public record ArchiveLimits(
         Range.number("nmm.archive.max-newer-imports", maxNewerImports, 1, 1000);
         Range.number("nmm.archive.max-text-length", maxTextLength, 1, 1000);
         profiles = Map.copyOf(profiles);
-        structuralProfiles = structuralProfiles.stream().map(String::strip).filter(name -> !name.isEmpty()).toList();
+        profilesWithoutOwnSet = profilesWithoutOwnSet.stream().map(String::strip).filter(name -> !name.isEmpty()).toList();
     }
 }

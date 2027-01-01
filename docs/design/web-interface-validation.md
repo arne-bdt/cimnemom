@@ -161,7 +161,7 @@ The page "Rules" makes the drafts from the [sets of shapes](validation.md#interf
 
 SSH is necessary for a short circuit, because it contains the states of the switches.
 
-A draft applies only to studies, because master data contains no SSH.
+A draft is a proposal for studies, because a calculation is only possible there. The names of the profiles are also only a proposal. The user can change each part of a draft before the first save.
 
 A draft contains a set if all its profiles are in the list, or if the set is for all data. It has no own severities. All its actions are off, and only violations stop. A text tells which action to set, so that each commit gives the gate a new status. The severity of a rule is a decision of an expert, thus the draft does not guess it.
 

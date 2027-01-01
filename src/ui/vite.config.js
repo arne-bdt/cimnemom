@@ -37,5 +37,5 @@ export default defineConfig({
   },
   worker: { format: 'es', rollupOptions: { output } },
   // While you write the pages, the requests for data go to a service that already operates.
-  server: { proxy: { '^/(map\\.pmtiles|(datasets|delivery-archives|limits|modules|calculations|runs|session|notice|settings|permissions|logout)($|[/?])|[^/@.]+/(version|sparql|models|context|cimxml|schemas|supplied-profiles|study|studies|time-resolutions|profile-types|shacl|update|data|profiles|rule-sets|workflows|runs|gates|validations|vocabulary-check|change-sets|projects|names|calculations|moves)($|[/?]))': { target: SERVICE, changeOrigin: true, headers: { Origin: SERVICE } } } },
+  server: { proxy: { '^/(map\\.pmtiles|(datasets|delivery-archives|limits|modules|calculations|runs|session|notice|settings|permissions|logout)($|[/?])|[^/@.]+/(version|sparql|models|context|cimxml|schemas|supplied-profiles|study|studies|profile-choices|shacl|update|data|profiles|rule-sets|workflows|runs|gates|validations|vocabulary-check|change-sets|projects|names|calculations|moves)($|[/?]))': { target: SERVICE, changeOrigin: true, headers: { Origin: SERVICE } } } },
 })

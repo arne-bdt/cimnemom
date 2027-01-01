@@ -6,7 +6,7 @@ import { contextOfPage, scenarioTimes, withTime } from './times.js'
 
 /** Calculations with external modules. The service describes the modules and their parameters, thus a new module needs no change here. */
 
-// [impl->dsn~ui-calculation~14]
+// [impl->dsn~ui-calculation~15]
 /** A check is a step of a workflow. Thus a module with only this function has nothing for the form. A module without an answer has no functions. */
 // [impl->dsn~workflow-checks~1]
 export const forCalculations = (modules) => modules.map((module) => module.functions ? { ...module, functions: module.functions.filter((name) => name !== 'CHECK') } : module).filter(({ functions }) => !functions || functions.length)
@@ -94,7 +94,7 @@ export const inputsText = ({ request }) => [request.authorities.map(showAuthorit
  * What the bar of the page shows differently from the inputs of a result. The bar belongs to the next calculation, but it is directly above the result.
  * @param selection the selection with the real scenario time
  */
-// [impl->dsn~ui-calculation~14]
+// [impl->dsn~ui-calculation~15]
 export function differentInputs({ from, commit, request }, selection, data) {
   const branch = !selection.at ? 'main' : selection.at.startsWith('branch=') ? selection.at.slice(7) : null
   const setOf = (list) => list.toSorted().join('\n')
@@ -158,19 +158,24 @@ export function authorityOf(selected, owners, list = [], models = []) {
   return [selected, list.find(({ request }) => request.authority)?.request.authority, before.length === 1 ? before[0] : ''].find((name) => owners.includes(name)) ?? ''
 }
 /** What the user must do before the start of a calculation. A button that waits without a reason is a riddle. */
-export const reasonsAgainstStart = ({ hasProblem, needsOwner, needsPermission }) => [needsOwner && 'Select the authority of the result.', needsPermission && 'Permit a calculation without the missing models.', hasProblem && 'Correct the parameters.'].filter(Boolean).join(' ')
+export const reasonsAgainstStart = ({ hasProblem, needsOwner, hasWrongTime, needsPermission }) => [hasWrongTime && 'Select a time in the period of the study.', needsOwner && 'Select the authority of the result.', needsPermission && 'Permit a calculation without the missing models.', hasProblem && 'Correct the parameters.'].filter(Boolean).join(' ')
 
 const dayOf = (time) => showTime(time).slice(0, 10)
 /** The choices for the times: the selected time, one day, or all times. */
 export function timeChoices(selection, data) {
   return choicesOfTimes(timesOf(selection, data.entries), withTime(selection, data).scenarioTime)
 }
-/** The times of the operating data. A study can contain an EQ with a time of its own, and a power flow has no result at this time. */
+/** The times of the data that a calculation reads. An earlier result makes no time. Data without a time applies to all of them. */
 export function timesOf(selection, entries) {
-  const own = entries.filter((entry) => !selection.mas.length || selection.mas.includes(entry.data.mas))
-  const times = scenarioTimes(own.filter(({ operating }) => operating))
+  const own = ownOf(selection, entries)
+  const times = inputTimes(own)
   return times.length ? times : scenarioTimes(own)
 }
+const ownOf = ({ mas }, entries) => entries.filter((entry) => !mas.length || mas.includes(entry.data.mas))
+const inputTimes = (entries) => scenarioTimes(entries.filter(({ result }) => !result))
+// [impl->dsn~substitutes~1]
+/** If no data of a study has a time, for example with values of the master data only, the user selects the time. */
+export const needsTime = (selection, { study, entries }) => Boolean(study) && !inputTimes(ownOf(selection, entries)).length
 export function choicesOfTimes(all, selected) {
   if (all.length < 2) return []
   const days = Object.entries(Object.groupBy(all, dayOf)).filter(([, times]) => times.length > 1 && times.length < all.length)

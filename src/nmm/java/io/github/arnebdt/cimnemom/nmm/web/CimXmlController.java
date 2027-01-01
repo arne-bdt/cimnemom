@@ -88,7 +88,7 @@ class CimXmlController {
      * @param after   the identifier of the import that must come before this one, or null
      * @param newest  the identifiers of the models that the user selected as the newest version of master data, or null
      * @param later   "reject" if a file with a time in the future is an error for master data, or null
-     * @param omit    "operating" if the import into master data can leave out the files with operating data, or null
+     * @param omit    "only-in-studies" if the import into master data can leave out the files with other profiles, or null
      */
     @Needs(Right.EDIT)
     @PostMapping(path = "/{dataset}/cimxml", consumes = {"application/xml", "text/xml", "application/rdf+xml", Archives.ZIP, CimXml.JELLY})
@@ -104,8 +104,8 @@ class CimXmlController {
         if (later != null && !later.equals("reject")) {
             throw new VersionException(Code.INVALID, "The parameter later can only have the value reject.");
         }
-        if (omit != null && !omit.equals("operating")) {
-            throw new VersionException(Code.INVALID, "The parameter omit can only have the value operating.");
+        if (omit != null && !omit.equals("only-in-studies")) {
+            throw new VersionException(Code.INVALID, "The parameter omit can only have the value only-in-studies.");
         }
         var version = Version.of(request);
         var position = ImportSequence.Position.of(id, after);
@@ -124,18 +124,18 @@ class CimXmlController {
 
     /** The commit, and what the user must know about single files. */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    private record Answer(@JsonUnwrapped Commit commit, List<ModelImport.Told> notNewest, List<ModelImport.Told> later, List<?> omitted, List<ModelImport.Told> outside) {
+    private record Answer(@JsonUnwrapped Commit commit, List<ModelImport.Told> notNewest, List<ModelImport.Told> later, List<?> omitted, List<ModelImport.Told> outside, List<String> undecided) {
     }
 
     // [impl->dsn~master-data-sequence~3]
     private static ResponseEntity<?> answer(String dataset, ModelImport.Imported imported) {
         var response = Requests.response(dataset, imported.result());
-        if (Stream.of(imported.notNewest(), imported.later(), imported.omitted(), imported.outside()).allMatch(List::isEmpty)) {
+        if (Stream.of(imported.notNewest(), imported.later(), imported.omitted(), imported.outside(), imported.undecided()).allMatch(List::isEmpty)) {
             return response;
         }
         // An answer with a body cannot have the status 204.
         return ResponseEntity.status(response.getBody() == null ? HttpStatus.OK : response.getStatusCode()).headers(response.getHeaders()).contentType(MediaType.APPLICATION_JSON)
-                .body(new Answer(response.getBody(), imported.notNewest(), imported.later(), imported.omitted(), imported.outside()));
+                .body(new Answer(response.getBody(), imported.notNewest(), imported.later(), imported.omitted(), imported.outside(), imported.undecided()));
     }
 
     private void readArchive(InputStream in, FileReading.Target files) throws IOException {
@@ -180,7 +180,7 @@ class CimXmlController {
     }
 
     /** The text of an import can name files with data that this user cannot read. */
-    // [impl->dsn~master-data-wrong-files~5]
+    // [impl->dsn~master-data-wrong-files~6]
     private static ExchangeLog.Entry withoutNames(ExchangeLog.Entry entry) {
         return entry.type() != Type.IMPORT ? entry : new ExchangeLog.Entry(entry.id(), entry.time(), entry.type(), entry.result(), entry.author(), entry.commit(), entry.models(), null, entry.receiver());
     }

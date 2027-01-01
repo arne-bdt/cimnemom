@@ -58,7 +58,7 @@ flowchart LR
 - **Results that do not name their SSH:** nobody can tell if such a result agrees with the present data. The workflow keeps it, and the run ends with a remark. A new calculation would replace a delivered result, and the request was a calculation only if there is no SV. To calculate also in this case, add `unknown` to the list `on` of the step `powerflow`.
 - **Results without voltages:** an SV without `SvVoltage` is no result.
 - **Old results:** a context [leaves out](contexts.md#resolution-of-a-context) a result that does not agree with its inputs. Thus it counts as a result that is missing.
-- **Study without operating data:** if there is no load and no generation, the power flow fails with a clear text.
+- **Study without data with times:** the workflow finds no time for the power flow, and fails with a clear text. To calculate one time with the [values from the master data](studies.md#values-from-the-master-data), use the page "Calculations".
 - **Several authorities:** one power flow calculates all grids of a scenario time together. The input `authority` tells who owns the result. The page fills it in if there is only one.
 
 The [tutorial](../module-tutorial.md#exchange-or-delete-a-step) shows how to exchange the program of the power flow, and how to delete the validation.

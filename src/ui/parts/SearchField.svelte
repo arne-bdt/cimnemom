@@ -1,7 +1,8 @@
 <script>
-  import { localName, profileOf } from '@cimnemom/cim'
+  import { localName } from '@cimnemom/cim'
   import { findProposals } from '../lib/find.js'
   import * as model from '../lib/model.js'
+  import { isPicture } from '../lib/objects.js'
   import { counted, readable } from '../lib/names.js'
   import { Proposals } from '../lib/proposals.svelte.js'
   import { useTerms } from '../lib/terms.svelte.js'
@@ -11,7 +12,6 @@
   const terms = useTerms()
   const nameOf = (type) => terms.mode === 'cim' ? localName(type) : readable(type)
   const proposals = new Proposals((text, signal) => data?.base && !data.problem ? findProposals(data, selection, text, signal) : [])
-  const isPicture = ({ graph }) => ['DL', 'GL'].includes(profileOf(graph ?? ''))
   function select({ type, object }) {
     navigate({ ...model.NO_DETAILS, ...type ? { view: 'objects', type: type.type } : { view: 'object', object: object.iri } })
     value = ''
