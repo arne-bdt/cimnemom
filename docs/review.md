@@ -976,6 +976,7 @@ Add new rows at the end. After the review, move the row to the [archive](review-
 | R1417 | 2026-12-31 | A choice in the menu before the settings load stays, and the page saves it later. The agent approved `dsn~ui-menu~7`. | The group closed again without an action of the user. | [Web interface](design/web-interface.md) |
 | R1418 | 2026-12-31 | After a reload, the focus goes only to an element that the page can find by its label or its text. An element that got the focus during the load keeps it. The agent kept `dsn~ui-way-back~2`, because this branch introduced the item. | A field of Carbon has a new identifier at each load. The focus went to a wrong field, and an input of the first moment was lost. | [Web interface](design/web-interface.md) |
 | R1419 | 2027-01-01 | GitHub installs the libraries of the web interface also for the unit tests. | A test compares the contrast of the text with the real colors of Carbon. A copy of the colors in the test can become wrong. | `dsn~ui-text~1` |
+| R1420 | 2027-01-01 | A connection point of the workflow editor stops the action of the browser at the press of the mouse. | Safari also selected text, and scrolled the page below the pointer. A connection could then miss its target. This was the cause of the test that failed at random. | `dsn~ui-workflow-editor~1` |
 
 ## Questions
 

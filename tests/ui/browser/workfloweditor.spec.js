@@ -115,13 +115,13 @@ test('a user connects steps with the mouse and goes back', async ({ page, browse
   await expect(ways()).toHaveCount(2)
   const middle = async (locator) => { const { x, y, width, height } = await locator.boundingBox(); return [x + width / 2, y + height / 2] }
   const draw = async (from, to) => {
-    const point = diagram.locator('.svelte-flow__node', { hasText: from }).locator('.svelte-flow__handle-bottom')
-    await page.mouse.move(...await middle(point))
-    // A slow browser can get the button before it knows the new position of the mouse. A person presses the button only on the point.
-    await expect.poll(() => point.evaluate((node) => node.matches(':hover')), 'The mouse is on the point').toBe(true)
+    const place = () => page.evaluate(() => scrollY)
+    const before = await place()
+    await page.mouse.move(...await middle(diagram.locator('.svelte-flow__node', { hasText: from }).locator('.svelte-flow__handle-bottom')))
     await page.mouse.down()
     await page.mouse.move(...await middle(box(new RegExp(`^${to}`))), { steps: 8 })
     await page.mouse.move(...await middle(diagram.locator('.svelte-flow__node', { hasText: to }).locator('.svelte-flow__handle-top')), { steps: 4 })
+    expect(await place(), 'The page does not scroll below the pointer').toBe(before)
     await page.mouse.up()
   }
   await draw('First', 'Third')

@@ -33,8 +33,14 @@
   function hidePictures(node) {
     for (const picture of node.querySelectorAll('.svelte-flow__edges, .svelte-flow__background')) picture.setAttribute('aria-hidden', 'true')
   }
+  /** Without this, Safari also selects text during the drawing of a connection, and scrolls the page below the pointer. */
+  function drawOnly(node) {
+    const stop = (event) => { if (event.target.closest('.way-end')) event.preventDefault() }
+    node.addEventListener('mousedown', stop)
+    return () => node.removeEventListener('mousedown', stop)
+  }
 </script>
 
-<div class="workflow-steps" {@attach hidePictures}><SvelteFlow {nodes} {edges} {viewport} nodeTypes={{ step: WorkflowBox }} edgeTypes={{ way: WorkflowWay }} role="group" aria-label="Diagram of the steps"
+<div class="workflow-steps" {@attach hidePictures} {@attach drawOnly}><SvelteFlow {nodes} {edges} {viewport} nodeTypes={{ step: WorkflowBox }} edgeTypes={{ way: WorkflowWay }} role="group" aria-label="Diagram of the steps"
   nodesDraggable={false} nodesConnectable={Boolean(editor)} onbeforeconnect={editor ? connect : undefined} isValidConnection={editor ? canConnect : undefined} autoPanOnConnect={false} connectionRadius={2 * rem} onpaneclick={() => editor?.onselect('', false)} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} disableKeyboardA11y minZoom={.01} maxZoom={2}
   panOnDrag={false} zoomOnPinch={false} zoomOnScroll={false} preventScrolling={false} zoomOnDoubleClick={false} {...noKeys}><Background gap={18} /></SvelteFlow></div>
