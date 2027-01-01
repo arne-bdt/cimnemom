@@ -12,9 +12,10 @@ cimnemom is a new start. The first system is in `backup`, and the [decisions](do
 - In the folder `book`, `npm run dev`: show the book in a browser while you write.
 - In the folder `book`, `npm run build`, then `npm run test:browser`: build the book and run its browser tests.
 - In the folder `book`, `npm run languages`: list the outdated and incorrect translations. After a change of an English page, read [Translate the book](docs/book-translation.md).
-- `mvn package`: build all Java modules and run their tests. This needs Java 25. `-pl components/NAME` selects one component.
+- `mvn package`: build all Java modules and run their tests. This needs Java 25. `-pl components/NAME -am` selects one component and the core.
 - `mvn test -pl book/jena`, then `npm run test:jena` in the folder `book`: compare the examples of the book with Apache Jena.
-- `mvn compile spotbugs:check`: examine the Java code.
+- `docker compose up -d --wait`, then the command in the [page of the server](core/server/README.md#start): start the system.
+- `mvn test-compile spotbugs:check`: examine the Java code.
 - `python -m unittest discover -s tools` and `python -m unittest discover -s book/tests`: run the tests of the Python programs.
 
 ## Where to find information

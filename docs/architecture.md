@@ -1,6 +1,6 @@
 # Architecture
 
-This page follows the [rules](rules.md). The [glossary](glossary.md) explains the words. The [trial](plan.md#step-1-the-trial) fills the modules. At this time, `core/api` and `core/store` exist.
+This page follows the [rules](rules.md). The [glossary](glossary.md) explains the words. The [trial](plan.md#step-1-the-trial) fills the modules. Part A is complete without `core/ui`. Until part B, there are no permissions, and jobs and files are only in the memory.
 
 ## The picture
 
@@ -32,7 +32,7 @@ flowchart TD
 The [types in the code](../core/api/src/main/java/io/github/arnebdt/cimnemom/core/api) are the description. The most important ones are:
 
 - `Grids` opens a `Grid` or starts a `Draft`. It always belongs to one caller.
-- A `Grid` never changes. It is a list of entries, and each `Entry` has a part, a period and a version.
+- A `Grid` never changes. It is a list of entries, and each `Entry` has a part, a period and a version. `lastChange` tells which change gave a property its value.
 - A `Draft` has the grid before and after the change, a preview, the decisions about conflicts, and `save`.
 - A `Component` gets a `Host` at the start. There it registers its jobs, addresses and checks.
 - A `Difference` contains the new and the deleted statements of one part in one period. Thus a new part with a million statements is one item.
@@ -78,7 +78,7 @@ We add a method only if a component of the present step cannot operate without i
 
 ## Tables
 
-The file [store.sql](../core/store/src/main/resources/db/store.sql) contains the tables of the store: `version`, `version_bytes`, `change` and `entry`. A history is only an identifier, thus it has no table. The other tables are:
+The file [store.sql](../core/store/src/main/resources/db/store.sql) contains the tables of the store: `version`, `version_bytes`, `change` and `entry`. A history is only an identifier, thus it has no table. Part A has `study`, `profile`, `required_check` and the log of received headers. The complete list is:
 
 ```sql
 -- schema grid
@@ -115,6 +115,8 @@ job(id, kind, who, key, input, status, progress, result, started, ended)
 
 ## Unsaved changes
 
+- **A draft is a list of steps**, and each step is the difference between two lists of entries. The merge applies them to the newest saved state. An edit, an undo and `apply` are thus the same function, and the preview always contains the present data. A person decides the conflicts before the next edit.
+- The identifier of a draft is also the identifier of its change.
 - A draft is in the memory and belongs to one person. It ends after its life without a request, or at a restart. Calculations never see it. To calculate an idea, the user saves it in a copy of the study.
 - **A job can prepare a draft for the person who started it.** The result of the job names the draft, and its life starts at the end of the job. No component needs an own state for proposals. Without a person, a component makes a project.
 
@@ -161,9 +163,12 @@ job(id, kind, who, key, input, status, progress, result, started, ended)
 
 ## Addresses
 
+The [page of the server](../core/server/README.md) describes the present addresses. The complete list is:
+
 ```text
 GET  /api/grids                                   projects and studies
-GET  /api/grids/{ref}/summary | entries | objects | objects/{id} | search | history
+GET  /api/grids/{ref}                             its entries
+GET  /api/grids/{ref}/summary | types | objects | object?id= | history
 GET  /api/grids/{ref}/compare/{ref}
 POST /api/grids/{ref}/sparql?at=TIME              only reading, large answers as Jelly
 POST /api/drafts                                  {grid} or {newProject} or {newStudy}

@@ -50,17 +50,12 @@ class Requests implements WebMvcConfigurer, HandlerInterceptor, HandlerMethodArg
             if (method.getBeanType() != LoginController.class && who(request) == null) {
                 throw new Problem("not-logged-in", Map.of());
             }
-            var known = Stream.of(method.getMethodParameters()).filter(parameter -> parameter.hasParameterAnnotation(RequestParam.class)).map(Requests::name).collect(Collectors.toSet());
+            var known = Stream.of(method.getMethodParameters()).filter(parameter -> parameter.hasParameterAnnotation(RequestParam.class)).map(parameter -> parameter.getParameter().getName()).collect(Collectors.toSet());
             request.getParameterMap().keySet().stream().filter(name -> !known.contains(name)).findFirst().ifPresent(name -> {
                 throw new Problem("unknown-parameter", Map.of("name", name));
             });
         }
         return true;
-    }
-
-    private static String name(MethodParameter parameter) {
-        var name = parameter.getParameterAnnotation(RequestParam.class).name();
-        return name.isEmpty() ? parameter.getParameter().getName() : name;
     }
 
     @Override

@@ -5,7 +5,6 @@ import io.github.arnebdt.cimnemom.core.store.Conflict;
 import io.github.arnebdt.cimnemom.core.store.Entries;
 import io.github.arnebdt.cimnemom.core.store.Merge;
 import io.github.arnebdt.cimnemom.core.store.Store;
-import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collection;
@@ -89,8 +88,8 @@ public final class GridSystem implements AutoCloseable {
     }
 
     /** Make the tables of an other module of the core. */
-    public void makeTables(InputStream script) {
-        tables.execute(script);
+    public void makeTables(Class<?> module, String file) {
+        tables.execute(module, file);
     }
 
     Settings settings() {

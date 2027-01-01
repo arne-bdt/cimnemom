@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,10 @@ class AddressesTest {
     }
 
     private static Person.Answer importAnswer(String title, boolean isSaved, String... files) {
-        var ids = List.of(files).stream().map(ada::upload).toList();
+        return importAnswer(title, isSaved, Stream.of(files).map(ada::upload).toList());
+    }
+
+    private static Person.Answer importAnswer(String title, boolean isSaved, List<String> ids) {
         var job = ada.finished(ada.post("/api/jobs", Map.of("kind", "import", "input", Map.of("study", Person.newStudy(title), "files", ids, "save", isSaved, "text", "x"))));
         return new Person.Answer(job.get("state").asString().equals("failed") ? 400 : 200, job.get("error").isNull() ? job.get("result") : job.get("error"));
     }
@@ -137,6 +141,10 @@ class AddressesTest {
         var model = "hammarvattnet/SSH.xml";
         assertError(importAnswer("Errors", true, model), 400, "no-schema", Map.of("file", model, "profile", "http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0"));
         assertError(importAnswer("Errors", true, "hammarvattnet/README.md"), 400, "not-xml", Map.of("file", "hammarvattnet/README.md"));
+        for (var content : List.of("", "<x xmlns=\"urn:x\" xmlns:cim=\"" + Person.CIM + "\"/>")) {
+            var other = ada.upload("other.xml", ("<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" + content + "</rdf:RDF>").getBytes(StandardCharsets.UTF_8));
+            assertError(importAnswer("Errors", true, List.of(other)), 400, "not-a-schema", Map.of("file", "other.xml"));
+        }
         assertThat(titles()).doesNotContain("Errors");
     }
 
@@ -147,6 +155,22 @@ class AddressesTest {
         var changes = ada.get(draft + "/preview").get("changes");
         assertThat(changes.valueStream().map(line -> line.get("kind").asString() + " " + line.get("part").get("profile").asString())).containsExactlyInAnyOrder("new EQ", "new SSH", "new EQ", "new SSH");
         assertThat(ada.save(draft, "Import").status()).isEqualTo(200);
+    }
+
+    /** An old file can contain more than one profile. */
+    @Test
+    void theImportDividesAFileBetweenItsProfiles() {
+        var file = new String(TestServer.resource("hammarvattnet/EQ.xml"), StandardCharsets.UTF_8)
+                .replaceFirst("<md:Model.profile>", "<md:Model.profile>http://iec.ch/TC57/ns/CIM/SteadyStateHypothesis-EU/3.0</md:Model.profile><md:Model.profile>")
+                .replaceFirst("(?s)(" + BREAKER + "</cim:IdentifiedObject.name>)", "$1<cim:Switch.open>true</cim:Switch.open><cim:Switch.color>red</cim:Switch.color>");
+        var ids = Stream.concat(Person.FILES.stream().limit(2).map(ada::upload), Stream.of(ada.upload("Both.xml", file.getBytes(StandardCharsets.UTF_8)))).toList();
+        var result = importAnswer("Both", true, ids).json();
+        assertThat(result.get("unknown").valueStream().map(JsonNode::asString)).containsExactly(Person.CIM + "Switch.color");
+        var grid = result.get("saved").get("grid").asString();
+        var breaker = ada.get("/api/grids/" + grid + "/object?at=" + Person.NOON + "&id=" + Person.encoded(ada.object(grid, BREAKER)));
+        assertThat(breaker.get("parts").valueStream().map(part -> part.get("part").get("profile").asString() + " " + part.get("from").asString()))
+                .containsExactly("EQ 2031-05-01T00:00:00Z", "SSH 2031-05-01T12:00:00Z");
+        assertThat(ada.values(grid, BREAKER, "Switch.open")).containsExactly("true");
     }
 
     @Test

@@ -9,7 +9,7 @@ This repository contains two projects about CIM (Common Information Model) and C
 
 ## State: a fresh start
 
-We build cimnemom again from the start, with a small core and optional components. There is no new server at this time. The component for the conversion between CGMES 2.4.15 and 3.0 already operates. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
+We build cimnemom again from the start, with a small core and optional components. The [new server](core/server/README.md) has its first part: import, edit, preview, conflicts, undo and restart. It has no pages at this time. The component for the conversion between CGMES 2.4.15 and 3.0 already operates. Read the [vision](docs/vision.md), the [rules](docs/rules.md) and the [plan](docs/plan.md). The [decisions](docs/decisions.md) give the reasons.
 
 The first system is complete and stays in the folder [backup](backup/README.md). You can still start it, but nobody extends it.
 
@@ -20,7 +20,7 @@ Agents write most of the code. The project owner sets the direction.
 | Folder | Content |
 |---|---|
 | `book` | [The book](docs/book.md) in English, German, Dutch and French |
-| `core` | The new system. At this time, it contains only empty modules |
+| `core` | The new system. [core/server](core/server/README.md) tells how to start it |
 | `components` | Optional parts, each with its own `README.md`. Each one operates without the others |
 | `docs` | The documents |
 | `lib` | [Libraries](lib/README.md) that the public Maven repository does not have |

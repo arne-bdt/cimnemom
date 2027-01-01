@@ -55,7 +55,7 @@ public final class Importer {
 
     public Importer(GridSystem system) {
         this.system = system;
-        system.makeTables(Importer.class.getResourceAsStream("/db/exchange.sql"));
+        system.makeTables(Importer.class, "/db/exchange.sql");
     }
 
     public Result run(String who, Request request, Work work) throws IOException {

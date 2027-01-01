@@ -69,20 +69,20 @@ final class CimXml {
 
     /** The keyword and the versions of the profile are in its RDFS file. */
     static CimProfile profile(Graph schema) {
-        try {
-            var graph = schema;
-            if (graph.getPrefixMapping().getNsPrefixURI("cim") == null) {
-                // OpenCGMES needs the prefix, and the store does not keep it.
-                graph = GraphFactory.createDefaultGraph();
-                schema.stream().forEach(graph::add);
-                graph.getPrefixMapping().setNsPrefix("cim", CimGraph.findCimNs(schema));
+        var cim = CimGraph.findCimNs(schema);
+        if (cim != null) {
+            // OpenCGMES needs the prefix, and the store does not keep it.
+            var graph = GraphFactory.createDefaultGraph();
+            schema.stream().forEach(graph::add);
+            graph.getPrefixMapping().setNsPrefix("cim", cim);
+            try {
+                var profile = CimProfile.wrap(graph);
+                if (profile.isHeaderProfile() || profile.getOwlVersionIris() != null && !profile.getOwlVersionIris().isEmpty()) {
+                    return profile;
+                }
+            } catch (IllegalArgumentException e) {
+                // The next line gives the same answer for all files that are not a schema.
             }
-            var profile = CimProfile.wrap(graph);
-            if (profile.isHeaderProfile() || profile.getOwlVersionIris() != null && !profile.getOwlVersionIris().isEmpty()) {
-                return profile;
-            }
-        } catch (IllegalArgumentException | NullPointerException e) {
-            // The next line gives the same answer for all files that are not a schema.
         }
         throw new Problem("not-a-schema", Map.of());
     }

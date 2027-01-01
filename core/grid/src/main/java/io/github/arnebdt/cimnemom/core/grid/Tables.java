@@ -3,7 +3,6 @@ package io.github.arnebdt.cimnemom.core.grid;
 import io.github.arnebdt.cimnemom.core.api.Period;
 import io.github.arnebdt.cimnemom.core.grid.Study.Applies;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -13,10 +12,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import javax.sql.DataSource;
 
 /** The tables in grid.sql. They are small, and only the start and the administrator read them completely. */
@@ -34,13 +31,13 @@ final class Tables {
 
     Tables(DataSource source) {
         this.source = source;
-        execute(Tables.class.getResourceAsStream("/db/grid.sql"));
+        execute(Tables.class, "/db/grid.sql");
     }
 
     /** Make the tables of a script if they do not exist. */
-    void execute(InputStream script) {
+    void execute(Class<?> module, String file) {
         transaction(connection -> {
-            try (script; var statement = connection.createStatement()) {
+            try (var script = module.getResourceAsStream(file); var statement = connection.createStatement()) {
                 return statement.execute(new String(script.readAllBytes(), StandardCharsets.UTF_8));
             } catch (IOException e) {
                 throw new IllegalStateException("The program is not complete.", e);
@@ -98,9 +95,19 @@ final class Tables {
         return read("select id, applies from grid.profile order by position", row -> new ProfileSetting(row.getString(1), Applies.valueOf(row.getString(2))));
     }
 
+    /** The lock makes a second administrator wait. Readers do not wait. */
     void setProfiles(List<ProfileSetting> profiles) {
-        replace("grid.profile (position, id, applies)", IntStream.range(0, profiles.size())
-                .<List<Object>>mapToObj(i -> List.of(i, profiles.get(i).profile(), profiles.get(i).applies().name())).toList());
+        transaction(connection -> {
+            try (var statement = connection.prepareStatement("""
+                    lock table grid.profile in exclusive mode;
+                    delete from grid.profile;
+                    insert into grid.profile (id, applies, position)
+                    select id, applies, position from unnest(?::text[], ?::text[]) with ordinality as new (id, applies, position)""")) {
+                statement.setArray(1, connection.createArrayOf("text", profiles.stream().map(ProfileSetting::profile).toArray()));
+                statement.setArray(2, connection.createArrayOf("text", profiles.stream().map(setting -> setting.applies().name()).toArray()));
+                return statement.execute();
+            }
+        });
     }
 
     List<String> requiredChecks() {
@@ -108,26 +115,14 @@ final class Tables {
     }
 
     void setRequiredChecks(Collection<String> names) {
-        replace("grid.required_check (name)", names.stream().<List<Object>>map(List::of).toList());
-    }
-
-    /** Write all rows of a table again. The lock makes a second administrator wait, and readers do not wait. */
-    private void replace(String table, List<List<Object>> rows) {
-        var name = table.substring(0, table.indexOf(' '));
         transaction(connection -> {
-            try (var statement = connection.createStatement()) {
-                statement.execute("lock table " + name + " in exclusive mode");
-                statement.execute("delete from " + name);
+            try (var statement = connection.prepareStatement("""
+                    lock table grid.required_check in exclusive mode;
+                    delete from grid.required_check;
+                    insert into grid.required_check (name) select unnest(?::text[])""")) {
+                statement.setArray(1, connection.createArrayOf("text", names.toArray()));
+                return statement.execute();
             }
-            for (var row : rows) {
-                try (var insert = connection.prepareStatement("insert into " + table + " values (" + String.join(", ", Collections.nCopies(row.size(), "?")) + ")")) {
-                    for (int i = 0; i < row.size(); i++) {
-                        insert.setObject(i + 1, row.get(i));
-                    }
-                    insert.executeUpdate();
-                }
-            }
-            return null;
         });
     }
 }

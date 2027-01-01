@@ -86,7 +86,11 @@ public final class Person {
     }
 
     String upload(String resource) {
-        return successful(send(request("/api/files?name=" + encoded(resource)).POST(BodyPublishers.ofByteArray(TestServer.resource(resource))).build())).get("id").asString();
+        return upload(resource, TestServer.resource(resource));
+    }
+
+    String upload(String fileName, byte[] content) {
+        return successful(send(request("/api/files?name=" + encoded(fileName)).POST(BodyPublishers.ofByteArray(content)).build())).get("id").asString();
     }
 
     static Map<String, String> newStudy(String title) {
