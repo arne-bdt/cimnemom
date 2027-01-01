@@ -1,0 +1,10 @@
+{
+  "en": {
+    "lost": "These substations lose their connection to the grid: {substations}.",
+    "lost-together": "These substations lose their connection to the grid: {substations}. {who} already changed {equipment} ({at, time}), and both changes together cause this."
+  },
+  "de": {
+    "lost": "Diese Umspannwerke verlieren die Verbindung zum Netz: {substations}.",
+    "lost-together": "Diese Umspannwerke verlieren die Verbindung zum Netz: {substations}. {who} hat bereits {equipment} geändert ({at, time}). Erst beide Änderungen zusammen haben diese Folge."
+  }
+}

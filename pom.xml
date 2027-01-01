@@ -23,6 +23,7 @@
     <module>core/exchange</module>
     <module>core/server</module>
     <module>components/converter</module>
+    <module>components/supply</module>
     <module>book/jena</module>
   </modules>
 
