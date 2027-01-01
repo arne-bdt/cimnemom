@@ -15,28 +15,30 @@ function start(page) {
 
 // [utest->dsn~ui-workflows~3]
 // [utest->dsn~ui-workflow-runs~4]
-// [utest->dsn~ui-study-workflow~2]
+// [utest->dsn~ui-study-workflow~3]
 test('a user can examine master data and prepare a study with workflows', async ({ page, browserName }) => {
   // The calculations of all browsers wait for the same module.
   test.setTimeout(240_000)
   const { problems, table, button, heading, area, row, diagram } = start(page)
   const dataset = `workflow-${browserName}-${Date.now()}`
-  /** The data with times. Master data has none. */
-  const source = `${dataset}-times`
+  /** Master data with only the structural part, and a study with the operating data of the same files */
+  const [source, hours] = [`${dataset}-grid`, `${dataset}-hours`]
   const study = `${dataset}-s`
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
   const setResistance = (value) => send('POST', `/${dataset}/update?mas=${encodeURIComponent('http://svedala.sd/CGMES')}`, `PREFIX cim: <http://iec.ch/TC57/CIM100#> DELETE { GRAPH ?g { ?l cim:ACLineSegment.r ?r } } INSERT { GRAPH ?g { ?l cim:ACLineSegment.r ${value} } }
     WHERE { { SELECT ?g ?l ?r { GRAPH ?g { ?l cim:ACLineSegment.r ?r } } ORDER BY ?l LIMIT 1 } }`, 'application/sparql-update')
   await test.step('load the grids and the rules of the demo', async () => {
-    for (const [name, type] of [[dataset, 'MASTER_DATA'], [source, 'STUDY']]) {
-      await send('PUT', `/datasets/${name}?type=${type}`, '', 'text/plain')
+    for (const name of [dataset, source]) {
+      await send('PUT', `/datasets/${name}?type=MASTER_DATA`, '', 'text/plain')
       for (const profile of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${name}/schemas`, schema(profile), 'application/rdf+xml')
-      // The files contain all profiles. This master data gets them as one fixed state of the grid.
-      if (type === 'MASTER_DATA') await send('PUT', `/${name}/profile-types`, JSON.stringify({ profiles: { SSH: 'structural', SV: 'structural', TP: 'structural' } }), 'application/json')
+      // The files contain all profiles. The first master data gets them as one fixed state of the grid.
+      if (name === dataset) await send('PUT', `/${name}/profile-types`, JSON.stringify({ profiles: { SSH: 'structural', SV: 'structural', TP: 'structural' } }), 'application/json')
       await send('POST', `/${name}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
-      await send('POST', `/${name}/cimxml`, file('src/demo/grids.zip'), 'application/zip')
+      await send('POST', `/${name}/cimxml${name === dataset ? '' : '?omit=operating'}`, file('src/demo/grids.zip'), 'application/zip')
       await send('PUT', `/${name}/data?branch=main&graph=cgmes:shapes:demo`, file('src/demo/rules.ttl'), 'text/turtle')
     }
+    await send('POST', `/${source}/studies`, JSON.stringify({ name: hours, start: '2022-06-16T22:00:00Z', end: '2022-06-17T22:00:00Z' }), 'application/json')
+    await send('POST', `/${hours}/cimxml`, file('src/demo/grids.zip'), 'application/zip')
     await setResistance(-1)
   })
   await test.step('see each error of a definition with its step', async () => {
@@ -102,28 +104,29 @@ test('a user can examine master data and prepare a study with workflows', async 
     await expect(table('History')).toContainText('Rules of the profiles: The master data has errors')
     await expect(table('History')).toContainText('Continued')
   })
-  await test.step('the form for a study shows only after the list above it', async () => {
-    for (const slow of [/\/study$/, /\/workflows(\?|$)/]) {
-      let release
-      const gate = new Promise((resolve) => { release = resolve })
-      const isAsked = page.waitForRequest(slow)
-      await page.route(slow, async (route) => { await gate; await route.continue() })
-      await page.goto(`/?dataset=${source}&view=studies`)
-      await isAsked
-      await expect(heading('Studies')).toBeVisible()
-      await expect(page.getByRole('heading', { name: `New study from ${source}` })).toBeVisible()
-      await expect(button('Make the study')).toHaveCount(0)
-      release()
-      await expect(button('Make the study')).toBeVisible()
-      await expect(table('Datasets')).toBeVisible()
-      await page.unroute(slow)
-    }
+  await test.step('a new study waits for the workflows, and its button does not move', async () => {
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    await page.route(/\/workflows(\?|$)/, async (route) => { await gate; await route.continue() })
+    await page.goto(`/?dataset=${source}&view=studies`)
+    await expect(table('Studies')).toContainText(hours)
+    await button('New study …').click()
+    await expect(page.getByRole('dialog', { name: `New study from ${source}` })).toContainText('Loading …')
+    await expect(button('Make the study')).toBeDisabled()
+    release()
+    await expect(button('Make the study')).toBeEnabled()
+    await page.unroute(/\/workflows(\?|$)/)
   })
   await test.step('make a study with a workflow', async () => {
     await page.goto(`/?dataset=${source}&view=workflows`)
     await page.locator('#workflow-files').setInputFiles(json('prepare-study.json', file('src/ui/examples/prepare-study.json').toString()))
     await expect(page.locator('.bx--inline-notification--success')).toHaveCount(1)
     await area('Studies')
+    await button('New study …').click()
+    // Without operating data, a power flow is not possible.
+    await expect(page.getByLabel('After the copy')).toHaveValue('')
+    await page.getByLabel('Operating data', { exact: true }).selectOption('study')
+    await page.getByLabel('Study with the operating data').selectOption(hours)
     // The source has only one own workflow for this. Thus the page selects it, and not the supplied one.
     await expect(page.getByLabel('After the copy')).toHaveValue('prepare-study')
     await page.getByLabel('Name of the study').fill(study)
@@ -187,17 +190,17 @@ test('a user can examine master data and prepare a study with workflows', async 
     await expect(page.getByText('This dataset has no workflows for master data.')).toBeVisible()
   })
   expect(problems).toEqual([])
-  for (const name of [study, source, dataset]) await page.request.delete(`/datasets/${name}`)
+  for (const name of [study, hours, source, dataset]) await page.request.delete(`/datasets/${name}`)
 })
 
 // [utest->dsn~basic-study~1]
 // [utest->dsn~ui-workflow-diagram~1]
 // [utest->dsn~supplied-workflows~1]
-// [utest->dsn~ui-study-workflow~2]
+// [utest->dsn~ui-study-workflow~3]
 // [utest->dsn~ui-workflow-runs~4]
 test('a new study gets the supplied steps without a preparation', async ({ page, browserName }) => {
   test.setTimeout(240_000)
-  const { problems, table, button, heading, area, row, diagram } = start(page)
+  const { problems, table, button, heading, row, diagram } = start(page)
   const dataset = `basic-${browserName}-${Date.now()}`
   const study = `${dataset}-s`
   const send = async (method, path, data, type) => { const answer = await page.request.fetch(path, { method, data, headers: { 'Content-Type': type } }); expect(answer.ok(), await answer.text()).toBe(true) }
@@ -205,32 +208,65 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
   for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${dataset}/schemas`, schema(name), 'application/rdf+xml')
   await send('POST', `/${dataset}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
   await send('POST', `/${dataset}/cimxml`, file('src/demo/grids.zip'), 'application/zip')
+  /** The page makes studies only from master data. This master data is small, because the test only needs the dialogue. */
+  const [grid, hours] = [`${dataset}-grid`, `${dataset}-hours`]
+  await send('PUT', `/datasets/${grid}?type=MASTER_DATA`, '', 'text/plain')
+  for (const name of ['Equipment', 'SteadyStateHypothesis', 'StateVariables', 'Topology']) await send('POST', `/${grid}/schemas`, schema(name), 'application/rdf+xml')
+  await send('POST', `/${grid}/cimxml?kind=common`, file('src/demo/common.zip'), 'application/zip')
+  await send('POST', `/${grid}/cimxml?omit=operating`, file('src/demo/grids.zip'), 'application/zip')
+  await send('POST', `/${grid}/studies`, JSON.stringify({ name: hours, start: '2022-06-16T22:00:00Z', end: '2022-06-17T22:00:00Z' }), 'application/json')
+  const choose = async () => {
+    await page.goto(`/?dataset=${grid}&view=studies`)
+    await button('New study …').click()
+    await page.getByLabel('Operating data', { exact: true }).selectOption('study')
+    await page.getByLabel('Study with the operating data').selectOption(hours)
+  }
   await test.step('without its modules, the page does not select the workflow', async () => {
-    await page.route(new RegExp(`/${dataset}/workflows$`), async (route) => {
+    await page.route(new RegExp(`/${grid}/workflows$`), async (route) => {
       const answer = await (await route.fetch()).json()
       for (const item of answer.workflows) item.problems = [{ step: 'cgmes', text: 'The module "cgmes" is not in the configuration of the service.' }]
       await route.fulfill({ json: answer })
     })
-    await page.goto(`/?dataset=${dataset}&view=studies`)
+    await choose()
     await expect(page.getByLabel('After the copy')).toHaveValue('')
     await expect(page.getByText('The workflow "Basic steps for a study" cannot start now. The module "cgmes" is not in the configuration of the service.')).toBeVisible()
     await page.getByLabel('Name of the study').fill(study)
     await expect(button('Make the study')).toBeEnabled()
     await page.getByLabel('After the copy').selectOption('basic-study')
     await expect(button('Make the study')).toBeDisabled()
-    await page.goto(`/?dataset=${dataset}&view=workflows&group=basic-study`)
+    await page.goto(`/?dataset=${grid}&view=workflows&group=basic-study`)
     await expect(row('Why the workflow cannot start', 'Version of CGMES (cgmes)')).toContainText('is not in the configuration')
     await expect(button('Start')).toHaveCount(0)
-    await page.unroute(new RegExp(`/${dataset}/workflows$`))
+    await page.unroute(new RegExp(`/${grid}/workflows$`))
+  })
+  // [utest->dsn~ui-studies~2]
+  await test.step('make a study with the operating data from files', async () => {
+    await page.goto(`/?dataset=${grid}&view=studies`)
+    await button('New study …').click()
+    await page.getByLabel('Operating data', { exact: true }).selectOption('files')
+    await expect(page.getByText('Select the files.')).toBeVisible()
+    await page.locator('#study-files').setInputFiles({ name: 'grids.zip', mimeType: 'application/zip', buffer: file('src/demo/grids.zip') })
+    await page.getByLabel('Start', { exact: true }).fill('2022-06-16T00:00')
+    await page.getByLabel('End (not included)', { exact: true }).fill('2022-06-18T00:00')
+    await page.getByLabel('Name of the study').fill(`${dataset}-files`)
+    await button('Make the study').click()
+    await expect(heading('Import and export')).toBeVisible()
+    await expect(row('Files of the import', 'grids.zip')).toContainText('Saved', { timeout: 60_000 })
+    await page.goto(`/?dataset=${dataset}-files`)
+    await expect(page.getByText('Ready for a calculation')).toBeVisible()
+    await page.request.delete(`/datasets/${dataset}-files`)
   })
   await test.step('make a study', async () => {
-    await page.reload()
-    await area('Studies')
+    await choose()
     await expect(page.getByLabel('After the copy')).toHaveValue('basic-study')
     await expect(page.getByText('Rules of the profiles, Version of CGMES, Is there a power flow result?, Power flow')).toBeVisible()
-    await page.getByLabel('Name of the study').fill(study)
+    await expect(button('Make the study')).toBeDisabled()
     await page.getByLabel('Authority of the result').selectOption({ label: 'svedala.sd/CGMES' })
-    await button('Make the study').click()
+    await expect(button('Make the study')).toBeEnabled()
+    // The next steps need a result in the copied data. Only a copy of a study can contain it.
+    const body = { name: study, start: '2022-06-16T22:00:00Z', end: '2022-06-17T22:00:00Z', workflow: 'basic-study', inputs: { authority: 'http://svedala.sd/CGMES' } }
+    const { id } = await (await page.request.post(`/${dataset}/studies`, { data: body })).json()
+    await page.goto(`/?dataset=${dataset}&view=run&run=${id}`)
     await expect(heading('Basic steps for a study')).toBeVisible()
     await expect(page.locator('.facts')).toContainText('successful, with remarks: Study complete, with remarks', { timeout: 180_000 })
     await expect(page.locator('main p.problem')).toHaveText('Rules of the profiles: The data has errors, or the validation is not complete.')
@@ -308,11 +344,11 @@ test('a new study gets the supplied steps without a preparation', async ({ page,
     await expect(heading('Basic steps for a study')).toBeVisible()
   })
   expect(problems).toEqual([])
-  for (const name of [study, dataset]) await page.request.delete(`/datasets/${name}`)
+  for (const name of [study, dataset, hours, grid]) await page.request.delete(`/datasets/${name}`)
 })
 
 // [utest->dsn~ui-workflow-runs~4]
-// [utest->dsn~ui-study-workflow~2]
+// [utest->dsn~ui-study-workflow~3]
 test('a user can cancel a run and sees when the service does not answer', async ({ page, browserName }) => {
   const { problems, table, button } = start(page)
   const dataset = `running-${browserName}-${Date.now()}`

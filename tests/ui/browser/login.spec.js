@@ -512,7 +512,7 @@ test('a workflow operates only after an administrator gave it permissions and ap
     await max.getByLabel('End (not included)', { exact: true }).fill('2030-01-16T00:00')
   }
   // [utest->dsn~supplied-workflows~1]
-  // [utest->dsn~ui-study-workflow~2]
+  // [utest->dsn~ui-study-workflow~3]
   await test.step('a supplied workflow also needs an administrator, and it does not stop a new study', async () => {
     await max.goto(`${list}&group=basic-study`)
     await expect(max.getByText('This workflow has no permissions.')).toBeVisible()
@@ -523,8 +523,11 @@ test('a workflow operates only after an administrator gave it permissions and ap
       expect(answer.ok(), await answer.text()).toBe(true)
     }
     await max.goto(`/?view=studies&dataset=${dataset}`)
-    await expect(max.getByLabel('After the copy')).toHaveValue('')
-    await expect(max.getByText('The workflow "Basic steps for a study" cannot start now. The workflow does not have all necessary permissions.')).toBeVisible()
+    await max.getByRole('button', { name: 'New study …' }).click()
+    await max.getByLabel('After the copy').selectOption('basic-study')
+    await expect(max.getByText('The workflow does not have all necessary permissions.')).toBeVisible()
+    await expect(max.getByRole('button', { name: 'Make the study', exact: true })).toBeDisabled()
+    await max.getByLabel('After the copy').selectOption('')
     await max.getByLabel('Name of the study').fill(`${dataset}-study`)
     await period()
     await expect(max.getByRole('button', { name: 'Make the study', exact: true })).toBeEnabled()
@@ -539,7 +542,8 @@ test('a workflow operates only after an administrator gave it permissions and ap
     }).toPass()
     await approveIt(`${list}&group=basic-study`)
     await max.reload()
-    await expect(max.getByLabel('After the copy')).toHaveValue('basic-study')
+    await max.getByRole('button', { name: 'New study …' }).click()
+    await max.getByLabel('After the copy').selectOption('basic-study')
     await max.getByLabel('Name of the study').fill(`${dataset}-study`)
     await period()
     await max.getByLabel('Authority of the result').selectOption({ index: 1 })

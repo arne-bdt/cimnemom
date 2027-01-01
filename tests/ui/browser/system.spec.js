@@ -1012,11 +1012,12 @@ test('unsaved severities stay in their rule set, and a deleted set of shapes sto
   expect(problems).toEqual([])
 })
 
+// [utest->dsn~ui-studies~2]
 test('a user can make, compare and delete a study', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, done, area, files } = start(page, `study-${browserName}`)
   const button = (name) => page.getByRole('button', { name, exact: true })
   const [one, two] = [`${dataset}-one`, `${dataset}-two`]
-  await files()
+  await files('Master data')
   await test.step('set the time resolution of a profile', async () => {
     await area('Datasets')
     await page.getByLabel('Time resolution of SSH').selectOption('hourly')
@@ -1028,17 +1029,31 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
   })
   await test.step('make two studies', async () => {
     await area('Studies')
-    // The list is above the form. While it loads, the button moves, and a click can miss it.
-    await expect(table('Datasets')).toBeVisible()
     for (const name of [one, two]) {
+      await button('New study …').click()
+      // The defaults make a study for tomorrow. This test only needs the first day of the year.
+      await expect(page.getByLabel('Name of the study')).toHaveValue(/^study-\d{4}-\d\d-\d\d$/)
+      await expect(button('Make the study')).toBeEnabled()
       await page.getByLabel('Name of the study').fill(name)
-      // This test needs only the copy, and not the supplied workflow.
-      await page.getByLabel('After the copy').selectOption('')
+      await page.getByLabel('Start', { exact: true }).fill('2026-01-01T00:00')
+      await page.getByLabel('End (not included)', { exact: true }).fill('2026-01-02T00:00')
       await button('Make the study').click()
       await done(name)
       await expect(page.getByRole('link', { name: `Open the study ${name}` })).toHaveAttribute('href', new RegExp(`dataset=${name}(&|$)`))
-      await expect(table('Datasets').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(`${dataset}, commit`)
+      await expect(table('Studies').getByRole('row').filter({ has: page.getByRole('link', { name, exact: true }) })).toContainText(new RegExp(`${dataset}\\s*commit`))
     }
+  })
+  // [utest->dsn~ui-missing-inputs~1]
+  await test.step('see what a calculation misses, and go back to the master data', async () => {
+    await page.goto(`/?dataset=${one}`)
+    await expect(page.getByText(/Missing for a calculation: SSH of/)).toBeVisible()
+    await page.getByText('Missing for a calculation:').click()
+    await page.getByRole('link', { name: 'Import files', exact: true }).click()
+    await expect(heading('Import and export')).toBeVisible()
+    await area('Studies')
+    await expect(button('New study …')).toHaveCount(0)
+    await page.getByRole('link', { name: `New study from ${dataset}` }).click()
+    await expect(button('New study …')).toBeVisible()
   })
   // [utest->dsn~ui-dataset-types~1]
   await test.step('see and change the types of the profiles', async () => {
@@ -1089,7 +1104,7 @@ test('a user can make, compare and delete a study', async ({ page, browserName }
     await page.getByLabel(`Enter the name ${two}`).fill(two)
     await button('Delete the dataset').click()
     await done(two)
-    await expect(table('Datasets').getByRole('link', { name: two, exact: true })).toHaveCount(0)
+    await expect(table('Studies').getByRole('link', { name: two, exact: true })).toHaveCount(0)
   })
   expect(problems).toEqual([])
 })
@@ -1629,7 +1644,7 @@ test('a user sees that the data changed, and can let the view reload automatical
 })
 
 // [utest->dsn~ui-way-back~2]
-// [utest->dsn~ui-context-bar~4]
+// [utest->dsn~ui-context-bar~5]
 test('a user comes back to the same line, and the bar uses one line', async ({ page, browserName }) => {
   const { problems, dataset, heading, files } = start(page, `back-${browserName}`)
   await files()
@@ -1717,7 +1732,7 @@ test('a user keeps the input and the place in the list during a change', async (
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-context-bar~4]
+// [utest->dsn~ui-context-bar~5]
 for (const [type, isStudy] of [['Study', true], ['Master data', false]]) test(`no field of the bar covers a different one, and the facts for a decision are always complete: ${type}`, async ({ page, browserName }) => {
   const { problems, dataset, files } = start(page, `a-long-name-of-a-dataset-for-the-year-2030-${isStudy}-${browserName}`)
   await files(type)
@@ -1805,7 +1820,8 @@ test('a user can delete a branch with unsaved changes only after a second questi
   expect(problems).toEqual([])
 })
 
-// [utest->dsn~ui-projects~3]
+// [utest->dsn~ui-projects~4]
+// [utest->dsn~ui-later-date~1]
 test('a planner can see and solve the conflicts of projects', async ({ page, browserName }) => {
   const { problems, dataset, heading, table, area, files } = start(page, browserName)
   const STATION = 'urn:uuid:10000000-0000-4000-8000-000000000001'
@@ -1894,15 +1910,64 @@ test('a planner can see and solve the conflicts of projects', async ({ page, bro
     await page.getByLabel('Date', { exact: true }).fill('2051-01-01')
     await button('Calculate').click()
     const result = page.getByRole('status', { name: 'Result' })
-    await expect(result).toContainText('The grid of 2051-01-01 contains 1 project')
-    await page.getByText('Also planned').click()
+    await expect(result).toContainText('The grid of 2051-01-01 contains 2 projects')
+    await expect(result).toContainText(/Not in this grid.*Conflict: New name/s)
+    await page.getByText('Only agreed projects').click()
     await button('Calculate').click()
-    await expect(result).toContainText(/Not in the grid: 1 project/)
+    await expect(result).toContainText('The grid of 2051-01-01 contains 1 project')
     await result.getByRole('link', { name: 'Open the data' }).click()
-    await expect(page.getByText(/you can only read it: the grid of 2051-01-01/)).toBeVisible()
+    const sign = page.locator('details.later')
+    await expect(sign).toContainText(/Future grid\s*1 project/)
+    await expect(sign).toContainText('Without 2 planned projects')
+    await sign.locator('summary').click()
+    await sign.getByRole('link', { name: 'Also show the planned projects' }).click()
+    await expect(sign).toContainText('1 project not in it: conflict')
     await page.goto(`${page.url()}&object=${STATION}`.replace('view=objects', 'view=object'))
     await expect(heading('Wind Station')).toBeVisible()
     await expect(button('Edit')).toHaveCount(0)
+  })
+  await test.step('select the dates of the projects in the bar', async () => {
+    const date = page.getByRole('button', { name: /^Date of the grid/ })
+    await expect(date).toHaveText('2051-01-01')
+    // This way uses only the keyboard.
+    await date.press('Enter')
+    await expect(page.locator('#dates').getByRole('link')).toHaveText(['Today', /^2049-01-01\s*New name/, /^2050-06-30\s*Wind park/, /^2051-01-01\s*Own plan/])
+    await page.keyboard.press('Escape')
+    await expect(date).toBeFocused()
+    await date.press('Enter')
+    await page.locator('#dates').getByRole('link', { name: /^2049-01-01/ }).click()
+    // The branch main changed the same name, thus the project is not in this grid.
+    await expect(heading('Main Station')).toBeVisible()
+    await expect(page.locator('details.later')).toContainText('No project in it')
+    await expect(page.locator('details.later')).toContainText('1 project not in it: conflict')
+    expect(new URL(page.url()).searchParams.get('date')).toBe('2049-01-01')
+    await page.reload()
+    await expect(page.locator('details.later')).toContainText('1 project not in it: conflict')
+    await date.click()
+    await page.getByLabel('Other date').fill('2050-12-31')
+    await button('Show').click()
+    await expect(heading('Wind Station')).toBeVisible()
+    await date.click()
+    await page.locator('#dates').getByRole('link', { name: 'Today' }).click()
+    await expect(heading('Main Station')).toBeVisible()
+    await expect(page.locator('details.later')).toHaveCount(0)
+    expect(page.url()).not.toContain('date=')
+  })
+  await test.step('make a study of this grid', async () => {
+    await page.goto(`/?dataset=${dataset}&view=studies&date=2050-06-30`)
+    await button('New study …').click()
+    const dialog = page.getByRole('dialog', { name: `New study from ${dataset}` })
+    await expect(dialog.getByLabel('Grid', { exact: true }).locator('option:checked')).toContainText('Wind park')
+    await expect(dialog).toContainText('1 project not in it')
+    await page.getByLabel('Name of the study').fill(`${dataset}-plan`)
+    await button('Make the study').click()
+    await page.getByRole('link', { name: `Open the study ${dataset}-plan` }).click()
+    await expect(heading(`${dataset}-plan`)).toBeVisible()
+    await expect(page.locator('.bar .content.study')).toBeVisible()
+    await expect(page.getByText('Missing for a calculation:')).toBeVisible()
+    await page.goto(`/?dataset=${dataset}-plan&view=object&object=${STATION}`)
+    await expect(heading('Wind Station')).toBeVisible()
+    await page.request.delete(`/datasets/${dataset}-plan`)
   })
   await test.step('solve a conflict between two projects with one as the parent', async () => {
     await send('projects', { title: 'Second name', branch: 'second-name', target: '2049-06-01' })

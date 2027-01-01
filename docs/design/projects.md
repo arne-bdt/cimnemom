@@ -191,7 +191,7 @@ Covers:
 Needs: impl, utest
 
 ### Pages of the Projects
-`dsn~ui-projects~3`
+`dsn~ui-projects~4`
 
 Status: approved
 
@@ -211,7 +211,9 @@ If two projects are in conflict, the service does not select a side. The page na
 
 The page also tells which of the two projects the future grid contains without a decision. The relation "Needs" alone gives a sequence, but it does not solve the conflict.
 
-The page and the form of an object show the open projects that change this object. While a user reads a calculated grid, each page tells this. Nobody can edit the calculated grid.
+The page and the form of an object show the open projects that change this object.
+
+The calculation of the future grid on the list contains all open projects, or only the agreed ones. Its links use the [date in the bar](web-interface.md#date-of-the-grid-in-master-data), thus the two ways show the same grid.
 
 Covers:
 - `req~ui-projects~2`

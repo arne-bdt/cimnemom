@@ -1,15 +1,23 @@
 import { contextOfPage, contextOfPeriod, nearestTime } from './times.js'
-import { FIRST, VIEWS } from './views.js'
+import { FIRST, VIEWS, showsLater } from './views.js'
 
 /** Functions that change the answers of the service into the content of the pages. They do not use the document. */
 
-const SINGLE = ['dataset', 'view', 'at', 'into', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'sort', 'with', 'profile', 'report', 'mode', 'flow', 'project', 'calculation', 'property', 'state', 'group', 'run', 'archive', 'authority', 'time', 'days', 'step', 'import', 'from', 'to', 'objects', 'chosen']
+const SINGLE = ['dataset', 'view', 'at', 'into', 'date', 'agreed', 'scenarioTime', 'start', 'version', 'graph', 'day', 'type', 'search', 'object', 'commit', 'page', 'sort', 'with', 'profile', 'report', 'mode', 'flow', 'project', 'calculation', 'property', 'state', 'group', 'run', 'archive', 'authority', 'time', 'days', 'step', 'import', 'from', 'to', 'objects', 'chosen']
 /** The parameters that belong to one page. A link to a different page does not keep them. */
 export const NO_DETAILS = { graph: '', day: '', type: '', search: '', object: '', commit: '', page: '', sort: '', with: '', profile: '', report: '', mode: '', flow: '', project: '', calculation: '', property: '', state: '', group: '', run: '', authority: '', time: '', days: '', step: '', import: '', from: '', to: '', objects: '', chosen: '' }
 /** The filter, the sequence and the page of the table with the changes. They change only what the page shows, and not what it reads. */
 export const NO_FILTER = { graph: '', type: '', property: '', state: '', search: '', sort: '', page: '' }
 /** With more columns, the table is not readable. The user then selects a day. */
 export const MAX_TIMES = 48
+
+// [impl->dsn~ui-later-date~1]
+/** The place of the calculated grid until the page knows its temporary branch. No request contains it. */
+export const LATER = 'branch=temporary-grid'
+const isDate = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))
+const isCalculated = ({ at, into }) => at.startsWith('branch=temporary-') && !into
+/** The selection of the grid at a later date, and without a date the selection of today. */
+export const atDate = (selection, date, agreed = '') => ({ ...selection, at: date ? LATER : '', into: '', date, agreed: date ? agreed : '', page: '' })
 
 // [impl->dsn~ui-address~2]
 /** Read the selection of the user from the address of the page. */
@@ -18,12 +26,16 @@ export function readSelection(search) {
   const selection = Object.fromEntries(SINGLE.map((name) => [name, parameters.get(name) ?? '']))
   selection.mas = parameters.getAll('mas')
   if (!Object.hasOwn(VIEWS, selection.view)) selection.view = FIRST
-  return selection
+  if (!isDate(selection.date) || selection.at || !showsLater(selection.view)) return { ...selection, date: '', agreed: '' }
+  return { ...selection, at: LATER, into: '' }
 }
 
+/** The address of a later date contains only the date, because the temporary branch disappears. A different version, and a page without later dates, has no date. */
 export function writeSelection(selection) {
   const parameters = new URLSearchParams()
-  for (const name of SINGLE) if (selection[name]) parameters.set(name, selection[name])
+  const isLater = Boolean(selection.date) && isCalculated(selection)
+  const hidden = isLater ? ['at', ...showsLater(selection.view) ? [] : ['date', 'agreed']] : ['date', 'agreed']
+  for (const name of SINGLE) if (selection[name] && !hidden.includes(name)) parameters.set(name, selection[name])
   for (const authority of selection.mas) parameters.append('mas', authority)
   return `?${parameters}`
 }

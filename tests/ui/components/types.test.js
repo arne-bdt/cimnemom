@@ -60,7 +60,8 @@ describe('the type of a dataset', () => {
     serve((line) => line.endsWith('/study') ? json({ code: 'not_found', detail: 'x' }, { status: 404 }) : line.includes('/session?dataset=') ? json({ ...session, type: line.includes('own') ? 'STUDY' : 'MASTER_DATA' }) : line.includes('/workflows') ? json({ workflows: [] }) : json([]))
     show(Studies, { search: '?view=studies&dataset=grid', data: { ...data, datasets: ['grid', 'own'] } })
     await vi.waitFor(() => expect(text()).toContain('no copy of master data'))
-    expect(text()).toContain('not a study')
+    expect([...document.querySelectorAll('tbody tr')].map((row) => row.cells[0].textContent)).toEqual(['own'])
+    expect(text()).toContain('Master data (1)')
   })
   it('shows a failed copy, and a deletion only to a user who can do it', async () => {
     access.setSession({ ...session, rights: ['READ', 'EDIT'] })
@@ -68,7 +69,7 @@ describe('the type of a dataset', () => {
       : line.includes('/workflows') ? json({ workflows: [] }) : json([]))
     show(Studies, { search: '?view=studies&dataset=empty', data: { ...data, dataset: 'empty', datasets: ['empty', 'mine', 'other'] } })
     await vi.waitFor(() => expect(text()).toContain('copy not complete'))
-    const rows = [...document.querySelectorAll('tbody tr')].map((row) => [row.cells[1].textContent.trim(), row.cells[4].textContent.includes('Delete')])
+    const rows = [...document.querySelectorAll('tbody tr')].map((row) => [row.cells[2].textContent.trim(), row.cells[4].textContent.includes('Delete')])
     expect(rows).toEqual([['no copy of master data', false], ['copy not complete', true], ['copy not complete', false]])
   })
 })

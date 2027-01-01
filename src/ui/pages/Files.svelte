@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import { Button, Checkbox, Select, SelectItem, TextInput } from 'carbon-components-svelte'
   import { internalOf, may, mayChange, whoChanges } from '../lib/access.js'
   import { change, download, importFile, read } from '../lib/api.js'
@@ -9,6 +10,7 @@
   import { Steps } from '../lib/steps.svelte.js'
   import { contextOfPeriod } from '../lib/times.js'
   import { openContext } from '../lib/view.js'
+  import { takeFiles } from '../lib/studies.js'
   import { readAuthor, startEditAt, writeAuthor } from '../lib/session.js'
   import ContextForm from '../parts/ContextForm.svelte'
   import Author from '../parts/Author.svelte'
@@ -72,6 +74,13 @@
     }), { file, kind: content, omitsOperating: choices.omitsOperating }]), data.session.parallelImports)
     reload()
   }
+  // [impl->dsn~ui-studies~2]
+  /** A new study with files: their import starts when the page of the study opens. */
+  $effect(() => {
+    if (!data.dataset || data.problem) return
+    const files = takeFiles(data.dataset)
+    if (files.length) untrack(() => choose(files))
+  })
   // After a failed save, the branch is again at an earlier commit.
   let lost = imports.lost
   $effect(() => { if (imports.lost !== lost) { lost = imports.lost; reload() } })

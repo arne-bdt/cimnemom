@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contextOf } from '../../src/ui/lib/model.js'
 import * as studies from '../../src/ui/lib/studies.js'
 
-// [utest->dsn~ui-studies~1]
+// [utest->dsn~ui-studies~2]
 describe('a new study', () => {
   const good = { name: 'study-1', start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', mas: [], omit: [] }
   it('gets its times in UTC', () => {
@@ -10,9 +10,19 @@ describe('a new study', () => {
     expect(studies.toUtc(studies.toLocal(time))).toBe(time)
     expect([studies.toUtc(''), studies.toUtc('no'), studies.toLocal('')]).toEqual(['', '', ''])
   })
-  it('contains all scenario times if the user changes nothing', () => {
-    expect(studies.defaultPeriod(['2026-01-01T00:30:00Z', '2026-01-01T23:30:00Z'])).toEqual({ start: '2026-01-01T00:30:00Z', end: '2026-01-02T00:30:00Z' })
-    expect(studies.defaultPeriod([])).toEqual({ start: '', end: '' })
+  it('contains the day of tomorrow if the user changes nothing', () => {
+    const { start, end } = studies.defaultPeriod(new Date(2026, 11, 31, 15, 20))
+    expect([studies.toLocal(start), studies.toLocal(end)]).toEqual(['2027-01-01T00:00', '2027-01-02T00:00'])
+  })
+  it('gets a free name from its branch and its start', () => {
+    const start = studies.toUtc('2027-01-01T00:00')
+    expect(studies.proposeName('main', start, [])).toBe('study-2027-01-01')
+    expect(studies.proposeName('', start, ['Study-2027-01-01', 'study-2027-01-01-2'])).toBe('study-2027-01-01-3')
+    expect(studies.proposeName('wind-park', start, [])).toBe('wind-park-2027-01-01')
+  })
+  it('gets its files one time', () => {
+    studies.handOver('study-1', ['a'])
+    expect([studies.takeFiles('other'), studies.takeFiles('study-1'), studies.takeFiles('study-1')]).toEqual([[], ['a'], []])
   })
   it('needs a new name and a correct period', () => {
     expect(studies.problemOf(good, ['grid'])).toBe('')
@@ -24,6 +34,8 @@ describe('a new study', () => {
   it('sends only the members that the user selected', () => {
     expect(studies.requestOf(good)).toEqual({ name: 'study-1', start: good.start, end: good.end })
     expect(studies.requestOf({ ...good, mas: ['a'], omit: ['SV'] })).toMatchObject({ mas: ['a'], omit: ['SV'] })
+    expect(studies.requestOf({ ...good, projects: ['p'], study: 'other' })).toMatchObject({ grid: { projects: ['p'] }, operating: { study: 'other' } })
+    expect(studies.requestOf({ ...good, projects: [] })).not.toHaveProperty('grid')
   })
 })
 

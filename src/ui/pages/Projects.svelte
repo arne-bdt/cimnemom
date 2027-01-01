@@ -3,10 +3,11 @@
   import { may } from '../lib/access.js'
   import * as model from '../lib/model.js'
   import { counted } from '../lib/names.js'
-  import { CHECKS, STATUSES, TODAY, again, cellOf, createProject, groupsOf, isOpen, readGrid, readProjects, rememberGrid } from '../lib/projects.js'
+  import { CHECKS, STATUSES, TODAY, again, cellOf, contentOf, createProject, groupsOf, isOpen, readLater, readProjects } from '../lib/projects.js'
   import { readAuthor } from '../lib/session.js'
   import { Task } from '../lib/task.svelte.js'
   import { keep } from '../lib/way.svelte.js'
+  import GridProjects from '../parts/GridProjects.svelte'
   import Loader from '../parts/Loader.svelte'
   import Problem from '../parts/Problem.svelte'
   import ProjectForm from '../parts/ProjectForm.svelte'
@@ -17,7 +18,7 @@
   const hasOld = keep('hasOld', false)
   let isNew = $state(false)
   let date = $state(`${Number(TODAY().slice(0, 4)) + 5}-01-01`)
-  const withPlanned = keep('withPlanned', false)
+  const onlyAgreed = keep('onlyAgreed', false)
   let grid = $state.raw(null)
   let turn = $state(0)
   const task = new Task(() => reload(), 'The data changed. Try again.')
@@ -36,14 +37,12 @@
   const calculate = (event) => {
     event.preventDefault()
     grid = null
-    const [day, planned] = [date, withPlanned.value]
+    const wanted = { date, agreed: onlyAgreed.value ? '1' : '' }
     return task.run('Calculate the grid', async () => {
-      const result = await readGrid(data.base, { date: day, planned })
-      rememberGrid(result.branch, `the grid of ${day}`)
-      grid = { ...result, date: day }
+      grid = { ...await readLater(data.base, wanted), ...wanted }
     })
   }
-  const openGrid = (view) => model.writeSelection({ ...selection, ...model.NO_DETAILS, view, at: `branch=${grid.branch}`, into: '' })
+  const openGrid = (view) => model.writeSelection(model.atDate({ ...selection, ...model.NO_DETAILS, view }, grid.date, grid.agreed))
 </script>
 
 <svelte:head><title>Projects – {selection.dataset} – cimnemom</title></svelte:head>
@@ -56,7 +55,6 @@
   {#snippet children(views)}
     {const shown = $derived(views.filter(({ project }) => hasOld.value || isOpen(project)))}
     {const facts = $derived([['Type', 'type'], ['Group', 'group'], ['Responsible', 'responsible']].filter(([, name]) => shown.some(({ project }) => project[name])))}
-    {const titles = $derived(new Map(views.map(({ project }) => [project.id, project])))}
     <div {@attach again(views, () => { turn++ })}>
       {#if data.session.type === 'STUDY'}<p>A study has no projects. Make them in the master data.</p>{:else}
         {#if !views.length}<p>A project is a plan for the grid with a target date. Its changes are in a branch of its own until somebody merges them.</p>{/if}
@@ -89,22 +87,17 @@
       {#if views.some(({ project }) => isOpen(project))}
         <section>
           <h2>Future grid</h2>
-          <p>main and all agreed projects up to this date</p>
+          <p>main and all projects up to this date</p>
           <form class="row" onsubmit={calculate}>
             <div class="bx--form-item"><label class="bx--label" for="grid-date">Date</label><input class="bx--text-input bx--text-input--sm" id="grid-date" type="date" required bind:value={date} /></div>
-            <Checkbox labelText="Also planned" bind:checked={withPlanned.value} />
+            <Checkbox labelText="Only agreed projects" bind:checked={onlyAgreed.value} />
             <Button type="submit" size="small" disabled={Boolean(task.text) || !date}>Calculate</Button>
           </form>
           {#if grid}
             <div class="tile" role="status" aria-label="Result">
               <h3>The grid of {grid.date} contains {counted(grid.projects.length, 'project')}</h3>
-              {#if grid.projects.length}<ol class="numbered">{#each grid.projects as id (id)}<li>{#if titles.has(id)}<a href={linkTo({ id })}>{titles.get(id).title}</a> <span class="quiet">{titles.get(id).target}</span>{:else}{id}{/if}</li>{/each}</ol>
-              {:else}<p>No project is ready before this date. {withPlanned.value ? '' : 'Projects that are only planned are not in the grid.'}</p>{/if}
-              {#if grid.leftOut.length}
-                <h3 class="outdated">Not in the grid: {counted(grid.leftOut.length, 'project')}</h3>
-                <ul>{#each grid.leftOut as { project, reason, needs, findings } (project)}<li><a href={linkTo({ id: project })}>{titles.get(project)?.title ?? project}</a> –
-                  {#if reason === 'NEEDS_OTHER'}it needs {titles.get(needs)?.title ?? 'a project'}, and the grid does not contain that project.{:else}{counted(findings.filter(({ severity }) => severity === 'CONFLICT').length, 'conflict')}, because the branch main or an earlier project changed the same data.{/if}</li>{/each}</ul>
-              {/if}
+              {#if !grid.projects.length && !grid.leftOut.length}<p>No project is ready before this date.</p>{/if}
+              <GridProjects content={contentOf(grid, views, grid.date)} {selection} />
               <p><a href={openGrid('structure')}>Open the grid structure</a>{' '}<a href={openGrid('objects')}>Open the data</a>{' '}<a href={openGrid('validation')}>Validate it</a></p>
             </div>
           {/if}

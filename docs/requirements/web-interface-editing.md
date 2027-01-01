@@ -108,13 +108,28 @@ Covers:
 Needs: dsn
 
 ### Studies in the Browser
-`req~ui-studies~1`
+`req~ui-studies~2`
 
 Status: approved
 
-The web interface must let a user make a study, see the origin of each study, and delete a dataset. It must delete a dataset only after the user entered its name.
+The web interface must let a user make a study from master data, see the origin of each study, and delete a dataset. For a new study, the user must be able to select the grid, the period and the source of the operating data. The grid is a version or the grid at a later date. It must delete a dataset only after the user entered its name.
 
-Rationale: Nobody can bring back a deleted dataset.
+Rationale: Each study starts from master data, and a calculation also needs operating data. Nobody can bring back a deleted dataset.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~studies~1`
+
+Needs: dsn
+
+### Missing Data of a Study in the Browser
+`req~ui-missing-inputs~1`
+
+Status: approved
+
+On the start page of a study and before a calculation, the web interface must tell if data is missing. It must name the missing data, with links to the places where the user can complete it.
+
+Rationale: A user must see this before the calculation, and not from its error.
 
 Covers:
 - `feat~web-interface~1`

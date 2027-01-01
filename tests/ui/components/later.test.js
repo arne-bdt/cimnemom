@@ -1,0 +1,133 @@
+// @vitest-environment happy-dom
+import { flushSync } from 'svelte'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as access from '../../../src/ui/lib/access.js'
+import App from '../../../src/ui/App.svelte'
+import Studies from '../../../src/ui/pages/Studies.svelte'
+import MissingInputs from '../../../src/ui/parts/MissingInputs.svelte'
+import { close, json, open, press, rows, serve, show } from './page.svelte.js'
+
+/** Master data at a later date, a new study from it, and what a study misses. */
+
+const session = { login: false, user: null, rights: ['READ', 'EDIT', 'APPROVE', 'CONFIGURE'], roles: [], grants: [], protectedBranches: [], internalProfiles: [], content: 'TEST', type: 'MASTER_DATA', isCopy: false, isCreator: false }
+const text = () => document.body.textContent.replace(/\s+/g, ' ')
+const model = { kind: 'grid', applies: {}, missing: [], notes: [], exchanged: [], data: { data: 'cgmes:model:EQ:north', graph: 'cgmes:model:EQ', profile: 'EQ', mas: 'http://north', scenarioTime: null, uses: [] } }
+const project = (id, title, target, status) => ({ project: { id, title, target, status, branch: id, parent: 'main', needs: [] }, checks: { counts: {} }, findings: [] })
+const projects = [project('p1', 'Wind park', '2030-06-30', 'PLANNED'), project('p2', 'New line', '2029-01-01', 'AGREED')]
+const grid = { branch: 'temporary-7', commit: 'c7', projects: ['p2'], leftOut: [{ project: 'p1', reason: 'CONFLICT', needs: null, findings: [] }] }
+const service = ({ type = 'MASTER_DATA', list = projects, calculated = () => json(grid) } = {}) => serve((line) => line.startsWith('GET /datasets') ? json(['grid']) : line.startsWith('GET /session') ? json({ ...session, type })
+  : line === 'POST /grid/projects/grid' ? calculated() : line.startsWith('GET /grid/projects') ? json(list) : line.startsWith('GET /grid/models') ? json([model], { headers: { ETag: '"c1"' } })
+    : line.startsWith('GET /grid/version/refs') ? json([{ type: 'branch', name: 'main' }]) : line.includes('/workflows') ? json({ workflows: [] }) : /\/sparql|query/.test(line) ? rows([]) : line.includes('/rule-sets/results') || /gates/.test(line) ? json({ gates: [] }) : undefined)
+beforeEach(() => { vi.stubGlobal('EventSource', class { addEventListener() {} close() {} }); localStorage.clear(); sessionStorage.clear(); access.setSession(session) })
+afterEach(() => { close(); vi.unstubAllGlobals(); access.setSession(null) })
+
+// [utest->dsn~ui-later-date~1]
+describe('the later date of master data', () => {
+  const lines = (requests, start) => requests.filter(({ line }) => line.startsWith(start))
+  it('shows the calculated grid, and tells what is not in it', async () => {
+    const requests = service()
+    open(App, '/?dataset=grid&view=objects&date=2031-01-01')
+    await vi.waitFor(() => expect(text()).toContain('Future grid'))
+    expect(text()).toMatch(/1 project\s*✖ 1 project not in it: conflict/)
+    expect(text()).toContain('Read only')
+    expect(location.search).toContain('date=2031-01-01')
+    expect(location.search).not.toContain('temporary')
+    expect(lines(requests, 'GET /grid/models').map(({ line }) => line)).toEqual([expect.stringContaining('branch=temporary-7')])
+    expect(requests.filter(({ line }) => line.includes('temporary-grid'))).toEqual([])
+    // A different page uses the same grid, and it does not calculate it again.
+    const link = [...document.querySelectorAll('nav a')].find((item) => item.textContent.trim() === 'Start')
+    link.click()
+    await vi.waitFor(() => expect(location.search).not.toContain('view=objects'))
+    expect(location.search).toContain('date=2031-01-01')
+    await vi.waitFor(() => expect(text()).toContain('Future grid'))
+    expect(JSON.parse(lines(requests, 'POST /grid/projects/grid').map(({ body }) => body).join())).toEqual({ date: '2031-01-01', planned: true })
+  })
+  it('offers the dates of the projects with their titles', async () => {
+    service()
+    open(App, '/?dataset=grid&view=objects')
+    await vi.waitFor(() => expect(document.querySelector('#date-value')?.textContent).toBe('Today'))
+    document.querySelector('#date-value').click()
+    flushSync()
+    expect([...document.querySelectorAll('#dates li')].map((item) => item.textContent.trim())).toEqual(['Today', '2029-01-01 New line', '2030-06-30 Wind park'])
+  })
+  it('is a quiet text without projects, and absent in a study', async () => {
+    service({ list: [] })
+    open(App, '/?dataset=grid&view=objects')
+    await vi.waitFor(() => expect(document.querySelector('.bar span.dates')?.textContent).toBe('Today'))
+    const requests = service({ type: 'STUDY' })
+    open(App, '/?dataset=grid&view=objects&date=2031-01-01')
+    await vi.waitFor(() => expect(location.search).not.toContain('date'))
+    expect(document.querySelector('.dates')).toBe(null)
+    expect(lines(requests, 'POST /grid/projects/grid')).toEqual([])
+  })
+  it('leads back to today if the grid does not load', async () => {
+    service({ calculated: () => json({ code: 'invalid', detail: 'Too many.' }, { status: 400 }) })
+    open(App, '/?dataset=grid&view=objects&date=2031-01-01')
+    await vi.waitFor(() => expect(text()).toContain('The grid of 2031-01-01 did not load'))
+    const link = [...document.querySelectorAll('a')].find((item) => item.textContent === 'Show the grid of today')
+    expect(link.getAttribute('href')).toBe('?dataset=grid&view=objects')
+  })
+})
+
+// [utest->dsn~ui-studies~2]
+describe('the dialogue for a new study', () => {
+  const data = { dataset: 'grid', base: '/grid', datasets: ['grid', 'hours'], commit: 'c1', session, entries: [model], projects, refs: [{ type: 'branch', name: 'main' }, { type: 'branch', name: 'p1' }] }
+  const studies = (more = () => undefined) => serve((line, body) => more(line, body) ?? (line === 'GET /hours/study' ? json({ name: 'hours', source: 'grid', sourceCommit: 'c0', start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z', mas: [], projects: [] })
+    : line.endsWith('/study') ? json({ code: 'not_found', detail: 'x' }, { status: 404 }) : line.startsWith('GET /session') ? json(session) : line.includes('/workflows') ? json({ workflows: [] }) : line === 'POST /grid/projects/grid' ? json(grid) : json({})))
+  const field = (label) => { const item = [...document.querySelectorAll('[role=dialog] label')].find((one) => one.firstChild.textContent === label); return item?.querySelector('select') }
+  const select = (label, value) => { const item = field(label); item.value = value; item.dispatchEvent(new Event('change', { bubbles: true })); flushSync() }
+  const sent = (requests) => requests.filter(({ line }) => line.startsWith('POST /grid/studies')).map(({ line, body }) => [line, JSON.parse(body)])
+  it('makes a study of today for tomorrow without an input', async () => {
+    const requests = studies()
+    show(Studies, { search: '?view=studies&dataset=grid', data })
+    await press('New study …')
+    await press('Make the study')
+    await vi.waitFor(() => expect(sent(requests)).toHaveLength(1))
+    const [[line, body]] = sent(requests)
+    expect(line).toBe('POST /grid/studies?branch=main')
+    expect(Object.keys(body)).toEqual(['name', 'start', 'end'])
+    expect(Date.parse(body.start)).toBeGreaterThan(Date.now())
+    await vi.waitFor(() => expect(text()).toContain(`Open the study ${body.name}`))
+  })
+  it('uses the projects of a later date and the period of the study with the operating data', async () => {
+    const requests = studies()
+    show(Studies, { search: '?view=studies&dataset=grid&date=2031-01-01', data })
+    await press('New study …')
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog]').textContent).toContain('1 project not in it'))
+    select('Operating data', 'study')
+    await vi.waitFor(() => expect(field('Study with the operating data')).toBeTruthy())
+    expect(document.querySelector('[role=dialog]').textContent).toContain('Select the study with the operating data.')
+    select('Study with the operating data', 'hours')
+    await press('Make the study')
+    await vi.waitFor(() => expect(sent(requests)).toHaveLength(1))
+    expect(sent(requests)[0]).toEqual(['POST /grid/studies', expect.objectContaining({ grid: { projects: ['p2'] }, operating: { study: 'hours' }, start: '2026-01-01T00:00:00Z', end: '2026-01-02T00:00:00Z' })])
+  })
+  it('is not in a study. A link leads to its master data.', async () => {
+    studies()
+    show(Studies, { search: '?view=studies&dataset=hours', data: { ...data, dataset: 'hours', base: '/hours', session: { ...session, type: 'STUDY' } } })
+    await vi.waitFor(() => expect([...document.querySelectorAll('a')].find((item) => item.textContent === 'New study from grid')?.getAttribute('href')).toBe('?dataset=grid&view=studies'))
+    expect(text()).not.toContain('New study …')
+  })
+})
+
+// [utest->dsn~ui-missing-inputs~1]
+describe('the missing data of a study', () => {
+  const data = { dataset: 'own', base: '/own', commit: 'c1', session: { ...session, type: 'STUDY' }, entries: [model], refs: [] }
+  const report = (more) => ({ commit: 'c1', scenarioTime: '2026-01-01T00:30:00Z', isComplete: true, profiles: [], models: [], outdated: [], withoutValues: [], limited: false, ...more })
+  const open = (answer) => { serve((line) => line.startsWith('GET /own/study/missing') ? json(answer) : rows([])); show(MissingInputs, { search: '?dataset=own&scenarioTime=2026-01-01T00:30:00Z', data }) }
+  it('is one line if nothing is missing', async () => {
+    open(report())
+    await vi.waitFor(() => expect(text()).toContain('✓ Ready for a calculation'))
+    expect(document.querySelector('details')).toBe(null)
+  })
+  it('is a sentence, and then a list with links', async () => {
+    open(report({ isComplete: false, limited: true, profiles: [{ mas: 'http://north', profile: 'SSH' }], models: [{ model: 'urn:uuid:1', neededBy: 'urn:uuid:2' }] }))
+    await vi.waitFor(() => expect(text()).toMatch(/Missing for a calculation: SSH of north, 1 model/))
+    expect(text()).toContain('You cannot read all data')
+    document.querySelector('details').open = true
+    document.querySelector('details').dispatchEvent(new Event('toggle'))
+    flushSync()
+    const link = [...document.querySelectorAll('a')].find((item) => item.textContent === 'Import files')
+    expect(link.getAttribute('href')).toContain('view=files')
+  })
+})

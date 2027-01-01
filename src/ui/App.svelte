@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte'
-  import { Content, Header, HeaderUtilities, SkipToContent, Select, SelectItem, Loading, Modal } from 'carbon-components-svelte'
+  import { Content, Header, HeaderUtilities, InlineLoading, SkipToContent, Select, SelectItem, Loading, Modal } from 'carbon-components-svelte'
   import { canRetry, query, read, readWithCommit } from './lib/api.js'
   import { readLimits } from './lib/limits.js'
   import * as model from './lib/model.js'
@@ -10,6 +10,8 @@
   import ContextBar from './parts/ContextBar.svelte'
   import Card from './parts/Card.svelte'
   import CutBar from './parts/CutBar.svelte'
+  import DateChooser from './parts/DateChooser.svelte'
+  import LaterGrid from './parts/LaterGrid.svelte'
   import Menu from './parts/Menu.svelte'
   import Problem from './parts/Problem.svelte'
   import NextPeriod from './parts/NextPeriod.svelte'
@@ -26,14 +28,14 @@
   import { startClock } from './lib/clock.svelte.js'
   import { cut, isKey, isTextAction } from './lib/cut.svelte.js'
   import { TYPES, defaultDataset, rememberDataset } from './lib/datasets.js'
-  import { gridName, readProjects } from './lib/projects.js'
+  import { gridName, readLater, readProjects } from './lib/projects.js'
   import { readChangeSets } from './lib/reviews.js'
   import { NO_TITLES, titlesOf, versionName } from './lib/versions.js'
   import { isUnsaved } from './lib/unsaved.svelte.js'
   import { enterStep, pushStep, repeatStep, replaceStep, returnTo, startWay, wayBack } from './lib/way.svelte.js'
   import { makeTerms } from './lib/terms.svelte.js'
   import { authoritiesAt, lastTime, rememberTime, withTime } from './lib/times.js'
-  import { FIRST, VIEWS, areaOf, bookOf, hasContext, hasTime, keyOf } from './lib/views.js'
+  import { FIRST, VIEWS, areaOf, bookOf, hasContext, hasTime, keyOf, showsLater } from './lib/views.js'
 
   const files = import.meta.glob('./pages/*.svelte', { eager: true, import: 'default' })
   const terms = makeTerms()
@@ -83,15 +85,30 @@
   /** A user without a role has no data, but can log out. */
   let session = $state.raw(null)
   let isBusy = $state(true)
-  const selection = $derived(model.readSelection(address))
+  const wantedSelection = $derived(model.readSelection(address))
+  // [impl->dsn~ui-later-date~1]
+  /** What the page must load. At a later date, the service calculates the version. */
+  const versionOf = ({ at, date, agreed }) => date ? `date=${date} ${agreed}` : at
+  const isOpenData = (wanted) => data?.version === versionOf(wanted) && (!wanted.dataset || wanted.dataset === data.dataset)
+  /** All pages read the calculated grid as a usual version. Thus no page calculates it again. */
+  const selection = $derived(wantedSelection.date && isOpenData(wantedSelection) ? { ...wantedSelection, at: data.at } : wantedSelection)
 
   // [impl->dsn~ui-scenario-time~2]
   /** The dataset that the page added to the address. It is loaded already. */
   let named = ''
+  /** The page removed a later date from the address of a study. The data is loaded already. */
+  let corrected = false
   /** Use the address of the browser. On a page with a scenario time, it gets the real time and dataset. Thus a link shows the same data tomorrow. */
   function useAddress() {
-    const wanted = model.readSelection(location.search)
-    if (data?.dataset && !data.problem && hasTime(wanted) && wanted.at === data.at && (!wanted.dataset || wanted.dataset === data.dataset)) {
+    let wanted = model.readSelection(location.search)
+    // Only master data has later dates.
+    if (wanted.date && data?.session?.type === 'STUDY' && isOpenData(wanted)) {
+      wanted = model.atDate(wanted, '')
+      data.version = ''
+      corrected = true
+      replaceStep(model.writeSelection(wanted))
+    }
+    if (data?.dataset && !data.problem && hasTime(wanted) && isOpenData(wanted)) {
       const { scenarioTime } = withTime(wanted, data)
       if (!wanted.dataset) named = data.dataset
       if (!wanted.dataset || scenarioTime !== wanted.scenarioTime) replaceStep(model.writeSelection({ ...wanted, dataset: data.dataset, scenarioTime }))
@@ -171,21 +188,24 @@
 
   // The data that all pages of one version use. It loads again only if the dataset or the version changes, or after a change.
   const dataset = $derived(selection.dataset)
-  const at = $derived(selection.at)
+  const version = $derived(versionOf(wantedSelection))
   $effect(() => {
     void reloads
-    const isKnown = dataset && dataset === named && untrack(() => !isBusy && data?.dataset === dataset && data.at === at)
+    const wanted = version
+    const isKnown = dataset && untrack(() => !isBusy && data?.dataset === dataset && data.version === wanted && (dataset === named || corrected))
     named = ''
+    corrected = false
     if (isKnown) return
     const request = new AbortController()
-    load(dataset, at, request.signal)
+    untrack(() => load(dataset, wantedSelection, request.signal))
     return () => request.abort()
   })
 
-  async function load(dataset, at, signal) {
+  async function load(dataset, wanted, signal) {
     isBusy = true
     let version
-    const next = { datasets: [], dataset, at, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null, archives: [], archiveProblem: null, lastTime: '' }
+    let { at } = wanted
+    const next = { datasets: [], dataset, at, version: versionOf(wanted), grid: null, projects: [], projectProblem: null, commit: '', base: '', refs: [], entries: [], schema: null, problem: null, session: null, archives: [], archiveProblem: null, lastTime: '' }
     try {
       next.session = await readSession(dataset, signal)
       setSession(next.session)
@@ -210,10 +230,17 @@
         // Without the list of the server, the list of the browser applies.
         await syncEdits(next.dataset, signal).catch((error) => { if (error.name === 'AbortError') throw error })
         next.base = `/${encodeURIComponent(next.dataset)}`
-        version = new URLSearchParams(model.versionParameters(at))
+        const isMasterData = next.session.type === 'MASTER_DATA'
+        if (wanted.date && !isMasterData) next.at = at = ''
         try {
           // A user can lose the access to a dataset at each time. Pages such as the settings must operate all the same.
-          next.refs = await read(`${next.base}/version/refs`, signal)
+          const [refs, projects, grid] = await Promise.all([read(`${next.base}/version/refs`, signal),
+            // The bar needs the dates of the projects. They load together with the data, thus nothing in the bar moves later.
+            isMasterData ? readProjects(next.base, {}, signal).catch((error) => { next.projectProblem = error; return [] }) : [],
+            wanted.date && isMasterData ? readLater(next.base, wanted) : null])
+          Object.assign(next, { refs, projects, grid })
+          if (grid) next.at = at = `branch=${grid.branch}`
+          version = new URLSearchParams(model.versionParameters(at))
           const { commit, content } = await readWithCommit(`${next.base}/models?${version}`, signal)
           Object.assign(next, { commit, entries: content })
         } catch (error) {
@@ -240,12 +267,14 @@
   }
 
   const view = $derived(VIEWS[selection.view])
+  /** The old page must not send a request about a grid that does not exist yet. */
+  const isCalculating = $derived(Boolean(selection.date) && isBusy && !isOpenData(wantedSelection))
   const needsData = $derived(!view.isFree)
   const isLoaded = $derived(data?.problem?.code !== 'not_loaded' && !data?.refs.some((ref) => ref.loaded === false && `${ref.type}=${ref.name}` === (selection.at || 'branch=main')))
   const isGone = $derived(data?.problem?.code === 'not_found' && isEdit(selection))
   $effect(() => { if (isGone) forgetEdit(data.dataset, selection.at.slice(7)) })
   /** The name of a calculated grid of the future, or null. */
-  const grid = $derived(!isEdit(selection) && selection.at.startsWith('branch=temporary-') ? gridName(selection.at.slice(7)) : null)
+  const grid = $derived(!isEdit(selection) && !selection.date && selection.at.startsWith('branch=temporary-') ? gridName(selection.at.slice(7)) : null)
   // [impl->dsn~ui-own-edits~2]
   /** The changes that the user did not save. The user can also open the address of an edit that this browser does not know. */
   const edits = $derived.by(() => {
@@ -300,14 +329,16 @@
   $effect(() => {
     const [now, request] = [data, new AbortController()]
     if (!now?.base || now.problem) return
-    Promise.all([readProjects(now.base, {}, request.signal), readChangeSets(now.base, request.signal)].map((answer) => answer.catch(() => []))).then(([projects, sets]) => {
-      if (!request.signal.aborted) titles = titlesOf(projects, sets, now.session?.content)
+    readChangeSets(now.base, request.signal).catch(() => []).then((sets) => {
+      if (!request.signal.aborted) titles = titlesOf(now.projects, sets, now.session?.content)
     })
     return () => request.abort()
   })
+  /** The grid at a later date starts from the branch main. */
+  const shownVersion = $derived(selection.date ? 'branch=main' : selection.at || 'branch=main')
   const versions = $derived.by(() => {
-    const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${versionName(`${ref.type}=${ref.name}`, titles)}${ref.loaded === false ? ' – not loaded' : ''}` }))
-    const key = selection.at || 'branch=main'
+    const list = (data?.refs ?? []).map((ref) => ({ key: `${ref.type}=${ref.name}`, text: `${selection.date && ref.name === 'main' ? 'main' : versionName(`${ref.type}=${ref.name}`, titles)}${ref.loaded === false ? ' – not loaded' : ''}` }))
+    const key = shownVersion
     return list.some((item) => item.key === key) ? list : [...list, { key, text: isEdit(selection) ? `Your changes for ${selection.into}` : grid?.name ?? versionName(key, titles) }]
   })
   // [impl->dsn~ui-pages~1]
@@ -379,10 +410,11 @@
       </Select><span class="tip-text" aria-hidden="true">Dataset: {data.dataset}</span></div>
       {#if data.session?.type === 'MASTER_DATA'}<span class="quiet" title={TYPES.MASTER_DATA[1]}>{TYPES.MASTER_DATA[0]}</span>{/if}
       {#if CONTENTS[data.session?.content]}<span class={['content', data.session.content.toLowerCase()]} title={CONTENTS[data.session.content][1]}>{CONTENTS[data.session.content][0]}</span>{/if}
-      <div class={['named', 'versions', selection.at && selection.at !== 'branch=main' && 'other']}><Select inline size="sm" labelText="Version" selected={selection.at || 'branch=main'} on:update={(event) => event.detail !== (selection.at || 'branch=main') && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
+      <div class={['named', 'versions', shownVersion !== 'branch=main' && 'other']}><Select inline size="sm" labelText="Version" selected={shownVersion} on:update={(event) => event.detail !== shownVersion && leave(() => navigate({ at: event.detail, into: event.detail === selection.at ? selection.into : '', page: '' }))}>
         {#each versions as { key, text } (key)}<SelectItem value={key} {text} />{/each}
-      </Select><span class="tip-text" aria-hidden="true">Version: {versions.find(({ key }) => key === (selection.at || 'branch=main'))?.text}</span></div>
+      </Select><span class="tip-text" aria-hidden="true">Version: {versions.find(({ key }) => key === shownVersion)?.text}</span></div>
       {#if isEdit(selection) && !isGone}<span class={['content', 'edits', !hasChanges && 'unchanged']} title={EDIT_TEXT}><span aria-hidden="true">✎</span> {hasChanges ? 'Not saved' : 'Editing'}<span class="hidden">. {EDIT_TEXT}</span></span>{/if}
+      {#if data.session?.type === 'MASTER_DATA' && data.entries.length && shownVersion === 'branch=main' && showsLater(selection.view)}<DateChooser {selection} projects={data.projects} problem={data.projectProblem} navigate={(next) => leave(() => navigate(next), next)} />{/if}
       {#if hasContext(selection) && data.entries.length}<ContextBar entries={data.entries} selection={current} navigate={changeContext} />{/if}
       {/key}
     {/if}
@@ -404,12 +436,18 @@
   {#if data && grid}
     <div class="editing" role="status">Calculated, you can only read it: {grid.name}. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>{grid.view === 'projects' ? 'Projects' : 'Adopt or discard'}</a></div>
   {/if}
+  {#if data?.grid && selection.date && !isCalculating}<LaterGrid {selection} grid={data.grid} projects={data.projects} />{/if}
   {#if data?.dataset && !data.problem}<RunNotice {data} selection={current} />{/if}
   {#if settingProblem && selection.view !== 'settings'}<Problem error={settingProblem} title="The setting was not saved" />{/if}
   {#if isBusy && !data}
     <Loading withOverlay={false} small description="Loading" />
   {:else if problem}
     <Problem error={problem} title="The page did not load" retry={() => reloads++} />
+  {:else if isCalculating}
+    <InlineLoading description={`Calculating the grid of ${selection.date} …`} />
+  {:else if selection.date && data.problem}
+    <Problem error={data.problem} title={`The grid of ${selection.date} did not load`} retry={() => reloads++} />
+    <p><a href={model.writeSelection(model.atDate(selection, ''))}>Show the grid of today</a></p>
   {:else if grid && data.problem?.code === 'not_found'}
     <h1>This result does not exist now</h1>
     <p>The server keeps a calculated result only for some time. <a href={model.writeSelection({ ...current, ...model.NO_DETAILS, view: grid.view, at: '', into: '' })}>Calculate it again</a></p>

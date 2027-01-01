@@ -14,6 +14,7 @@
   import { openContext } from '../lib/view.js'
   import { keep } from '../lib/way.svelte.js'
   import Gaps from '../parts/Gaps.svelte'
+  import MissingInputs from '../parts/MissingInputs.svelte'
   import Loader from '../parts/Loader.svelte'
   import Capacities from '../parts/Capacities.svelte'
   import CriticalTimes from '../parts/CriticalTimes.svelte'
@@ -179,6 +180,7 @@
 <!-- The result is more important than the form for the next calculation. The line of the form is there before the data arrives, thus nothing moves. -->
 <details class="selection new-calculation" open={isFormOpen} ontoggle={(event) => { if (event.currentTarget.open !== isFormOpen) formChoice = { beside: shown?.id, isOpen: event.currentTarget.open } }}>
 <summary>New calculation</summary>
+{#if data.session?.type === 'STUDY' && data.entries.length}<MissingInputs {selection} {data} />{/if}
 <Loader {load} title="The modules for calculations did not load">
   {#snippet children({ modules, report, owners, models })}
     {const module = $derived(calculations.chosenModule(modules, { ...setting.value, ...chosen ? { module: chosen } : {} }))}

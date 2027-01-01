@@ -178,6 +178,23 @@ Covers:
 
 Needs: dsn
 
+### Later Date of Master Data
+`req~ui-later-date~1`
+
+Status: approved
+
+On the pages that read master data, a user must be able to select a later date in the bar. The pages must then show the [grid of the future](projects.md#grid-of-the-future) at this date, with all open projects. The dates of the projects must be the offered choices, and each other later date must be possible.
+
+Each page must tell that this is not the present grid, and name conflicts and missing projects as words. A user must not be able to edit this grid. The page must tell where to edit.
+
+Rationale: Master data has no times, but a planner must see the grid in which a change will operate.
+
+Covers:
+- `feat~web-interface~1`
+- `feat~projects~1`
+
+Needs: dsn
+
 ### Scenario Time of a Page
 `req~ui-scenario-time~1`
 

@@ -35,7 +35,7 @@ export function splitWorkflows({ type, workflows }) {
   return { own, others: workflows.filter((item) => !own.includes(item)) }
 }
 /** The workflows for a new study from this dataset. Some of them possibly cannot start now. */
-// [impl->dsn~ui-study-workflow~2]
+// [impl->dsn~ui-study-workflow~3]
 export const forNewStudy = ({ workflows }) => workflows.filter((item) => hasTrigger(item, 'NEW_STUDY'))
 /** The only own workflow. Without an own one, it is the only supplied one. */
 export function usualForNewStudy(offered) {

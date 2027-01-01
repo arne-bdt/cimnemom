@@ -13,7 +13,7 @@ export const TODAY = () => new Date().toISOString().slice(0, 10)
 const pathOf = (base, ...parts) => [`${base}/projects`, ...parts.map(encodeURIComponent)].join('/')
 const post = (path, body, options) => change(path, { ...options, type: 'application/json', body: JSON.stringify(body) })
 
-// [impl->dsn~ui-projects~3]
+// [impl->dsn~ui-projects~4]
 export const readProjects = (base, wanted = {}, signal) => read(`${pathOf(base)}${Object.keys(wanted).length ? `?${new URLSearchParams(wanted)}` : ''}`, signal)
 export const readProject = (base, id, signal) => read(pathOf(base, id), signal)
 export const createProject = (base, step, options) => post(pathOf(base), step, options)
@@ -22,6 +22,27 @@ export const deleteProject = (base, id, options) => change(pathOf(base, id), { .
 /** Use the newest data of the parent. */
 export const updateProject = (base, id, choices, options) => post(pathOf(base, id, 'update'), { choices }, options)
 export const readGrid = (base, request) => post(pathOf(base, 'grid'), request)
+// [impl->dsn~ui-later-date~1]
+/** The grid at a later date with all open projects up to it. The service supplies the same result again if nothing changed. */
+export const readLater = (base, { date, agreed }) => readGrid(base, { date, planned: !agreed })
+/** The dates after today at which a project changes the grid, each with the titles of its projects. */
+export function datesOf(views, today = TODAY()) {
+  const later = views.map(({ project }) => project).filter((project) => isOpen(project) && project.target > today)
+  return Object.entries(Object.groupBy(later, ({ target }) => target)).sort(([a], [b]) => a < b ? -1 : 1).map(([date, list]) => ({ date, titles: list.map(({ title }) => title).sort((a, b) => a.localeCompare(b, 'en')) }))
+}
+/**
+ * What a calculated grid contains, with the facts about its projects.
+ * @returns projects: in the sequence of the grid. planned: how many of them nobody agreed to. leftOut: with the reason as a text. open: planned projects up to the date that the user left out
+ */
+export function contentOf(grid, views, date = '') {
+  const known = new Map(views.map(({ project }) => [project.id, project]))
+  const of = (id) => known.get(id) ?? { id, title: id, target: '', status: '' }
+  const projects = grid.projects.map(of)
+  const leftOut = grid.leftOut.map(({ project, reason, needs }) => ({ project: of(project), isConflict: reason === 'CONFLICT',
+    text: reason === 'NEEDS_OTHER' ? `it needs “${needs ? of(needs).title : 'a project'}”, which is not in the grid` : 'the grid or an earlier project changed the same data' }))
+  const all = new Set([...grid.projects, ...grid.leftOut.map(({ project }) => project)])
+  return { projects, leftOut, planned: projects.filter(({ status }) => status === 'PLANNED').length, open: views.map(({ project }) => project).filter((project) => isOpen(project) && date && project.target <= date && !all.has(project.id)) }
+}
 
 export const isOpen = (project) => !project.closed && (project.status === 'PLANNED' || project.status === 'AGREED')
 /** The service examines the projects in the background. Until then, a page cannot tell that there are no findings. */
@@ -164,7 +185,7 @@ export function stepFrom(form, project = null) {
   return form.needs.toSorted().join() === old.needs.toSorted().join() ? step : { ...step, needs: form.needs }
 }
 
-// [impl->dsn~ui-projects~3]
+// [impl->dsn~ui-projects~4]
 const GRIDS = 'cimnemom.grids'
 /** The names of the calculated grids and results. The server only knows the names of their branches. */
 export function gridName(branch, storage = sessionStorage) {

@@ -18,7 +18,7 @@
   import Gates from '../parts/Gates.svelte'
   import Loader from '../parts/Loader.svelte'
   import Marks from '../parts/Marks.svelte'
-
+  import MissingInputs from '../parts/MissingInputs.svelte'
   import TypeTiles from '../parts/TypeTiles.svelte'
   import Time from '../parts/Time.svelte'
   /** The tasks of the user: open the data, continue the work, review changes, and see the problems in the data. The header has the search. */
@@ -68,7 +68,7 @@
 {#if !data.entries.length}
   <p>This dataset contains no models. {#if may('EDIT')}<a href={link({ view: 'files' })}>Import the first files</a>. A dataset needs the schemas of the profiles (RDFS files) before the models.{#if !may('CONFIGURE')} A model administrator adds them.{/if}{:else if may('CONFIGURE')}First, <a href={link({ view: 'datasets' })}>add the schemas</a> of the profiles (RDFS files). Then a modeler can import the first files.{:else}A modeler can import the first files.{/if}</p>
 {:else}
-
+  {#if data.session.type === 'STUDY'}<MissingInputs {selection} {data} />{/if}
   <Loader load={loadTypes} title="The usual types did not load">{#snippet children(types)}{#if types.length}<TypeTiles {types} selection={all} />{/if}{/snippet}</Loader>
   <div class="tiles">
     <Gates {selection} {data} mode="tile" />

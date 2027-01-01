@@ -137,7 +137,7 @@ describe('the start of a workflow', () => {
   })
 })
 
-// [utest->dsn~ui-study-workflow~2]
+// [utest->dsn~ui-study-workflow~3]
 describe('the workflows for a new study', () => {
   const access = { isApproved: true, missing: [] }
   it('have this trigger', () => {

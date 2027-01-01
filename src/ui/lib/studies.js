@@ -1,8 +1,10 @@
+import { read } from './api.js'
+import { contextParameters } from './model.js'
 import { changedObjects } from './patch.js'
 
 /** Functions for studies and for the settings of the time resolutions. */
 
-// [impl->dsn~ui-studies~1]
+// [impl->dsn~ui-studies~2]
 /** The input field of the browser contains a local time without a zone. The services accept only UTC. */
 export const toUtc = (local) => local && !Number.isNaN(Date.parse(local)) ? new Date(local).toISOString().replace(/\.000Z$/, 'Z') : ''
 export function toLocal(time) {
@@ -10,10 +12,18 @@ export function toLocal(time) {
   return Number.isNaN(date.getTime()) ? '' : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
-/** The first proposal contains all scenario times of the dataset. The end is not a part of a period. */
-export function defaultPeriod(times) {
-  if (!times.length) return { start: '', end: '' }
-  return { start: times[0], end: new Date(Date.parse(times.at(-1)) + 3600000).toISOString().replace(/\.000Z$/, 'Z') }
+/** The proposal is the day of tomorrow in the time zone of the user. At a change to summer time, this day has 23 hours. The end is not a part of a period. */
+export function defaultPeriod(now = new Date()) {
+  const startOf = (days) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toISOString().replace(/\.000Z$/, 'Z')
+  return { start: startOf(1), end: startOf(2) }
+}
+/** A name that is free, for example "study-2027-01-02" or "wind-park-2027-01-02" */
+export function proposeName(branch, start, datasets) {
+  const name = [branch && branch !== 'main' ? branch : 'study', toLocal(start).slice(0, 10)].filter(Boolean).join('-')
+  for (let number = 1; ; number++) {
+    const text = number > 1 ? `${name}-${number}` : name
+    if (!datasets.some((other) => other.toLowerCase() === text.toLowerCase())) return text
+  }
 }
 
 export function problemOf({ name, start, end }, datasets) {
@@ -23,7 +33,33 @@ export function problemOf({ name, start, end }, datasets) {
   return Date.parse(start) < Date.parse(end) ? '' : 'The end must be after the start.'
 }
 
-export const requestOf = ({ name, start, end, mas, omit }) => ({ name, start, end, ...mas.length && { mas }, ...omit.length && { omit } })
+/**
+ * @param projects the projects of a future grid, or null for a usual version
+ * @param study    the study with the operating data, or an empty text
+ */
+export const requestOf = ({ name, start, end, mas, omit, projects = null, study = '' }) => ({ name, start, end, ...mas.length && { mas }, ...omit.length && { omit },
+  ...projects?.length && { grid: { projects } }, ...study && { operating: { study } } })
+
+/** Where the operating data of a new study comes from. With files and deliveries, the next page does the import. */
+export const SOURCES = { '': 'None yet', study: 'From a different study', files: 'From files', deliveries: 'From deliveries' }
+
+/** The files for a study that the page just made. They wait here until its page "Import and export" opens. */
+let waiting = null
+export const handOver = (dataset, files) => { waiting = files.length ? { dataset, files } : null }
+/** Each file goes only one time to the import. */
+export function takeFiles(dataset) {
+  if (waiting?.dataset !== dataset) return []
+  const { files } = waiting
+  waiting = null
+  return files
+}
+
+// [impl->dsn~ui-missing-inputs~1]
+/** What a calculation needs at the time of the page and does not find. Before the first import, the service selects the time. */
+export function readMissing(selection, data, signal) {
+  const parameters = contextParameters({ ...selection, start: '', version: '' }, data)
+  return read(`${data.base}/study/missing?${parameters}`, signal)
+}
 
 // [impl->dsn~ui-compare~2]
 /**

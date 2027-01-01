@@ -233,11 +233,11 @@ Covers:
 Needs: impl, utest
 
 ### Bar with the Selected Data
-`dsn~ui-context-bar~4`
+`dsn~ui-context-bar~5`
 
 Status: approved
 
-The bar above each page contains the dataset and the version. On a page with data of a [context](contexts.md), it also contains the authorities and the scenario time. The list of the pages tells which pages these are.
+The bar above each page contains the dataset and the version. For master data, it also contains the [date of the grid](#date-of-the-grid-in-master-data). On a page with data of a [context](contexts.md), it also contains the authorities and the scenario time. The list of the pages tells which pages these are.
 
 The bar has one line. If the values do not fit, it uses more lines. No field covers a different one. The names of the fields are visible with the pointer or the focus, and a screen reader always tells them.
 
@@ -254,6 +254,26 @@ The page "Import and export" has the same selection in the form for the export, 
 
 Covers:
 - `req~ui-context-bar~1`
+
+Needs: impl, utest
+
+### Date of the Grid in Master Data
+`dsn~ui-later-date~1`
+
+Status: approved
+
+For the branch main of master data, the bar shows "Today". A list offers the later target dates of the open projects, with their titles, and a field for a different later date. Without an open project, each date has the same grid, thus the bar shows only the quiet text "Today".
+
+- **Grid:** the page gets the [future grid](projects.md#calculation-of-the-future-grid) with all open projects one time, and then reads its temporary branch as each other version. The service supplies the same branch again while no project changes.
+- **Address:** it contains `date`, and `agreed=1` if the user wants only agreed projects. It does not contain the temporary branch, because this branch disappears. Thus a link stays valid, and it shows the grid with the data of its opening.
+- **Pages:** only pages that read data keep the date. The list of the pages tells which ones these are. All other pages show the data of today, and the bar tells this. The page "Studies" uses the date as its proposal.
+- **Sign:** each page shows one line with the words "Future grid", the number of the projects, the number of the planned ones and "Read only". If a project is not in the grid, the line tells this and the reason: a conflict, or a necessary project that is absent. After a click, the line shows the projects with their dates, and where the user can edit: in the project.
+- **Problem:** if the grid does not load, the page shows the reason and a link to the grid of today. During the calculation, the page shows no old data.
+
+A study has no such date. The page then ignores the parameter.
+
+Covers:
+- `req~ui-later-date~1`
 
 Needs: impl, utest
 

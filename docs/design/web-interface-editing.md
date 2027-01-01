@@ -163,18 +163,48 @@ Covers:
 Needs: impl, utest
 
 ### Studies Page
-`dsn~ui-studies~1`
+`dsn~ui-studies~2`
 
 Status: approved
 
-The page reads the origin of each dataset. A dataset without an origin is not a study. For a branch that is not loaded, the page cannot show the origin.
+The page shows a table with the studies. The studies of the selected master data come first. The page reads the origin of each dataset. For a branch that is not loaded, the page cannot show the origin. The master data is in a closed part below the table, because a model administrator can also delete it here.
 
-The form uses the selected version as the source. The proposal for the period starts at the first scenario time and stops one hour after the last one. The user enters local times, and the page shows them with their difference from UTC. If the clock shows an hour two times, the input means the first one.
+The button "New study" opens a dialogue. A study has no such button, but a link to this page of its master data. The defaults of the dialogue make a correct study, thus the user can confirm it immediately:
+
+| Field | Choices | Default |
+|---|---|---|
+| Grid | Today, a later date, one project, a different branch, or a tag | The version or the date in the bar |
+| Operating data | None, a [different study](studies.md#operating-data-from-a-different-study), files, or deliveries | None |
+| Period | Two times | The day of tomorrow in the time zone of the user. With a different study, its period. |
+| Name | Text | A name that is free, from the branch and the start |
+| After the copy | A [workflow](web-interface-workflows.md#workflow-on-the-page-for-studies) | See there |
+| Only a part of the data | Authorities, and profiles that the study does not contain | The complete data |
+
+- **Later date:** the dialogue shows the projects in the grid, and the ones that are not in it. The request names the projects that the user saw.
+- **Different study:** the list contains only studies of the same master data, because the service rejects all others.
+- **Files:** the user selects them in the dialogue. After the copy, the page "Import and export" of the study opens and imports them. Its messages are the usual ones.
+- **Deliveries:** after the copy, the page "Deliveries" opens at the first day of the period. The user downloads the files there and imports them.
+
+The user enters local times. If the clock shows an hour two times, the input means the first one. The button stays inactive while the lists load, and a text tells why.
 
 After the service made the study, the page has a button that opens it, and a link to its calculations.
 
 Covers:
-- `req~ui-studies~1`
+- `req~ui-studies~2`
+
+Needs: impl, utest
+
+### Missing Data on the Pages of a Study
+`dsn~ui-missing-inputs~1`
+
+Status: approved
+
+The start page of a study and the form for a calculation show one line with the answer of the [service](studies.md#missing-data-for-a-calculation). It applies to the scenario time of the page. It tells "Ready for a calculation", or what is missing. This can be a profile, a model, or the values of some objects. Data for an older grid is only a warning. The line also tells if the user cannot read all data.
+
+After a click, the line shows the profiles with their authorities, and a link to the import. It shows the models with a link to the page "Context", and the objects with their names. The link of an object opens its page at this time. The page reads the names only after the click. Each class first shows ten objects. If the service sent only the first ones, the page tells the complete number.
+
+Covers:
+- `req~ui-missing-inputs~1`
 
 Needs: impl, utest
 
